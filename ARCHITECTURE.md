@@ -151,7 +151,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `get_host_type()` / `get_url_diagnostics()` / `get_scheme_class()` — never as
   widened parse columns/fields (see ADR 0006).
 - **R/email-diagnostics.R** — the email/userinfo diagnostic vocabulary behind
-  `get_mailto_recipients()` (ADR 0012 D7). Structural **facts** only, never a
+  `get_mailto_recipients()`, the one surface that reads a `mailto:` recipient
+  (RUL-037: the host accessors give a `mailto:` URL no host or user, ADR 0012
+  D7's recipient decomposition withdrawn). Structural **facts** only, never a
   gate (D5) and never a new `safe_parse_url()` column (ADR 0006): each fact
   names the grammar it was judged against, and the same recipient is projected
   independently as RFC 6068 `mailto_*` vocabulary and as an RFC 5321 `smtp_*`

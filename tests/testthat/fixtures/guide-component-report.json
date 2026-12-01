@@ -1,0 +1,48 @@
+[
+  {
+    "coordinates": "pkg:cran/curl@8.1.0",
+    "description": "Bindings to 'libcurl' <https://curl.se/libcurl/> for perform...",
+    "reference": "https://guide.sonatype.com/component/cran/curl/8.1.0?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "vulnerabilities": [
+      {
+        "id": "CVE-2026-18924",
+        "displayName": "CVE-2026-18924",
+        "title": "[CVE-2026-18924] CWE-416: Use After Free",
+        "description": "A flaw in libcurl's handling of HTTP/2 Server Push streams, ...",
+        "cvssScore": 9.1,
+        "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H",
+        "cwe": "CWE-416",
+        "cve": "CVE-2026-18924",
+        "reference": "https://guide.sonatype.com/vulnerability/CVE-2026-18924?component-type=cran&component-name=curl&utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+        "externalReferences": [
+          "http://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2026-18924"
+        ]
+      },
+      {
+        "id": "CVE-2026-3783",
+        "displayName": "CVE-2026-3783",
+        "title": "[CVE-2026-3783] CWE-522: Insufficiently Protected Credentials",
+        "description": "When an OAuth2 bearer token is used for an HTTP(S) transfer,...",
+        "cvssScore": 6.9,
+        "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+        "cwe": "CWE-522",
+        "cve": "CVE-2026-3783",
+        "reference": "https://guide.sonatype.com/vulnerability/CVE-2026-3783?component-type=cran&component-name=curl&utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+        "externalReferences": [
+          "http://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2026-3783"
+        ]
+      }
+    ]
+  },
+  {
+    "coordinates": "pkg:cran/jsonlite@2.0.0",
+    "description": "A reasonably fast JSON parser and generator, optimized for s...",
+    "reference": "https://guide.sonatype.com/component/cran/jsonlite/2.0.0?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "vulnerabilities": []
+  },
+  {
+    "coordinates": "pkg:cran/notapkgxyz@0.0.1",
+    "reference": "https://guide.sonatype.com/component/cran/notapkgxyz/0.0.1?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "vulnerabilities": []
+  }
+]

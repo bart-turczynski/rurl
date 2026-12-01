@@ -49,8 +49,14 @@ dn_row <- function(url) {
   vals[[1L]]
 }
 
+# What dn_parts() gives for every mailto URL.
+dn_na <- list(user = NA_character_, host = NA_character_)
+
 # get_user() / get_host() of `url` (scheme_acceptance = "general"), checked
-# identical across locales and both standards, solo and in a batch.
+# identical across locales and both standards, solo and in a batch. A mailto
+# URL is an opaque path with no host or user (WHATWG URL Standard; RFC 3986
+# section 3), so since RURL-ezzhzoyf both are NA for every row here, the
+# neighbors included, whatever the recipient's decoded halves hold.
 dn_parts <- function(url) {
   vals <- list()
   for (loc in dn_locales()) {
@@ -61,8 +67,8 @@ dn_parts <- function(url) {
                          scheme_acceptance = "general")
         host <- get_host(urls, url_standard = std,
                          scheme_acceptance = "general")
-        expect_identical(user[c(1L, 3L)], c("one", "two"))
-        expect_identical(host[c(1L, 3L)], rep("good.example.com", 2L))
+        expect_identical(user[c(1L, 3L)], rep(NA_character_, 2L))
+        expect_identical(host[c(1L, 3L)], rep(NA_character_, 2L))
         solo <- list(
           user = get_user(url, url_standard = std,
                           scheme_acceptance = "general"),
@@ -109,10 +115,10 @@ test_that("a plain recipient projects to the ascii wire", {
   expect_true(row$smtp_local_part_length_ok)
   expect_true(row$smtp_direct_forward_path_fits)
   expect_identical(dn_parts("mailto:jane@b.com"),
-                   list(user = "jane", host = "b.com"))
+                   dn_na)
 })
 
-test_that("a decoded %01 or %20 local part is invalid, the user kept", {
+test_that("a decoded %01 or %20 local part is invalid", {
   for (u in c("mailto:a%01b@b.com", "mailto:a%20b@b.com")) {
     row <- dn_row(u)
     dn_invalid_local(row)
@@ -121,17 +127,17 @@ test_that("a decoded %01 or %20 local part is invalid, the user kept", {
     expect_true(row$public_suffix_known, label = u)
   }
   expect_identical(dn_parts("mailto:a%01b@b.com"),
-                   list(user = "a\001b", host = "b.com"))
+                   dn_na)
   expect_identical(dn_parts("mailto:a%20b@b.com"),
-                   list(user = "a b", host = "b.com"))
+                   dn_na)
 })
 
-test_that("a decoded %01 or %20 domain is invalid, the host NA", {
+test_that("a decoded %01 or %20 domain is invalid", {
   for (u in c("mailto:a@b%01c.com", "mailto:a@b%20c.com")) {
     row <- dn_row(u)
     dn_invalid_domain(row)
     expect_identical(row$mailto_local_part_form, "dot-atom-text", label = u)
-    expect_identical(dn_parts(u), list(user = "a", host = NA_character_),
+    expect_identical(dn_parts(u), dn_na,
                      label = u)
   }
 })
@@ -140,9 +146,9 @@ test_that("an undecodable UTF-8 half stays NA (RURL-gndbrpam)", {
   dn_invalid_local(dn_row("mailto:a%E9@b.com"))
   dn_invalid_domain(dn_row("mailto:a@b%E9.com"))
   expect_identical(dn_parts("mailto:a%E9@b.com"),
-                   list(user = NA_character_, host = "b.com"))
+                   dn_na)
   expect_identical(dn_parts("mailto:a@b%E9.com"),
-                   list(user = "a", host = NA_character_))
+                   dn_na)
 })
 
 # --- The defect: .pct_unescape() stops at a decoded NUL, so the prefix before
@@ -159,7 +165,7 @@ test_that("a decoded NUL in the local part makes it invalid, the user NA", {
                      label = u)
     expect_identical(row$smtp_domain_wire_form, "ascii-domain", label = u)
     expect_true(row$public_suffix_known, label = u)
-    expect_identical(dn_parts(u), list(user = NA_character_, host = "b.com"),
+    expect_identical(dn_parts(u), dn_na,
                      label = u)
   }
 })
@@ -171,7 +177,7 @@ test_that("a decoded NUL in the domain makes it invalid, the host NA", {
     dn_invalid_domain(row)
     expect_identical(row$mailto_local_part_form, "dot-atom-text", label = u)
     expect_true(row$smtp_local_part_length_ok, label = u)
-    expect_identical(dn_parts(u), list(user = "a", host = NA_character_),
+    expect_identical(dn_parts(u), dn_na,
                      label = u)
   }
 })
@@ -181,7 +187,7 @@ test_that("a decoded NUL in both halves leaves nothing valid", {
   dn_invalid_local(row)
   dn_invalid_domain(row)
   expect_identical(dn_parts("mailto:a%00@b%00.com"),
-                   list(user = NA_character_, host = NA_character_))
+                   dn_na)
 })
 
 test_that("only the recipient holding the NUL is invalid", {
@@ -189,7 +195,7 @@ test_that("only the recipient holding the NUL is invalid", {
   expect_identical(r$mailto_local_part_form, c("invalid", "dot-atom-text"))
   expect_identical(r$smtp_envelope_wire_mode, c("unavailable", "ascii"))
   expect_identical(dn_parts("mailto:a%00@b.com,c@d.com"),
-                   list(user = NA_character_, host = "b.com"))
+                   dn_na)
 })
 
 test_that("an encoded percent before 00 is a literal, not a NUL", {
@@ -197,10 +203,10 @@ test_that("an encoded percent before 00 is a literal, not a NUL", {
   expect_identical(row$mailto_local_part_form, "dot-atom-text")
   expect_identical(row$smtp_envelope_wire_mode, "ascii")
   expect_identical(dn_parts("mailto:a%2500@b.com"),
-                   list(user = "a%00", host = "b.com"))
+                   dn_na)
 })
 
-test_that("every accessor of a NUL half is NA, the other half kept", {
+test_that("every accessor of a mailto is NA, NUL half or not", {
   for (std in c("rfc3986", "whatwg")) {
     acc <- function(f, u) {
       f(u, url_standard = std, scheme_acceptance = "general")
@@ -209,10 +215,10 @@ test_that("every accessor of a NUL half is NA, the other half kept", {
     for (f in list(get_host, get_domain, get_tld, get_subdomain)) {
       expect_identical(acc(f, d), NA_character_, info = std)
     }
-    expect_identical(acc(get_user, d), "a", info = std)
+    expect_identical(acc(get_user, d), NA_character_, info = std)
     l <- "mailto:a%00zz@b.com"
     expect_identical(acc(get_userinfo, l), NA_character_, info = std)
-    expect_identical(acc(get_domain, l), "b.com", info = std)
+    expect_identical(acc(get_domain, l), NA_character_, info = std)
   }
 })
 
@@ -250,7 +256,7 @@ test_that("an obs-qp NUL in a quoted local part is a quoted-string", {
   for (u in c("mailto:%22%5C%00%22@b.com", "mailto:%22a%5C%00b%22@b.com",
               "mailto:%22%5C%00%5C%00%22@b.com")) {
     dn_obs_local(u, "quoted-string")
-    expect_identical(dn_parts(u), list(user = NA_character_, host = "b.com"),
+    expect_identical(dn_parts(u), dn_na,
                      label = u)
   }
 })

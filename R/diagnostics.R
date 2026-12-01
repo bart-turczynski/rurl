@@ -186,11 +186,8 @@
   # state") or an RFC 3986 path-rootless / path-absolute hier-part (RFC 3986
   # section 3). A web-route row counts as having one here, but a WHATWG
   # special-scheme row such as `file:u@1.2.3.999` can still parse no host, so
-  # the host-shape facts below also require a parsed host. Stage A cannot say
-  # this on
-  # its own: ADR 0012 D7 installs a mailto recipient's domain and local part
-  # as `host` / `user` on such rows, extraction metadata for the accessors
-  # that is not an authority. The same pure re-parse feeds the Layer 5 block.
+  # the host-shape facts below also require a parsed host. The same pure
+  # re-parse feeds the Layer 5 block.
   general <- identical(opts$scheme_acceptance, "general")
   gen_b <- NULL
   gp <- rep(FALSE, n)
@@ -396,9 +393,7 @@
   # are excluded from the probe: `use_std3` flags a bracketed IPv6 literal's
   # "[", "]", ":" as violations (verified empirically), which would
   # misclassify every IPv6 host as a STD3 violation, and DNS-length/UTS-46
-  # rules are meaningless for an IP literal in the first place. A D7 mailto
-  # recipient domain is not probed either: it is a recipient's domain, not
-  # a URL host (no authority, see above).
+  # rules are meaningless for an IP literal in the first place.
   probe_host <- final_host
   probe_host[!(has_authority & !host_missing & !is_ip)] <- NA_character_
   host_probe <- .punycoder_host_probe(probe_host)
@@ -434,8 +429,7 @@
   # are an authority's userinfo, so they count only where the parse produced
   # an authority (`has_authority` above): the web route's special schemes and
   # a non-special `//` authority. A row with no authority has no username or
-  # password (WHATWG opaque path; RFC 3986 section 3), even though ADR 0012 D7
-  # puts a mailto recipient's local part in `raw_user` (RURL-cjxdaqym). All
+  # password (WHATWG opaque path; RFC 3986 section 3; RURL-cjxdaqym). All
   # OTHER Layer 5 facts stay general-gated below: they are parse-structural or
   # ride the general parser (ws/wss are only admissible under general
   # acceptance at all).

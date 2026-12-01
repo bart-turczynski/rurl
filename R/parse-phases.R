@@ -639,9 +639,9 @@
 # .general_route_input_vec() (RURL-vmsmlflr). A caller that runs this alone
 # sees that input only where the fixer is a no-op or cannot change its answer:
 # the url-key, resolve and scheme-policy surfaces never run under
-# `fixup_posture = "browser"`, and inside the parse `.has_explicit_authority()`
-# trims a leading C0-or-space run itself and is asked only about `mailto:`,
-# which the fixer otherwise leaves alone.
+# `fixup_posture = "browser"`. The parse itself no longer asks
+# `.has_explicit_authority()` about `mailto:` rows: the ADR 0012 D7 recipient
+# install that did was withdrawn by RUL-037 (RURL-ezzhzoyf).
 .strip_whatwg_control_chars_vec <- function(url, url_standard) {
   n <- length(url)
   no_op <- list(

@@ -1,7 +1,5 @@
 # RURL-cjxdaqym: get_url_diagnostics() reports authority facts only where the
-# parse produced an authority. ADR 0012 D7 installs a mailto recipient's local
-# part and domain as the row's `user` / `host` for the accessors; that is
-# extraction metadata, not a URL authority. WHATWG parses `mailto:a@x.de` into
+# parse produced an authority. WHATWG parses `mailto:a@x.de` into
 # an opaque path (URL Standard, basic URL parser, "opaque path state"), so it
 # has no username and raises no invalid-credentials; RFC 3986 section 3 reads
 # it as a path-rootless hier-part with no authority.
@@ -47,17 +45,16 @@ test_that("web host-shape facts are untouched", {
   )
 })
 
-test_that("D7 extraction on mailto does not move", {
+test_that("the accessors give a mailto no user, host or domain either", {
+  # RURL-ezzhzoyf: ADR 0012 D7 used to install the recipient here.
   u <- c("mailto:a@x.de", "mailto:a@256.256.256.256")
-  expect_identical(do.call(get_user, c(list(u), ma_gen)), c("a", "a"))
-  expect_identical(
-    do.call(get_host, c(list(u), ma_gen)), c("x.de", "256.256.256.256")
-  )
-  expect_identical(do.call(get_domain, c(list(u[1L]), ma_gen)), "x.de")
+  expect_identical(do.call(get_user, c(list(u), ma_gen)), c(NA_character_, NA))
+  expect_identical(do.call(get_host, c(list(u), ma_gen)), c(NA_character_, NA))
+  expect_identical(do.call(get_domain, c(list(u[1L]), ma_gen)), NA_character_)
   expect_identical(
     get_host_type("mailto:a@x.de", url_standard = "whatwg",
                   scheme_acceptance = "general"),
-    "domain"
+    "missing"
   )
 })
 

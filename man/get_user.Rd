@@ -80,11 +80,9 @@ A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
 authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing. To decompose a \verb{mailto:} recipient, use
-the accessors (\code{get_host()} / \code{get_domain()} / \code{get_user()}, ADR 0012 D7)
-or \code{get_mailto_recipients()}; those deliberately return a recipient's
-parts where this table presents \code{NA}, because a recipient domain is
-extraction metadata, not the URL's authority.}
+re-triggers authority parsing, and the accessors (\code{get_host()},
+\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
+recipient, use \code{get_mailto_recipients()}.}
 }
 Note that \verb{file:} is admitted under \emph{both} values, including the default.
 A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
@@ -120,8 +118,7 @@ on any profile), IDNA rendering, or query handling.}
 A character vector of user names.
 }
 \description{
-Extracts the user component of a URL. The value is not percent-decoded,
-except for a \code{mailto:} local-part (below).
+Extracts the user component of a URL. The value is not percent-decoded.
 Under \code{url_standard = "whatwg"} it carries the standard's
 percent-encoded spelling (WHATWG stores the username buffer encoded with the
 userinfo percent-encode set, so \code{"http://a^b@host/"} yields
@@ -129,27 +126,16 @@ userinfo percent-encode set, so \code{"http://a^b@host/"} yields
 spelling, exactly as written in the URL.
 }
 \details{
-Under \code{scheme_acceptance = "general"} the user of a \code{mailto:} URL's
-first recipient (its \code{addr-spec} local-part) is returned, mirroring how
-\code{\link{get_host}} / \code{\link{get_domain}} extract that recipient's
-domain (ADR 0012 D7). That local-part is percent-decoded, and it is
-\code{NA} when the decoded octets are not valid UTF-8 (RFC 6068 section 2)
-or hold a null octet (\code{\%00}, which an R string cannot hold), as the
-host is for such a domain. This is a limit of the decoded text, not a
-mailbox-syntax ruling: the value is not validated (\code{"a\%20b"} gives
-\code{"a b"}), and \code{\link{get_mailto_recipients}} reports each
-local-part's form and its as-written spelling. As with
-\code{\link{get_host}}, this deliberately diverges from
-\code{\link{safe_parse_url}}, whose
-\code{user} column is \code{NA} for a \code{mailto:} URL (an opaque path
-carries no authority).
-Under the default \code{"web"} acceptance a \code{mailto:} URL is not parsed
-and this returns \code{NA}.
+A URL with no authority gives \code{NA}. That includes a \code{mailto:} URL
+such as \code{mailto:jane@example.com}: it is an opaque path (WHATWG URL
+Standard; RFC 3986 section 3) and carries no userinfo, as
+\code{\link{safe_parse_url}}'s \code{user} column says. Read a recipient's
+local-part with \code{\link{get_mailto_recipients}}.
 }
 \examples{
 get_user("ftp://user:password@ftp.example.com/file.txt")
 get_user("mailto:jane@example.com",
-  scheme_acceptance = "general", url_standard = "rfc3986")
+  scheme_acceptance = "general", url_standard = "rfc3986") # NA: no authority
 }
 \seealso{
 \code{\link{get_mailto_recipients}} for the full per-recipient list.

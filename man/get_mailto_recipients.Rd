@@ -59,11 +59,9 @@ A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
 authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing. To decompose a \verb{mailto:} recipient, use
-the accessors (\code{get_host()} / \code{get_domain()} / \code{get_user()}, ADR 0012 D7)
-or \code{get_mailto_recipients()}; those deliberately return a recipient's
-parts where this table presents \code{NA}, because a recipient domain is
-extraction metadata, not the URL's authority.}
+re-triggers authority parsing, and the accessors (\code{get_host()},
+\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
+recipient, use \code{get_mailto_recipients()}.}
 }
 Note that \verb{file:} is admitted under \emph{both} values, including the default.
 A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
@@ -101,6 +99,12 @@ whitespace in a local-part, so of RFC 5322's obsolete forms (section
 \code{\%00} inside the quotes, is a \code{"quoted-string"}; RFC 5321
 (section 4.1.2) has no obsolete forms, so such a local-part has no
 SMTP wire projection (\code{"unavailable"}).}
+\item{\code{mailto_domain_raw}}{the recipient's domain (the right of
+the \code{addr-spec}) as it stands in the URL's path, before any
+percent-decoding, on the same terms as
+\code{mailto_local_part_raw}; \code{NA} exactly where that column is.
+This is where a recipient's domain is read: a \code{mailto:} URL has
+no host, so \code{\link{get_host}} gives \code{NA} for it.}
 \item{\code{mailto_domain_form}}{RFC 6068 domain form:
 \code{"ascii-dot-atom-text"}, \code{"idna2008-domain"},
 \code{"bracketed-domain"}, \code{"invalid"}, or
@@ -202,9 +206,15 @@ and so is a domain holding \code{\%00} (a null octet). A local-part
 admits a null octet only as RFC 5322's obsolete quoted-pair (section
 4.1, \code{obs-qp}), inside a quoted-string: the local-part of
 \code{mailto:\%22\%5C\%00\%22@b.com} is a \code{"quoted-string"}, while
-\code{a\%00zz} and \code{\%22\%00\%22} are \code{"invalid"}. Its decoded
-text cannot be held in an R string, so \code{\link{get_user}} gives
-\code{NA} for it.
+\code{a\%00zz} and \code{\%22\%00\%22} are \code{"invalid"}.
+}
+
+\section{Recipients are not the URL's host or user}{
+ A \code{mailto:} URL
+with no \code{//} is an opaque path and has no host (WHATWG URL Standard;
+RFC 3986 section 3), so \code{\link{get_host}}, \code{\link{get_user}},
+\code{\link{get_domain}} and \code{\link{get_host_type}} report none for
+it. Its recipients, each one's local-part and domain, are read here.
 }
 
 \examples{

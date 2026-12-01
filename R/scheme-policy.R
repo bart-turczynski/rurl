@@ -84,13 +84,10 @@
 #'   A row with no scheme never gets it: without a scheme there is no
 #'   scheme-driven authority question to answer.
 #'
-#'   The token is computed from the parse, not from \code{\link{get_host}}.
-#'   Under \code{scheme_acceptance = "general"},
-#'   \code{get_host("mailto:someone@example.com")} returns
-#'   \code{"example.com"}: that is the first recipient's domain, exposed as
-#'   extraction metadata, not an authority. The parse record agrees that the
-#'   URL has none: its \code{host} is \code{NA} and its path is
-#'   \code{someone@example.com}.
+#'   The token is computed from the parse. For
+#'   \code{mailto:someone@example.com} the parse record's \code{host} is
+#'   \code{NA} and its path is \code{someone@example.com}, and
+#'   \code{\link{get_host}} gives \code{NA} too.
 #' @note \code{scheme_acceptance} defaults to \code{"general"} here, not to the
 #'   package-wide \code{"web"}. Auditing which schemes a URL set carries is
 #'   pointless under an acceptance mode that has already collapsed every
@@ -207,9 +204,7 @@ check_schemes <- function(url,
 # each load-bearing:
 #
 # 1. The input has no `//` after its scheme colon: `.has_explicit_authority()`,
-#    the predicate the parser itself uses for the opaque-path test. Never
-#    `get_host()`: on a `mailto:` that accessor returns the recipient domain as
-#    ADR 0012 D7 extraction metadata, which is not an authority.
+#    the predicate the parser itself uses for the opaque-path test.
 # 2. Under whatwg, the scheme is non-special. A special scheme ALWAYS gets a
 #    host: `http:example.com` and `http:/example.com` reach the special
 #    authority states without `//`, and `file:foo` gets the empty host, the

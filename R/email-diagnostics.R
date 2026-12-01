@@ -1,4 +1,4 @@
-# Email / userinfo diagnostic vocabulary (ADR 0012 D7; PRD
+# Email / userinfo diagnostic vocabulary (PRD
 # design/prd/email-userinfo-diagnostics.md; RURL-zyoahfpv).
 #
 # First slice: the per-recipient companion helper get_mailto_recipients() for
@@ -282,10 +282,8 @@
 # every non-ASCII character of a mailto URI encoded as UTF-8 and then
 # percent-encoded, so decoded octets that are not valid UTF-8 (`a%E9`, a
 # truncated `%C3`) spell no addr-spec part: the half is NA, and those octets
-# never leave the parser (RURL-otrpfhmq) -- not through get_user() /
-# get_host(), not into the classifiers, which read NA as "invalid". Both the
-# accessor extraction and get_mailto_recipients() decode here, so they cannot
-# disagree on a field. validUTF8() is a byte test: the same in every locale.
+# never leave the parser (RURL-otrpfhmq) -- not into the classifiers, which
+# read NA as "invalid". validUTF8() is a byte test: the same in every locale.
 #
 # A `%00` triplet is NA too (RURL-rujjbahq). An R string cannot hold the
 # NUL it decodes to. .pct_unescape() used to stop there, handing on only the
@@ -296,7 +294,7 @@
 # local part admits one only as RFC 5322's obsolete quoted-pair (section 4.1,
 # obs-qp: `"\<NUL>"`), so the local-part form is judged on the code points
 # .email_local_codes() gives, NUL included, never on this NA (RURL-mxsyzrho);
-# the decoded local part itself (get_user()) stays NA. `%00` has no hex
+# the decoded local part itself stays NA. `%00` has no hex
 # letter, so the fixed match covers every case spelling, and no other triplet
 # can overlap it.
 .email_decode_field <- function(raw) {
@@ -470,42 +468,6 @@
   sum(nchar(x, type = "bytes"))
 }
 
-# --- Recipient extraction for the standard accessors (ADR 0012 D7) -----------
-
-# First-recipient web-y extraction for a mailto: positional `to`. Returns, per
-# input path, the recipient DOMAIN (decoded; only for a domain-form RHS -- NA
-# for an address-literal / invalid / absent RHS, which is not a domain to
-# decompose) as `host`, and the decoded local-part as `user` (whenever the
-# addr-spec is well-formed and the local part decodes, with no NUL, to valid
-# UTF-8, independent of the RHS form; NA otherwise, as for the host -- see
-# .email_decode_field()). Multi-recipient: the FIRST recipient (the full list
-# is get_mailto_recipients()'s job). This feeds the standard accessors
-# (get_host/get_domain/get_tld/get_subdomain/get_user) so a mailto recipient
-# decomposes exactly like a web host; it is EXTRACTION
-# metadata only and never touches clean_url / round-trip serialization.
-.mailto_first_recipient_parts <- function(paths) {
-  n <- length(paths)
-  host <- rep(NA_character_, n)
-  user <- rep(NA_character_, n)
-  for (i in seq_len(n)) {
-    recips <- .email_split_recipients(paths[i])
-    if (length(recips) == 0L) {
-      next
-    }
-    split <- .email_split_addr_spec(recips[1L])
-    if (!split$ok) {
-      next
-    }
-    user[i] <- .email_decode_field(split$local)
-    dd <- .email_decode_field(split$domain)
-    if (.email_classify_mailto_domain(dd) %in%
-      c("ascii-dot-atom-text", "idna2008-domain")) {
-      host[i] <- dd
-    }
-  }
-  list(host = host, user = user)
-}
-
 # --- Public helper -----------------------------------------------------------
 
 #' Per-recipient email diagnostics for the mailto: positional recipient list
@@ -566,9 +528,13 @@
 #'   admits a null octet only as RFC 5322's obsolete quoted-pair (section
 #'   4.1, \code{obs-qp}), inside a quoted-string: the local-part of
 #'   \code{mailto:\%22\%5C\%00\%22@b.com} is a \code{"quoted-string"}, while
-#'   \code{a\%00zz} and \code{\%22\%00\%22} are \code{"invalid"}. Its decoded
-#'   text cannot be held in an R string, so \code{\link{get_user}} gives
-#'   \code{NA} for it.
+#'   \code{a\%00zz} and \code{\%22\%00\%22} are \code{"invalid"}.
+#'
+#' @section Recipients are not the URL's host or user: A \code{mailto:} URL
+#'   with no \code{//} is an opaque path and has no host (WHATWG URL Standard;
+#'   RFC 3986 section 3), so \code{\link{get_host}}, \code{\link{get_user}},
+#'   \code{\link{get_domain}} and \code{\link{get_host_type}} report none for
+#'   it. Its recipients, each one's local-part and domain, are read here.
 #'
 #' @param url A character vector of URLs. Non-\code{mailto:} URLs (and, under
 #'   \code{scheme_acceptance = "web"}, all \code{mailto:} URLs, which the web
@@ -608,6 +574,12 @@
 #'       \code{\%00} inside the quotes, is a \code{"quoted-string"}; RFC 5321
 #'       (section 4.1.2) has no obsolete forms, so such a local-part has no
 #'       SMTP wire projection (\code{"unavailable"}).}
+#'     \item{\code{mailto_domain_raw}}{the recipient's domain (the right of
+#'       the \code{addr-spec}) as it stands in the URL's path, before any
+#'       percent-decoding, on the same terms as
+#'       \code{mailto_local_part_raw}; \code{NA} exactly where that column is.
+#'       This is where a recipient's domain is read: a \code{mailto:} URL has
+#'       no host, so \code{\link{get_host}} gives \code{NA} for it.}
 #'     \item{\code{mailto_domain_form}}{RFC 6068 domain form:
 #'       \code{"ascii-dot-atom-text"}, \code{"idna2008-domain"},
 #'       \code{"bracketed-domain"}, \code{"invalid"}, or
@@ -681,6 +653,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
     recipient_index = integer(0),
     mailto_local_part_raw = character(0),
     mailto_local_part_form = character(0),
+    mailto_domain_raw = character(0),
     mailto_domain_form = character(0),
     smtp_mailbox_rhs_syntax_form = character(0),
     public_suffix_known = logical(0),
@@ -761,6 +734,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   out <- list(
     mailto_local_part_raw = NA_character_,
     mailto_local_part_form = "invalid",
+    mailto_domain_raw = NA_character_,
     mailto_domain_form = "invalid",
     smtp_mailbox_rhs_syntax_form = "invalid",
     public_suffix_known = NA,
@@ -775,6 +749,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
     return(out)
   }
   out$mailto_local_part_raw <- split$local
+  out$mailto_domain_raw <- split$domain
   ld <- .email_decode_field(split$local)
   dd <- .email_decode_field(split$domain)
   out$mailto_local_part_form <-

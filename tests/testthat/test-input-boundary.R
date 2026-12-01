@@ -122,6 +122,8 @@ test_that("the parse seams keep their output for every input representation", {
 # `transform-skipped-ineligible-scheme` alone, under both LC_CTYPEs. Both
 # moved again when RURL-xwsyfkwh added `mailto_local_part_raw`; with that
 # column dropped, each still gives its previous digest, under both LC_CTYPEs.
+# All three moved again when RURL-ezzhzoyf added `mailto_domain_raw`; with that
+# column dropped, each still gives its previous digest, under both LC_CTYPEs.
 # The NULL and whatwg digests of the exports that present a host
 # (safe_parse_url(s), get_clean_url, get_host, get_subdomain, check_hosts,
 # resolve_url, canonical_join) moved when the default host_encoding = "keep"
@@ -213,9 +215,9 @@ ib_export_pins <- c(
   "check_schemes NULL 1 url" = "c7cdbdfe37f2ee743dcb6688136206c4",
   "check_schemes whatwg 1 url" = "c7cdbdfe37f2ee743dcb6688136206c4",
   "check_schemes rfc3986 1 url" = "08fd1bc14d418606e1f691ca7c4a5cce",
-  "get_mailto_recipients NULL 1 url" = "e164f745c2023e5c0898a2fa79c6dedb",
-  "get_mailto_recipients whatwg 1 url" = "e164f745c2023e5c0898a2fa79c6dedb",
-  "get_mailto_recipients rfc3986 1 url" = "804c950f295ff2e3d3fd157349e53a4e",
+  "get_mailto_recipients NULL 1 url" = "276e038755234d01c7356c0d390eea75",
+  "get_mailto_recipients whatwg 1 url" = "276e038755234d01c7356c0d390eea75",
+  "get_mailto_recipients rfc3986 1 url" = "3c4ed9fe44b8ac67aae90625462e311d",
   "serialize_url whatwg 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url whatwg 2 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url rfc3986 1 url" = "5b00ec80f41c9b025f8eea66fe5afb67",

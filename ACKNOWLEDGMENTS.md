@@ -52,7 +52,7 @@ The third-party libraries I import at runtime:
 And the tooling that keeps all of this tested, documented, and honest:
 **testthat**, **knitr**, **rmarkdown**, **withr**, **roxygen2**, **pkgdown**,
 **lintr**, **goodpractice**, **covr**, **cucumber**, **digest**, **air**, and
-the **oysteR** / **rosv** vulnerability auditors.
+the **rosv** vulnerability auditor and the Sonatype OSS Index.
 
 ## The data I serve
 

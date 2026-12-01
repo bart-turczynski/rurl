@@ -314,11 +314,9 @@
 #'     authority, so `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
 #'     still split off). This includes `mailto:` — the recipient's `@` never
-#'     re-triggers authority parsing. To decompose a `mailto:` recipient, use
-#'     the accessors (`get_host()` / `get_domain()` / `get_user()`, ADR 0012 D7)
-#'     or `get_mailto_recipients()`; those deliberately return a recipient's
-#'     parts where this table presents `NA`, because a recipient domain is
-#'     extraction metadata, not the URL's authority.}
+#'     re-triggers authority parsing, and the accessors (`get_host()`,
+#'     `get_user()`, `get_domain()`) give `NA` too. To decompose a `mailto:`
+#'     recipient, use `get_mailto_recipients()`.}
 #'   }
 #'   Note that `file:` is admitted under *both* values, including the default.
 #'   A `file:` URL denotes local-filesystem access, and one with a non-empty
@@ -960,69 +958,13 @@ safe_parse_urls <- function(url,
   # ._parse_urls_cached(). original_url is restored per row afterwards so it
   # reflects the input element even for duplicates / NA / non-character rows.
   field_names <- vapply(.spu_result_fields, function(f) f$name, character(1))
-  # Neutralized HERE and not only inside ._parse_urls_cached(), because
-  # .mask_opaque_authority() reads `parse_input` itself rather than receiving it
-  # from that funnel: it walks the whole vector the moment any row is `mailto:`,
-  # so a bytes-marked row elsewhere in the same batch threw there even with the
-  # funnel guarded. Measured, not assumed -- see .neutralize_bytes_input() for
-  # the reproducer and why the accessors do not show it.
-  parse_input <- .prepare_url_input(parse_input)$url
-  cols <- .mask_opaque_authority(._parse_urls_cached(parse_input, opts), opts,
-                                 parse_input)
+  # ._parse_urls_cached() prepares its own copy of the input (the one input
+  # boundary, .prepare_url_input()); nothing here reads `parse_input` beside it.
+  cols <- ._parse_urls_cached(parse_input, opts)
   cols <- cols[field_names]
   cols$original_url <- original_url_vec
   cols$stringsAsFactors <- FALSE
   do.call(data.frame, cols)
-}
-
-# Authority columns the parse TABLE must not present for an opaque-path row.
-# `port`/`password` are never populated for one, so masking these eight is
-# exhaustive; `is_ip_host` stays FALSE exactly as it is for every other opaque
-# row (`tel:`, `data:`), so it is deliberately not in the list.
-.spu_opaque_authority_cols <- c(
-  "host", "user",
-  "domain", "tld",
-  "domain_ascii", "domain_unicode", "tld_ascii", "tld_unicode"
-)
-
-# T1 (RURL-glphqenm): a non-special scheme with no `//` is a WHATWG OPAQUE PATH
-# -- it has no authority, so the parse table presents no host/user and no PSL
-# decomposition of one. The opaque parser already yields NA authority for every
-# such row (`tel:`, `data:`, `sc:`); the sole exception is the ADR 0012 D7
-# `mailto:` recipient decomposition, which Stage A writes into the internal
-# host/user precisely so the get_*() accessors resolve a recipient domain
-# through the SAME PSL/presentation branches a web host takes.
-#
-# That value is extraction metadata about a recipient, not the URL's authority,
-# so this is where it stops: the public parse table masks it, while the accessor
-# seam (.extract_from_urls) keeps reading the unmasked columns. D7 already
-# declared `get_host`(mailto) and `clean_url`(mailto) independent and called the
-# write "extraction metadata ONLY" -- masking here is what finally makes that
-# true of the table too. `safe_parse_url()` and `get_host()` therefore diverge
-# for a mailto under general acceptance, by design (see D7's amendment note).
-.mask_opaque_authority <- function(cols, opts, url) {
-  if (!identical(opts$scheme_acceptance, "general")) {
-    return(cols)
-  }
-  scheme <- cols[["scheme"]]
-  is_mailto <- !is.na(scheme) & .ascii_tolower(scheme) == "mailto"
-  if (!any(is_mailto)) {
-    return(cols)
-  }
-  # BOTH halves of the opaque-path rule must hold. Matching the scheme alone
-  # masked `mailto://example.com:8080/p` too -- a non-special scheme that DOES
-  # carry a `//` authority, so not an opaque path at all. That row kept its
-  # parsed `port` while losing its `host`, presenting an authority with a port
-  # and no host (RURL-gmzipkyw; WPT `mailto://example.com:8080/pathname?...`
-  # expects hostname `example.com`).
-  is_mailto <- is_mailto & !.has_explicit_authority(url, opts$url_standard)
-  if (!any(is_mailto)) {
-    return(cols)
-  }
-  for (field in .spu_opaque_authority_cols) {
-    cols[[field]][is_mailto] <- NA_character_
-  }
-  cols
 }
 
 # Does the input carry an explicit `//` authority after its scheme colon? This
@@ -1947,9 +1889,9 @@ safe_parse_urls <- function(url,
   if (is.na(url) || !is.character(url)) {
     return(NULL)
   }
-  # The funnel prepares its own copy; .mask_opaque_authority() below reads
-  # `url` too, so it reads the prepared one (RURL-cwzickqy). A bytes-marked
-  # element prepares to NA, the null row it always was.
+  # The funnel prepares its own copy; this early return reads `url` too, so it
+  # reads the prepared one (RURL-cwzickqy). A bytes-marked element prepares to
+  # NA, the null row it always was.
   url <- .prepare_url_input(url)$url
   if (is.na(url) || url == "") {
     return(NULL)
@@ -1962,9 +1904,6 @@ safe_parse_urls <- function(url,
     return(NULL)
   }
   field_names <- vapply(.spu_result_fields, function(f) f$name, character(1))
-  # Same opaque-path authority mask the vector table applies, so the scalar and
-  # vector parse surfaces stay identical (see .mask_opaque_authority).
-  cols <- .mask_opaque_authority(cols, opts, url)
   lapply(cols[field_names], function(column) column[[1L]])
 }
 
@@ -2122,22 +2061,13 @@ safe_parse_urls <- function(url,
 # bytes back in the echo and can see WHICH row was refused.
 #
 # Reached through .prepare_url_input(), the one input boundary, below.
-# Idempotent and O(n) in C, so calling it at more than one seam is cheap. It has
-# to be called at more than one, and that is MEASURED rather than assumed:
-# `.mask_opaque_authority()` is a SIBLING consumer of the same input vector, not
-# a caller of this funnel, and it walks the whole vector through
-# `.has_explicit_authority()`'s trim (then a `stringi` call; now the byte layer,
-# which refuses a bytes mark just as loudly) as soon as any one row is
-# `mailto:`. With only the funnel guarded,
-#
-#   safe_parse_urls(c("mailto:a@b.com", <bytes row>),
-#                   scheme_acceptance = "general", url_standard = "whatwg")
-#
-# still threw. Note the shape of that reproducer: it is a CONJUNCTION (a mailto
-# row AND a bytes row AND `scheme_acceptance = "general"`), and it fires on
-# `safe_parse_urls()` but NOT on `get_host()`, which reaches the mask by a path
-# the mailto branch does not arm. A one-input-at-a-time probe on the accessors
-# scores the funnel-only fix as complete.
+# Idempotent and O(n) in C, so calling it at more than one seam is cheap. Every
+# function that reads the string itself calls it: a sibling reader of the same
+# vector that skipped it threw on a bytes row even with the funnel guarded. The
+# measured case was a `mailto:` row AND a bytes row under
+# `scheme_acceptance = "general"` in one safe_parse_urls() call, through a
+# parse-table mask that RURL-ezzhzoyf has since removed;
+# test-locale-invariance.R keeps that batch.
 .neutralize_bytes_input <- function(url) {
   bytes <- Encoding(url) == "bytes"
   if (any(bytes)) {
@@ -2601,29 +2531,14 @@ safe_parse_urls <- function(url,
     raw_port[general_ok] <- suppressWarnings(as.integer(gen$port[general_ok]))
   }
 
-  # ADR 0012 D7: a mailto: URL carries recipient addr-specs, not a URL
-  # authority. Expose the FIRST recipient's domain as `host` (so get_host /
-  # get_domain / get_tld / get_subdomain decompose it exactly like a web host)
-  # and its local-part as `user`. Extraction metadata ONLY: Stage B serializes
-  # the general rows from its own gen_b re-parse (host NA for mailto), so
-  # clean_url / round-trip is untouched. Domain-form RHS only; address-literal /
-  # invalid -> NA host.
-  #
-  # The recipient rule applies ONLY to the opaque-path form. `mailto://host/p`
-  # is a non-special scheme carrying a real `//` authority, so the general
-  # parser has already put its host in `raw_host` above; running the recipient
-  # decomposition over its path clobbered that with NA (no addr-spec in `/p`),
-  # leaving a row with a parsed `port` and no `host`. WPT's
-  # `mailto://example.com:8080/pathname?search#hash` expects hostname
-  # `example.com` (RURL-gmzipkyw).
-  is_mailto_gen <- general_ok & !is.na(raw_scheme) &
-    .ascii_tolower(raw_scheme) == "mailto" &
-    !.has_explicit_authority(urls, opts$url_standard)
-  if (any(is_mailto_gen)) {
-    rp <- .mailto_first_recipient_parts(raw_path[is_mailto_gen])
-    raw_host[is_mailto_gen] <- rp$host
-    raw_user[is_mailto_gen] <- rp$user
-  }
+  # A `mailto:` URL with no `//` is an opaque path, so it has no host and no
+  # user: WHATWG URL Standard ("A URL's host is null or a host"; a non-special
+  # scheme not followed by `/` goes to the opaque path state) and RFC 3986
+  # section 3 (an authority exists only after `//`). The general parser above
+  # already leaves both NA, as for any other opaque path (`foo:a@b.com`). ADR
+  # 0012 D7 used to install the first recipient's domain and local-part here
+  # as `host` / `user`; RURL-ezzhzoyf withdrew that, and the recipients are
+  # read with get_mailto_recipients().
 
   # A path whose octets are not valid UTF-8 is a parse failure
   # (RURL-otrpfhmq). It used to THROW out of the whole batch instead, from
@@ -2644,8 +2559,7 @@ safe_parse_urls <- function(url,
   }
 
   # Every host source (web route, shim restore, `file:`, the general/opaque
-  # parser,
-  # mailto) has merged into `raw_host` by here, so this is the single vector-
+  # parser) has merged into `raw_host` by here, so this is the single vector-
   # path chokepoint at which the host's encoding can be declared once for all
   # downstream consumers (`pslr`, `punycoder::host_normalize()`).
   raw_host <- .mark_host_utf8(raw_host)
@@ -2730,12 +2644,6 @@ safe_parse_urls <- function(url,
   psl_host <- final_host
   if (general_acceptance && any(general_route)) {
     psl_host[general_route] <- NA_character_
-    # ADR 0012 D7 carve-out of D2: a mailto recipient domain IS a domain, so it
-    # DOES flow through the PSL decomposition (unlike an opaque general host).
-    if (any(is_mailto_gen)) {
-      keep <- is_mailto_gen & !is.na(final_host)
-      psl_host[keep] <- final_host[keep]
-    }
   }
   dt_ascii <- .derive_domain_tld_vec(
     psl_host, is_ip_host, opts$tld_source, "idna", opts$engine
@@ -3101,10 +3009,9 @@ safe_parse_urls <- function(url,
   #   * the RFC 8089 `file:` overlay -- App. E.1's production is
   #     `[ userinfo "@" ]`, undivided, and the appendix warns a password there
   #     is "a serious security exposure".
-  #   * a mailto: `user` is a recipient LOCAL-PART (ADR 0012 D7), not a URL
-  #     userinfo at all -- mailto is an opaque path under WHATWG, so no userinfo
-  #     encode set applies to it. (It carries no authority, so the general
-  #     parser leaves its userinfo NA and the mask is FALSE.)
+  #   * an opaque path such as `mailto:a@b.com` has no userinfo at all: it
+  #     carries no authority, so the general parser leaves its user NA and the
+  #     mask is FALSE (RURL-ezzhzoyf).
   # The general/opaque route USED to be a third exclusion, because it dropped
   # userinfo instead of splitting it. It now splits, so it is encoded here on
   # the same terms as the web route (RURL-ovpguvva).

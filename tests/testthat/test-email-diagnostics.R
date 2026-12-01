@@ -148,7 +148,7 @@ test_that("the return shape is a stable data.frame for degenerate input", {
   expect_named(
     z,
     c("url", "recipient_index", "mailto_local_part_raw",
-      "mailto_local_part_form",
+      "mailto_local_part_form", "mailto_domain_raw",
       "mailto_domain_form", "smtp_mailbox_rhs_syntax_form",
       "public_suffix_known", "smtp_domain_wire_form",
       "smtp_envelope_wire_mode", "smtp_envelope_address_requires_smtputf8",
@@ -165,11 +165,11 @@ test_that("mailto_local_part_raw is each local part as written", {
     scheme_acceptance = "general")
   expect_identical(r$mailto_local_part_raw, locals)
   expect_identical(r$mailto_local_part_form[1:2], c("invalid", "invalid"))
-  # get_user() is unchanged: decoded, NA only for a NUL or invalid UTF-8.
+  # get_user() gives none of them: a mailto has no authority (RURL-ezzhzoyf).
   expect_identical(
     get_user(paste0("mailto:", locals, "@b.com"),
       scheme_acceptance = "general", url_standard = "rfc3986"),
-    c(NA, NA, "a b", "jane", "caf\u00e9")
+    rep(NA_character_, 5L)
   )
 
   # A quoted local part keeps its comma, and each recipient gets its own.
@@ -209,7 +209,7 @@ test_that("non-character input is rejected", {
 test_that("wire columns are always present but sentinel by default", {
   r <- get_mailto_recipients("mailto:a@example.com",
     scheme_acceptance = "general")
-  expect_identical(ncol(r), 14L)
+  expect_identical(ncol(r), 15L)
   expect_identical(r$smtp_domain_wire_form, "unavailable")
   expect_identical(r$smtp_envelope_wire_mode, "unavailable")
   expect_true(is.na(r$smtp_envelope_address_requires_smtputf8))
@@ -311,38 +311,86 @@ test_that("smtp_wire must be a valid flag", {
   )
 })
 
-# --- recipient extraction via the standard accessors (ADR 0012 D7) -----------
+# --- A mailto URL has no host: the accessors give none (RURL-ezzhzoyf) -------
+# WHATWG URL Standard: "A URL's host is null or a host", and a non-special
+# scheme not followed by `/` goes to the opaque path state, which sets no host.
+# RFC 3986 section 3: an authority exists only after `//`. These were the ADR
+# 0012 D7 recipient-extraction pins; the recipient is read from
+# get_mailto_recipients() instead.
 
-test_that("mailto recipient parts extract through the standard accessors", {
-  ga <- list(scheme_acceptance = "general", url_standard = "rfc3986")
-  expect_identical(
-    do.call(get_host, c(list("mailto:jane@example.com"), ga)), "example.com"
-  )
-  expect_identical(
-    do.call(get_domain, c(list("mailto:jane@example.com"), ga)), "example.com"
-  )
-  expect_identical(
-    do.call(get_tld, c(list("mailto:jane@example.com"), ga)), "com"
-  )
-  expect_identical(
-    do.call(get_user, c(list("mailto:jane@example.com"), ga)), "jane"
-  )
+test_that("the host accessors give a mailto URL no host under both standards", {
+  for (std in c("whatwg", "rfc3986")) {
+    ga <- list(scheme_acceptance = "general", url_standard = std)
+    u <- "mailto:jane@example.com"
+    expect_identical(do.call(get_host, c(list(u), ga)), NA_character_,
+      label = std)
+    expect_identical(do.call(get_domain, c(list(u), ga)), NA_character_,
+      label = std)
+    expect_identical(do.call(get_tld, c(list(u), ga)), NA_character_,
+      label = std)
+    expect_identical(do.call(get_user, c(list(u), ga)), NA_character_,
+      label = std)
+    expect_identical(do.call(get_userinfo, c(list(u), ga)), NA_character_,
+      label = std)
+  }
 })
 
-test_that("a mailto recipient decomposes exactly like a web host (PSL)", {
+test_that("the ticket's calls match the parse record and the foo: control", {
+  for (std in c("whatwg", "rfc3986")) {
+    ga <- list(scheme_acceptance = "general", url_standard = std)
+    u <- c("mailto:a@b.com", "foo:a@b.com")
+    expect_identical(do.call(get_host, c(list(u), ga)), c(NA_character_, NA),
+      label = std)
+    expect_identical(do.call(get_user, c(list(u), ga)), c(NA_character_, NA),
+      label = std)
+    expect_identical(do.call(get_domain, c(list(u), ga)), c(NA_character_, NA),
+      label = std)
+    expect_identical(do.call(get_host_type, c(list(u), ga)),
+      c("missing", "missing"), label = std)
+    expect_identical(do.call(safe_parse_urls, c(list(u), ga))$host,
+      c(NA_character_, NA), label = std)
+  }
+})
+
+test_that("a mailto recipient gets no PSL decomposition from the accessors", {
   ga <- list(scheme_acceptance = "general", url_standard = "rfc3986")
   u <- "mailto:bob@mail.example.co.uk"
-  expect_identical(do.call(get_host, c(list(u), ga)), "mail.example.co.uk")
-  expect_identical(do.call(get_subdomain, c(list(u), ga)), "mail")
-  expect_identical(do.call(get_domain, c(list(u), ga)), "example.co.uk")
-  expect_identical(do.call(get_tld, c(list(u), ga)), "co.uk")
+  expect_identical(do.call(get_host, c(list(u), ga)), NA_character_)
+  expect_identical(do.call(get_subdomain, c(list(u), ga)), NA_character_)
+  expect_identical(do.call(get_domain, c(list(u), ga)), NA_character_)
+  expect_identical(do.call(get_tld, c(list(u), ga)), NA_character_)
 })
 
-test_that("multi-recipient extraction uses the first recipient", {
+test_that("a multi-recipient mailto has no host; each recipient is a row", {
   ga <- list(scheme_acceptance = "general", url_standard = "rfc3986")
   u <- "mailto:a@example.com,b@other.org"
-  expect_identical(do.call(get_host, c(list(u), ga)), "example.com")
-  expect_identical(do.call(get_user, c(list(u), ga)), "a")
+  expect_identical(do.call(get_host, c(list(u), ga)), NA_character_)
+  expect_identical(do.call(get_user, c(list(u), ga)), NA_character_)
+  r <- get_mailto_recipients(u, scheme_acceptance = "general")
+  expect_identical(r$mailto_local_part_raw, c("a", "b"))
+  expect_identical(r$mailto_domain_raw, c("example.com", "other.org"))
+})
+
+test_that("mailto_domain_raw is each domain as written, NA with the local", {
+  # Raw like mailto_local_part_raw: no percent-decoding, any RHS form.
+  doms <- c("b.com", "b%C3%BCcher.de", "%5Ba,b%5D", "[192.168.0.1]",
+    "evil.com%00.good.com", "mail.example.co.uk")
+  r <- get_mailto_recipients(paste0("mailto:jane@", doms),
+    scheme_acceptance = "general")
+  expect_identical(r$mailto_domain_raw, doms)
+  expect_identical(r$mailto_domain_form[c(1L, 2L, 3L, 5L)],
+    c("ascii-dot-atom-text", "idna2008-domain", "bracketed-domain", "invalid"))
+
+  # Under "whatwg" it is the parsed path's spelling, as for the local part.
+  w <- get_mailto_recipients(c("mailto:a@b\u00fccher.de", "mailto:a@b\t.de"),
+    url_standard = "whatwg", scheme_acceptance = "general")
+  expect_identical(w$mailto_domain_raw, c("b%C3%BCcher.de", "b.de"))
+
+  # No single structural @: NA, exactly where the local part is NA.
+  n <- get_mailto_recipients(c("mailto:nobody", "mailto:user%40example.com"),
+    scheme_acceptance = "general")
+  expect_identical(n$mailto_domain_raw, c(NA_character_, NA))
+  expect_identical(is.na(n$mailto_domain_raw), is.na(n$mailto_local_part_raw))
 })
 
 test_that("extraction is a strict no-op under the default web acceptance", {

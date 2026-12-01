@@ -130,9 +130,9 @@ test_that("opaque scheme payload is carried verbatim under whatwg general", {
   # T1 (RURL-glphqenm): a non-special no-`//` scheme is a WHATWG OPAQUE PATH, so
   # the parse table presents NO authority -- the `@` never re-triggers authority
   # parsing -- while the opaque payload is carried verbatim in path and
-  # clean_url. ADR 0012 D7's recipient decomposition still reaches users through
-  # the get_*() accessors (pinned in test-email-diagnostics.R and in the
-  # divergence test below); it is just no longer presented as a parse column.
+  # clean_url. The get_*() accessors agree since RUL-037 (RURL-ezzhzoyf),
+  # which withdrew ADR 0012 D7's recipient decomposition (pinned in
+  # test-email-diagnostics.R and in the agreement test below).
   expect_identical(d$host, NA_character_)
   expect_identical(d$user, NA_character_)
   expect_identical(d$path, "a@b.com")
@@ -169,29 +169,32 @@ test_that("opaque tails carry @/:/?/# verbatim as path under whatwg general", {
   expect_identical(d$fragment, c(NA, NA, NA, NA, "frag"))
 })
 
-test_that("mailto parse columns and the D7 accessors diverge by design", {
-  # The deliberate split T1 introduced, pinned from both sides so neither can
-  # drift silently: the parse TABLE is WHATWG-conformant (an opaque path has no
-  # authority), while the ACCESSORS keep ADR 0012 D7's recipient decomposition,
-  # resolved through the same PSL/presentation branches a web host takes.
+test_that("mailto parse columns and the accessors agree: no host", {
+  # An opaque path has no authority (WHATWG URL Standard, opaque path state;
+  # RFC 3986 section 3). T1 made the parse table say so; RURL-ezzhzoyf
+  # withdrew ADR 0012 D7's recipient decomposition from the accessors, so
+  # they now say so too, under both standards.
   u <- "mailto:jane@sub.example.co.uk"
-  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
+  for (std in c("whatwg", "rfc3986")) {
+    args <- list(url_standard = std, scheme_acceptance = "general")
 
-  d <- do.call(safe_parse_urls, c(list(u), args))
-  expect_identical(d$host, NA_character_)
-  expect_identical(d$user, NA_character_)
-  expect_identical(d$domain, NA_character_)
+    d <- do.call(safe_parse_urls, c(list(u), args))
+    expect_identical(d$host, NA_character_)
+    expect_identical(d$user, NA_character_)
+    expect_identical(d$domain, NA_character_)
 
-  # The scalar surface masks identically to the vector one.
-  s <- do.call(safe_parse_url, c(list(u), args))
-  expect_identical(s$host, NA_character_)
-  expect_identical(s$domain, NA_character_)
+    # The scalar surface agrees with the vector one.
+    s <- do.call(safe_parse_url, c(list(u), args))
+    expect_identical(s$host, NA_character_)
+    expect_identical(s$domain, NA_character_)
 
-  expect_identical(do.call(get_host, c(list(u), args)), "sub.example.co.uk")
-  expect_identical(do.call(get_domain, c(list(u), args)), "example.co.uk")
-  expect_identical(do.call(get_tld, c(list(u), args)), "co.uk")
-  expect_identical(do.call(get_subdomain, c(list(u), args)), "sub")
-  expect_identical(do.call(get_user, c(list(u), args)), "jane")
+    expect_identical(do.call(get_host, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_domain, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_tld, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_subdomain, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_user, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_host_type, c(list(u), args)), "missing")
+  }
 })
 
 test_that("a mailto: with a real // authority keeps the host it parsed", {
@@ -223,11 +226,12 @@ test_that("a mailto: with a real // authority keeps the host it parsed", {
   expect_identical(s$host, "example.com")
   expect_identical(s$port, 8080L)
 
-  # D7 still reaches users for the opaque form -- this narrows the recipient
-  # rule, it does not retire it.
+  # The accessors agree: the `//` form has a host, the opaque form has none
+  # (RURL-ezzhzoyf).
   expect_identical(
-    do.call(get_host, c(list("mailto:jane@sub.example.co.uk"), args)),
-    "sub.example.co.uk"
+    do.call(get_host, c(list(c("mailto://example.com:8080/pathname",
+                               "mailto:jane@sub.example.co.uk")), args)),
+    c("example.com", NA_character_)
   )
 })
 
@@ -453,8 +457,8 @@ test_that("the scheme-less host:port form is still read as host:port", {
 
 test_that("opaque and non-special hosts get no domain/tld and no punycode", {
   # A genuinely opaque / non-special reg-name host is NOT asserted to be a DNS
-  # name (ADR 0012 D2): no PSL derivation, no punycode. (mailto is the explicit
-  # D7 carve-out and is covered in test-email-diagnostics.R.)
+  # name (ADR 0012 D2): no PSL derivation, no punycode. (mailto was the D7
+  # carve-out until RUL-037 withdrew it; test-email-diagnostics.R pins that.)
   d <- safe_parse_urls(
     "foo://host.example/x",
     scheme_acceptance = "general", url_standard = "whatwg"
