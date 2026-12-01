@@ -371,15 +371,18 @@ test_that("isolated check_hyphens covers leading/trailing/position-3-4 rules", {
 # labels, so a release that changes the behavior without the bump fails here.
 # Development punycoder after PUNY-nqbqcgow also keeps non-LDH ASCII in an
 # `xn--` basic part under `use_std3 = FALSE` and bumps the profile to `-v4`,
-# which is `-v3` plus that behavior. The witness below is checked first, so the
-# token must agree with it too: a `-v4` build returns the witness unchanged,
-# while the 1.3.0.9000 build on the default library (`-v3`) returns NA for it
-# (measured 2026-11-17).
+# which is `-v3` plus that behavior. The witnesses below are checked newest
+# first, so the token must agree with each: a `-v4` build returns the `-v4`
+# witness unchanged, while the 1.3.0.9000 build on the default library (`-v3`)
+# returns NA for it (measured 2026-11-17).
 # Development punycoder after PUNY-pcjmitrh caps the encoder at the decoder's
 # 1024-octet label limit under `verify_dns_length = FALSE` and bumps the
 # profile to `-v5`, which is `-v4` plus that cap. Its witness is a label whose
 # A-label is 1025 octets (U+00E9 then 1016 "a"): `-v5` returns NA for it, and
-# `-v4` and earlier encode it (RURL-jvhrzwvx).
+# one "a" shorter it encodes the 1024-octet A-label. Measured 2026-12-01: the
+# default-library 1.3.0.9000 build (`-v3`) and origin/main 7e8ee52 (`-v4`)
+# encode the 1025-octet witness; fix/PUNY-pcjmitrh-encoder-cap (`-v5`) returns
+# NA for it (RURL-jvhrzwvx).
 
 test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
   info <- punycoder::normalization_profile_info()
@@ -399,6 +402,19 @@ test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
     paste0("\u00e9", strrep("a", 1016L)), check_hyphens = FALSE,
     use_std3 = FALSE, verify_dns_length = FALSE
   ))
+  if (capped) {
+    # The cap is at 1024 octets, counted with the `xn--` prefix: one "a"
+    # shorter still encodes.
+    at_cap <- punycoder::host_normalize(
+      paste0("\u00e9", strrep("a", 1015L)), check_hyphens = FALSE,
+      use_std3 = FALSE, verify_dns_length = FALSE
+    )
+    expect_false(is.na(at_cap))
+    expect_identical(nchar(at_cap, type = "bytes"), 1024L)
+  }
+  expect_true(!capped || kept_witness,
+    info = "a -v5 build must include the -v4 behavior"
+  )
   expected <- if (kept_witness && capped) {
     list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v5")
   } else if (kept_witness) {
