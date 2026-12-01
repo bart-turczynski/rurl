@@ -256,21 +256,25 @@ non-special schemes, including opaque-path ones such as `mailto:`, `data:` and
 
 ```{r acceptance}
 # Rejected by the default "web" allowlist ...
-get_host("mailto:jane@example.com", url_standard = "whatwg")
+get_path("mailto:jane@example.com", url_standard = "whatwg")
 
 # ... parsed under "general".
-get_host("mailto:jane@example.com", url_standard = "whatwg",
+get_path("mailto:jane@example.com", url_standard = "whatwg",
          scheme_acceptance = "general")
 ```
 
 A `mailto:` URL is a WHATWG **opaque path**, which by definition has no
-authority, so the parse result reports none — the recipient stays in `path`. The
-accessor above is doing something different and deliberate: extracting the
-web-y facts *about* an address. The two answers are allowed to differ.
+authority, so the parse result and the host accessors (`get_host()`,
+`get_user()`, `get_domain()`) report none: the recipient stays in `path`. To
+read the address itself, each recipient's local part and domain, use
+`get_mailto_recipients()`.
 
 ```{r opaque}
 safe_parse_urls("mailto:jane@example.com", url_standard = "whatwg",
                 scheme_acceptance = "general")[, c("host", "user", "path")]
+
+get_mailto_recipients("mailto:jane@example.com")[
+  , c("mailto_local_part_raw", "mailto_domain_raw")]
 ```
 
 ## Conformance posture

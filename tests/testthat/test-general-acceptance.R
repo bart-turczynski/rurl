@@ -130,9 +130,9 @@ test_that("opaque scheme payload is carried verbatim under whatwg general", {
   # T1 (RURL-glphqenm): a non-special no-`//` scheme is a WHATWG OPAQUE PATH, so
   # the parse table presents NO authority -- the `@` never re-triggers authority
   # parsing -- while the opaque payload is carried verbatim in path and
-  # clean_url. ADR 0012 D7's recipient decomposition still reaches users through
-  # the get_*() accessors (pinned in test-email-diagnostics.R and in the
-  # divergence test below); it is just no longer presented as a parse column.
+  # clean_url. The get_*() accessors agree since RUL-037 (RURL-ezzhzoyf),
+  # which withdrew ADR 0012 D7's recipient decomposition (pinned in
+  # test-email-diagnostics.R and in the agreement test below).
   expect_identical(d$host, NA_character_)
   expect_identical(d$user, NA_character_)
   expect_identical(d$path, "a@b.com")
@@ -457,8 +457,8 @@ test_that("the scheme-less host:port form is still read as host:port", {
 
 test_that("opaque and non-special hosts get no domain/tld and no punycode", {
   # A genuinely opaque / non-special reg-name host is NOT asserted to be a DNS
-  # name (ADR 0012 D2): no PSL derivation, no punycode. (mailto is the explicit
-  # D7 carve-out and is covered in test-email-diagnostics.R.)
+  # name (ADR 0012 D2): no PSL derivation, no punycode. (mailto was the D7
+  # carve-out until RUL-037 withdrew it; test-email-diagnostics.R pins that.)
   d <- safe_parse_urls(
     "foo://host.example/x",
     scheme_acceptance = "general", url_standard = "whatwg"
