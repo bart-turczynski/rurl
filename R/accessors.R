@@ -591,18 +591,11 @@ get_scheme <- function(url, protocol_handling = "keep",
 #'
 #' Extracts the host component of a URL.
 #'
-#' Under \code{scheme_acceptance = "general"} a \code{mailto:} URL's first
-#' recipient domain is returned, decomposed through the same PSL seam a web host
-#' uses, so \code{\link{get_domain}} / \code{\link{get_tld}} /
-#' \code{\link{get_subdomain}} work on it too (ADR 0012 D7). This deliberately
-#' diverges from \code{\link{safe_parse_url}}, whose \code{host} column is
-#' \code{NA} for a \code{mailto:} URL: a \code{mailto:} is a WHATWG opaque path
-#' and has no authority, so the recipient domain is surfaced here as extraction
-#' metadata rather than presented as a parsed authority. That domain is
-#' \code{NA} when it is not a domain-form right-hand side, when it does not
-#' percent-decode to valid UTF-8, or when it holds a null octet
-#' (\code{\%00}). Under the default \code{"web"} acceptance a \code{mailto:}
-#' URL is not parsed and this returns \code{NA}.
+#' A URL with no host gives \code{NA}. That includes a \code{mailto:} URL such
+#' as \code{mailto:jane@example.com}: a non-special scheme with no \code{//} is
+#' an opaque path (WHATWG URL Standard; RFC 3986 section 3), so it has no host,
+#' as \code{\link{safe_parse_url}}'s \code{host} column says. Read a
+#' recipient's domain with \code{\link{get_mailto_recipients}}.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -1185,30 +1178,18 @@ get_port <- function(url, protocol_handling = "keep",
 
 #' Get URL user names
 #'
-#' Extracts the user component of a URL. The value is not percent-decoded,
-#' except for a \code{mailto:} local-part (below).
+#' Extracts the user component of a URL. The value is not percent-decoded.
 #' Under \code{url_standard = "whatwg"} it carries the standard's
 #' percent-encoded spelling (WHATWG stores the username buffer encoded with the
 #' userinfo percent-encode set, so \code{"http://a^b@host/"} yields
 #' \code{"a\%5Eb"}); under \code{url_standard = "rfc3986"} it is the raw source
 #' spelling, exactly as written in the URL.
 #'
-#' Under \code{scheme_acceptance = "general"} the user of a \code{mailto:} URL's
-#' first recipient (its \code{addr-spec} local-part) is returned, mirroring how
-#' \code{\link{get_host}} / \code{\link{get_domain}} extract that recipient's
-#' domain (ADR 0012 D7). That local-part is percent-decoded, and it is
-#' \code{NA} when the decoded octets are not valid UTF-8 (RFC 6068 section 2)
-#' or hold a null octet (\code{\%00}, which an R string cannot hold), as the
-#' host is for such a domain. This is a limit of the decoded text, not a
-#' mailbox-syntax ruling: the value is not validated (\code{"a\%20b"} gives
-#' \code{"a b"}), and \code{\link{get_mailto_recipients}} reports each
-#' local-part's form and its as-written spelling. As with
-#' \code{\link{get_host}}, this deliberately diverges from
-#' \code{\link{safe_parse_url}}, whose
-#' \code{user} column is \code{NA} for a \code{mailto:} URL (an opaque path
-#' carries no authority).
-#' Under the default \code{"web"} acceptance a \code{mailto:} URL is not parsed
-#' and this returns \code{NA}.
+#' A URL with no authority gives \code{NA}. That includes a \code{mailto:} URL
+#' such as \code{mailto:jane@example.com}: it is an opaque path (WHATWG URL
+#' Standard; RFC 3986 section 3) and carries no userinfo, as
+#' \code{\link{safe_parse_url}}'s \code{user} column says. Read a recipient's
+#' local-part with \code{\link{get_mailto_recipients}}.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -1218,7 +1199,7 @@ get_port <- function(url, protocol_handling = "keep",
 #' @examples
 #' get_user("ftp://user:password@ftp.example.com/file.txt")
 #' get_user("mailto:jane@example.com",
-#'   scheme_acceptance = "general", url_standard = "rfc3986")
+#'   scheme_acceptance = "general", url_standard = "rfc3986") # NA: no authority
 get_user <- function(url, protocol_handling = "keep",
                      scheme_policy = c("infer", "require"),
                      scheme_acceptance = c("web", "general"),
@@ -1577,11 +1558,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'   reported only where the parse produced one with a host. A URL whose parse
 #'   has none (a WHATWG opaque path such as \code{mailto:a@x.de}; an RFC 3986
 #'   \code{path-rootless} or \code{path-absolute} path, with no authority)
-#'   reports none of them, even where \code{\link{get_user}} or
-#'   \code{\link{get_host}} return a
-#'   \code{mailto:} recipient's local part or domain (ADR 0012 D7): a
-#'   recipient's domain is not a URL host. \code{\link{get_mailto_recipients}}
-#'   judges recipients.
+#'   reports none of them: a \code{mailto:} recipient's domain is not a URL
+#'   host. \code{\link{get_mailto_recipients}} judges recipients.
 #'
 #'   Two WHATWG-generic facts gate on the \emph{interpreting standard}, not the
 #'   acceptance axis, so they are reported whenever \code{url_standard =

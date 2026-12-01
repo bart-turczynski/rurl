@@ -1,10 +1,11 @@
-# RURL-gndbrpam: the mailto first-recipient extraction behind get_user() /
-# get_host(). RFC 6068 section 2 has every non-ASCII character of a mailto URI
-# encoded as UTF-8 and then percent-encoded, so a recipient half whose decoded
-# octets are not valid UTF-8 is no addr-spec part: that half is NA, and no
-# undecodable octet leaves the parser (the RURL-otrpfhmq contract). Every case
-# runs under both standards that accept a general scheme, alone and between
-# good neighbors, under LC_CTYPE C and under a UTF-8 LC_CTYPE.
+# RURL-gndbrpam: get_user() / get_host() of a mailto URL never hand back an
+# undecodable octet (the RURL-otrpfhmq contract). They used to decompose the
+# first recipient (ADR 0012 D7); since RURL-ezzhzoyf a mailto URL has no host
+# or user under either standard (WHATWG URL Standard, opaque path state; RFC
+# 3986 section 3), so every case here is NA. The cases stay, under both
+# standards that accept a general scheme, alone and between neighbors, under
+# LC_CTYPE C and under a UTF-8 LC_CTYPE, so no input brings the old
+# extraction back.
 
 uu_standards <- c("rfc3986", "whatwg")
 
@@ -22,6 +23,9 @@ uu_in_ctype <- function(locale, code) {
   withr::with_locale(c(LC_CTYPE = locale), force(code))
 }
 
+# What uu_parts() gives for every mailto URL.
+uu_na <- list(user = NA_character_, host = NA_character_)
+
 # `url`'s solo user and host, after checking that they are the same in every
 # locale and standard, and that a batch with the neighbors keeps them and the
 # neighbors' own values.
@@ -36,8 +40,9 @@ uu_parts <- function(url) {
         host <- get_host(urls, url_standard = std,
                          scheme_acceptance = "general")
         label <- paste(url, loc, std)
-        expect_identical(user[c(1L, 3L)], c("one", "two"), label = label)
-        expect_identical(host[c(1L, 3L)], rep("good.example.com", 2L),
+        expect_identical(user[c(1L, 3L)], rep(NA_character_, 2L),
+                         label = label)
+        expect_identical(host[c(1L, 3L)], rep(NA_character_, 2L),
                          label = label)
         solo_user <- get_user(url, url_standard = std,
                               scheme_acceptance = "general")
@@ -56,51 +61,49 @@ uu_parts <- function(url) {
   vals[[1L]]
 }
 
-test_that("a plain recipient decomposes into user and host", {
+test_that("a plain recipient gives no user and no host", {
   expect_identical(uu_parts("mailto:jane@b.com"),
-                   list(user = "jane", host = "b.com"))
+                   uu_na)
 })
 
-test_that("a percent-encoded UTF-8 local part decodes", {
-  r <- uu_parts("mailto:a%C3%A9@b.com")
-  expect_identical(r, list(user = "aé", host = "b.com"))
-  expect_identical(Encoding(r$user), "UTF-8")
+test_that("a percent-encoded UTF-8 local part gives no user", {
+  expect_identical(uu_parts("mailto:a%C3%A9@b.com"), uu_na)
 })
 
-test_that("an empty local part is the empty user", {
-  expect_identical(uu_parts("mailto:@b.com"), list(user = "", host = "b.com"))
+test_that("an empty local part gives no user either", {
+  expect_identical(uu_parts("mailto:@b.com"), uu_na)
 })
 
-test_that("only the first recipient decomposes", {
+test_that("no recipient decomposes", {
   expect_identical(uu_parts("mailto:x@y.com,a%E9@b.com"),
-                   list(user = "x", host = "y.com"))
+                   uu_na)
 })
 
 test_that("an undecodable domain is the NA host", {
   for (u in c("mailto:a@b%E9.com", "mailto:a@b%C3.com")) {
-    expect_identical(uu_parts(u), list(user = "a", host = NA_character_),
+    expect_identical(uu_parts(u), uu_na,
                      label = u)
   }
 })
 
-# --- The defect: get_user() handed back the raw octets ("a\xe9") -------------
+# --- The old defect: get_user() handed back the raw octets ("a\xe9") ---------
 
 test_that("an undecodable local part is the NA user", {
   for (u in c("mailto:a%E9@b.com", "mailto:a%C3@b.com",
               "mailto:%22a%E9%22@b.com", "mailto:a%E9@b.com?subject=hi")) {
-    expect_identical(uu_parts(u), list(user = NA_character_, host = "b.com"),
+    expect_identical(uu_parts(u), uu_na,
                      label = u)
   }
 })
 
 test_that("both halves undecodable is NA user and NA host", {
   expect_identical(uu_parts("mailto:a%E9@b%E9.com"),
-                   list(user = NA_character_, host = NA_character_))
+                   uu_na)
 })
 
 test_that("an undecodable first recipient is the NA user, later ones aside", {
   expect_identical(uu_parts("mailto:a%E9@b.com,c@d.com"),
-                   list(user = NA_character_, host = "b.com"))
+                   uu_na)
 })
 
 test_that("get_userinfo() is NA for an undecodable local part too", {

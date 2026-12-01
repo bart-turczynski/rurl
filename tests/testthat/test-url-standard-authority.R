@@ -622,16 +622,21 @@ test_that("the RFC 8089 file: overlay keeps its userinfo UNDIVIDED", {
   expect_false(grepl("%3A", res$user, fixed = TRUE))
 })
 
-test_that("a mailto: user stays a recipient local-part, not a userinfo", {
+test_that("a mailto: has no user, in the record or the accessor", {
   # mailto is an opaque path: no authority, so the general parser leaves its
-  # userinfo NA and the split mask is FALSE. safe_parse_url()'s user column is
-  # NA for mailto (the D7 recipient extraction is an accessor-level
-  # divergence), and no userinfo encode set may reach it.
+  # userinfo NA and the split mask is FALSE, and no userinfo encode set may
+  # reach it. get_user() agrees since RURL-ezzhzoyf.
   res <- safe_parse_urls("mailto:jane@example.com",
     scheme_acceptance = "general", url_standard = "whatwg"
   )
   expect_identical(res$user, NA_character_)
   expect_identical(res$password, NA_character_)
+  expect_identical(
+    get_user("mailto:jane@example.com",
+      scheme_acceptance = "general", url_standard = "whatwg"
+    ),
+    NA_character_
+  )
 })
 
 test_that("the web route's credentials are unchanged", {

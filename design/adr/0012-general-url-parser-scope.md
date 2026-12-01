@@ -550,7 +550,7 @@ conflict behavior. If an explicit argument overrides a profile, the inspector
 labels the resolved result `customized = TRUE`; rurl does not continue claiming
 that the result exactly matches the named profile.
 
-### D7 — mailto recipient parts are exposed through the standard accessors
+### D7 — mailto recipient parts are exposed through the standard accessors (superseded by RURL-ezzhzoyf, 2026-12-01; see the last amendment)
 
 An email address contains web-y structure: the `addr-spec` right-hand side is a
 domain, and the left is the user. Rather than mint `mailto`/email-specific
@@ -1047,3 +1047,38 @@ caller can collect diagnostic facts from it.
 - **The stale `rurl_deviation` cells** in `external-url-vectors.csv` are
   cleared in a separate re-baselining change, not with the parser change
   (`design/oracle-fixtures.md`).
+
+## Amendment (2026-12-01): a `mailto:` URL has no host; D7 is superseded
+
+*Added RURL-ezzhzoyf, 2026-12-01. Appended so no line citation into this file
+moves. D7, its T1 amendment (RURL-glphqenm) and its "Deliberate carve-out of
+D2" stay as written as the record of what was decided then; this section
+supersedes them under both `url_standard` values.*
+
+**Owner ruling (2026-12-01), RUL-037.** Under `scheme_acceptance = "general"`
+and both `"whatwg"` and `"rfc3986"`, `get_host()`, `get_user()`,
+`get_userinfo()`, `get_domain()`, `get_tld()` and `get_subdomain()` give `NA`
+for a `mailto:` URL with no `//`, and `get_host_type()` gives `"missing"`,
+exactly as for any other URL without a host (`foo:a@b.com`). The accessors
+now agree with the parse record, so `safe_parse_url`(mailto)`$host` and
+`get_host`(mailto) no longer diverge.
+
+- **Basis.** WHATWG URL Standard: "A URL's host is null or a host", and a
+  non-special scheme not followed by `/` goes to the opaque path state, which
+  sets no host. RFC 3986 section 3: an authority exists only after `//`.
+  ADR 0020 D5 holds a component accessor to the selected standard, so D7's
+  recipient domain, presented as the URL's host, was a behavior that names a
+  component the URL does not have (standards-literal audit finding 11).
+  Rejected: keeping it as documented extraction metadata, a standing
+  exception to ADR 0020 D5.
+- **Where it binds.** Stage A no longer installs the first recipient into
+  `raw_host` / `raw_user`, and no `mailto:` host reaches the PSL seam, so D2's
+  mask holds for every general-routed host without exception. The parse-table
+  mask T1 added (`.mask_opaque_authority()`) had nothing left to mask and is
+  removed. `clean_url`, serialization and `get_url_diagnostics()` do not move:
+  they already read the general re-parse, which has no host here.
+  `mailto://host/p` carries a real authority and keeps its host.
+- **Where the recipient is read.** `get_mailto_recipients()`, one row per
+  positional recipient. It gains `mailto_domain_raw`, the domain as written
+  in the path, beside `mailto_local_part_raw` and on the same terms, so a
+  recipient's domain stays readable after the accessors stop returning it.

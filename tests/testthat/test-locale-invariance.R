@@ -633,16 +633,12 @@ test_that("every encoding mark survives a batch, not just the tolerated ones", {
   }
 })
 
-test_that("the opaque-authority mask is guarded too, and it is a conjunction", {
-  # The funnel guard in ._parse_urls_cached() does NOT cover this:
-  # .mask_opaque_authority() reads the input vector itself, and arms only when
-  # some row is `mailto:` under scheme_acceptance = "general". Deleting the
-  # second .neutralize_bytes_input() call in safe_parse_urls() makes precisely
-  # this expectation throw again while everything above stays green.
-  #
-  # It also fires on safe_parse_urls() but NOT on get_host(), so both are
-  # asserted -- the accessor is the shape that would have scored a
-  # funnel-only fix as complete.
+test_that("a mailto row beside a bytes row parses, a conjunction", {
+  # A `mailto:` row AND a bytes row under scheme_acceptance = "general" once
+  # threw out of safe_parse_urls() through a parse-table mask that read the
+  # input vector beside the funnel. RURL-ezzhzoyf removed that mask, but the
+  # batch stays pinned on both surfaces: a sibling reader that skips the input
+  # boundary would throw here again.
   batch <- c("mailto:a@b.com", bytes_marked, "mailto://ex.com:8080/p")
   expect_no_error(
     df <- safe_parse_urls(batch, scheme_acceptance = "general",
@@ -653,7 +649,8 @@ test_that("the opaque-authority mask is guarded too, and it is a conjunction", {
     h <- get_host(batch, scheme_acceptance = "general",
       url_standard = "whatwg")
   )
-  expect_identical(h, c("b.com", NA, "ex.com"))
+  # The opaque mailto has no host (RURL-ezzhzoyf); the `//` one keeps its own.
+  expect_identical(h, c(NA, NA, "ex.com"))
 })
 
 test_that("the bytes echo comes back untouched in original_url", {

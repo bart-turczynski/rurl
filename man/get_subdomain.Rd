@@ -137,11 +137,9 @@ A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
 authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing. To decompose a \verb{mailto:} recipient, use
-the accessors (\code{get_host()} / \code{get_domain()} / \code{get_user()}, ADR 0012 D7)
-or \code{get_mailto_recipients()}; those deliberately return a recipient's
-parts where this table presents \code{NA}, because a recipient domain is
-extraction metadata, not the URL's authority.}
+re-triggers authority parsing, and the accessors (\code{get_host()},
+\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
+recipient, use \code{get_mailto_recipients()}.}
 }
 Note that \verb{file:} is admitted under \emph{both} values, including the default.
 A \verb{file:} URL denotes local-filesystem access, and one with a non-empty

@@ -157,11 +157,9 @@ A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
 authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing. To decompose a \verb{mailto:} recipient, use
-the accessors (\code{get_host()} / \code{get_domain()} / \code{get_user()}, ADR 0012 D7)
-or \code{get_mailto_recipients()}; those deliberately return a recipient's
-parts where this table presents \code{NA}, because a recipient domain is
-extraction metadata, not the URL's authority.}
+re-triggers authority parsing, and the accessors (\code{get_host()},
+\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
+recipient, use \code{get_mailto_recipients()}.}
 }
 Note that \verb{file:} is admitted under \emph{both} values, including the default.
 A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
@@ -213,18 +211,11 @@ A character vector of URL hosts.
 Extracts the host component of a URL.
 }
 \details{
-Under \code{scheme_acceptance = "general"} a \code{mailto:} URL's first
-recipient domain is returned, decomposed through the same PSL seam a web host
-uses, so \code{\link{get_domain}} / \code{\link{get_tld}} /
-\code{\link{get_subdomain}} work on it too (ADR 0012 D7). This deliberately
-diverges from \code{\link{safe_parse_url}}, whose \code{host} column is
-\code{NA} for a \code{mailto:} URL: a \code{mailto:} is a WHATWG opaque path
-and has no authority, so the recipient domain is surfaced here as extraction
-metadata rather than presented as a parsed authority. That domain is
-\code{NA} when it is not a domain-form right-hand side, when it does not
-percent-decode to valid UTF-8, or when it holds a null octet
-(\code{\%00}). Under the default \code{"web"} acceptance a \code{mailto:}
-URL is not parsed and this returns \code{NA}.
+A URL with no host gives \code{NA}. That includes a \code{mailto:} URL such
+as \code{mailto:jane@example.com}: a non-special scheme with no \code{//} is
+an opaque path (WHATWG URL Standard; RFC 3986 section 3), so it has no host,
+as \code{\link{safe_parse_url}}'s \code{host} column says. Read a
+recipient's domain with \code{\link{get_mailto_recipients}}.
 }
 \examples{
 get_host("http://sub.example.com:8080")

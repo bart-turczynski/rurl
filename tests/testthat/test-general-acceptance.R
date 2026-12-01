@@ -169,29 +169,32 @@ test_that("opaque tails carry @/:/?/# verbatim as path under whatwg general", {
   expect_identical(d$fragment, c(NA, NA, NA, NA, "frag"))
 })
 
-test_that("mailto parse columns and the D7 accessors diverge by design", {
-  # The deliberate split T1 introduced, pinned from both sides so neither can
-  # drift silently: the parse TABLE is WHATWG-conformant (an opaque path has no
-  # authority), while the ACCESSORS keep ADR 0012 D7's recipient decomposition,
-  # resolved through the same PSL/presentation branches a web host takes.
+test_that("mailto parse columns and the accessors agree: no host", {
+  # An opaque path has no authority (WHATWG URL Standard, opaque path state;
+  # RFC 3986 section 3). T1 made the parse table say so; RURL-ezzhzoyf
+  # withdrew ADR 0012 D7's recipient decomposition from the accessors, so
+  # they now say so too, under both standards.
   u <- "mailto:jane@sub.example.co.uk"
-  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
+  for (std in c("whatwg", "rfc3986")) {
+    args <- list(url_standard = std, scheme_acceptance = "general")
 
-  d <- do.call(safe_parse_urls, c(list(u), args))
-  expect_identical(d$host, NA_character_)
-  expect_identical(d$user, NA_character_)
-  expect_identical(d$domain, NA_character_)
+    d <- do.call(safe_parse_urls, c(list(u), args))
+    expect_identical(d$host, NA_character_)
+    expect_identical(d$user, NA_character_)
+    expect_identical(d$domain, NA_character_)
 
-  # The scalar surface masks identically to the vector one.
-  s <- do.call(safe_parse_url, c(list(u), args))
-  expect_identical(s$host, NA_character_)
-  expect_identical(s$domain, NA_character_)
+    # The scalar surface agrees with the vector one.
+    s <- do.call(safe_parse_url, c(list(u), args))
+    expect_identical(s$host, NA_character_)
+    expect_identical(s$domain, NA_character_)
 
-  expect_identical(do.call(get_host, c(list(u), args)), "sub.example.co.uk")
-  expect_identical(do.call(get_domain, c(list(u), args)), "example.co.uk")
-  expect_identical(do.call(get_tld, c(list(u), args)), "co.uk")
-  expect_identical(do.call(get_subdomain, c(list(u), args)), "sub")
-  expect_identical(do.call(get_user, c(list(u), args)), "jane")
+    expect_identical(do.call(get_host, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_domain, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_tld, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_subdomain, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_user, c(list(u), args)), NA_character_)
+    expect_identical(do.call(get_host_type, c(list(u), args)), "missing")
+  }
 })
 
 test_that("a mailto: with a real // authority keeps the host it parsed", {
@@ -223,11 +226,12 @@ test_that("a mailto: with a real // authority keeps the host it parsed", {
   expect_identical(s$host, "example.com")
   expect_identical(s$port, 8080L)
 
-  # D7 still reaches users for the opaque form -- this narrows the recipient
-  # rule, it does not retire it.
+  # The accessors agree: the `//` form has a host, the opaque form has none
+  # (RURL-ezzhzoyf).
   expect_identical(
-    do.call(get_host, c(list("mailto:jane@sub.example.co.uk"), args)),
-    "sub.example.co.uk"
+    do.call(get_host, c(list(c("mailto://example.com:8080/pathname",
+                               "mailto:jane@sub.example.co.uk")), args)),
+    c("example.com", NA_character_)
   )
 })
 

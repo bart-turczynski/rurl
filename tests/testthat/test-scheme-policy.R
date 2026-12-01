@@ -177,13 +177,13 @@ test_that("the parse record's authority facts are pinned (whatwg)", {
     c(NA, NA, NA, "host", "host", "example.com", "example.com", "host", NA)
   )
   expect_identical(p$path[1:3], c("someone@example.com", "alert(1)", "bar"))
-  # get_host() on a mailto: is ADR 0012 D7 recipient-extraction metadata, not
-  # an authority parse; it deliberately diverges from the parse record's host.
+  # get_host() agrees with the parse record: a mailto: has no host
+  # (RURL-ezzhzoyf; it used to give the ADR 0012 D7 recipient domain).
   expect_identical(
     get_host("mailto:someone@example.com",
       url_standard = "whatwg", scheme_acceptance = "general"
     ),
-    "example.com"
+    NA_character_
   )
   expect_true(is.na(get_host("foo:bar@baz",
     url_standard = "whatwg", scheme_acceptance = "general"
