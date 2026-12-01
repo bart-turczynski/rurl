@@ -375,6 +375,11 @@ test_that("isolated check_hyphens covers leading/trailing/position-3-4 rules", {
 # token must agree with it too: a `-v4` build returns the witness unchanged,
 # while the 1.3.0.9000 build on the default library (`-v3`) returns NA for it
 # (measured 2026-11-17).
+# Development punycoder after PUNY-pcjmitrh caps the encoder at the decoder's
+# 1024-octet label limit under `verify_dns_length = FALSE` and bumps the
+# profile to `-v5`, which is `-v4` plus that cap. Its witness is a label whose
+# A-label is 1025 octets (U+00E9 then 1016 "a"): `-v5` returns NA for it, and
+# `-v4` and earlier encode it (RURL-jvhrzwvx).
 
 test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
   info <- punycoder::normalization_profile_info()
@@ -390,7 +395,13 @@ test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
     "a..com", check_hyphens = FALSE, use_std3 = FALSE,
     verify_dns_length = FALSE
   ))
-  expected <- if (kept_witness) {
+  capped <- is.na(punycoder::host_normalize(
+    paste0("\u00e9", strrep("a", 1016L)), check_hyphens = FALSE,
+    use_std3 = FALSE, verify_dns_length = FALSE
+  ))
+  expected <- if (kept_witness && capped) {
+    list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v5")
+  } else if (kept_witness) {
     list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v4")
   } else if (keeps) {
     list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v3")
