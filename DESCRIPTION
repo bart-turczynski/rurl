@@ -64,7 +64,7 @@ Suggests:
     rmarkdown,
     withr,
     pkgdown,
-    oysteR,
+    httr2,
     rosv,
     jsonlite
 Config/testthat/edition: 3

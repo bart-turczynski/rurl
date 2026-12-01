@@ -258,9 +258,10 @@ oss_index_warn_drift <- function(found, rows, today = Sys.Date()) {
   invisible(NULL)
 }
 
-# Flatten an oysteR::audit_description() result to one row per reported
-# advisory. The `vulnerabilities` column is a list of per-package lists, empty
-# for a clean package, so the zero-advisory case has to survive unlist().
+# Flatten a guide_audit_description() result (helper-guide.R; the shape
+# oysteR::audit_description() returned) to one row per reported advisory.
+# The `vulnerabilities` column is a list of per-package lists, empty for a
+# clean package, so the zero-advisory case has to survive unlist().
 oss_index_reported <- function(audit) {
   ids <- lapply(audit$vulnerabilities, function(v) {
     if (length(v) == 0) {

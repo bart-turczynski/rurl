@@ -80,7 +80,7 @@ exclude_tests:
   - path: tests/testthat/test-osv.R
     why: queries osv.dev over the network; the osv-audit job runs it in T2
   - path: tests/testthat/test-security.R
-    why: queries Sonatype OSS Index with credentials the gate does not have; the security-audit job runs it in T2
+    why: queries Sonatype Guide (the OSS Index compatibility endpoint) with credentials the gate does not have; the security-audit job runs it in T2
 
 # Every skip R CMD check's test run may report; any other fails the gate.
 # Each reads the source tree, which an installed-package check lacks; the

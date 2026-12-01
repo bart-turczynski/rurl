@@ -105,7 +105,7 @@ repository:
           push from .github/workflows/osv-audit.yml until the GitHub account
           was suspended; it is now run on demand by the maintainer, and `ci`
           is reported false rather than claim automation that cannot fire.
-      - name: oysteR (Sonatype OSS Index)
+      - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
           - default
@@ -115,8 +115,11 @@ repository:
           release: false
         results: {}
         comment: |
-          Audit of declared dependencies against the Sonatype OSS Index. This
-          ran weekly and on push from .github/workflows/security-audit.yml
+          Audit of declared dependencies against Sonatype Guide's OSS Index
+          compatibility endpoint through tests/testthat/test-security.R, with
+          the small client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd:
+          oysteR 0.1.4 calls the OSS Index endpoint Sonatype retires on
+          2026-12-31). This ran weekly and on push from .github/workflows/security-audit.yml
           until the GitHub account was suspended; it is now run on demand by
           the maintainer, and `ci` is reported false rather than claim
           automation that cannot fire.
