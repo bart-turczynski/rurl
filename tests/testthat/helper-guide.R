@@ -244,6 +244,21 @@ guide_post <- function(body, user, token, url = guide_component_report_url) {
   list(status = httr2::resp_status(response), body = body)
 }
 
+# The CRAN index the closure is resolved against. available.packages() only
+# warns when a repository is unreachable and returns no rows, and the closure
+# would then shrink silently to the seed packages: a partial audit that still
+# passes. An empty index is therefore an error.
+guide_check_index <- function(db, repos) {
+  if (NROW(db) == 0L) {
+    stop(
+      "Could not read the CRAN package index from ",
+      toString(repos),
+      "; refusing to audit only the direct dependencies."
+    )
+  }
+  db
+}
+
 # Audit the hard dependencies of the package whose DESCRIPTION is in `dir`
 # against Sonatype Guide: the drop-in for oysteR::audit_description(). Returns
 # guide_parse_report()'s shape for every component, batch by batch.
@@ -257,7 +272,7 @@ guide_audit_description <- function(
   seed <- guide_description_packages(file.path(dir, "DESCRIPTION"), fields)
   components <- guide_dependency_closure(
     seed,
-    db = utils::available.packages(repos = repos)
+    db = guide_check_index(utils::available.packages(repos = repos), repos)
   )
   components$purl <- guide_purls(components$package, components$version)
   rows <- lapply(

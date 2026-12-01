@@ -155,6 +155,24 @@ test_that("the closure follows Depends, Imports, LinkingTo, not Suggests", {
   )
 })
 
+test_that("an empty CRAN index fails loudly instead of shrinking the audit", {
+  empty <- utils::available.packages(repos = character())
+  expect_error(
+    guide_check_index(empty, c(CRAN = "https://cran.example")),
+    "Could not read the CRAN package index from https://cran.example"
+  )
+  expect_error(
+    guide_check_index(NULL, "https://cran.example"),
+    "refusing to audit only the direct dependencies"
+  )
+  db <- matrix(
+    c("curl", "8.1.0"),
+    nrow = 1L,
+    dimnames = list("curl", c("Package", "Version"))
+  )
+  expect_identical(guide_check_index(db, "https://cran.example"), db)
+})
+
 test_that("installed versions are read from the library that would load", {
   expect_equal(
     guide_installed_version("testthat"),
