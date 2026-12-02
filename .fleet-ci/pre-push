@@ -36,7 +36,9 @@ shim is a marker line starting with STEM (the current MARK or an older
 one), one `exec` of .fleet-ci/pre-push, and nothing but the shebang and
 comments besides; pre-commit's hook is the one carrying its "File generated
 by pre-commit" header and its `hook-impl` call. Exit 0 when the push may go
-on, non-zero otherwise.
+on, non-zero otherwise. When the hooks folder lies outside this repository (a
+shared core.hooksPath), it first says so in one line; the exit status is
+unchanged.
 
 `--check-installed` is for a package's pre-commit guard. By the same
 classifier `--install` uses, it exits 0 when this checkout's hook is
@@ -45,7 +47,9 @@ pre-commit's executable generated hook with an executable pre-push.legacy
 that is one (migration mode). An older shim passes with a one-line note
 that `--install` replaces it. Otherwise it says which state it found and
 either that `--install` fixes it or, where `--install` would refuse, what
-to move away first, and exits 1 (2 outside a git repository). A local URL
+to move away first, and exits 1 (2 outside a git repository). When the hooks
+folder lies outside this repository it first says so in one line, as
+`--install` does, with the exit status unchanged. A local URL
 (below), given as URL or, without one, in PRE_COMMIT_REMOTE_URL, passes
 unchecked, as the hook would let that push through.
 
@@ -150,11 +154,84 @@ def install_blocker(path, legacy):
     return None
 
 
+def git_paths():
+    """(hooks folder, git common dir, toplevel) for this checkout, from one git
+    call that prints `--git-path hooks`, `--git-common-dir` and
+    `--show-toplevel` in that order. Inside .git and in a bare repository git
+    has no toplevel, so that call fails; it is then made again without it
+    (toplevel None). Outside a repository the hooks folder is None."""
+    out = git_out("rev-parse", "--git-path", "hooks", "--git-common-dir", "--show-toplevel")
+    if out is not None:
+        hooks, common, top = out.split("\n")
+        return hooks, common, top
+    out = git_out("rev-parse", "--git-path", "hooks", "--git-common-dir")
+    if out is None:
+        return None, None, None
+    hooks, common = out.split("\n")
+    return hooks, common, None
+
+
+def inside(path, root):
+    """True when PATH is ROOT or lies under it, both realpaths. A plain
+    comparison first. A case-insensitive filesystem can spell one folder two
+    ways, and realpath keeps the spelling it was given, so then PATH's parents
+    are tried in turn: samefile compares inodes, so a parent matches only when
+    it is ROOT itself, and a respelling never matches on a case-sensitive
+    filesystem."""
+    try:
+        if os.path.commonpath([path, root]) == root:
+            return True
+    except ValueError:
+        return False
+    parent = path
+    while True:
+        try:
+            if os.path.samefile(parent, root):
+                return True
+        except OSError:
+            pass
+        up = os.path.dirname(parent)
+        if up == parent:
+            return False
+        parent = up
+
+
+def outside_this_repository(hooks, common, top):
+    """True when HOOKS lies outside this repository: outside its git common
+    dir (a linked worktree's hooks live there) and outside its working tree.
+    HOOKS is as `--git-path` prints it, relative to the current directory."""
+    real = os.path.realpath(hooks)
+    if inside(real, os.path.realpath(common)):
+        return False
+    return top is None or not inside(real, os.path.realpath(top))
+
+
+def warn_if_shared(hooks, common, top):
+    """One line when HOOKS, this checkout's hooks folder, resolves outside this
+    repository. It warns only: the callers' exit codes stand. The setting is
+    named only when core.hooksPath is set; otherwise the folder is named and
+    the cause is taken to be a symlink."""
+    if not outside_this_repository(hooks, common, top):
+        return
+    folder = os.path.realpath(hooks)
+    if git_out("config", "--get", "core.hooksPath") is not None:
+        say("core.hooksPath is %s, outside this repository: any repository resolving there shares "
+            "this hook, and a push from one without .fleet-ci/ fails with \".fleet-ci/pre-push: not "
+            "found\". For this repository only: git config core.hooksPath <a folder inside it>, or "
+            "git config --unset core.hooksPath if it is set here." % folder)
+    else:
+        say("the hooks folder %s resolves outside this repository, for example through a symlink: "
+            "any repository resolving there shares this hook, and a push from one without .fleet-ci/ "
+            "fails with \".fleet-ci/pre-push: not found\". Replace the symlink with a real folder "
+            "inside this repository." % folder)
+
+
 def install():
-    hooks = git_out("rev-parse", "--git-path", "hooks")
+    hooks, common, top = git_paths()
     if hooks is None:
         say("not in a git repository")
         return 2
+    warn_if_shared(hooks, common, top)
     os.makedirs(hooks, exist_ok=True)
     path = os.path.join(hooks, "pre-push")
     legacy = path + ".legacy"
@@ -177,10 +254,11 @@ def install():
 def check_installed(url):
     if is_local_mirror(url):
         return 0
-    hooks = git_out("rev-parse", "--git-path", "hooks")
+    hooks, common, top = git_paths()
     if hooks is None:
         say("not in a git repository")
         return 2
+    warn_if_shared(hooks, common, top)
     path = os.path.join(hooks, "pre-push")
     legacy = path + ".legacy"
     kind, executable = classify(path)
