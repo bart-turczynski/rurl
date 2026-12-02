@@ -6,7 +6,9 @@
 # download cache at R_PKG_CACHE_DIR. It never sees a .git directory, an
 # untracked file or the maintainer's R library. Steps:
 #
-#   resolve  resolve the package's dependencies into /out/pkg.lock
+#   resolve  resolve the package's dependencies into /out/pkg.lock, with
+#            pak's include_linkingto on (a binary's LinkingTo packages too)
+#            and each git remote marked nocache
 #   docs     the docs tier: .fleet-ci.yml's docs_gates, then the pages job's
 #            destination rule and check_pkgdown()
 #   full     the full tier: locales, the dependency install from
@@ -14,14 +16,17 @@
 #            cheap gates, one R CMD check through fleet_check(), and, as
 #            t2-locale: one more check per `locale_legs` entry (default C
 #            when there are locale assertions) under LC_ALL=<leg>, the
-#            locale assertions against it
+#            locale assertions against it. The check and the legs run only
+#            when every docs and cheap gate passed; otherwise they are
+#            skipped, and status.json's `skipped` says so (what, and after
+#            which failed gates).
 #
 # It runs as the invoking user (docker run --user), not root.
 #
-# Every gate runs and its result is recorded in /out/status.json; bin/gate
-# reads that file and the check directory (/out/check) and decides. This
-# script exits 0 when it recorded a result, whatever the result, and non-zero
-# only when it could not run.
+# Every docs and cheap gate runs and its result is recorded in
+# /out/status.json; bin/gate reads that file and the check directory
+# (/out/check) and decides. This script exits 0 when it recorded a result,
+# whatever the result, and non-zero only when it could not run.
 
 args <- commandArgs(trailingOnly = TRUE)
 step <- if (length(args) == 1L) args[[1L]] else ""
@@ -73,9 +78,30 @@ if (step == "resolve") {
   # run library would never get it.
   empty <- tempfile("empty-lib-")
   dir.create(empty)
+  # pak's plan leaves a binary's LinkingTo packages out, and a check that
+  # walks the installed DESCRIPTIONs' Depends/Imports/LinkingTo then misses
+  # them. pak's include_linkingto config keeps them, with their version
+  # limits and no Suggests, so the closure is in pkg.lock, the pass stamp's
+  # key. An option, not PKG_INCLUDE_LINKINGTO: it stays in this R session
+  # and never reaches a gate's environment.
+  options(pkg.include_linkingto = TRUE)
   pak::lockfile_create(
     "deps::/src", lockfile = file.path(out, "pkg.lock"), lib = empty, dependencies = TRUE
   )
+  # pak's lockfile_install() drops a git remote's resolved sha, so it caches
+  # the package it builds from one under no sha and later takes any cached
+  # build of that package name, whatever its version or commit, from whichever
+  # repository's gate wrote it, for the pinned ref (SEOR-buvtscif). The
+  # nocache parameter on each git, github and gitlab entry makes pak fetch it
+  # at its RemoteSha, build it, and keep the build out of the shared cache.
+  lock <- jsonlite::read_json(file.path(out, "pkg.lock"), simplifyVector = FALSE)
+  for (i in seq_along(lock$packages)) {
+    if (isTRUE(lock$packages[[i]]$type %in% c("git", "github", "gitlab"))) {
+      lock$packages[[i]]$params$nocache <- "true"
+    }
+  }
+  jsonlite::write_json(lock, file.path(out, "pkg.lock"), auto_unbox = TRUE, pretty = TRUE,
+                       null = "null", digits = NA)
   say("dependencies resolved into ", file.path(out, "pkg.lock"))
   save_status()
   quit(status = 0L)
@@ -310,6 +336,100 @@ if (length(cfg$locales)) {
   Sys.setenv(LOCPATH = locpath)
 }
 
+# On variant fleet-r-idn2: punycoder rebuilt from source in the run library,
+# so its configure finds the image's libidn2, and asserted to report the
+# libidn2 backend; the dependency install takes Posit Package Manager's
+# binary, built without it (SEOR-vpihrxww). templates/r-package.yml's
+# .fleet-scripts idn2-punycoder has the same fleet_punycoder_libidn2(), which
+# its release legs run; bin/selftest checks the two are one function. It
+# takes the installed version's tarball from CRAN (the repository LIB's
+# binaries came from) without its __linux__/<codename>/ part, src/contrib then
+# Archive/, and builds it against LIB and R's own library, not the tooling
+# library. It stops, named, on punycoder missing from LIB, no CRAN, no such
+# tarball, a build that fails or warns, a changed version, an unchanged Built
+# field, or the fallback backend; options(warn) is restored either way. When
+# the package under check is punycoder itself, it skips: R CMD check builds
+# the tree from source on this image.
+fleet_punycoder_libidn2 <- function(lib, cran) {
+  self <- if (file.exists("DESCRIPTION")) read.dcf("DESCRIPTION", "Package")[[1L]] else NA_character_
+  if (identical(self, "punycoder")) {
+    cat("fleet-ci: the package under check is punycoder itself: R CMD check builds this tree from source",
+      "on the libidn2 image, so nothing is rebuilt and no backend is asserted here\n")
+    return(invisible(FALSE))
+  }
+  if (!nzchar(system.file(package = "punycoder", lib.loc = lib))) {
+    stop("fleet-ci: the fleet-r-idn2 variant is for the libidn2 backend of punycoder, but punycoder is not in ", lib, call. = FALSE)
+  }
+  if (!is.character(cran) || length(cran) != 1L || is.na(cran) || !nzchar(cran)) {
+    stop("fleet-ci: no CRAN entry in repos, so no repository to take the punycoder source from", call. = FALSE)
+  }
+  desc <- function() utils::packageDescription("punycoder", lib.loc = lib, fields = c("Version", "Built"))
+  before <- desc()
+  src <- paste0(sub("/$", "", sub("/__linux__/[^/]+/", "/", cran)), "/src/contrib")
+  file <- paste0("punycoder_", before$Version, ".tar.gz")
+  urls <- c(paste0(src, "/", file), paste0(src, "/Archive/punycoder/", file))
+  tarball <- file.path(tempfile("punycoder-src-"), file)
+  dir.create(dirname(tarball))
+  got <- NA_character_
+  for (u in urls) {
+    ok <- tryCatch(utils::download.file(u, tarball, quiet = TRUE, mode = "wb") == 0L,
+      warning = function(w) FALSE, error = function(e) FALSE)
+    if (isTRUE(ok) && isTRUE(file.size(tarball) > 0)) {
+      got <- u
+      break
+    }
+  }
+  if (is.na(got)) {
+    stop("fleet-ci: no source tarball of punycoder ", before$Version, " at ", paste(urls, collapse = " or "), call. = FALSE)
+  }
+  cat("fleet-ci: rebuilding punycoder ", before$Version, " from source (", got, ") so its configure finds libidn2\n", sep = "")
+  paths <- .libPaths()
+  on.exit(.libPaths(paths), add = TRUE)
+  .libPaths(lib)
+  warn <- options(warn = 2L)
+  on.exit(options(warn), add = TRUE)
+  tryCatch(utils::install.packages(tarball, lib = lib, repos = NULL, type = "source"),
+    error = function(e) stop("fleet-ci: building punycoder ", before$Version, " from ", got, " failed: ",
+      conditionMessage(e), call. = FALSE))
+  options(warn)
+  after <- desc()
+  if (!identical(after$Version, before$Version)) {
+    stop("fleet-ci: the source build is punycoder ", after$Version, ", not the installed ", before$Version, call. = FALSE)
+  }
+  if (identical(after$Built, before$Built)) {
+    stop("fleet-ci: punycoder was not rebuilt: its Built field is unchanged (", after$Built, ")", call. = FALSE)
+  }
+  ns <- loadNamespace("punycoder", lib.loc = lib)
+  info <- utils::getFromNamespace(".backend_info", ns)()
+  unloadNamespace(ns)
+  print(info)
+  if (!isTRUE(info$has_libidn2)) {
+    stop("fleet-ci: punycoder ", after$Version, " built from source has the fallback backend, not libidn2: ",
+      "the image lacks libidn2-dev or pkg-config", call. = FALSE)
+  }
+  cat("fleet-ci: punycoder ", after$Version, ", libidn2 backend\n", sep = "")
+  invisible(TRUE)
+}
+
+# The rebuild as a cheap gate, recorded like one: exit 1 when it stopped.
+# Nothing on any other variant. CRAN is the image's repository, the one the
+# resolve step's lockfile came from (the gate makes no frozen-snapshot move).
+punycoder_gate <- function(run_lib, variant) {
+  if (!identical(variant, "fleet-r-idn2")) return(invisible(TRUE))
+  cmd <- "punycoder rebuilt from source with the libidn2 backend (variant fleet-r-idn2)"
+  say("cheap: ", cmd)
+  t0 <- Sys.time()
+  res <- tryCatch(fleet_punycoder_libidn2(run_lib, unname(getOption("repos")["CRAN"])),
+                  error = function(e) e)
+  failed <- inherits(res, "error")
+  if (failed) say("cheap: ", conditionMessage(res))
+  status$gates[[length(status$gates) + 1L]] <<- list(
+    kind = "cheap", cmd = cmd, exit = if (failed) 1L else 0L,
+    seconds = round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 1)
+  )
+  invisible(!failed)
+}
+
 run_lib <- "/tmp/fleet-run-lib"
 dir.create(run_lib)
 # With the tooling library on the path pak would take its packages as
@@ -324,6 +444,9 @@ tools_paths <- .libPaths()
 pak::lockfile_install(file.path(out, "pkg.lock"), lib = run_lib, update = TRUE)
 .libPaths(tools_paths)
 say("dependencies installed into the private run library ", run_lib)
+# The docs and cheap phase: every gate in it runs, whatever the others report.
+phase_start <- length(status$gates)
+punycoder_gate(run_lib, cfg$variant)
 
 for (cmd in cfg$docs_gates) run_gate("docs", cmd, run_lib)
 if (any(file.exists(pkgdown_cfgs))) {
@@ -331,6 +454,27 @@ if (any(file.exists(pkgdown_cfgs))) {
   run_gate("docs", "Rscript -e 'pkgdown::check_pkgdown()'", run_lib)
 }
 for (cmd in cfg$cheap_gates) run_gate("cheap", cmd, run_lib)
+
+legs <- unlist(cfg$locale_legs)
+# Without `locale_legs` the assertions run where t2-locale runs them: one
+# LC_ALL=C leg with its own check, never against the main C.UTF-8 check.
+if (!length(legs) && length(cfg$locale_assertions)) legs <- "C"
+
+# When any docs or cheap gate failed, R CMD check and the locale legs are
+# skipped: the push is refused anyway, and they are the slow part. status.json
+# records what was skipped and after which gates, so bin/gate reports that
+# and not a check that "did not run".
+phase <- status$gates[seq_along(status$gates) > phase_start]
+failed <- vapply(Filter(function(g) g$exit != 0L, phase),
+                 function(g) paste0(g$kind, ": ", g$cmd), character(1))
+if (length(failed)) {
+  what <- c("R CMD check", if (length(legs)) paste0("locale legs ", paste(legs, collapse = ", ")))
+  status$skipped <- list(after = I(failed), what = I(what))
+  say(paste(what, collapse = " and "), " skipped: a docs or cheap gate failed (",
+      paste(failed, collapse = "; "), ")")
+  save_status()
+  quit(status = 0L)
+}
 
 manual <- isTRUE(cfg$manual)
 check_dir <- file.path(out, "check")
@@ -366,10 +510,6 @@ if (inherits(res, "error")) {
 }
 status$check <- check
 
-legs <- unlist(cfg$locale_legs)
-# Without `locale_legs` the assertions run where t2-locale runs them: one
-# LC_ALL=C leg with its own check, never against the main C.UTF-8 check.
-if (!length(legs) && length(cfg$locale_assertions)) legs <- "C"
 if (length(legs)) {
   # As t2-locale does: one check per leg under LC_ALL=<leg>, into its own
   # directory, then every locale assertion against that leg's .Rcheck, with

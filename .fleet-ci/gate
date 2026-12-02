@@ -38,6 +38,9 @@ What one run does, in order:
     .fleet-ci/images, with NOT_CRAN=true, both incoming checks off and the
     pak download cache volume for that R version, architecture and variant,
     held under a lock;
+  - full tier: runs every docs and cheap gate, and R CMD check and the
+    locale legs only when they all passed (status.json's `skipped` says
+    when they did not);
   - fails on any failed gate, a check without a `Status:` line or with a
     non-zero exit, an ERROR or WARNING, a NOTE no allowed_notes entry
     matches (when .fleet-ci.yml sets allowed_notes), a missing testthat
@@ -644,6 +647,17 @@ def verify_check(out, config, has_testthat=True):
         if g.get("exit") != 0:
             problems.append("%s gate failed (exit %s): %s" % (g.get("kind"), g.get("exit"), g.get("cmd")))
     if status.get("step") != "full":
+        return problems
+    skipped = status.get("skipped")
+    if skipped:
+        # gate-run.R stopped after its docs and cheap gates: no check, no legs.
+        what = skipped.get("what") if isinstance(skipped, dict) else None
+        what = [what] if isinstance(what, str) else list(what or ["R CMD check"])
+        failed = len(problems)
+        problems.append("%s skipped: the full tier stops after the docs and cheap gates when one fails"
+                        % " and ".join(what))
+        if not failed:
+            problems.append("status.json says R CMD check was skipped, but no docs or cheap gate failed")
         return problems
     problems += verify_legs(status, config)
     check = status.get("check") or {}
