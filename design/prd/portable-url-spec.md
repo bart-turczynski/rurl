@@ -43,6 +43,8 @@ An omitted expectation asserts nothing. An explicit null requires an observed fi
 
 The current public safe_parse_urls columns collapse some distinctions to NA. Document that projection separately and respect ADR 0006. See tests/testthat/test-g4-state-presence.R and RURL-unciiosw for the separate accessor issue. Demonstrate a red test by collapsing empty to absent, even when the serialized spelling still looks correct.
 
+For the pilot, read the general parser's `query_kind` and `fragment_kind` directly. On the special route, capture presence from the parser's own `query` and `fragment` slices before `norm_opt()` in R/parse-web.R collapses empty and absent to NULL. Expose those observations privately for successful parses only. The serializer's source lexer cannot establish what the parser retained. B3 owns carrying these facts through Stage A and the cache.
+
 ## Portable boundary
 
 Keep spec/ consumable without loading the package. Use JSON schemas for requests, responses and cases, JSONL for streaming vectors and ordinary structured data for rules. One discoverable file per family avoids a common append point. Choose how R tests access the same authoritative bytes in a built package and check a clean source archive. Avoid runtime dependencies on development tools.
