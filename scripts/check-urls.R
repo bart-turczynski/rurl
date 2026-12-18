@@ -24,8 +24,8 @@
 # Sort the rows `tools:::check_url_db()` returns into what they mean for the
 # gate: "red" (a real defect: fail), "warn" (no answer at all: report,
 # pass), "limited" (gitlab.com refused to answer this machine for now:
-# report loudly, pass) or "challenged" (an r-universe page behind
-# Cloudflare's bot challenge, its package confirmed through the API: report
+# report loudly, pass) or "challenged" (an ORCID or r-universe page behind
+# Cloudflare's bot challenge, its target confirmed through the API: report
 # loudly, pass). Pure and offline, so verify_url_self_test() can pin it with
 # a constructed data frame; `confirmed` carries the API's answers, one per
 # row, which verify_urls() fetches.
@@ -52,7 +52,7 @@
 # GitLab answers 403, not 404, for a project that does not exist, so here it
 # stays a failure.
 #
-# Except on r-universe (SEOR-uzqwlehl). Since 2026-11-16 every
+# Exceptions include r-universe (SEOR-uzqwlehl). Since 2026-11-16 every
 # `*.r-universe.dev` page answers a non-browser client 403 with
 # `cf-mitigated: challenge`, Cloudflare's Turnstile, whether or not the page
 # exists. Its JSON API sits outside the challenge and answers 200 for a
@@ -60,7 +60,8 @@
 # there instead: "challenged" when the page's 403 carries the challenge header
 # and the API confirms the package, red otherwise. Only the page forms
 # r_universe_api_url() recognizes get this; any other r-universe URL, a plain
-# 403, and a 403 from any other host stay red.
+# 403 and unrelated 403s stay red. Canonical ORCID profiles follow the same
+# rule using the public record endpoint (ROBO-ikaxrbgk).
 #
 # There is no other exemption. Until SEOR-sptibjph, DESCRIPTION's BugReports
 # kept GitLab's `/-/issues` form, which 404s for a non-browser client, and its
@@ -94,8 +95,8 @@ verify_classify_urls <- function(bad, confirmed = logical(nrow(bad))) {
   kind[bad$Status == "Error" & !static] <- "warn"
   gitlab <- grepl("^https?://gitlab\\.com([/:?#]|$)", bad$URL)
   kind[bad$Status == "429" & gitlab & !static] <- "limited"
-  universe <- !is.na(r_universe_api_url(bad$URL))
-  kind[bad$Status == "403" & universe & confirmed & !static] <- "challenged"
+  eligible <- !is.na(verification_api_url(bad$URL))
+  kind[bad$Status == "403" & eligible & confirmed & !static] <- "challenged"
   kind
 }
 
@@ -122,13 +123,21 @@ r_universe_api_url <- function(url) {
   )
 }
 
+verification_api_url <- function(url) {
+  api <- r_universe_api_url(url)
+  profile <- "^https://orcid[.]org/(([0-9]{4}-){3}[0-9]{3}[0-9X])$"
+  match <- grepl(profile, url)
+  api[match] <- sub(profile, "https://pub.orcid.org/v3.0/\\1/record", url[match])
+  api
+}
+
 # TRUE for each URL whose page is behind Cloudflare's challenge (403 with
-# `cf-mitigated: challenge`) and whose r-universe API answers 200 itself, with
+# `cf-mitigated: challenge`) and whose API answers 200 itself, with
 # no redirect followed; FALSE for anything else, a failed request or a URL
-# r_universe_api_url() does not recognize included. A plain 403 on a page
+# verification_api_url() does not recognize included. A plain 403 on a page
 # that exists is a real refusal, so it stays red. `headers` is
 # curlGetHeaders() in the gate, a fake in the self-test.
-r_universe_confirms <- function(url, headers = curlGetHeaders) {
+api_confirms <- function(url, headers = curlGetHeaders) {
   status_of <- function(u) {
     h <- tryCatch(headers(u, redirect = FALSE), error = function(e) NULL)
     if (is.null(h)) {
@@ -137,13 +146,13 @@ r_universe_confirms <- function(url, headers = curlGetHeaders) {
     list(
       status = as.integer(attr(h, "status")),
       challenge = any(grepl(
-        "^cf-mitigated:[ \t]*challenge\\b",
+        "^cf-mitigated:[ \t]*challenge[[:space:]]*$",
         h,
         ignore.case = TRUE
       ))
     )
   }
-  api <- r_universe_api_url(url)
+  api <- verification_api_url(url)
   verdict <- vapply(
     unique(api[!is.na(api)]),
     function(a) {
@@ -208,10 +217,31 @@ verify_url_self_test <- function() {
     list(row("", "", "Empty URL"), "red")
   )
   # r-universe pages: the third element is the API's answer per row.
+  profile <- "https://orcid.org/0000-0002-8788-7980"
+  record <- "https://pub.orcid.org/v3.0/0000-0002-8788-7980/record"
+  probe <- function(status, header = "CF-Mitigated: challenge", page = 403L) {
+    api_confirms(profile, function(u, redirect) {
+      stopifnot(!redirect)
+      if (identical(u, profile)) return(structure(header, status = page))
+      stopifnot(identical(u, record), !is.na(status))
+      structure("", status = status)
+    })
+  }
+  stopifnot(
+    probe(200L),
+    !probe(404L), !probe(302L), !probe(500L), !probe(NA_integer_),
+    !probe(200L, "server: cloudflare"), !probe(200L, page = 404L)
+  )
   ru <- "https://o.r-universe.dev/pkg"
   cases <- c(
     cases,
     list(
+      list(row(profile, "403"), "challenged", TRUE),
+      list(row(profile, "403"), "red", FALSE),
+      list(row(profile, "404"), "red", TRUE),
+      list(row(profile, "403", new = br), "red", TRUE),
+      list(row(sprintf("%s/other", profile), "403"), "red", TRUE),
+      list(row(sub("org", "orgx", profile, fixed = TRUE), "403"), "red", TRUE),
       list(row(ru, "403", "Forbidden"), "challenged", TRUE),
       list(row(paste0(ru, "/"), "403", "Forbidden"), "challenged", TRUE),
       list(row("https://o.r-universe.dev", "403"), "challenged", TRUE),
@@ -252,7 +282,7 @@ verify_url_self_test <- function() {
       )
     }
   }
-  # r_universe_confirms() on a fake fetch: the page must carry the challenge
+  # api_confirms() on a fake fetch: the page must carry the challenge
   # and the API must answer 200 without a redirect.
   fake <- function(u, redirect = TRUE) {
     if (redirect) {
@@ -275,7 +305,7 @@ verify_url_self_test <- function() {
     }
     structure(answer[[2L]], status = answer[[1L]])
   }
-  got <- r_universe_confirms(
+  got <- api_confirms(
     c(
       ru,
       "https://o.r-universe.dev/plain",
@@ -288,7 +318,7 @@ verify_url_self_test <- function() {
   )
   if (!identical(got, c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE))) {
     stop(
-      "URL classifier self-test: r_universe_confirms() gave ",
+      "URL classifier self-test: api_confirms() gave ",
       toString(got),
       ", expected TRUE then five FALSE.",
       call. = FALSE
@@ -370,10 +400,10 @@ verify_urls <- function(dir = ".") {
   on.exit(options(old), add = TRUE)
   bad <- check_url_db(db)
 
-  # Ask r-universe's API only about its 403s; every other row stays as is.
+  # Ask the API only about eligible 403s.
   confirmed <- logical(nrow(bad))
-  ask <- bad$Status == "403" & !is.na(r_universe_api_url(bad$URL))
-  confirmed[ask] <- r_universe_confirms(bad$URL[ask])
+  ask <- bad$Status == "403" & !is.na(verification_api_url(bad$URL))
+  confirmed[ask] <- api_confirms(bad$URL[ask])
   kind <- verify_classify_urls(bad, confirmed)
 
   cat(sprintf(
@@ -395,6 +425,9 @@ verify_urls <- function(dir = ".") {
         gsub("[[:space:]]+", " ", rows$Message[[i]]),
         toString(unlist(rows$From[i]))
       ))
+      if (which == "challenged") {
+        cat(sprintf("      confirmed by %s\n", verification_api_url(rows$URL[[i]])))
+      }
       if ("New" %in% names(rows) && nzchar(rows$New[[i]])) {
         cat(sprintf("      moved permanently to %s\n", rows$New[[i]]))
       }
@@ -414,8 +447,8 @@ verify_urls <- function(dir = ".") {
   show(
     "challenged",
     paste0(
-      "  WARNING, PAGE NOT FETCHED: r-universe answered with Cloudflare's ",
-      "bot challenge (403); its API confirms each of these:"
+      "  WARNING, PAGE NOT FETCHED: Cloudflare challenge (403). ",
+      "Verified by API:"
     )
   )
   show("red", "  BROKEN:")
