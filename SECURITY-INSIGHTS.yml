@@ -1,6 +1,6 @@
 header:
   schema-version: 2.2.0
-  last-updated: '2026-08-08'
+  last-updated: '2026-12-19'
   last-reviewed: '2026-08-08'
   url: https://gitlab.com/bart-turczynski/rurl/-/raw/main/SECURITY-INSIGHTS.yml
   comment: |
@@ -96,30 +96,34 @@ repository:
           - default
         integration:
           adhoc: true
-          ci: false
-          release: false
+          ci: true
+          release: true
         results: {}
         comment: |
           Audit of the runtime dependency closure against the OSV database
-          (osv.dev). No account or secrets required. This ran weekly and on
-          push from .github/workflows/osv-audit.yml until the GitHub account
-          was suspended; it is now run on demand by the maintainer, and `ci`
-          is reported false rather than claim automation that cannot fire.
+          (osv.dev) through tests/testthat/test-osv.R. No account or secrets
+          required. GitLab CI runs it in fleet-ci's osv-audit job and in every
+          job that runs the suite with NOT_CRAN=true, on the weekly
+          deep-check schedule and in each release pipeline (RELEASE=1 or a
+          v* tag). The local pre-push gate excludes it.
       - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
           - default
         integration:
           adhoc: true
-          ci: false
-          release: false
+          ci: true
+          release: true
         results: {}
         comment: |
           Audit of declared dependencies against Sonatype Guide's OSS Index
           compatibility endpoint through tests/testthat/test-security.R, with
           the small client in tests/testthat/helper-guide.R (SEOR-xrxmvpnd:
           oysteR 0.1.4 calls the OSS Index endpoint Sonatype retires on
-          2026-12-31). This ran weekly and on push from .github/workflows/security-audit.yml
-          until the GitHub account was suspended; it is now run on demand by
-          the maintainer, and `ci` is reported false rather than claim
-          automation that cannot fire.
+          2026-12-31). GitLab CI runs it in fleet-ci's security-audit job, on
+          the weekly deep-check schedule and in each release pipeline
+          (RELEASE=1 or a v* tag), with OSSINDEX_AUDIT_REQUIRED=true so a
+          missing credential fails the job. The template drops the
+          credentials in every other job that runs the suite with
+          NOT_CRAN=true, so the audit skips there; the local pre-push gate
+          excludes it.

@@ -111,14 +111,14 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **No sanitizer leg** (`FLEET_SANITIZERS: "false"`): rurl has no compiled
   code of its own, and never had one.
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** `skip_on_cran()` tests run
-  there; the T2 check legs and `t2-locale` also run `test-osv.R`, which
-  needs no credentials and calls osv.dev. The template drops
-  `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job except
-  `security-audit`, the one job that sets `OSSINDEX_AUDIT_REQUIRED`, so
-  `test-security.R`'s audit skips in those legs and calls OSS Index only in
-  `security-audit`. T1 excludes both files (`.fleet-ci.yml`'s
-  `exclude_tests`); the offline allow-list tests are in
-  `test-security-allowlist.R`, which T1 runs.
+  there; the T2 check legs, `t2-locale` and `x-check-idn2` also run
+  `test-osv.R`, which needs no credentials and calls osv.dev. The template
+  drops `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job that runs the
+  suite with `NOT_CRAN=true` except `security-audit`, the one job that sets
+  `OSSINDEX_AUDIT_REQUIRED`, so `test-security.R`'s audit skips in those
+  legs and calls OSS Index only in `security-audit`. T1 excludes both
+  files (`.fleet-ci.yml`'s `exclude_tests`); the offline allow-list tests
+  are in `test-security-allowlist.R`, which T1 runs.
 - **Comments in `tests/` still name the former locale cell**
   (`test-locale-invariance.R`, `test-latin1-input.R`); a CI migration does
   not edit `tests/`.
