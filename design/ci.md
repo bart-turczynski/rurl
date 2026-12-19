@@ -111,12 +111,17 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **No sanitizer leg** (`FLEET_SANITIZERS: "false"`): rurl has no compiled
   code of its own, and never had one.
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** `skip_on_cran()` tests run
-  there; the T2 check legs and `t2-locale` also run `test-osv.R` (network)
-  and `test-security.R` (OSS Index credentials); T1 excludes both
-  (`.fleet-ci.yml`'s `exclude_tests`).
+  there; the T2 check legs and `t2-locale` also run `test-osv.R`, which
+  needs no credentials and calls osv.dev. The template drops
+  `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job except
+  `security-audit`, the one job that sets `OSSINDEX_AUDIT_REQUIRED`, so
+  `test-security.R`'s audit skips in those legs and calls OSS Index only in
+  `security-audit`. T1 excludes both files (`.fleet-ci.yml`'s
+  `exclude_tests`); the offline allow-list tests are in
+  `test-security-allowlist.R`, which T1 runs.
 - **Comments in `tests/` still name the former locale cell**
-  (`test-locale-invariance.R`, `test-latin1-input.R`, `test-security.R`); a
-  CI migration does not edit `tests/`.
+  (`test-locale-invariance.R`, `test-latin1-input.R`); a CI migration does
+  not edit `tests/`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10).
   `scripts/check-toolchain.R` checks a local pandoc against it, so a local
   `build_readme()` writes what the image reproduces. No gate re-knits
