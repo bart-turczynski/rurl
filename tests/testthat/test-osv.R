@@ -9,16 +9,17 @@
 # `rosv::osv_query()` is version-aware: for a given (package, version) it
 # returns zero rows when that version is unaffected, so a non-empty result is
 # a genuine advisory against the installed version. It is a network test, so
-# it skips on CRAN, offline, or when rosv is not installed. A dedicated
-# GitHub workflow (osv-audit.yml) used to run it weekly and on demand to
-# drive the README badge; that workflow was deleted with RURL-vunvxusf (the
-# account is suspended).
+# it skips on CRAN, offline, or when rosv is not installed. CI runs it in
+# fleet-ci's `osv-audit` job and in every job that runs the suite with
+# NOT_CRAN=true (the T2 check legs, `t2-locale`, `x-check-idn2`): the T2
+# legs on the weekly `deep-check` schedule and the T3 release pipelines.
 #
-# It is EXCLUDED from the pre-push gate's test_local() cell (SEOR-fftbjnpl):
-# test_local() sets NOT_CRAN=true, so skip_on_cran() does not fire there, and
-# a new upstream advisory would block an unrelated push. `R CMD check` leaves
-# NOT_CRAN unset and skips it. So nothing runs it automatically: run it
-# deliberately with `testthat::test_local(filter = "osv")`.
+# It is EXCLUDED from the local gate (SEOR-fftbjnpl): the gate runs with
+# NOT_CRAN=true, so skip_on_cran() does not fire there, and a new upstream
+# advisory would block an unrelated push. `.fleet-ci.yml`'s `exclude_tests`
+# drops it from the gate's R CMD check, and `tools/check-locale-tests.R`
+# leaves it out. A plain `R CMD check --as-cran` skips it. Run it by hand
+# with `testthat::test_local(filter = "osv")`.
 
 test_that("runtime dependencies have no known OSV vulnerabilities", {
   skip_on_cran()
