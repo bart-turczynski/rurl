@@ -1,7 +1,7 @@
 # Disposition machinery for the OSS Index dependency audit in
 # test-security.R. The allow-list lives here rather than in the test file
-# because more than one test block reads it -- the offline well-formedness
-# check and the network audit itself.
+# because more than one test file reads it -- the offline well-formedness
+# check in test-security-allowlist.R and the network audit itself.
 #
 # WHY A LIST THAT IS EMPTY. The contract this file implements is "every
 # reported advisory has a current, explicit disposition", replacing "the scan
@@ -17,9 +17,11 @@
 # machinery is what is portable; the rows are not. Adding one later is a
 # one-block edit to `oss_index_allowlist`.
 #
-# Three rules keep the list honest. test-security.R enforces them. Each matches
-# a row to a reported advisory on the pair (`package`, `id`), never on the id
-# alone, so a row covers its CVE in its own package and nowhere else:
+# Three rules keep the list honest. test-security.R's audit enforces them on
+# what OSS Index reports, and test-security-allowlist.R tests them offline.
+# Each matches a row to a reported advisory on the pair (`package`, `id`),
+# never on the id alone, so a row covers its CVE in its own package and
+# nowhere else:
 #
 #   A  UNEXPECTED  an advisory reported and not allow-listed FAILS. This is
 #                  the gate still doing its job.

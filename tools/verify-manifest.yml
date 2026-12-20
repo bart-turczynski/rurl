@@ -388,8 +388,10 @@ jobs:
       # NOT_CRAN=true, so their skip_on_cran() does not fire, and with
       # credentials in ~/.Renviron they ran live on every push: a new upstream
       # advisory blocked an unrelated push on 2026-09-09. An advisory is a
-      # fact about the world, not about the tree being pushed. Nothing runs
-      # them automatically now; run them deliberately with
+      # fact about the world, not about the tree being pushed. CI runs them
+      # instead: fleet-ci's security-audit job runs the OSS Index audit, and
+      # osv-audit and every job that runs the suite with NOT_CRAN=true run
+      # the OSV one, in T2 and T3 (design/ci.md). Run them by hand with
       # testthat::test_local(filter = "^(security|osv)$").
       - name: Run the test suite under LC_ALL=C
         env:
