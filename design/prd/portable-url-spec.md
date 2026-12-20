@@ -7,7 +7,7 @@ Graduated from the portable URL specification and delivery drafts in `_scratch/`
 | Portable reference | RURL-uiuvdtzw | RURL-hsqzmkiv · Presence pilot |
 | Measured R parser improvements | RURL-nrbiralp | RURL-xbmloonm · Benchmark baseline |
 
-Only these four issues were filed at graduation. Fiberplane owns current status. Each parked issue needs explicit release. The two initial deliverables can proceed independently once released.
+Only these four issues were filed at graduation. GitLab Issues own current status (search the `RURL-*` id; Fiberplane until 2026-12-20). Each parked issue needs explicit release. The two initial deliverables can proceed independently once released.
 
 ## What survives a rewrite
 
