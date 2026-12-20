@@ -4,7 +4,8 @@
 
 - rurl executes the standards literally, and the default `url_standard` is `"whatwg"` (owner mandate; ADR 0020). A behavior the selected standard calls invalid, or one that names a different URL than that standard's processing of the same input, is a bug even when an ADR, a ruling or a test pins it: fix it, and its `NEWS.md` bullet cites the standard as a short clause, such as "(WHATWG URL §4.4)". Conformance is never an opt-in flag. Compatibility covers gratuitous API churn only, never output.
 - `NEWS.md` lists only what a package user acts on or notices, each bullet one terse line (at most 32 words). Cite a governing standard as a short clause, end with at most one issue or MR reference. No housekeeping bullets (CI, gates, lint, agent files, metadata), no Internal section; the `news-terse` hook enforces it.
-- Git follows the house `agent-workflow` skill. fp status changes stay decoupled from git (the `fp` skill's `references/decoupling.md`).
+- Git follows the house `agent-workflow` skill.
+- Issues: [rurl GitLab Issues](https://gitlab.com/bart-turczynski/rurl/-/work_items); cross-repository work: seor's tracker. New issue: `confidential=true`; one status label, `status-todo` or `status-in-progress`. fp: read-only archive; moved issues carry their fp ID.
 - Frozen by ADR; read the ADR before editing: punycode helpers (0002) and the PSL seam (0001) in `R/domain.R`, retained base-R string operations (0005), `safe_parse_url()` columns (0006).
 - `backup` is a local mirror, which fleet-ci's gate skips (a path URL), so neither the owner nor an agent passes `--no-verify` to push it; `tools/mirror-refresh.sh` refreshes it after a merge. Under pre-commit's migration mode the pre-commit pre-push stage still runs (design/backup-mirror.md).
 

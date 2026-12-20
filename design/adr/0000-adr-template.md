@@ -2,7 +2,7 @@
 
 - **Status:** Proposed | Accepted | Superseded by ADR-NNNN
 - **Date:** YYYY-MM-DD
-- **Tracking:** <fp issue id(s), PR #, or "n/a">
+- **Tracking:** <GitLab issue(s), MR !, or "n/a">
 
 ## Context
 

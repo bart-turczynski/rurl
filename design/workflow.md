@@ -4,7 +4,7 @@ Moved from `CONTRIBUTING.md` unchanged (SEOR-ogreubsr).
 
 ## Workflow
 
-- Use an FP issue for an independently schedulable outcome, a distinct owner or
+- Use a GitLab issue for an independently schedulable outcome, a distinct owner or
   blocker, or a separately deliverable change. Keep intra-slice steps and
   incidental findings in the owning issue unless they meet that threshold.
 - Add or update tests for every user-visible change.
