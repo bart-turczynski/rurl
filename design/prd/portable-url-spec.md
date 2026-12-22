@@ -1,13 +1,13 @@
 # Executable URL behavior and a faster R parser
 
-Graduated from the portable URL specification and delivery drafts in `_scratch/` on 2026-12-14 under ADR 0008. The maintainer approved staged planning. Implementation remains parked.
+Graduated from the portable URL specification and delivery drafts in `_scratch/` on 2026-12-14 under ADR 0008. The maintainer approved staged planning and, on 2026-12-22, released both first deliverables. The candidates below remain unapproved.
 
 | Outcome | Epic | First deliverable |
 |---|---|---|
 | Portable reference | RURL-uiuvdtzw | RURL-hsqzmkiv · Presence pilot |
 | Measured R parser improvements | RURL-nrbiralp | RURL-xbmloonm · Benchmark baseline |
 
-Only these four issues were filed at graduation. GitLab Issues own current status (search the `RURL-*` id; Fiberplane until 2026-12-20). Each parked issue needs explicit release. The two initial deliverables can proceed independently once released.
+Only these four issues were filed at graduation. GitLab Issues own current status (search the `RURL-*` id; Fiberplane until 2026-12-20). The two initial deliverables can proceed independently. The benchmark results are in [the parser benchmark baseline](../parser-benchmark-baseline.md).
 
 ## What survives a rewrite
 
