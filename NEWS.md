@@ -18,6 +18,7 @@
 - `www_handling` and `subdomain_levels_to_keep` affect only `clean_url`. `get_host()`, `get_domain()` and `get_subdomain()` error if cleaning would change their result (WHATWG URL host parser, RFC 3986 §3.2.2) (#5).
 - `get_host()` and `get_path()` error on a `case_handling` value that would change the returned component, under both standards.
 - `profile = "rfc-syntax"` paths keep a percent-triplet's hex case (`/%7e` stays `/%7e`), so `get_clean_url()` no longer equates `%2f` and `%2F` there.
+- With `profile = "rfc-syntax"`, the `host` column preserves percent escapes and their hex case on web URLs (RFC 3986 §§3.2.2, 6.2.2) (#28).
 - An explicit `url_standard = NULL` beside a `profile` overrides the bundle's standard as `"whatwg"` does.
 - Without a base, `//host` now fails by default and with explicit `"keep"` (WHATWG URL, no scheme state). Use `url_standard = "rfc3986"` to retain references (RFC 3986 §4.2) (#3).
 - `profile = "rfc-syntax"` with `url_standard = "whatwg"` or `NULL` resolves dot segments (`/a/../b` is `/b`), and `url_profile()` no longer lists its case and path exceptions there (WHATWG URL, path state) (`RURL-wvqchweq`).

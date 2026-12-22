@@ -376,6 +376,7 @@
   # Cached: a parse fact.
   list(name = "raw_scheme", default = NA_character_, template = character(1)),
   list(name = "final_host", default = NA_character_, template = character(1)),
+  list(name = "escaped_host", default = NA_character_, template = character(1)),
   list(name = "is_ip_host", default = NA, template = logical(1)),
   list(name = "raw_path", default = NA_character_, template = character(1)),
   list(name = "raw_query", default = NA_character_, template = character(1)),
