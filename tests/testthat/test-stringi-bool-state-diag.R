@@ -198,7 +198,7 @@ test_that("a trailing line terminator is not the end of a host:port", {
     "example.com:8080 ", "tel:123 ", "example.com:8080x"
   ))
   r <- safe_parse_urls(x, url_standard = "whatwg",
-                       scheme_acceptance = "general")
+                       scheme_policy = "infer")
   expect_identical(r$parse_status, rep("ok", 5L))
   expect_identical(
     r$scheme, c("example.com", "example.com", "example.com", "tel",
@@ -210,7 +210,7 @@ test_that("a trailing line terminator is not the end of a host:port", {
   )
   # The terminator-free row keeps the carve-out.
   plain <- safe_parse_urls("example.com:8080", url_standard = "whatwg",
-                           scheme_acceptance = "general")
+                           scheme_policy = "infer")
   expect_identical(plain$host, "example.com")
   expect_identical(plain$port, 8080L)
 })

@@ -35,9 +35,9 @@ test_that("get_scheme() returns the parsed scheme under any dial value", {
     )
   }
   # A scheme-less host parses as http (scheme inference), whatever the dial.
-  expect_identical(get_scheme("x.com", protocol_handling = "none"), "http")
-  expect_identical(get_scheme("x.com", protocol_handling = "strip"), "http")
-  expect_identical(get_scheme("x.com", protocol_handling = "http"), "http")
+  for (ph in c("none", "strip", "http")) {
+    expect_identical(get_scheme("x.com", ph, scheme_policy = "infer"), "http")
+  }
 })
 
 test_that("\"strip\" keeps the scheme column and the file: host rule", {
@@ -87,7 +87,8 @@ test_that("http/https presentation still applies to http and https rows", {
   x <- c("http://example.com/a", "https://example.com/a", "example.com/a",
          "ftp://example.com/a", "mailto://h.example:8080/p")
   https <- safe_parse_urls(x, protocol_handling = "https",
-                           scheme_acceptance = "general")
+                           scheme_acceptance = "general",
+                           scheme_policy = "infer")
   expect_identical(
     https$clean_url,
     c("https://example.com/a", "https://example.com/a",
@@ -112,7 +113,7 @@ test_that("the seo bundle's clean_url is unchanged for http and https input", {
     safe_parse_urls(x, profile = "seo")$clean_url,
     c("https://example.com/a", "https://example.com",
       "https://example.com:443/a", "https://example.com/a",
-      "https://bücher.example/p", "https://example.com/x",
+      "https://bücher.example/p", NA,
       NA_character_) # SEO's HTTPS presentation cannot supply a missing base.
   )
 })

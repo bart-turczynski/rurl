@@ -68,9 +68,10 @@ ib_seam_pins <- list(
     md5 = "9cfbedb5a46febf5ac93c81928bdc174"
   ),
   rfc3986_general = list(
-    status = c("ok", rep("error", 15L)),
-    clean = c("http://h.example.com/p", rep(NA, 15L)),
-    md5 = "b8bb77cb27dcc5b5f20dd1022b00ffbc"
+    # The final row is the empty relative reference (RFC 3986 sec 4.2).
+    status = c("ok", rep("error", 14L), "ok"),
+    clean = c("http://h.example.com/p", rep(NA, 14L), ""),
+    md5 = "406e9df895006a7f287da828f28dbd9f"
   )
 )
 ib_seam_pins$null_web <- ib_seam_pins$whatwg_web

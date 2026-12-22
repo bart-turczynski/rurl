@@ -243,7 +243,7 @@
 is_valid_host <- function(url,
                           rule = c("web", "dns", "registrable", "seo", "url"),
                           url_standard = "whatwg",
-                          scheme_policy = c("infer", "require"),
+                          scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
@@ -318,7 +318,7 @@ is_valid_host <- function(url,
 check_hosts <- function(url,
                         rules = c("url", "dns", "web", "registrable", "seo"),
                         url_standard = "whatwg",
-                        scheme_policy = c("infer", "require"),
+                        scheme_policy = c("require", "infer"),
                         scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(

@@ -1,6 +1,6 @@
 # ADR 0012: rurl becomes a general URL parser with web features layered on top
 
-- **Status:** Accepted, default scheme admission superseded by the 4.0 amendment
+- **Status:** Accepted, default scheme admission and inference superseded by the 4.0 amendments
 - **Date:** 2026-07-10
 - **Tracking:** RURL-pbbkzccp (additional-schemes scope), RURL-mpktqfto
   (presets-vs-knobs decision), RURL-vzgeurae / ADR 0010 (`scheme_policy`
@@ -1096,3 +1096,13 @@ Explicit `"web"` and the `seo` profile retain the five-scheme policy
 admission. Caller overrides still win. RUL-003's empty-host distinction
 and RUL-021's separate policy check still apply. Neither scheme inference
 nor scheme-relative handling changes in this decision.
+
+## Amendment for 4.0 — scheme inference (#6)
+
+The owner decision of 2026-11-19 supersedes the inference default and
+timing in D3–D4 and the D6 warning about different WHATWG defaults.
+Direct WHATWG calls and the WHATWG profile now agree on `"require"`.
+The SEO profile inherits it. The browser profile still selects `"infer"`.
+The RFC syntax profile and direct RFC general calls both admit relative
+references without adding a scheme (RFC 3986 §4.2). See the 4.0 inference
+amendment to ADR 0010 for precedence and RUL-038 for the host:port case.

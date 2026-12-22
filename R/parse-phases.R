@@ -1515,8 +1515,7 @@
   # `/`) so the fixed string flows through the ordinary parse path. A
   # byte-for-byte no-op unless fixup_posture == "browser". The step-4 fallback
   # `http` prepend is NOT here: it is the existing scheme_policy = "infer" seam
-  # at the add_http mask below, shared with the default posture (ADR 0012 D4 --
-  # one prepend impl).
+  # at the add_http mask below (ADR 0012 D4).
   url <- .apply_browser_fixup_vec(
     url, fixup_posture, url_standard, scheme_policy
   )
@@ -1680,21 +1679,12 @@
     cls$is_ipv4ish
   rejected <- rejected | (add_http & !host_like)
 
-  # scheme_policy == "require" (RURL-vzgeurae): strict acceptance. Scheme
-  # inference (the `add_http` path -- fabricating "http://" for host-shaped
-  # scheme-less input) is rurl's browser-omnibox-style affordance, NOT a
-  # WHATWG/RFC parser behavior. Under "require" the user opts out of it: any row
-  # that WOULD receive a fabricated scheme is folded into the reject set instead
-  # (a parse_status = "error"), so rurl behaves like a pure parser on this axis.
-  # This is orthogonal to protocol_handling (which governs scheme
-  # *presentation*, not *acceptance*) and url_standard (which governs
-  # *interpretation*).
-  # Scheme-relative //host input is deliberately NOT governed here -- it has its
-  # own dedicated axis (scheme_relative_handling, incl. an "error" mode); this
-  # covers only the add_http inference path. Default "infer" leaves `rejected`
-  # untouched, so the historical behavior is byte-for-byte unchanged.
+  # "require" turns off the HTTP repair. WHATWG without a base and
+  # web-only admission reject these rows. RFC general routes references
+  # through its own grammar, even when the path looks like a host.
   if (scheme_policy == "require") {
     rejected <- rejected | add_http
+    add_http[] <- FALSE
   }
 
   # D5: scheme-less input carrying userinfo (user@example.com). Not rejected --
@@ -1717,11 +1707,8 @@
   # The string the uniform RFC 3986 gate judges (RURL-qrfrvmkg). Snapshotted
   # HERE, between the two kinds of rewrite this function performs:
   #   * BEFORE it, scheme inference (`add_http`) and scheme-relative expansion
-  #     have run. Those are rurl's INPUT-ACCEPTANCE affordances, governed by
-  #     `scheme_policy` / `scheme_relative_handling` (ADR 0010), not by
-  #     `url_standard` -- so the gate must judge the input as accepted, or
-  #     every scheme-less row would fail RFC 3986's mandatory `scheme ":"`
-  #     and the grammar gate would silently re-implement scheme_policy.
+  #     have run. The gate checks the repaired input where a policy
+  #     supplied a scheme, and accepts RFC references as written otherwise.
   #   * AFTER it comes the one PARSER-COMPAT rewrite still standing (WHATWG
   #     userinfo charset acceptance). It exists to get a string past the web
   #     parser; judging its OUTPUT would
@@ -3641,7 +3628,7 @@
   }
   port_scheme <- rep_len(port_scheme, n)
 
-  scheme_prefix <- paste0(scheme, ":")
+  scheme_prefix <- ifelse(is.na(scheme), "", paste0(scheme, ":"))
   # `port_scheme` (RUL-016): the parsed scheme keys the default-port table.
   port_part <- .build_port_part_vec(
     port_scheme, port, port_handling, "rfc3986"

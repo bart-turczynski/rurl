@@ -1,7 +1,7 @@
 test_that("get_clean_url returns expected values", {
   urls <- c("example.com", "http://test.com/page")
   expect_equal(
-    unname(get_clean_url(urls)),
+    unname(get_clean_url(urls, scheme_policy = "infer")),
     c("http://example.com/", "http://test.com/page")
   )
 })
@@ -32,7 +32,7 @@ test_that("get_clean_url preserves all casing with case_handling = 'keep'", {
 test_that("get_clean_url handles host:port without explicit scheme", {
   expect_equal(
     unname(get_clean_url(
-      "example.com:8080/path",
+      "example.com:8080/path", scheme_policy = "infer",
       trailing_slash_handling = "keep"
     )),
     "http://example.com/path/"
@@ -112,15 +112,15 @@ test_that("get_domain works with subdomains", {
 
 test_that("get_scheme returns the parsed scheme under any protocol_handling", {
   # protocol_handling only presents the scheme in clean_url (ADR 0010,
-  # RURL-uxkksgtu): a scheme-less host parses as http under every value.
+  # With inference enabled a bare host parses as http under every value.
   expect_equal(unname(get_scheme("https://x.com")), "https")
-  expect_equal(unname(get_scheme("x.com", "http")), "http")
-  expect_equal(unname(get_scheme("x.com", "none")), "http")
+  expect_equal(get_scheme("x.com", "http", scheme_policy = "infer"), "http")
+  expect_equal(get_scheme("x.com", "none", scheme_policy = "infer"), "http")
   expect_equal(unname(get_scheme("http://x.com", "https")), "http")
 })
 
 test_that("get_parse_status returns 'ok' or 'error'", {
-  expect_equal(unname(get_parse_status("example.com")), "ok")
+  expect_equal(unname(get_parse_status("example.com")), "error")
   expect_equal(unname(get_parse_status("not a url")), "error")
 })
 
@@ -160,7 +160,7 @@ test_that("safe_parse_url enforces scalar input", {
 })
 
 test_that("safe_parse_urls returns a data.frame with expected fields", {
-  res <- safe_parse_urls(c("example.com", "//example.org/path", NA_character_))
+  res <- safe_parse_urls(c("http://example.com", "//example.org/path", NA))
   expect_s3_class(res, "data.frame")
   expect_true(all(c(
     "original_url", "host", "clean_url", "parse_status"
@@ -653,57 +653,57 @@ test_that("get_parse_status falls through to final error", {
 
 test_that("get_tld matches correct TLDs across sources", {
   # Simple domains
-  expect_identical(unname(get_tld("sub.pl")), "pl")
-  expect_identical(unname(get_tld("sub.com.pl")), "com.pl")
-  expect_identical(unname(get_tld("sub.google")), "google")
+  expect_identical(unname(get_tld("https://sub.pl")), "pl")
+  expect_identical(unname(get_tld("https://sub.com.pl")), "com.pl")
+  expect_identical(unname(get_tld("https://sub.google")), "google")
 
   # Blogspot (private)
   expect_identical(
-    unname(get_tld("sub.blogspot.com", source = "all")),
+    unname(get_tld("https://sub.blogspot.com", source = "all")),
     "blogspot.com"
   )
   expect_identical(
-    unname(get_tld("sub.blogspot.com", source = "private")),
+    unname(get_tld("https://sub.blogspot.com", source = "private")),
     "blogspot.com"
   )
-  expect_identical(unname(get_tld("sub.blogspot.com", source = "icann")), "com")
+  expect_identical(get_tld("https://sub.blogspot.com", source = "icann"), "com")
 
   # Wordpress (not a PSL private domain)
-  expect_identical(unname(get_tld("sub.wordpress.com", source = "all")), "com")
+  expect_identical(get_tld("https://sub.wordpress.com", source = "all"), "com")
   expect_identical(
-    unname(get_tld("sub.wordpress.com", source = "private")),
+    unname(get_tld("https://sub.wordpress.com", source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("sub.wordpress.com", source = "icann")),
+    unname(get_tld("https://sub.wordpress.com", source = "icann")),
     "com"
   )
 
   # Warszawa.pl (ICANN only)
   expect_identical(
-    unname(get_tld("sub.warszawa.pl", source = "all")),
+    unname(get_tld("https://sub.warszawa.pl", source = "all")),
     "warszawa.pl"
   )
   expect_identical(
-    unname(get_tld("sub.warszawa.pl", source = "private")),
+    unname(get_tld("https://sub.warszawa.pl", source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("sub.warszawa.pl", source = "icann")),
+    unname(get_tld("https://sub.warszawa.pl", source = "icann")),
     "warszawa.pl"
   )
 
   # Deep subdomains
   expect_identical(
-    unname(get_tld("sub.sub.warszawa.pl", source = "all")),
+    unname(get_tld("https://sub.sub.warszawa.pl", source = "all")),
     "warszawa.pl"
   )
   expect_identical(
-    unname(get_tld("sub.sub.warszawa.pl", source = "private")),
+    unname(get_tld("https://sub.sub.warszawa.pl", source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("sub.sub.warszawa.pl", source = "icann")),
+    unname(get_tld("https://sub.sub.warszawa.pl", source = "icann")),
     "warszawa.pl"
   )
 })
@@ -731,31 +731,31 @@ test_that("get_tld handles internationalized domain names (IDNs)", {
   # Default host_encoding = "keep" under the default whatwg is the ASCII host
   # the host parser records (RUL-034), so a U-label host yields an A-label TLD;
   # "unicode" renders the U-label.
-  expect_identical(unname(get_tld("石川.jp")), "xn--5rtp49c.jp")
+  expect_identical(unname(get_tld("https://石川.jp")), "xn--5rtp49c.jp")
   expect_identical(
-    unname(get_tld("石川.jp", host_encoding = "unicode")), "石川.jp"
+    unname(get_tld("https://石川.jp", host_encoding = "unicode")), "石川.jp"
   )
-  expect_identical(unname(get_tld("münchen.de")), "de")
-  expect_identical(unname(get_tld("παράδειγμα.ελ")), "xn--qxam")
+  expect_identical(unname(get_tld("https://münchen.de")), "de")
+  expect_identical(unname(get_tld("https://παράδειγμα.ελ")), "xn--qxam")
   expect_identical(
-    unname(get_tld("παράδειγμα.ελ", host_encoding = "unicode")), "ελ"
+    unname(get_tld("https://παράδειγμα.ελ", host_encoding = "unicode")), "ελ"
   )
-  expect_identical(unname(get_tld("中国.中国")), "xn--fiqs8s")
+  expect_identical(unname(get_tld("https://中国.中国")), "xn--fiqs8s")
   expect_identical(
-    unname(get_tld("中国.中国", host_encoding = "unicode")), "中国"
+    unname(get_tld("https://中国.中国", host_encoding = "unicode")), "中国"
   )
   # An A-label host yields an A-label TLD.
   expect_identical(
-    unname(get_tld("xn--hxajbheg2az3al.xn--qxam")), "xn--qxam"
+    unname(get_tld("https://xn--hxajbheg2az3al.xn--qxam")), "xn--qxam"
   )
-  expect_identical(unname(get_tld("xn--fiqs8s.xn--fiqs8s")), "xn--fiqs8s")
+  expect_identical(get_tld("https://xn--fiqs8s.xn--fiqs8s"), "xn--fiqs8s")
   # host_encoding = "unicode" decodes A-label hosts back to Unicode.
   expect_identical(
-    unname(get_tld("xn--hxajbheg2az3al.xn--qxam", host_encoding = "unicode")),
+    get_tld("https://xn--hxajbheg2az3al.xn--qxam", host_encoding = "unicode"),
     "ελ"
   )
   expect_identical(
-    unname(get_tld("xn--fiqs8s.xn--fiqs8s", host_encoding = "unicode")), "中国"
+    get_tld("https://xn--fiqs8s.xn--fiqs8s", host_encoding = "unicode"), "中国"
   )
 })
 
@@ -809,17 +809,17 @@ test_that("get_tld handles edge cases and unexpected inputs gracefully", {
 
   # IDN edge cases (host_encoding = "unicode" decodes A-labels)
   expect_identical(
-    unname(get_tld("xn--fiqs8s.xn--fiqs8s", host_encoding = "unicode")), "中国"
+    get_tld("https://xn--fiqs8s.xn--fiqs8s", host_encoding = "unicode"), "中国"
   )
   expect_identical(
-    unname(get_tld("中国.中国", host_encoding = "unicode")), "中国"
+    unname(get_tld("https://中国.中国", host_encoding = "unicode")), "中国"
   )
   expect_identical(
-    unname(get_tld("xn--hxajbheg2az3al.xn--qxam", host_encoding = "unicode")),
+    get_tld("https://xn--hxajbheg2az3al.xn--qxam", host_encoding = "unicode"),
     "ελ"
   )
   expect_identical(
-    unname(get_tld("παράδειγμα.ελ", host_encoding = "unicode")), "ελ"
+    unname(get_tld("https://παράδειγμα.ελ", host_encoding = "unicode")), "ελ"
   )
 
   # Weird but valid cases

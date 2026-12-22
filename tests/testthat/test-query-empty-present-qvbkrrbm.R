@@ -39,7 +39,7 @@ test_that("presence follows each standard's preprocessing", {
     get_query("https://example.com/?\t", url_standard = "whatwg"), ""
   )
   # A scheme-less web input and a general-scheme URL.
-  expect_identical(get_query("example.com/?"), "")
+  expect_identical(get_query("example.com/?", scheme_policy = "infer"), "")
   expect_identical(
     get_query("mailto:x?", scheme_acceptance = "general",
               url_standard = "rfc3986"),

@@ -27,9 +27,11 @@ test_that("a scheme-less host:port input gains no scheme under \"none\"", {
       # The web route infers a host here. RFC general reads a scheme (§3.1).
       none <- safe_parse_urls(host_port_inputs, url_standard = std,
                               scheme_acceptance = "web",
+                              scheme_policy = "infer",
                               protocol_handling = "none", port_handling = pt)
       keep <- safe_parse_urls(host_port_inputs, url_standard = std,
                               scheme_acceptance = "web",
+                              scheme_policy = "infer",
                               protocol_handling = "keep", port_handling = pt)
       info <- paste(std, pt)
       expect_identical(none$clean_url, expected[[std]][[pt]], info = info)
@@ -46,12 +48,13 @@ test_that("a scheme-less host:port input gains no scheme under \"none\"", {
 test_that("the ticket's two rows both present scheme-less", {
   expect_identical(
     safe_parse_urls(c("example.com:8080/a", "example.com/a"),
+                    scheme_policy = "infer",
                     protocol_handling = "none")$clean_url,
     c("example.com/a", "example.com/a")
   )
   expect_identical(
     safe_parse_urls(c("example.com:8080/a", "example.com/a"),
-                    protocol_handling = "none",
+                    scheme_policy = "infer", protocol_handling = "none",
                     port_handling = "keep")$clean_url,
     c("example.com:8080/a", "example.com/a")
   )
@@ -68,6 +71,7 @@ test_that("the scalar engine agrees with the vector engine under \"none\"", {
     # the vector call matches it with port_handling = "exclude" and its
     # default host case fold.
     vec <- safe_parse_urls(host_port_inputs, url_standard = std,
+                           scheme_policy = "infer",
                            scheme_acceptance = "web",
                            protocol_handling = "none",
                            port_handling = "exclude")$clean_url
@@ -83,6 +87,7 @@ test_that("the scalar engine agrees with the vector engine under \"none\"", {
     expect_identical(sca, vec, info = std)
     expect_identical(sca, expected_exclude[[std]], info = std)
     expect_identical(safe_parse_url(host_port_inputs[1], url_standard = std,
+                                    scheme_policy = "infer",
                                     scheme_acceptance = "web",
                                     protocol_handling = "none")$clean_url,
                      vec[1], info = std)
@@ -101,7 +106,8 @@ test_that("inputs that spell a scheme keep it under \"none\"", {
       expect_identical(none$clean_url, keep$clean_url, info = paste(std, pt))
       # A scheme-less host without a port was already presented scheme-less.
       bare <- safe_parse_urls("example.com/a", url_standard = std,
-                              port_handling = pt, protocol_handling = "none")
+                              scheme_policy = "infer", port_handling = pt,
+                              protocol_handling = "none")
       expect_identical(bare$clean_url, "example.com/a", info = paste(std, pt))
     }
   }

@@ -58,6 +58,10 @@ Framed as identity: the scheme (and, separately, whether one was written at
 all), the authority delimiter, the host and its kind, the port, the path and
 its kind, and the query -- order and duplicates significant.
 
+Keys use their own inference policy. A bare host such as \code{example.com}
+remains keyable even though the default WHATWG parser rejects it.
+The key records that the scheme was inferred.
+
 Excluded by contract: the fragment and any userinfo. Neither identifies a
 web resource, so \verb{http://u:pw@h/p#frag} and \verb{http://h/p} mint the same key.
 Their structural state is still available from \code{\link[=safe_parse_url]{safe_parse_url()}} and the

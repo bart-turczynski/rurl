@@ -137,7 +137,8 @@ test_that("NULL and the default read raw non-ASCII rows as whatwg", {
   # WHATWG has its own `file:` state machine; the RFC 8089 overlay is the
   # rfc3986 arm's alone.
   expect_identical(
-    get_parse_status(c(paste0("file:///", a_uml), file.path(hb, "p"))),
+    get_parse_status(c(paste0("file:///", a_uml), file.path(hb, "p")),
+                     scheme_policy = "infer"),
     c("ok", "ok")
   )
 })
@@ -232,8 +233,8 @@ test_that("unicode-outside-rfc3986-uri is the rejection reason", {
 test_that("the token is withheld where percent-encoding would not rescue", {
   # The token's advice is "percent-encode it as UTF-8": it fires only on a
   # failed row whose percent-encoded twin parses, so a row that also fails
-  # for another reason (a D1 not-host-like input, `scheme_policy =
-  # "require"`, an ASCII grammar fault) carries no token.
+  # for another reason such as an ASCII grammar fault carries no token.
+
   tok <- "unicode-outside-rfc3986-uri"
   rows <- c(paste0("h", a_uml, "llo w"), paste0("http://h.de/", a_uml, "|"))
   twins <- c("h%C3%A4llo w", "http://h.de/%C3%A4|")
@@ -247,19 +248,22 @@ test_that("the token is withheld where percent-encoding would not rescue", {
   expect_identical(
     get_parse_status(c(sl, "b%C3%BCcher.de/p"), url_standard = "rfc3986",
                      scheme_policy = "require"),
-    c("error", "error")
+    c("error", "ok")
   )
   expect_identical(
     get_url_diagnostics(sl, url_standard = "rfc3986",
                         scheme_policy = "require"),
-    character(0)
+    tok
   )
-  # Without `require` the twin infers its scheme and parses, so the raw row
-  # names its non-ASCII.
-  expect_identical(get_parse_status("b%C3%BCcher.de/p",
-                                    url_standard = "rfc3986"), "ok")
-  expect_identical(get_url_diagnostics(sl, url_standard = "rfc3986"),
-                   tok)
+  # With explicit inference the twin also parses, as a web URL.
+  expect_identical(
+    get_parse_status("b%C3%BCcher.de/p", url_standard = "rfc3986",
+                     scheme_policy = "infer"), "ok"
+  )
+  expect_identical(
+    get_url_diagnostics(sl, url_standard = "rfc3986",
+                        scheme_policy = "infer"), tok
+  )
 })
 
 # --- resolve_url(): the reference itself must be an RFC 3986 URI-reference --

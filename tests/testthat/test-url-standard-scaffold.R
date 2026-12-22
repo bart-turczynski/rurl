@@ -73,11 +73,12 @@ test_that("a positional 2nd arg still binds to the historical parameter", {
   # present a scheme for a scheme-less host in clean_url, proving url_standard
   # did not steal slot 2. (The `scheme` column is the parse, `http`, under
   # every protocol_handling: RURL-uxkksgtu.)
+  p <- safe_parse_url("example.com", "none", scheme_policy = "infer")
   expect_identical(
-    safe_parse_url("example.com", "none")$clean_url,
-    safe_parse_url("example.com", protocol_handling = "none")$clean_url
+    p$clean_url, safe_parse_url("example.com", protocol_handling = "none",
+                                scheme_policy = "infer")$clean_url
   )
-  expect_identical(safe_parse_url("example.com", "none")$clean_url,
+  expect_identical(p$clean_url,
                    "example.com/")
 
   # get_host()'s 2nd positional is likewise protocol_handling.

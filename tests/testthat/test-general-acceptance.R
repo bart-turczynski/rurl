@@ -438,12 +438,13 @@ test_that("the :<digits> opaque payload parses under EVERY selector", {
   }
 })
 
-test_that("the scheme-less host:port form is still read as host:port", {
+test_that("explicit inference reads host:port as an authority", {
   # The guard narrowed by RURL-jnvtttfm must keep doing its actual job: a dot is
   # a legal scheme character, so `example.com:8080` also matches the scheme
   # regex and would otherwise be routed to the opaque parser.
   d <- suppressWarnings(safe_parse_urls(
-    c("example.com:8080", "example.com:8080/p", "localhost:3000")))
+    c("example.com:8080", "example.com:8080/p", "localhost:3000"),
+    scheme_policy = "infer"))
   expect_identical(d$host, c("example.com", "example.com", "localhost"))
   expect_identical(d$port, c(8080L, 8080L, 3000L))
 })

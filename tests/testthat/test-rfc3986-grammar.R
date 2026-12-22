@@ -169,11 +169,15 @@ test_that("the uniform gate adds only SYNTAX rejections, not policy ones", {
   expect_false(
     get_parse_status("http://a%7Cb/", url_standard = "rfc3986") == "error"
   )
-  # scheme inference is the scheme_policy axis (ADR 0010), NOT the grammar's:
-  # a scheme-less host-shaped input must not start failing RFC 3986's
-  # mandatory `scheme ":"` just because a standard was selected.
+  # RFC 3986 section 4.2 admits the reference as a path.
+  ref <- safe_parse_url("example.com/path", url_standard = "rfc3986")
+  expect_identical(ref$path, "example.com/path")
+  expect_true(is.na(ref$host))
+  expect_true(is.na(ref$scheme))
+  expect_identical(ref$parse_status, "ok")
   expect_identical(
-    get_parse_status("example.com/path", url_standard = "rfc3986"), "ok"
+    get_host("example.com/path", url_standard = "rfc3986",
+             scheme_policy = "infer"), "example.com"
   )
 })
 

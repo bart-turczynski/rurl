@@ -372,12 +372,12 @@ test_that("rurl output on external vectors matches recorded characterization", {
   fx <- fx[fx$runnable == "yes", , drop = FALSE]
   inputs <- fx$input
 
-  # These measured columns characterize the original five-scheme policy.
+  # These measured columns use the original web policy with inference.
   # The independent standard serializations below cover general admission.
   rfc <- safe_parse_urls(inputs, url_standard = "rfc3986",
-                         scheme_acceptance = "web")
+                         scheme_acceptance = "web", scheme_policy = "infer")
   wha <- safe_parse_urls(inputs, url_standard = "whatwg",
-                         scheme_acceptance = "web")
+                         scheme_acceptance = "web", scheme_policy = "infer")
 
   expect_identical(rfc$parse_status, fx$rurl_rfc_status)
   expect_identical(rfc$clean_url, fx$rurl_rfc_clean)

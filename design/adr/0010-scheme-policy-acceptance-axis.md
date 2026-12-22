@@ -1,6 +1,6 @@
 # ADR 0010: `scheme_policy` — the input-acceptance axis for scheme-less input
 
-- **Status:** Accepted, amended for scheme-relative input (2026-12-22)
+- **Status:** Accepted, amended for scheme-relative input and inference in 4.0
 - **Date:** 2026-07-08 (rurl 2.4.0)
 - **Tracking:** RURL-vzgeurae. Origin: RURL-dxwxeamq / ADR 0009 (ada-005
   scheme-inference divergence). Relates to ADR 0004 (host-shape gate), ADR 0007
@@ -139,3 +139,26 @@ resolve the reference against its base with `resolve_url()`, or select
 Explicit `"error"` rejects under either standard. The approved `"http"`
 and `"https"` repairs supply a scheme before parsing, as does the browser
 profile's HTTP default. Explicit `"keep"` disables that repair.
+
+## Amendment for 4.0 (owner decision 2026-11-19, #6)
+
+This supersedes the default, timing and blanket rejection in the Decision,
+the v3.0 amendment and the standing rule. The public default changes from
+`"infer"` to `"require"` in 4.0. The policy controls an input repair.
+The standard then decides whether the resulting string parses.
+
+1. Handle `//host` separately as above. Explicit `"infer"` retains the
+   host-shape check and HTTP prepend before parsing. The browser profile
+   opts in. A valid scheme takes precedence under RFC general admission
+   (RUL-014). Thus `example.com:2147483648/` has scheme `example.com` and
+   path `2147483648/`. Under web admission with inference it has a port,
+   fails the integer limit and gets RUL-036's diagnostic.
+2. With `"require"` there is no HTTP prepend. Without a base, WHATWG URL
+   §4.4 (no scheme state) fails a bare host. Explicit web admission
+   requires a web scheme. RFC 3986 general admission accepts URI references
+   (§§4.1–4.2), including the empty reference. `example.com/path` is a
+   relative path with no host. Preserve dot segments until resolution
+   (§5.2) so `../x` retains its meaning and `./a:b` cannot become a URI.
+3. `protocol_handling` still controls presentation. `serialize_url()`
+   requires an absolute URL. The key policy still requests inference and
+   records scheme presence separately.

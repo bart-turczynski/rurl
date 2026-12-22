@@ -36,12 +36,13 @@
 test_that("safe_parse_urls() output matches characterization snapshot", {
   urls <- parse_corpus_urls()
   combos <- parse_corpus_combos()
+  # Preserve the historical inference matrix and check the new default
+  # against the strict profile over every row, including bare hosts.
+  expect_identical(safe_parse_urls(urls),
+                   safe_parse_urls(urls, profile = "whatwg"))
+  combos <- lapply(combos, function(x) c(x, list(scheme_policy = "infer")))
   result <- .build_characterization_frame(urls, combos)
-
-  # Sanity: shape is what corpus x combos should produce, so an accidental
-  # corpus/combo edit is caught explicitly rather than silently re-snapshotted.
   expect_equal(nrow(result), length(urls) * length(combos))
-
   expect_snapshot_value(result, style = "json2")
 })
 

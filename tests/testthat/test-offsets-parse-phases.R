@@ -313,10 +313,12 @@ test_that("the public API keeps its values over the moved chains", {
     "WWW3.Example.com/p", "www.\u00e9\u4f8b.com/", "a.b.example.com/",
     "\ufeffwww.example.com/"
   ))
-  # Under the default whatwg, UTS-46 maps the leading U+FEFF away first, and
+  # With HTTP inference, UTS-46 maps the leading U+FEFF away first, and
   # the default host_encoding = "keep" gives the ASCII host the host parser
   # records (RUL-034).
-  projected <- function(...) clean_url_host(safe_parse_urls(hosts, ...))
+  projected <- function(...) {
+    clean_url_host(safe_parse_urls(hosts, scheme_policy = "infer", ...))
+  }
   expect_same_bytes(projected(www_handling = "keep"), c(
     "www.example.com", "www.xn--9ca4731b.com", "www.a.b.example.com",
     "www.example.com"

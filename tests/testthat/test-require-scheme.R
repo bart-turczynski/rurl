@@ -1,0 +1,78 @@
+test_that("a scheme is never inferred by default", {
+  x <- c("example.com", "12345", "example.com/path", "http://example.com",
+         "custom:1234", "//example.com", NA_character_)
+  w <- safe_parse_urls(x)
+  expect_identical(w$parse_status, c(rep("error", 3), "ok", "ok",
+                                    "error", "error"))
+  expect_identical(w, safe_parse_urls(x, url_standard = NULL))
+  expect_identical(w, safe_parse_urls(x, profile = "whatwg"))
+  expect_identical(w, safe_parse_urls(x, scheme_policy = "require"))
+  expect_identical(w$scheme[5], "custom")
+  expect_identical(w$path[5], "1234")
+  expect_true(all(is.na(w$host[-4])))
+  expect_identical(get_host(x), w$host)
+  expect_identical(get_scheme(x), w$scheme)
+  expect_identical(get_parse_status(x), w$parse_status)
+  expect_identical(get_clean_url("example.com", profile = "seo"), NA_character_)
+  expect_identical(get_clean_url("example.com", profile = "browser"),
+                   "http://example.com/")
+  for (std in c("whatwg", "rfc3986")) {
+    h <- safe_parse_urls(x[1:3], url_standard = std, scheme_policy = "infer")
+    expect_identical(h$scheme, rep("http", 3))
+    expect_identical(h$host[c(1, 3)], rep("example.com", 2))
+    expect_identical(h$host[2], if (std == "whatwg") "0.0.48.57" else "12345")
+    expect_identical(h$path[3], "/path")
+    expect_true(all(is.na(serialize_url(x[1:3], standard = std))))
+    expect_false(anyNA(get_url_key(x[1:3], url_key_policy(standard = std))))
+  }
+})
+
+test_that("RFC references retain their path until resolution", {
+  u <- c("example.com", "12345", "example.com/path", "user@example.com",
+         "/p", "../x", "./a:b", "a/../p", "?q", "#f", "", "a/b:c?q#f")
+  for (args in list(list(url_standard = "rfc3986"),
+                    list(profile = "rfc-syntax"))) {
+    x <- c(u, "//example.com/x", "foo:1234", "1:2", "a b", "%fg", NA)
+    p <- do.call(safe_parse_urls, c(list(x), args))
+    i <- seq_along(u)
+    expect_identical(p$parse_status, c(rep("ok", length(u)),
+                                      "ok-scheme-relative", "ok",
+                                      rep("error", 4)))
+    expect_true(all(is.na(p$scheme[i]) & is.na(p$host[i]) & is.na(p$port[i])))
+    expect_identical(p$path[i], sub("[?#].*", "", u))
+    expect_identical(p$query[12], "q")
+    expect_identical(p$fragment[12], "f")
+    expect_identical(p$clean_url[i], sub("#.*", "", u))
+    expect_identical(p$host[13], "example.com")
+    expect_identical(p$scheme[14], "foo")
+  }
+  expect_identical(get_path(u, url_standard = "rfc3986"), sub("[?#].*", "", u))
+  expect_identical(safe_parse_url("", url_standard = "rfc3986")$path, "")
+  expect_null(safe_parse_url(""))
+  expect_true(all(is.na(serialize_url(u, standard = "rfc3986"))))
+  expect_identical(get_parse_status(u, scheme_acceptance = "web",
+                                    url_standard = "rfc3986"),
+                   rep("error", length(u)))
+})
+
+test_that("the port limit applies only to actual authorities", {
+  u <- "example.com:2147483648/"
+  for (policy in c("require", "infer")) {
+    p <- safe_parse_url(u, scheme_policy = policy, url_standard = "rfc3986")
+    expect_identical(p$scheme, "example.com")
+    expect_identical(p$path, "2147483648/")
+    expect_true(is.na(p$port))
+    d <- get_url_diagnostics(u, scheme_policy = policy,
+                             url_standard = "rfc3986")
+    expect_false("port-out-of-integer-range" %in% d)
+  }
+  x <- c(u, "127.0.0.1:2147483648/", "example.com:2147483648/%zz")
+  expect_identical(get_parse_status(x, url_standard = "rfc3986",
+                                    scheme_policy = "infer",
+                                    scheme_acceptance = "web"),
+                   rep("error", length(x)))
+  d <- get_url_diagnostics(x, url_standard = "rfc3986",
+                           scheme_policy = "infer", scheme_acceptance = "web")
+  expect_identical(d[1:2], rep(list("port-out-of-integer-range"), 2))
+  expect_length(d[[3]], 0L)
+})

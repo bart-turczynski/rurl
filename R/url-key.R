@@ -116,8 +116,7 @@
 # The key's own parse posture. Two axes differ from `.fsss_parse_options()` and
 # both are forced by the contract, not by preference:
 #
-#   * `scheme_policy = "infer"` -- the FSSS uses "require", under which every
-#     scheme-less input is a parse failure. The key's truth table needs
+#   * `scheme_policy = "infer"` -- unlike the serializer, the key needs
 #     missing-scheme rows to be KEYABLE and distinguishable ("missing scheme/no
 #     port" vs "HTTP/no port", `:112-115`), and `http_https_missing` exists only
 #     to collapse them, which a never-match NA could not express. Presence is
@@ -528,6 +527,10 @@ as.character.rurl_url_key <- function(x, ...) {
 #' Framed as identity: the scheme (and, separately, whether one was written at
 #' all), the authority delimiter, the host and its kind, the port, the path and
 #' its kind, and the query -- order and duplicates significant.
+#'
+#' Keys use their own inference policy. A bare host such as `example.com`
+#' remains keyable even though the default WHATWG parser rejects it.
+#' The key records that the scheme was inferred.
 #'
 #' Excluded by contract: the fragment and any userinfo. Neither identifies a
 #' web resource, so `http://u:pw@h/p#frag` and `http://h/p` mint the same key.

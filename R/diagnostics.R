@@ -469,7 +469,7 @@
   # advice holds: the row's twin, each octet >= 0x80 written as its `%XX`
   # triplet (RFC 3986 section 2.5), must parse under the same options. A row
   # that fails for another reason as well -- before the grammar gate (a D1
-  # not-host-like input, `scheme_policy = "require"`, a scheme the `web`
+  # not-host-like input under inference, a scheme the `web`
   # acceptance refuses) or in its ASCII grammar -- has a failing twin and
   # carries no token, since naming the non-ASCII alone would misstate why it
   # failed. The twins are parsed only for those candidate rows.
@@ -495,7 +495,19 @@
     # which is why the row says so. Keyed like the token above: it fires only
     # where the port alone failed the row, i.e. the twin with that port
     # written `0` parses under the same options.
-    twin <- .port_overflow_twin(url)
+    # Look for the port on the authority the web parser actually saw.
+    # A scheme-shaped host:port on the RFC general route is a URI with
+    # a rootless path instead (RUL-014).
+    subject <- url
+    if (identical(opts$scheme_policy, "infer")) {
+      inferred <- !a$is_scheme_relative &
+        (!a$looks_like_protocol | a$looks_like_host_port) & !is.na(url)
+      if (general) {
+        inferred <- inferred & !gen_b$general_parsed
+      }
+      subject[inferred] <- paste0("http://", url[inferred])
+    }
+    twin <- .port_overflow_twin(subject)
     cand <- which(!live & !is.na(twin))
     if (length(cand) > 0L) {
       twin_null <- attr(._parse_stage_a_vec(twin[cand], opts), "null_row")

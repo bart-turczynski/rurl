@@ -144,13 +144,14 @@ test_that("no ipv6-* diagnostic fires on an IPvFuture literal", {
 
 test_that("a scheme-less or scheme-relative IPvFuture host parses too", {
   # The strict IP detector makes the bracketed literal host-shaped, so the
-  # input gets the usual scheme inference; whatwg fails it, as on main.
+  # input qualifies for explicit inference. WHATWG still rejects it.
   u <- c("[v1.x]", "//[v1.x]/")
-  r <- safe_parse_urls(u, url_standard = "rfc3986")
+  r <- safe_parse_urls(u, url_standard = "rfc3986", scheme_policy = "infer")
   expect_identical(r$parse_status, c("ok", "ok-scheme-relative"))
   expect_identical(r$host, c("[v1.x]", "[v1.x]"))
   expect_identical(
-    safe_parse_urls(u, url_standard = "whatwg")$parse_status,
+    safe_parse_urls(u, url_standard = "whatwg",
+                    scheme_policy = "infer")$parse_status,
     c("error", "error")
   )
 })

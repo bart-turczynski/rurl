@@ -78,11 +78,10 @@ strip a trailing slash would be a category error.
 
 Each standard is parsed under its own spec posture -- the \code{"whatwg"} and
 \code{"rfc-syntax"} profiles (see \code{\link[=url_profile]{url_profile()}}). Both accept any scheme, and
-both \strong{require} a scheme: neither standard defines a base-URL-free parse of
-\code{example.com/x}, so scheme-less input returns \code{NA} rather than being silently
-upgraded to \verb{https://}. That includes a \verb{//host} network-path reference such
-as \verb{//example.com/x}: it is a relative reference (RFC 3986 section 4.2), not
-a URI, so it returns \code{NA} even where the \code{"rfc-syntax"} parse accepts it.
+both require a scheme for serialization. WHATWG without a base rejects
+\code{example.com/x} and \verb{//example.com/x}. RFC 3986 accepts both as relative
+references (section 4.2). Both forms return \code{NA} for these inputs.
+Use \code{\link[=resolve_url]{resolve_url()}} to supply a base.
 Input that the standard's parser rejects also returns \code{NA}.
 }
 

@@ -17,9 +17,8 @@
 #'   and `ws:` are admitted by default and rejected under `"web"`.
 #'   See `scheme_policy` for scheme-less inputs.
 #'   \itemize{
-#'     \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
-#'     host-shaped input parses as "http://"; any other scheme-less input is
-#'     not a URL and yields \code{"error"}.}
+#'     \item{"keep": \code{clean_url} carries the parsed scheme, including
+#'     HTTP when you opt into scheme inference.}
 #'     \item{"none": \code{clean_url} carries the input's own scheme, and
 #'     no scheme for a scheme-less host, a \code{host:port} form such as
 #'     \code{"example.com:8080"} included where rurl reads it as host and
@@ -275,20 +274,20 @@
 #'     drops `:80` (RFC 3986 §6.2.3; WHATWG URL Standard port state; RUL-016).
 #'     This is the value `profile = "seo"` pins.}
 #'   }
-#' @param scheme_policy Controls whether scheme-less, host-shaped input is
-#' *accepted* (an input-acceptance axis, distinct from `protocol_handling`,
-#' which only controls how the scheme is *presented*, and from `url_standard`,
-#' which controls interpretation). Defaults to "infer".
+#' @param scheme_policy Whether to supply a scheme before parsing.
 #'   \itemize{
-#'     \item{"infer": (Default) Fabricate `http://` for scheme-less host-shaped
-#'     input (e.g. `example.com` parses as `http://example.com`), a
-#'     browser-omnibox-style affordance. This is the historical behavior.}
-#'     \item{"require": Reject scheme-less input — a scheme-less host-shaped
-#'     value becomes `parse_status = "error"` rather than gaining a fabricated
-#'     scheme. Use this for a strict, pure-parser posture. Note this governs
-#'     only bare host input; scheme-relative `//host` input is governed
-#'     separately by `scheme_relative_handling`.}
+#'     \item{"require": (Default) Leave the input as written. Without a
+#'     base, WHATWG rejects `example.com/path`. RFC 3986 with general
+#'     admission accepts it as a relative reference with that path and
+#'     no scheme or host (section 4.2). Relative paths keep their dot
+#'     segments until resolution. Use [resolve_url()] with a base.}
+#'     \item{"infer": Prepend `http://` to host-shaped input such as
+#'     `example.com/path` before parsing. This also applies to
+#'     `example.com:8080` except under RFC 3986 with general admission,
+#'     where `example.com` is already a valid scheme (section 3.1).}
 #'   }
+#'   `scheme_relative_handling` separately governs `//host`. The
+#'   `"browser"` profile selects inference. Explicit arguments override it.
 #' @param scheme_acceptance Which scheme *tokens* may enter parsing (a
 #' scheme-acceptance axis, distinct from `scheme_policy`, which governs
 #' scheme-*less* input, and from `url_standard`, which governs interpretation).
@@ -301,9 +300,8 @@
 #'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
 #'     Under RFC 3986, eligible registered names such as the host in
 #'     `ftps://example.com/` can receive domain and TLD fields.
-#'     With WHATWG and the default `scheme_policy = "infer"`, numeric
-#'     inputs such as `tel:1234` can be read as a host and port. Use
-#'     `scheme_policy = "require"` to parse these as telephone URLs.
+#'     WHATWG reads `tel:1234` as a telephone URL by default. Explicit
+#'     `scheme_policy = "infer"` reads it as a host and port.
 #'     Once recognized, a non-special scheme with no slash has no authority, so
 #'     `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
@@ -362,7 +360,7 @@
 #'   `"browser"` is a browser-*like* fix-up posture (http-prepending, and
 #'   input starting with a single `/` read as a local `file:` path; not
 #'   Chrome-faithful); `"whatwg"` is the absolute-URL no-base posture that
-#'   *rejects* scheme-less input (unlike a bare `url_standard = "whatwg"`);
+#'   rejects scheme-less input just like the default parser.
 #'   `"rfc-syntax"` is RFC 3986 generic syntax as parsing, not normalization
 #'   (case and dot-segments are preserved; an explicit `url_standard` other
 #'   than its own `"rfc3986"` drops these case and path exceptions);
@@ -469,7 +467,7 @@
 #'     \item `parse_status`: Character string indicating parsing outcome
 #'       ("ok", "ok-ftp", "ok-scheme-relative", "error", "warning-no-tld",
 #'       "warning-invalid-tld", "warning-public-suffix", "warning-userinfo").
-#'       "warning-userinfo" marks a scheme-less input carrying userinfo (e.g.
+#'       Under `"infer"`, "warning-userinfo" marks bare userinfo (e.g.
 #'       "user@example.com"): host/domain/tld/user still resolve, but
 #'       \code{clean_url} is NA (rurl will not fabricate a canonical URL from an
 #'       ambiguous, email-shaped, scheme-less string).
@@ -580,7 +578,7 @@ safe_parse_url <- function(url,
                            port_handling = c(
                              "exclude", "keep", "strip_default", "strip_all"
                            ),
-                           scheme_policy = c("infer", "require"),
+                           scheme_policy = c("require", "infer"),
                            scheme_acceptance = c("general", "web"),
                            url_standard = "whatwg",
                            engine = NULL,
@@ -769,7 +767,7 @@ safe_parse_urls <- function(url,
                             port_handling = c(
                               "exclude", "keep", "strip_default", "strip_all"
                             ),
-                            scheme_policy = c("infer", "require"),
+                            scheme_policy = c("require", "infer"),
                             scheme_acceptance = c("general", "web"),
                             url_standard = "whatwg",
                             engine = NULL,
@@ -1072,12 +1070,9 @@ safe_parse_urls <- function(url,
 .opt_index_page_handling <- c("keep", "strip")
 .opt_path_normalization <- c("none", "collapse_slashes", "dot_segments", "both")
 .opt_scheme_relative_handling <- c("keep", "http", "https", "error")
-# scheme_policy (RURL-vzgeurae): the input-*acceptance* axis for scheme-less
-# host-shaped input, orthogonal to protocol_handling (presentation) and
-# url_standard (interpretation). "infer" (default) fabricates "http://" for
-# scheme-less host-shaped input (today's behavior, byte-for-byte). "require"
-# rejects it (strict / pure-parser posture). See .prepare_urls_for_parse_vec().
-.opt_scheme_policy <- c("infer", "require")
+# Inference is an explicit input repair. With no repair the selected
+# standard decides whether the input can be a reference (ADR 0010).
+.opt_scheme_policy <- c("require", "infer")
 # Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
 # and interpretation. Only explicit "web" or the SEO profile limits schemes.
 .opt_scheme_acceptance <- c("general", "web")
@@ -1087,8 +1082,7 @@ safe_parse_urls <- function(url,
 # parser (outer C0/space trim, `;`->`:` for recognized special schemes, `://`
 # insertion for those but `file`, and `file://` before a leading single `/`).
 # The browser profile sets this internal option. The step-4 fallback
-# http prepend uses the existing scheme_policy = "infer" seam, shared with the
-# default posture (ADR 0012 D4 -- one prepend impl).
+# HTTP prepend uses the same seam as explicit inference (ADR 0012 D4).
 .opt_fixup_posture <- c("none", "browser")
 .opt_host_encoding <- c("keep", "idna", "unicode")
 .opt_path_encoding <- c("keep", "encode", "decode")
@@ -1181,9 +1175,7 @@ safe_parse_urls <- function(url,
     fixup_posture = "browser",
     credential_handling = "strip"
   ),
-  # absolute-URL, no-base spec posture. Deliberately sets scheme_policy =
-  # "require", so it REJECTS scheme-less input a direct url_standard = "whatwg"
-  # call (default scheme_policy = "infer") would accept (ADR 0012 foot-gun).
+  # Absolute URL without a base, matching the default parse.
   whatwg = list(
     url_standard = "whatwg",
     scheme_acceptance = "general",
@@ -1581,7 +1573,7 @@ safe_parse_urls <- function(url,
         "argument, or %s (RFC 3986 syntax with no normalization), which ",
         "offers it. That profile also parses under url_standard = ",
         "\"rfc3986\" with scheme_policy = \"require\" and scheme_acceptance ",
-        "= \"general\", so a scheme-less row fails; see url_profile()."
+        "= \"general\" and accepts relative references. See url_profile()."
       ),
       url_standard, knob, why, knob, escape
     ),
@@ -1864,10 +1856,7 @@ safe_parse_urls <- function(url,
   # (AC #9). Option (a) from the PRD: one extra cache entry per URL per standard
   # actually used. opts$url_standard always names a standard (NULL reads as
   # "whatwg" before it reaches opts, ADR 0020 D4).
-  # scheme_policy is Stage-A-affecting (RURL-vzgeurae): under "require" it folds
-  # scheme-less host-shaped rows into the reject set, changing what is parsed
-  # (and whether a row survives at all). So it MUST enter the key, or a second
-  # call under a different policy would reuse a stale cached row.
+  # Inference changes the parser input, so it must enter the cache key.
   # scheme_acceptance is Stage-A-affecting (ADR 0012 D3): under "web" a
   # scheme-bearing input outside the curated allowlist is folded into the
   # reject set in Phase 1, whereas "general" admits it. So it changes which
@@ -1914,7 +1903,7 @@ safe_parse_urls <- function(url,
   # reads the prepared one (RURL-cwzickqy). A bytes-marked element prepares to
   # NA, the null row it always was.
   url <- .prepare_url_input(url)$url
-  if (is.na(url) || url == "") {
+  if (is.na(url)) {
     return(NULL)
   }
 
@@ -1948,9 +1937,8 @@ safe_parse_urls <- function(url,
 # UNIQUE-URL level (one batch lookup, misses computed once, all rows expanded
 # via match()); each value is either an unnamed Stage A field list
 # (.spu_stage_a_fields order) or NULL for a null row, so NULL-caching semantics
-# hold and hit reconstruction is a builtin `[[` gather. NA / "" inputs are null
-# rows and are NEVER cached, so cache-entry counts still reflect real unique
-# URLs only.
+# hold and hit reconstruction is a builtin `[[` gather. NA and the empty
+# reference never enter the cache.
 ._parse_urls_cached <- function(parse_input, opts) {
   a_fields <- vapply(.spu_stage_a_fields, function(f) f$name, character(1))
   n_a_fields <- length(.spu_stage_a_fields)
@@ -2242,7 +2230,7 @@ safe_parse_urls <- function(url,
 
   # Input-level validity: parseable only if a non-NA, non-empty character
   # scalar (callers map non-character input to NA before the engine).
-  valid <- !is.na(urls) & nzchar(urls)
+  valid <- !is.na(urls) # RFC 3986 section 4.2 includes the empty reference.
 
   # Phase 1: scheme detection and parser-input preparation. url_standard is
   # passed
@@ -2828,8 +2816,16 @@ safe_parse_urls <- function(url,
         path_identity = opts$path_identity
       )
     }
+    # Resolve relative references before removing dot segments (RFC
+    # 3986 section 5.2). Otherwise ../x, ./a:b and a/../b change meaning.
+    unresolved <- gp & is.na(a$raw_scheme)
     revert <- !elig$path_eligible
     path_final[revert] <- a$raw_path[revert]
+    if (any(unresolved)) {
+      path_final[unresolved] <- .normalize_path_vec(
+        a$raw_path[unresolved], opts$path_encoding, "none", "keep", "none"
+      )
+    }
   }
   # Index-page and trailing-slash handling shape clean_url only (ADR 0017 D2
   # rows 5-6). The `path` column is the input's path under the selected
@@ -3157,7 +3153,7 @@ safe_parse_urls <- function(url,
       # name a host.
       rfc_path <- gen_b$path[gp]
       if (opts$path_normalization %in% c("dot_segments", "both")) {
-        has_path <- !is.na(rfc_path) & nzchar(rfc_path)
+        has_path <- !unresolved[gp] & !is.na(rfc_path) & nzchar(rfc_path)
         dotless <- rfc_path
         # With no identity step (`rfc-syntax` plus an explicit dial, path
         # identity "none"), the dot step runs alone.

@@ -616,7 +616,7 @@
 #' get_mailto_recipients("mailto:a@xn--mnchen-3ya.de",
 #'   scheme_acceptance = "general", smtp_wire = TRUE)
 get_mailto_recipients <- function(url, url_standard = "rfc3986",
-                                  scheme_policy = c("infer", "require"),
+                                  scheme_policy = c("require", "infer"),
                                   scheme_acceptance = c("general", "web"),
                                   smtp_wire = FALSE) {
   if (!is.character(url)) {

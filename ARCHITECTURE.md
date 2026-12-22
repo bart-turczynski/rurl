@@ -323,12 +323,12 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   plus the small set of options that change *what is parsed*, notably
   `url_standard` and `scheme_policy`, plus the per-request `engine` identity so
   two engines over different lists never share a memoized domain/TLD —
-  `.engine_cache_token()`, `NULL` → `""`). `scheme_policy` (ADR 0010) is the
-  input-*acceptance* axis: under `"require"` the scheme-less `add_http`
-  inference in `.prepare_urls_for_curl_vec()` is suppressed and those rows join
-  the reject set instead — orthogonal to `protocol_handling` (presentation) and
-  `url_standard` (interpretation); `//host` stays governed by
-  `scheme_relative_handling`.
+  `.engine_cache_token()`, `NULL` → `""`). `scheme_policy` (ADR 0010) defaults
+  to `"require"`. Only explicit inference or the browser profile supplies
+  HTTP for bare hosts. Without a base, WHATWG rejects them. RFC 3986 general
+  admission routes them through `.rfc3986_uri_reference_ok()` and splits
+  the path, query and fragment without inventing an authority. The separate
+  `scheme_relative_handling` policy still governs `//host`.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
   host encoding, www/subdomain policy, path normalization/encoding, query
   filtering, port rendering, and the final `clean_url` assembly. Stage B is

@@ -14,9 +14,10 @@ tree, the tree wins and this card is the file to fix.
    `case_handling = "lower"`/`"upper"` or `path_normalization = "both"`
    shapes `clean_url` only; `"keep"`, `"none"` and `"collapse_slashes"` are an
    error that names `profile = "rfc-syntax"` (D4a).
-2. **Which acceptance?** `scheme_policy`: `"infer"` (omnibox affordance, the
-   2.x default) vs `"require"` (what both standards' parsers actually do; the
-   3.0 default, [ADR 0010](adr/0010-scheme-policy-acceptance-axis.md)).
+2. **Which acceptance?** `scheme_policy = "require"` (default) supplies no
+   scheme. Without a base, WHATWG fails and RFC 3986 general admission
+   accepts relative references. Explicit `"infer"` and the browser profile
+   add HTTP to bare hosts ([ADR 0010](adr/0010-scheme-policy-acceptance-axis.md)).
    `scheme_acceptance` defaults to `"general"` (any valid scheme token).
    `"web"` restricts admission to five schemes, as does the `seo` profile
    (ADR 0012, 4.0 amendment).
@@ -45,18 +46,15 @@ prints exactly what a profile bundles.
   `check_hosts`/`check_schemes`/`is_valid_host` — except
   `get_mailto_recipients`, which defaults to `"rfc3986"`. `NULL` means
   `"whatwg"` everywhere, so `get_mailto_recipients(x, url_standard = NULL)`
-  is not `get_mailto_recipients(x)`. The other dials keep their own defaults
-  (`scheme_policy = "infer"`, `scheme_acceptance = "general"`), so the bare
-  default is not the WHATWG recipe above. Name the posture even when it
-  equals the default.
+  is not `get_mailto_recipients(x)`. The default parser matches the WHATWG
+  recipe above. Name the posture even when it equals the default.
 - **The axis is spelled two ways.** `serialize_url()` and `url_key_policy()`
   take `standard = c("whatwg", "rfc3986")`, default `"whatwg"`, and both
   reject `NULL` (`serialize_url()` since RURL-ouorolhb) — unlike the parse
   surface, where `NULL` reads as `"whatwg"`.
-- **A profile is not its `url_standard`.** `profile = "whatwg"` sets
-  `scheme_policy = "require"` and rejects scheme-less input that
-  `url_standard = "whatwg"` alone accepts. `profile = "rfc-syntax"` turns
-  normalization off; `url_standard = "rfc3986"` turns it on.
+- **Check the profile's other settings.** `profile = "rfc-syntax"` turns
+  normalization off. `url_standard = "rfc3986"` turns it on for URIs.
+  Neither one removes dot segments from unresolved relative paths.
 - **`rfc3986` is US-ASCII.** A raw code point above U+007F in any component
   is a parse error there (RFC 3986 §2, §2.5, §3.2.2; RUL-030); only its
   percent-encoded UTF-8 spelling parses. Unicode input belongs to `whatwg`;

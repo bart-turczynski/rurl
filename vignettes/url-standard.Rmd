@@ -33,9 +33,13 @@ values:
 `NULL` is still accepted and means `"whatwg"`. Before ADR 0020 it selected a
 frozen pre-selector profile that named no standard; that profile is retired,
 and the default output moved with it (see `NEWS.md`). Both the bare default
-and `profile = "whatwg"` accept general schemes. They differ on scheme-less
-input because the bare default uses `scheme_policy = "infer"`. The selector
-is accepted by `safe_parse_url()`,
+and `profile = "whatwg"` accept general schemes and reject bare hosts
+without a base. With `url_standard = "rfc3986"`, `example.com/path` is a
+relative path with no host. To read it as an HTTP URL under either
+standard, set `scheme_policy = "infer"`. Use `resolve_url()` to resolve
+a reference against a known base.
+
+The selector is accepted by `safe_parse_url()`,
 `safe_parse_urls()`, the `get_*()` accessors, and `resolve_url()`. The
 identity joins (`url_inner_join()` and its family) take the standard from
 their key policy, `url_key_policy(standard = ...)`. The deprecated
@@ -286,12 +290,7 @@ username, password, host, port, path, query and fragment — and correctly
 rejects all **202** failure cases: **538/538**. With explicit `scheme_acceptance = "web"` the same corpus
 scores 176 accepted, all at full parity, plus the same 202 rejections; the 160
 difference is the ADR 0004 allowlist declining non-web schemes before the
-grammar is consulted, not a conformance miss. Against `adaR` (the
-Ada C++ WHATWG reference) over a 336-input adversarial corpus, it differs on
-**two rows**, and neither is a parsing disagreement: one is punycode-vs-Unicode
-*presentation* (ADR 0002 — reachable through `host_encoding`), and one is the
-held `scheme_policy = "require"` axis. On the rows where both parsers accept,
-scheme, port and path agreement are all 1.000.
+grammar is consulted, not a conformance miss.
 
 **RFC 3986.** Over the 257-row audited conformance fixture, the `"rfc3986"`
 profile matches the standard on **164** rows and departs on **93** — 81 where it
