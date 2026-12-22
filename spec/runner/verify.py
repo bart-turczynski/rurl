@@ -10,13 +10,17 @@ SELECT: any of --family NAME, --profile NAME, --case ID (each repeatable).
 request per line on stdin and writes one JSON response per line on stdout, in
 request order. It is given requests only, never an expectation. A case with a
 `reparse` expectation is run twice: the second request carries the
-serialization the adapter returned in the first.
+serialization the adapter returned in the first; its ID, and so its name for
+--known-gap, is the case's with `/reparse` added.
 
-Exit 0: every selected case passed, or is a declared gap the adapter reported.
+Exit 0: every check of the selected cases passed, or is a declared gap.
 Exit 1: a value or outcome differs, or an undeclared gap.
 Exit 2: bad data, an empty selection, or a response stream that breaks the
 protocol. No value is compared then, because no answer can be trusted to
 belong to its request.
+
+The R verifier (tests/testthat/helper-spec-suite.R) applies the same rules.
+spec/faults.json lists what both must refuse, and each runs all of it.
 """
 
 import argparse
@@ -56,8 +60,17 @@ def no_constant(name):
 
 
 def parse_json(text):
-    return json.loads(text, object_pairs_hook=no_duplicate_keys,
-                      parse_constant=no_constant)
+    """TEXT's value, or ValueError. Text that UTF-8 cannot hold (a lone
+    surrogate) and nesting too deep to read are errors like any other."""
+    try:
+        value = json.loads(text, object_pairs_hook=no_duplicate_keys,
+                           parse_constant=no_constant)
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("a lone surrogate is not text")
+    except RecursionError:
+        raise ValueError("nested too deeply")
+    return value
 
 
 TYPES = {"object": dict, "string": str, "null": type(None)}
@@ -119,11 +132,18 @@ def read(path):
 
 def load_suite(root=ROOT):
     """The suite, or SpecError listing everything wrong with it."""
+    try:
+        return read_suite(root)
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise SpecError("a suite file lacks a member: %r" % exc)
+
+
+def read_suite(root):
     errors = []
 
-    def load(rel):
+    def load(rel, parse=parse_json):
         try:
-            return parse_json(read(os.path.join(root, rel)))
+            return parse(read(os.path.join(root, rel)))
         except (OSError, ValueError) as exc:
             raise SpecError("%s: %s" % (rel, exc))
 
@@ -139,23 +159,29 @@ def load_suite(root=ROOT):
         target = prof.get("reparse")
         if target is not None and (target not in profiles or "serialized" not in prof["fields"]):
             errors.append("profile %s: cannot reparse through %s" % (name, target))
+    if errors:
+        raise SpecError("\n".join(errors))
 
     base = os.path.join(root, "families")
     names = sorted(n for n in os.listdir(base) if os.path.isdir(os.path.join(base, n)))
-    families, rules, cases = [], {}, []
+    families, rules, cases, used = [], {}, [], set()
     for name in names:
         family = load("families/%s/family.json" % name)
         families.append(family)
         if family["family"] != name:
             errors.append("%s: family.json names %s" % (name, family["family"]))
+        own = {rule["id"]: rule for rule in family["rules"]}
         for rule in family["rules"]:
             if rule["id"] in rules:
                 errors.append("rule %s: duplicate" % rule["id"])
-            rules[rule["id"]] = dict(rule, family=name)
+            rules[rule["id"]] = rule
             if not set(rule["clauses"]) <= set(suite["sources"]) or not all(rule["clauses"].values()):
                 errors.append("rule %s: bad clause source" % rule["id"])
         rel = "families/%s/cases.jsonl" % name
-        for number, line in enumerate(read(os.path.join(root, rel)).split("\n")[:-1], 1):
+        lines = load(rel, lambda text: text.split("\n"))
+        if lines[-1] == "":
+            lines.pop()
+        for number, line in enumerate(lines, 1):
             where = "%s:%d" % (rel, number)
             try:
                 case = parse_json(line)
@@ -165,11 +191,11 @@ def load_suite(root=ROOT):
             bad = schema_errors(case, schemas["case"])
             errors += ["%s: %s" % (where, e) for e in bad]
             if not bad:
-                errors += ["%s: %s" % (where, e) for e in case_errors(case, name, rules, profiles)]
+                errors += ["%s: %s" % (where, e) for e in case_errors(case, own, profiles)]
                 cases.append(dict(case, family=name))
+                used.add(case["rule"])
     ids = [c["id"] for c in cases]
     errors += ["case %s: duplicate" % i for i in sorted(set(i for i in ids if ids.count(i) > 1))]
-    used = {c.get("rule") for c in cases}
     errors += ["rule %s: no case exercises it" % r for r in rules if r not in used]
     if not cases:
         errors.append("the suite holds no case")
@@ -179,12 +205,13 @@ def load_suite(root=ROOT):
             "schemas": schemas, "families": families, "rules": rules, "cases": cases}
 
 
-def case_errors(case, family, rules, profiles):
+def case_errors(case, rules, profiles):
+    """Errors of CASE against its own family's RULES."""
     prof = profiles.get(case["profile"])
     if prof is None:
         return ["unknown profile %s" % case["profile"]]
     rule = rules.get(case["rule"])
-    if rule is None or rule["family"] != family:
+    if rule is None:
         return ["unknown rule %s" % case["rule"]]
     out = []
     if prof["standard"] not in rule["clauses"]:
@@ -223,21 +250,27 @@ def select(cases, family=None, profile=None, case=None):
 # --- one exchange ------------------------------------------------------------
 
 
-def exchange(suite, requests, command):
+def command_adapter(command):
+    """COMMAND as a function from the request bytes to the response bytes."""
+    def adapter(data):
+        try:
+            run = subprocess.run(command, input=data, stdout=subprocess.PIPE, timeout=300, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise SpecError("adapter: %s" % exc)
+        if run.returncode != 0:
+            raise SpecError("adapter exited with status %d" % run.returncode)
+        return run.stdout
+    return adapter
+
+
+def exchange(suite, requests, adapter):
     """{id: response} for REQUESTS, or SpecError for any protocol fault."""
     for req in requests:
         bad = schema_errors(req, suite["schemas"]["request"])
         if bad:
             raise SpecError("request %s: %s" % (req["id"], "; ".join(bad)))
     text = "".join(json.dumps(r, ensure_ascii=True) + "\n" for r in requests)
-    try:
-        run = subprocess.run(command, input=text.encode("ascii"), stdout=subprocess.PIPE,
-                             timeout=300, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise SpecError("adapter: %s" % exc)
-    if run.returncode != 0:
-        raise SpecError("adapter exited with status %d" % run.returncode)
-    return read_responses(suite, requests, run.stdout)
+    return read_responses(suite, requests, adapter(text.encode("ascii")))
 
 
 def read_responses(suite, requests, raw):
@@ -292,7 +325,7 @@ def compare(expect, response):
         observed = response["observed"]
         if field not in observed:
             diffs.append((field, json.dumps(want), "(field not observed)"))
-        elif observed[field] != want or type(observed[field]) is not type(want):
+        elif observed[field] != want:
             diffs.append((field, json.dumps(want), json.dumps(observed[field])))
     return diffs
 
@@ -303,33 +336,35 @@ def clause_urls(suite, case):
     return ["%s#%s" % (base, a) for a in suite["rules"][case["rule"]]["clauses"][standard]]
 
 
-def verify(suite, cases, command, known_gaps=()):
+def verify(suite, cases, adapter, known_gaps=()):
     """(failures, gaps, passed). A failure is (case, stage, input, diffs)."""
-    unknown = sorted(set(known_gaps) - {c["id"] for c in suite["cases"]})
+    checks = {c["id"] for c in suite["cases"]} | {c["id"] + REPARSE for c in suite["cases"] if "reparse" in c}
+    unknown = sorted(set(known_gaps) - checks)
     if unknown:
         raise SpecError("--known-gap: no such case: %s" % ", ".join(unknown))
+    failures, gaps, passed, again = [], [], [], []
 
     def request(rid, profile, url):
         return {"wire": suite["wire"], "id": rid, "profile": profile, "input": {"url": url}}
 
-    first = exchange(suite, [request(c["id"], c["profile"], c["input"]["url"]) for c in cases], command)
-    failures, gaps, passed, again = [], [], [], []
-    for case in cases:
-        res = first[case["id"]]
-        if res["outcome"] in GAPS:
-            gaps.append((case, res["outcome"]))
-            if case["id"] not in known_gaps:
-                failures.append((case, "case", case["input"]["url"],
-                                 [("outcome", case["expect"]["outcome"], res["outcome"])]))
-            continue
-        diffs = compare(case["expect"], res)
-        if case["id"] in known_gaps:
+    def judge(case, stage, text, expect, res):
+        name = check_id(case, stage)
+        if res["outcome"] in GAPS and name in known_gaps:
+            gaps.append((name, res["outcome"]))
+            return
+        diffs = compare(expect, res)
+        if name in known_gaps:
             diffs.append(("outcome", "the declared gap", res["outcome"]))
         if diffs:
-            failures.append((case, "case", case["input"]["url"], diffs))
+            failures.append((case, stage, text, diffs))
         else:
-            passed.append(case["id"])
-        if "reparse" in case:
+            passed.append(name)
+
+    first = exchange(suite, [request(c["id"], c["profile"], c["input"]["url"]) for c in cases], adapter)
+    for case in cases:
+        res = first[case["id"]]
+        judge(case, "case", case["input"]["url"], case["expect"], res)
+        if "reparse" in case and res["outcome"] not in GAPS:
             text = res.get("observed", {}).get("serialized")
             if text is None:
                 failures.append((case, "reparse", case["input"]["url"],
@@ -338,18 +373,18 @@ def verify(suite, cases, command, known_gaps=()):
                 again.append((case, text))
     if again:
         second = exchange(suite, [request(c["id"] + REPARSE, suite["profiles"][c["profile"]]["reparse"], t)
-                                  for c, t in again], command)
+                                  for c, t in again], adapter)
         for case, text in again:
-            diffs = compare(case["reparse"], second[case["id"] + REPARSE])
-            if diffs:
-                failures.append((case, "reparse", text, diffs))
-            else:
-                passed.append(case["id"] + REPARSE)
+            judge(case, "reparse", text, case["reparse"], second[case["id"] + REPARSE])
     failures.sort(key=lambda f: (len(f[2]), f[0]["id"], f[1]))
     return failures, gaps, passed
 
 
-def report(suite, cases, result, command):
+def check_id(case, stage):
+    return case["id"] + (REPARSE if stage == "reparse" else "")
+
+
+def report(suite, cases, result, command, known_gaps):
     failures, gaps, passed = result
     for case, stage, url, diffs in failures:
         print("FAIL %s (%s)" % (case["id"], stage))
@@ -357,10 +392,14 @@ def report(suite, cases, result, command):
         for field, want, got in diffs:
             print("  %s: expected %s, observed %s" % (field, want, got))
         print("  clause   %s" % " ".join(clause_urls(suite, case)))
-        print("  rerun    python3 runner/verify.py --case %s --adapter %s"
-              % (case["id"], " ".join(shlex.quote(a) for a in command)))
-    for case, outcome in gaps:
-        print("GAP  %s: %s (not a pass)" % (case["id"], outcome))
+        # Both paths are as they were typed, so this runs where the run did.
+        rerun = [sys.executable, sys.argv[0], "--case", case["id"]]
+        for name in known_gaps:
+            if name in (case["id"], case["id"] + REPARSE):
+                rerun += ["--known-gap", name]
+        print("  rerun    %s" % " ".join(shlex.quote(a) for a in rerun + ["--adapter"] + command))
+    for name, outcome in gaps:
+        print("GAP  %s: %s (not a pass)" % (name, outcome))
     print("%d case(s) selected: %d check(s) passed, %d failed, %d gap(s)"
           % (len(cases), len(passed), len(failures), len(gaps)))
     print("Evidence is bounded by the selected cases and the pinned revisions.")
@@ -368,86 +407,86 @@ def report(suite, cases, result, command):
 
 # --- self-test ---------------------------------------------------------------
 
-# fault of canned_adapter.py -> exit status, and text the report must hold.
-FAULTS = {
-    "none": (0, "0 failed"),
-    "collapse-empty": (1, 'query: expected "", observed null'),
-    "invent-empty": (1, 'query: expected null, observed ""'),
-    "drop-field": (1, "(field not observed)"),
-    "fail-all": (1, "outcome: expected success, observed failure"),
-    "unsupported-one": (1, "unsupported (not a pass)"),
-    "unsupported-all": (1, "0 check(s) passed"),
-    "malformed-json": (2, "malformed response on line"),
-    "malformed-id": (2, "malformed response on line"),
-    "duplicate-key": (2, "duplicate key"),
-    "wrong-wire": (2, "malformed response on line"),
-    "unknown-field": (2, "is not a field of the profile"),
-    "observed-on-failure": (2, "observed goes with success only"),
-    "duplicate": (2, "duplicate response"),
-    "missing": (2, "missing response"),
-    "skip-reparse": (2, "missing response"),
-    "silent": (2, "missing response"),
-    "reordered": (2, "reordered responses"),
-    "extra": (2, "extra response"),
-    "crash": (2, "adapter exited with status 3"),
-}
+
+def fault_result(sample, fault):
+    """What this verifier makes of the sample suite and its canned answers
+    once FAULT has damaged one of the files. The format is in spec/README.md."""
+    texts = {name: "".join(line + "\n" for line in lines) for name, lines in sample.items()}
+    name = fault.get("file")
+    if name is not None:
+        before = texts[name] if name in texts else read(os.path.join(ROOT, name))
+        new = fault["new"] * int(fault.get("times", "1"))
+        texts[name] = before.replace(fault["old"], new, 1) if "old" in fault else new
+        if texts[name] == before:
+            return "the edit changed nothing"
+    answers = [texts.pop("first"), texts.pop("second")]
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(os.path.join(ROOT, "schema"), os.path.join(tmp, "schema"))
+        for rel in ("suite.json", "profiles.json"):
+            shutil.copy(os.path.join(ROOT, rel), tmp)
+        os.makedirs(os.path.join(tmp, "families", "sample"))
+        for rel, text in texts.items():
+            with open(os.path.join(tmp, rel), "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+        try:
+            suite = load_suite(tmp)
+            failures, gaps, passed = verify(suite, suite["cases"], lambda _: answers.pop(0).encode("utf-8"),
+                                            fault.get("known_gaps", []))
+        except SpecError as exc:
+            return {"refused": str(exc)}
+    return {"fails": sorted(check_id(f[0], f[1]) for f in failures),
+            "gaps": sorted(g[0] for g in gaps), "passes": sorted(passed)}
+
+
+def fault_problem(sample, fault):
+    got = fault_result(sample, fault)
+    if "refused" in fault:
+        ok = "refused" in got and fault["refused"] in got["refused"]
+    else:
+        ok = got == {k: sorted(fault.get(k, [])) for k in ("fails", "gaps", "passes")}
+    return None if ok else "%s: %s" % (fault["why"], got)
 
 
 def self_test():
     problems = []
+
+    def note(label, problem):
+        print("%s %s" % ("FAIL" if problem else "ok  ", label))
+        if problem:
+            problems.append(problem)
 
     def run(label, args, code, text, absent=None):
         got = subprocess.run([sys.executable, "-B", os.path.abspath(__file__)] + args,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
         out = got.stdout.decode("utf-8")
         ok = got.returncode == code and text in out and (absent is None or absent not in out)
-        print("%s %s" % ("ok  " if ok else "FAIL", label))
-        if not ok:
-            problems.append("%s: exit %d, wanted %d with %r\n%s" % (label, got.returncode, code, text, out))
+        note(label, None if ok else "%s: exit %d, wanted %d with %r\n%s" % (label, got.returncode, code, text, out))
+        return out
 
+    shared = parse_json(read(os.path.join(ROOT, "faults.json")))
+    for fault in shared["faults"]:
+        note("shared: " + fault["why"], fault_problem(shared["sample"], fault))
+
+    # The rest is the command line and the byte stream, which R does not have.
     canned = ["--adapter", sys.executable, "-B", CANNED, "--fault"]
-    for fault, (code, text) in FAULTS.items():
-        run("adapter fault %s -> exit %d" % (fault, code), canned + [fault], code, text)
-    # The collapse is caught although every serialization is still right.
-    run("collapsed empties, serialize cases alone: only the reparse fails",
-        ["--profile", "whatwg.serialize"] + canned + ["collapse-empty"], 1, "(reparse)", absent="(case)")
+    run("a correct adapter -> exit 0", canned + ["none"], 0, " 0 failed, 0 gap(s)")
+    run("no answer at all -> exit 2", canned + ["silent"], 2, "missing response")
+    run("an adapter that crashes -> exit 2", canned + ["crash"], 2, "adapter exited with status 3")
+    run("no such adapter -> exit 2", ["--adapter", os.path.join(ROOT, "no-such-file")], 2, "ERROR adapter: ")
+    run("no final newline -> exit 2", canned + ["no-newline"], 2, "the last line has no newline")
+    run("bytes that are not UTF-8 -> exit 2", canned + ["not-utf8"], 2, "malformed response stream")
+    run("no adapter named -> exit 2", [], 2, "name an adapter command")
     run("empty selection -> exit 2",
         ["--profile", "rfc3986.source", "--case", "presence.whatwg.general.absent"] + canned + ["none"],
         2, "the selection is empty")
     run("unknown selector -> exit 2", ["--case", "no.such.case"] + canned + ["none"], 2, "no case has")
-    run("a declared gap that passes -> exit 1",
-        ["--known-gap", "presence.whatwg.general.absent"] + canned + ["none"], 1, "the declared gap")
-
-    name = "families/query-fragment-presence/cases.jsonl"
-    edits = {
-        "duplicate case id": (name, lambda s: s + s.split("\n")[0] + "\n", "duplicate"),
-        "unknown profile": (name, lambda s: s.replace('"whatwg.parse"', '"whatwg.prase"', 1), "unknown profile"),
-        "unknown field": (name, lambda s: s.replace('"query": null', '"qeury": null', 1), "not a field"),
-        "unknown rule": (name, lambda s: s.replace('"rule": "query.presence"', '"rule": "query.absent"', 1), "unknown rule"),
-        "success asserting nothing": (name, lambda s: s.replace(
-            '"fields": {"query": null, "fragment": null}', '"fields": {}', 1), "too few members"),
-        "empty cases file": (name, lambda s: "", "no case exercises it"),
-        "a schema keyword nobody checks": ("schema/case.schema.json", lambda s: s.replace(
-            '"required"', '"dependentRequired": {}, "required"', 1), "is not implemented"),
-    }
-    for label, (rel, edit, text) in edits.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = os.path.join(tmp, "spec")
-            shutil.copytree(ROOT, copy)
-            path = os.path.join(copy, rel)
-            before = read(path)
-            after = edit(before)
-            with open(path, "w", encoding="utf-8", newline="") as fh:
-                fh.write(after)
-            try:
-                load_suite(copy)
-                message = "accepted"
-            except SpecError as exc:
-                message = str(exc)
-            ok = after != before and text in message
-            print("%s bad data: %s" % ("ok  " if ok else "FAIL", label))
-            if not ok:
-                problems.append("bad data, %s: %s" % (label, message))
+    # The collapse is caught although every serialization is still right.
+    out = run("collapsed empties, serialize cases alone: only the reparse fails -> exit 1",
+              ["--profile", "whatwg.serialize"] + canned + ["collapse-empty"], 1, "(reparse)", absent="(case)")
+    rerun = [line.split(None, 1)[1] for line in out.splitlines() if line.startswith("  rerun ")]
+    again = subprocess.run(shlex.split(rerun[0]) if rerun else ["false"], stdout=subprocess.PIPE, check=False)
+    note("the printed rerun command repeats the failure",
+         None if again.returncode == 1 and b"1 case(s) selected" in again.stdout else "rerun: %r" % rerun[:1])
     if problems:
         print("\n".join(problems))
         print("self-test: FAIL")
@@ -467,10 +506,7 @@ def main(argv):
     parser.add_argument("--adapter", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
-        try:
-            suite = load_suite()
-        except (KeyError, TypeError, AttributeError) as exc:
-            raise SpecError("a suite file lacks a member: %r" % exc)
+        suite = load_suite()
         if args.self_test:
             return self_test()
         if args.check_data:
@@ -480,8 +516,8 @@ def main(argv):
         if not args.adapter:
             raise SpecError("name an adapter command, --check-data or --self-test")
         cases = select(suite["cases"], args.family, args.profile, args.case)
-        result = verify(suite, cases, args.adapter, args.known_gap)
-        report(suite, cases, result, args.adapter)
+        result = verify(suite, cases, command_adapter(args.adapter), args.known_gap)
+        report(suite, cases, result, args.adapter, args.known_gap)
         return 1 if result[0] else 0
     except SpecError as exc:
         print("ERROR %s" % exc)

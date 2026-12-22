@@ -68,33 +68,23 @@ test_that("the general parser's own kinds are what the adapter reports", {
   expect_true(all(empty_query_cases("foo:") %in% failed(res)))
 })
 
-test_that("the verifier refuses every broken response stream", {
-  broken <- function(fault, alter) list(fault = fault, alter = alter)
-  streams <- list(
-    broken("malformed response", function(x) c("{", x[-1L])),
-    broken("malformed response", function(x) {
-      c(sub("\"id\":\"[^\"]*\"", "\"id\":7", x[1L]), x[-1L])
-    }),
-    broken("malformed response", function(x) {
-      c(sub("\"wire\":1", "\"wire\":2", x[1L], fixed = TRUE), x[-1L])
-    }),
-    broken("duplicate response", function(x) c(x[1L], x)),
-    broken("missing response", function(x) x[-2L]),
-    broken("missing response", function(x) character(0)),
-    broken("missing response", function(x) {
-      x[!grepl("/reparse", x, fixed = TRUE)]
-    }),
-    broken("reordered responses", function(x) {
-      x[c(2L, 1L, seq_along(x)[-(1:2)])]
-    }),
-    broken("extra response", function(x) {
-      c(x, "{\"wire\":1,\"id\":\"nobody.asked\",\"outcome\":\"failure\"}")
-    })
-  )
-  for (stream in streams) {
-    expect_error(spec_run(suite, damaged(stream$alter)), stream$fault,
-                 fixed = TRUE)
-  }
+test_that("the verifier gives the listed result for every shared fault", {
+  # spec/runner/verify.py --self-test runs the same list.
+  expect_identical(as.character(spec_fault_problems(test_path("spec"))),
+                   character(0))
+})
+
+test_that("a response line is text, never the name of a file to open", {
+  # A bare name: a slash outside a string is refused for its own sake.
+  withr::local_dir(withr::local_tempdir())
+  first <- damaged(function(x) {
+    writeLines(x[1L], "answer.json")
+    c("answer.json", x[-1L])
+  })
+  expect_error(spec_run(suite, first), "malformed response")
+  # Bytes that are not UTF-8 have no spelling in the shared JSON file.
+  latin <- damaged(function(x) c("{\"wire\":\"\xe9\"}", x[-1L]))
+  expect_error(spec_run(suite, latin), "not UTF-8")
 })
 
 test_that("a missing field, a skipped case and an empty selection all fail", {
@@ -116,6 +106,7 @@ test_that("a missing field, a skipped case and an empty selection all fail", {
   gap <- names(suite$cases)[[1L]]
   expect_identical(failed(spec_run(suite, canned, known_gaps = gap)), gap)
   expect_error(spec_run(suite, canned, cases = character(0)), "empty")
+  expect_error(spec_run(suite, canned, cases = "no.such"), "no case has")
 })
 
 test_that("U+0000 reaches the adapter as an escape and is never cut short", {

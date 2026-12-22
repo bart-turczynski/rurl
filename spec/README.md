@@ -16,6 +16,7 @@ package. To read the cases, open the `REFERENCE.md` in a directory under
 | `families/NAME/family.json` | A family's rules, clauses, exclusions, evidence revision and reviewer |
 | `families/NAME/cases.jsonl` | Its cases, one JSON object per line |
 | `families/NAME/REFERENCE.md` | The generated page: rules, clauses, examples, contrasts |
+| `faults.json` | Damaged data and answers that every verifier must catch |
 | `runner/verify.py` | The independent verifier (Python 3, standard library only) |
 | `runner/canned_adapter.py` | An adapter that answers from the cases, or badly on request |
 
@@ -32,8 +33,20 @@ python3 runner/verify.py --adapter python3 runner/canned_adapter.py
 python3 runner/verify.py --case CASE --adapter COMMAND
 ```
 
-Exit status 0 is a pass, 1 a wrong or missing answer, and 2 bad data, an empty
-selection or a response stream that breaks the protocol.
+Exit status 0 is a pass. 1 is a wrong answer: a value or outcome that differs,
+an asserted field the adapter did not observe, or an undeclared gap. 2 is bad
+data, an empty selection, or a response stream that breaks the protocol, which
+includes a request with no response.
+
+## Shared faults
+
+`faults.json` holds a small sample suite, the right answers to it, and a list
+of faults. Every verifier must give the listed result for each. `file` is
+damaged by replacing the first `old` with `new` (`times` over), or replaced
+whole when there is no `old`; `first` and `second` are the answers to the two
+passes. The result is `refused` (text the error must hold), or the checks that
+end in `fails`, `gaps` and `passes`. A new protocol or data rule starts with a
+fault here.
 
 ## Expectations
 
@@ -66,7 +79,8 @@ with status 0. It receives no expectation.
   implement the profile, or cannot observe the case) or `unrepresentable` (its
   language cannot hold the input). The last two are gaps. They are reported
   apart, never counted as passes, and fail the run unless `--known-gap` names
-  the case; a named gap that is answered also fails.
+  the case; a named gap that is answered also fails. A gap in the second pass
+  is named by the case and `/reparse`.
 - `observed` goes with `success` only. Its keys are fields of the profile. An
   adapter reports what it observed: it does not reparse the input to fill in a
   field, and it leaves out what it cannot observe.

@@ -38,11 +38,12 @@ Sources:
 
 To the WHATWG parser a whole segment spelled with %2e, in either case and mixed with literal dots, is a dot segment and is resolved. The RFC 3986 syntax keeps it as written, and only normalization decodes and then removes it.
 
-Clauses: [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
+Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
 | `"https://example.com/a/%2e%2E/b"` | `whatwg.parse` | path `"/b"` | The segment is an ASCII case-insensitive match for %2e%2e, so it removes the segment before it. | `dots.whatwg.special.double` |
+| `"https://example.com/a/%2E/b"` | `whatwg.parse` | path `"/a/b"` | The segment is an ASCII case-insensitive match for %2e, so it is dropped and the segment before it stays. | `dots.whatwg.special.single` |
 | `"foo://h/a/.%2e/b"` | `whatwg.parse` | path `"/b"` | One literal and one encoded dot match too, and the scheme does not matter. | `dots.whatwg.general.half-encoded` |
 | `"https://example.com/a/%2e%2E/b"` | `rfc3986.syntax` | path `"/a/%2e%2E/b"` | Splitting a URI neither decodes a triplet nor removes a segment. | `dots.rfc3986.syntax.double` |
 | `"https://example.com/a/%2e%2E/b"` | `rfc3986.normalized` | serialized `"https://example.com/b"` | The full stop is unreserved, so it is decoded first; the segment is then a dot segment and is removed. Removing segments before decoding would leave one behind. | `dots.rfc3986.normalized.double` |
@@ -51,7 +52,7 @@ Clauses: [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.o
 
 Encoded dots that are only part of a segment are data, and stay encoded in the path.
 
-Clauses: [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state)
+Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|

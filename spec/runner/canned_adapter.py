@@ -4,8 +4,9 @@
     canned_adapter.py [--fault NAME]
 
 It proves the verifier and the wire format, never the expected values: its
-answers ARE the expectations. The faults are the bad adapters that
-`verify.py --self-test` must refuse; that file lists what each must produce.
+answers ARE the expectations. NAME is none, collapse-empty (an empty query or
+fragment reported as null), silent, no-newline, not-utf8 or crash. No fault
+depends on which cases there are. Damaged messages are in spec/faults.json.
 """
 
 import glob
@@ -35,63 +36,28 @@ def respond(request, expect):
     return res
 
 
-def each(responses, change):
-    """CHANGE(observed) on every successful parse response."""
+def collapse_empty(responses):
     for res in responses:
-        if "serialized" not in res.get("observed", {"serialized": 0}):
-            change(res["observed"])
-
-
-def replace(observed, old, new):
-    for key in ("query", "fragment"):
-        if key in observed and observed[key] == old and type(observed[key]) is type(old):
-            observed[key] = new
+        observed = res.get("observed", {})
+        for key in ("query", "fragment"):
+            if observed.get(key) == "":
+                observed[key] = None
 
 
 def main(argv):
     fault = argv[1] if argv[:1] == ["--fault"] else "none"
     table = answers()
-    requests = [json.loads(line) for line in sys.stdin]
-    out = [respond(r, table[r["id"]]) for r in requests]
+    out = [respond(r, table[r["id"]]) for r in map(json.loads, sys.stdin)]
     if fault == "collapse-empty":
-        each(out, lambda o: replace(o, "", None))
-    elif fault == "invent-empty":
-        each(out, lambda o: replace(o, None, ""))
-    elif fault == "drop-field":
-        for res in out:
-            if len(res.get("observed", {})) > 1:
-                res["observed"].pop("query", None)
-    elif fault in ("fail-all", "unsupported-all"):
-        outcome = "failure" if fault == "fail-all" else "unsupported"
-        out = [{"wire": 1, "id": r["id"], "outcome": outcome} for r in requests]
-    elif fault == "unsupported-one":
-        out[0] = {"wire": 1, "id": out[0]["id"], "outcome": "unsupported"}
-    elif fault == "malformed-id":
-        out[0]["id"] = out[0]["id"].upper() + " "
-    elif fault == "wrong-wire":
-        out[0]["wire"] = 2
-    elif fault == "unknown-field":
-        out[0]["observed"]["qeury"] = None
-    elif fault == "observed-on-failure":
-        out[0]["outcome"] = "failure"
-    elif fault == "duplicate":
-        out.insert(1, out[0])
-    elif fault == "missing":
-        del out[len(out) // 2]
-    elif fault == "skip-reparse":
-        out = [r for r in out if not r["id"].endswith("/reparse")]
-    elif fault == "silent":
-        out = []
-    elif fault == "reordered":
-        out[0], out[1] = out[1], out[0]
-    elif fault == "extra":
-        out.append({"wire": 1, "id": "nobody.asked", "outcome": "failure"})
-    lines = [json.dumps(r) for r in out]
-    if fault == "malformed-json":
-        lines[0] = lines[0][:-1]
-    elif fault == "duplicate-key":
-        lines[0] = lines[0][:-1] + ', "outcome": "success"}'
-    sys.stdout.write("".join(line + "\n" for line in lines))
+        collapse_empty(out)
+    data = "".join(json.dumps(r) + "\n" for r in out).encode("ascii")
+    if fault == "silent":
+        data = b""
+    elif fault == "no-newline":
+        data = data[:-1]
+    elif fault == "not-utf8":
+        data = b"\xff" + data
+    sys.stdout.buffer.write(data)
     return 3 if fault == "crash" else 0
 
 

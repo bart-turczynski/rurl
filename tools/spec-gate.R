@@ -13,9 +13,9 @@
 # and no page is checked or written while a case fails. There is one page per
 # family, so two families never edit the same one.
 #
-# What it does not do: validate the data against spec/schema/, or check the
-# expectations against the standards. The first is spec/runner/verify.py
-# (Python, a host gate in .fleet-ci.yml); the second is a reviewer's work.
+# Reading the suite validates it against spec/schema/. What this does not do is
+# check the expectations against the standards: that is a reviewer's work. The
+# independent verifier is spec/runner/verify.py (a host gate in .fleet-ci.yml).
 # Needs jsonlite, and pkgload for the two modes that run rurl.
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -236,6 +236,12 @@ if (identical(args, "--self-test")) {
   }
   bad <- check(bad, "a correct adapter passes",
                !length(run_problems(suite, canned, character(0))))
+  faults <- spec_fault_problems("spec")
+  if (length(faults)) {
+    cat(paste0("  ", faults, "\n"), sep = "")
+  }
+  bad <- check(bad, "every fault in spec/faults.json has its listed result",
+               !length(faults))
   bad <- check(bad, "an empty query reported as absent fails",
                any(grepl("query: expected \"\", observed null",
                          run_problems(suite, collapse, character(0)),

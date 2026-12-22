@@ -92,7 +92,7 @@ Before closing the pilot, record the results below, revise the candidate boundar
 
 ## Presence pilot: results and recommendation
 
-Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.md): 21 presence cases and 6 encoded-dot cases, their schemas, a Python verifier and one generated page per family. The R adapter is `tests/testthat/helper-spec-adapter.R` and the gate is `tools/spec-gate.R`.
+Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.md): 21 presence cases and 7 encoded-dot cases, their schemas, a Python verifier and one generated page per family. The R adapter is `tests/testthat/helper-spec-adapter.R` and the gate is `tools/spec-gate.R`.
 
 **Recommendation: revise, then expand one family at a time.** This is an agent's recommendation. The maintainer decides. Until then every candidate below is on hold: none is approved, filed or started.
 
@@ -110,7 +110,7 @@ Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.m
 
 ### What was found
 
-- All 27 cases agree with rurl except one that R cannot hold: U+0000 in the input. It is reported as a gap and never as a pass. The expectations were written from the clauses before rurl ran on them, and none was changed afterwards.
+- All 28 cases agree with rurl except one that R cannot hold: U+0000 in the input. It is reported as a gap and never as a pass. The expectations were written from the clauses before rurl ran on them, and none was changed afterwards.
 - A parser that collapses empty to absent fails both verifiers while every serialized string is still right. This was run on a copy of `R/parse-web.R` with the observation moved past the collapse, and is kept as a test with mocked parsers.
 - The special route reports presence through a private argument of `.parse_web_url_one()`. No package code passes it, the ordinary return value is unchanged, and neither Stage A nor the cache carries the facts. That is still B3's.
 - The built package holds the case data as ordinary files, byte for byte, through the link `tests/testthat/spec`. `spec/` itself, the runner and the pages are not shipped. `R CMD check --as-cran` raised no note about them.
@@ -126,8 +126,9 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 ### Review and cost
 
 - Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it.
-- What a reviewer needs: the family's page, and the cited clauses at the revisions in `spec/suite.json`. There are 27 expectations and 4 reparse expectations, under 8 rules.
+- What a reviewer needs: the family's page, and the cited clauses at the revisions in `spec/suite.json`. There are 28 expectations and 4 reparse expectations, under 8 rules.
 - Interventions by a person during the build: none. The agent reworked the page layout and the renderer, as above.
+- One review round of the finished branch, before any merge, found one major, seven minor and two smaller faults. The major one: the R verifier passed an observed `[]` or `{}` against any expectation. Others: the R verifier was laxer than the Python one it claimed to match, most checks had no test that failed without them, and one encoded-dot rule covered single-dot segments without citing their clause or testing one. No expected value was wrong. The fixes added one case and `spec/faults.json`. A format written by one agent needed a second reader.
 
 ### Assumptions that remain
 
@@ -135,12 +136,12 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 - A request has no base URL. An adapter that ignored one would give a wrong answer silently, so A4 needs a new wire version.
 - Input that is not Unicode text has no form yet.
 - The adapter repeats Stage A's routing for one row, and stops if the parser and the public column disagree. `file:` URLs under WHATWG have no observable presence and are answered `unsupported`.
-- The R and Python verifiers state the same protocol rules twice. Parallel lists of bad adapters are what holds them together.
+- The R and Python verifiers state the same protocol rules twice. Both run every entry of `spec/faults.json` and must give its listed result, so their agreement is tested for those entries and no further. The header of the R verifier lists the three differences that are left.
 - `tests/testthat/spec` is a symbolic link, so a Windows checkout needs symbolic links turned on in git. The built package does not.
 
 ### Before anything expands
 
-1. The maintainer reviews the 27 expectations, and records the time it took.
+1. The maintainer reviews the 28 expectations, and records the time it took.
 2. If they stand, one further family goes to a fresh agent from an ordinary ticket. That tests the two open criteria.
 3. The candidates' boundaries change as follows. A2 loses its encoded-dot half. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
 

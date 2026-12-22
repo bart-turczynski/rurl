@@ -20,6 +20,7 @@
       "obligation": "To the WHATWG parser a whole segment spelled with %2e, in either case and mixed with literal dots, is a dot segment and is resolved. The RFC 3986 syntax keeps it as written, and only normalization decodes and then removes it.",
       "clauses": {
         "whatwg": [
+          "single-dot-path-segment",
           "double-dot-path-segment",
           "path-state"
         ],
@@ -35,6 +36,7 @@
       "obligation": "Encoded dots that are only part of a segment are data, and stay encoded in the path.",
       "clauses": {
         "whatwg": [
+          "single-dot-path-segment",
           "double-dot-path-segment",
           "path-state"
         ]
