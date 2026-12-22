@@ -1558,12 +1558,9 @@
     .bytes_detect(whatwg_file_input, "^[Ff][Ii][Ll][Ee]:")
   is_whatwg_file[is.na(is_whatwg_file)] <- FALSE
 
-  # RFC 3986 section 3.1: without inference the colon ends the scheme even
-  # without an authority. Preserve the WHATWG special-scheme routing.
-  rfc_explicit <- identical(url_standard, "rfc3986") &&
-    scheme_policy == "require"
-  suffix <- if (rfc_explicit) ":" else "://"
-  allowed_prefixes <- paste0(.SUPPORTED_SCHEMES, suffix)
+  # A scheme-bearing input is "allowed" only if its scheme is one rurl supports
+  # (.SUPPORTED_SCHEMES). any(startsWith(., "<scheme>://")) per row, no loop.
+  allowed_prefixes <- paste0(.SUPPORTED_SCHEMES, "://")
   original_has_allowed_scheme <- Reduce(
     `|`, lapply(allowed_prefixes, function(p) startsWith(url_lower, p))
   )
@@ -1574,10 +1571,8 @@
   looks_like_protocol <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*:")
   looks_like_protocol[is.na(looks_like_protocol)] <- FALSE
   rfc_rootless <- .rfc3986_path_rootless_vec(url, url_standard)
-  if (!rfc_explicit) {
-    original_has_allowed_scheme <-
-      original_has_allowed_scheme | rfc_rootless$is_path_rootless
-  }
+  original_has_allowed_scheme <-
+    original_has_allowed_scheme | rfc_rootless$is_path_rootless
 
   has_scheme_slashes <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")
   has_scheme_slashes[is.na(has_scheme_slashes)] <- FALSE
@@ -1596,7 +1591,9 @@
   }
 
   looks_like_host_port <- rep(FALSE, n)
-  maybe_host_port <- scheme_policy == "infer" & looks_like_protocol &
+  check_numeric <- scheme_policy == "infer" ||
+    (identical(url_standard, "rfc3986") && scheme_acceptance == "web")
+  maybe_host_port <- check_numeric & looks_like_protocol &
     !original_has_allowed_scheme &
     !has_scheme_slashes
   if (any(maybe_host_port)) {
@@ -1623,7 +1620,16 @@
     # back byte by byte hit PCRE's match limit (RURL-atlidhyh).
     lhp <- .bytes_detect(url, "^[^/:]+:[0-9]++(?:\\z|/)")
     lhp[is.na(lhp)] <- FALSE
-    looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
+    if (scheme_policy == "infer") {
+      looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
+    } else {
+      # Without inference, file:1234 and tel:1234 both have a scheme
+      # (RFC 3986 section 3.1). Check the token on these ambiguous rows
+      # without relaxing web admission for other hostless file: paths.
+      at <- which(maybe_host_port & lhp)
+      token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
+      original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
+    }
   }
 
   # ADR 0012 D3 (Option B): the unsupported-scheme reject is armed on the
