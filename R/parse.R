@@ -1391,6 +1391,13 @@ safe_parse_urls <- function(url,
   if (!is.null(res$confined)) {
     return(.apply_clean_only(args, res$confined))
   }
+  # On the bundle's own WHATWG standard, a caller's case fold still
+  # belongs only to clean_url (ADR 0020 D4a). Keep path overrides below.
+  fold <- res$supplied$case_handling
+  if (identical(res$opts$url_standard, "whatwg") && !is.null(fold) &&
+      fold %in% .WHATWG_CLEAN_ONLY_VALUES$case_handling) {
+    args <- .apply_clean_only(args, list(case_handling = fold))
+  }
   auth <- res$opts[intersect(
     names(res$opts), c("path_normalization", "path_identity")
   )]
