@@ -1,3 +1,28 @@
+test_that("web policy checks the scheme independently of an RFC authority", {
+  x <- c("FILE:1234", "http:8080", "tel:1234", "example.com:8080")
+  v <- get_parse_verdicts(x, url_standard = "rfc3986",
+                          scheme_acceptance = "web")
+  expect_identical(v$layer2_policy_verdict,
+                   rep(c("admitted", "rejected-scheme"), each = 2))
+  p <- safe_parse_urls(x, url_standard = "rfc3986", scheme_acceptance = "web")
+  expect_identical(p$parse_status, c("ok", "error", "error", "error"))
+  expect_identical(p$path[1:2], c("1234", "8080"))
+  expect_true(all(is.na(p$host)))
+})
+
+test_that("a named standard selects the same grammar in either cache order", {
+  plain <- "rfc3986"
+  named <- c(std = plain)
+  on.exit(rurl_clear_caches())
+  for (order in list(list(named, plain), list(plain, named))) {
+    rurl_clear_caches()
+    for (std in order) {
+      expect_identical(get_path(c("../x", ""), url_standard = std),
+                       c("../x", ""))
+    }
+  }
+})
+
 test_that("a scheme is never inferred by default", {
   x <- c("example.com", "12345", "example.com/path", "http://example.com",
          "custom:1234", "//example.com", NA_character_)

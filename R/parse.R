@@ -1446,7 +1446,7 @@ safe_parse_urls <- function(url,
       call. = FALSE
     )
   }
-  url_standard
+  unname(url_standard)
 }
 
 # Validate the optional per-request pslr engine (RURL-mhibnqbd). NULL means the
@@ -1997,8 +1997,7 @@ safe_parse_urls <- function(url,
     }
   }
 
-  # Compute Stage A for the misses (includes NA / "" inputs, which the engine
-  # turns into null rows) and populate their columns.
+  # Compute Stage A for the misses, including NA and the empty reference.
   need_idx <- which(!hit)
   if (length(need_idx) > 0L) {
     a_cols <- ._parse_stage_a_vec(uniq[need_idx], opts)
@@ -2234,8 +2233,7 @@ safe_parse_urls <- function(url,
 ._parse_stage_a_vec <- function(urls, opts) {
   n <- length(urls)
 
-  # Input-level validity: parseable only if a non-NA, non-empty character
-  # scalar (callers map non-character input to NA before the engine).
+  # Callers map non-character input to NA before the engine.
   valid <- !is.na(urls) # RFC 3986 section 4.2 includes the empty reference.
 
   # Phase 1: scheme detection and parser-input preparation. url_standard is
