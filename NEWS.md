@@ -19,6 +19,7 @@
 - `get_query()` returns `""` for a present but empty query (`https://example.com/?`) and keeps `NA` for an absent one; the `query` column of `safe_parse_urls()` stays `NA` (WHATWG URL, query state; RFC 3986 §3.4) (`RURL-qvbkrrbm`).
 - A `mailto:` URL has no host or user: the host, user, domain, TLD and subdomain accessors give `NA`; `get_host_type()`, `check_hosts()`, `is_valid_host()` see none (WHATWG URL, opaque path state; RFC 3986 §3) (`RURL-ezzhzoyf`).
 - `get_mailto_recipients()` gains a `mailto_domain_raw` column, where a recipient's domain is now read, after `mailto_local_part_form`, moving every later column one place right (`RURL-ezzhzoyf`).
+- In quoted local parts, `get_mailto_recipients()` rejects spaces and tabs even when escaped (RFC 6068 §2 item 3). SMTP accepts bare and escaped spaces and rejects tabs (RFC 5321 §4.1.2).
 - Under `"rfc3986"`, an IPvFuture host such as `http://[v1.x]/` parses as an IP literal, and `get_host_type()` reports it as `"ipvfuture"` (RFC 3986 §3.2.2) (`RURL-zniwbsdh`).
 - Under `"rfc3986"`, IPvFuture hosts now accept an uppercase `V` as in `http://[V1.x]/` (RFC 3986 §3.2.2, RFC 5234 §2.3).
 - rurl now requires pslr 1.2.2 or later, which fixes every parse failing under a Turkish or Azerbaijani locale (`RURL-tnsrcqwi`).

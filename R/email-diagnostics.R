@@ -55,26 +55,19 @@
     .EMAIL_ATEXT_CHARS)
 }
 
-# RFC 5322 quoted-string content (surrounding quotes already stripped):
-# qtext (%d33 / %d35-91 / %d93-126) or quoted-pair ("\" followed by VCHAR/WSP).
-# With allow_utf8 = TRUE (the SMTPUTF8 projection), non-ASCII scalar values
-# (RFC 6531 UTF8-non-ascii, from U+0080) are additionally admitted as qtext.
-#
-# With allow_obs = TRUE (the RFC 6068 local part, RURL-mxsyzrho), the one
-# obsolete form RFC 6068 leaves standing is admitted too: RFC 5322 section
-# 4.1's obs-qp with a null octet, "\" followed by %d0. RFC 6068 section 2
-# forbids <NO-WS-CTL> (item 2), so obs-qtext and an obs-qp escaping a control
-# or DEL stay invalid, and whitespace in a local part (item 3), so an escaped
-# CR or LF stays invalid as well. RFC 5321 section 4.1.2 has no obsolete
-# forms, so the SMTP projection never sets it.
+# Quoted content without its surrounding quotes. RFC 6068 section 2 items
+# 2 and 3 exclude NO-WS-CTL and whitespace, even after a backslash. Only
+# escaped NUL survives from RFC 5322 section 4.1's obs-qp (RURL-mxsyzrho).
+# RFC 5321 section 4.1.2 admits space in both qtextSMTP and quoted-pairSMTP.
+# RFC 6531 section 3.3 extends only qtextSMTP here with UTF8-non-ascii.
 #
 # `code` is the content as integer code points, NUL included as 0L: an R string
 # cannot hold the NUL an obs-qp may escape, so the caller hands code points.
-.email_valid_quoted_codes <- function(code, allow_utf8 = FALSE,
-                                      allow_obs = FALSE) {
+.email_valid_quoted_codes <- function(code, smtp) {
   if (anyNA(code)) {
     return(FALSE)
   }
+  lower <- if (smtp) 32L else 33L
   i <- 1L
   n <- length(code)
   while (i <= n) {
@@ -84,8 +77,7 @@
         return(FALSE) # dangling escape
       }
       y <- code[i + 1L]
-      ok <- (y >= 33L && y <= 126L) || y == 32L || y == 9L ||
-        (allow_obs && y == 0L)
+      ok <- (y >= lower && y <= 126L) || (!smtp && y == 0L)
       if (!ok) {
         return(FALSE)
       }
@@ -93,8 +85,7 @@
     } else if (x == 34L) {
       return(FALSE) # bare quote inside content
     } else {
-      ok <- x == 33L || (x >= 35L && x <= 91L) ||
-        (x >= 93L && x <= 126L) || (allow_utf8 && x >= 128L)
+      ok <- (x >= lower && x <= 126L) || (smtp && x >= 128L)
       if (!ok) {
         return(FALSE)
       }
@@ -108,10 +99,8 @@
 # (RFC 6068), and utf8ToInt() reads the bytes as UTF-8 whatever the string's
 # mark and the session locale (RURL-iwtrwayz), so no enc2utf8() transcode from
 # the locale is involved. Octets that are not UTF-8 give NA, hence FALSE.
-.email_valid_quoted_content <- function(inner, allow_utf8 = FALSE,
-                                        allow_obs = FALSE) {
-  .email_valid_quoted_codes(utf8ToInt(inner), allow_utf8 = allow_utf8,
-    allow_obs = allow_obs)
+.email_valid_quoted_content <- function(inner) {
+  .email_valid_quoted_codes(utf8ToInt(inner), smtp = TRUE)
 }
 
 # SMTPUTF8 dot-atom: like dot-atom-text but non-ASCII scalar values are admitted
@@ -358,7 +347,7 @@
     return("invalid")
   }
   if (n >= 2L && code[1L] == 34L && code[n] == 34L) {
-    ok <- .email_valid_quoted_codes(code[-c(1L, n)], allow_obs = TRUE)
+    ok <- .email_valid_quoted_codes(code[-c(1L, n)], smtp = FALSE)
     return(if (ok) "quoted-string" else "invalid")
   }
   if (any(code == 0L)) {
@@ -435,8 +424,7 @@
     return("unavailable")
   }
   ok <- if (nchar(ld) >= 2L && startsWith(ld, "\"") && endsWith(ld, "\"")) {
-    .email_valid_quoted_content(substring(ld, 2L, nchar(ld) - 1L),
-      allow_utf8 = TRUE)
+    .email_valid_quoted_content(substring(ld, 2L, nchar(ld) - 1L))
   } else {
     .email_valid_smtputf8_dot_atom(ld)
   }
