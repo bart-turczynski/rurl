@@ -121,8 +121,8 @@ and tests a port expression that throws if forced.
 [probe.R](probe.R) checks the exact same public calls in a fresh process.
 Join its `records` by `(id, peer, field)` across postures. Controls
 have no ID. The original `kind`, `states`, `right` and raw exceptions
-remain intact. Eight incomparable inputs now have a presentation
-explanation. The other 82 remain incomparable for established reasons.
+remain intact. Eight rows for one input now have a presentation
+explanation. The other 82 rows remain incomparable for established reasons.
 
 - On the four FTP/HTTPS hosts ending in `%80` or `%A0`, both curl
   modes and httr2 raise during uppercasing of the URL in R. The active

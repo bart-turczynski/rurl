@@ -234,11 +234,18 @@ def crosscheck(inputs):
 def controls():
     bad = dict(status="indeterminate", reason="no_nonempty_text", raw={"port": 81})
     blank = dict.fromkeys(("scheme", "server", "user", "path", "query", "fragment"), "")
+    combined = {"unsupported": "combined userinfo"}
+    fields = dict(scheme="http", host="", path="", query="", fragment="",
+                  user=combined, password=combined, serialization={"unsupported": "no serializer"},
+                  port={"unavailable": "ambiguous or sentinel port"})
+    sentinel = dict(status="ok", raw=dict(blank, port=-1, scheme="http"), fields=fields)
+    xml_projection(sentinel)
     for obs, message in [
         (bad, "unsafe xml2 record"),
         (dict(status="ok", raw=dict(blank, port=81)), "xml2 text witness"),
-        (dict(status="ok", raw=dict(blank, port=-1, scheme="http"),
-              fields={"port": "-1"}), "xml2 projection"),
+        (dict(sentinel, fields=dict(fields, port="-1")), "xml2 projection"),
+        (dict(sentinel, fields=dict(fields, user="")), "xml2 projection"),
+        (dict(sentinel, fields=dict(fields, serialization="")), "xml2 projection"),
     ]:
         try:
             xml_projection(obs)
