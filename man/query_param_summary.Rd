@@ -51,8 +51,9 @@ zero-row \code{data.frame} with the level's columns when no URL carries a query.
 \description{
 Tabulates which query parameters appear across a vector of URLs and what
 values they take, with a \code{would_drop} column previewing what
-\code{query_handling = "filter"} would remove. Useful for auditing a URL set
-before choosing a cleaning policy: see the trackers before you strip them.
+\code{query_handling = "filter"} would remove. With the default general
+admission only HTTP(S) queries are filtered. A mixed group reports the
+preview for its first occurrence.
 }
 \details{
 Parameter names are grouped \emph{faithfully} (case-sensitively and by their

@@ -183,8 +183,10 @@ get_parse_status <- function(url,
 #' \code{credential_handling = "reject"} to get \code{NA} for such a row
 #' instead (RFC 3986 sections 3.2.1, 7.5 and 7.6; ADR 0017 row 12).
 #'
-#' The query string is dropped by default (\code{query_handling = "drop"}), so
-#' the historical scheme/host/path output is byte-identical. Pass
+#' HTTP(S) queries are dropped by default (\code{query_handling = "drop"}).
+#' Other schemes retain their queries under general admission. Explicit
+#' \code{scheme_acceptance = "web"} applies query handling across its
+#' five schemes. For URLs subject to query handling, pass
 #' \code{query_handling = "keep"}, \code{"filter"}, or \code{"allow"} (with the
 #' companion \code{params_*} / \code{sort_params} / \code{empty_param_handling}
 #' / \code{decode_plus} arguments) to retain a shaped query on the cleaned URL;
@@ -200,8 +202,8 @@ get_parse_status <- function(url,
 #'
 #' A cleaned URL is an SEO and deduplication product, not an identity function
 #' and not a standard's serialization. It is deliberately \emph{lossy}: the
-#' fragment and userinfo are always dropped, the query is dropped by default,
-#' and the cleaning policies (\code{www_handling},
+#' fragment and userinfo are always dropped, HTTP(S) queries are dropped
+#' by default, and the cleaning policies (\code{www_handling},
 #' \code{trailing_slash_handling}, \code{index_page_handling}, subdomain
 #' trimming, \code{port_handling}) exist precisely to collapse URLs that differ.
 #' Distinct URLs therefore map to the same cleaned string, so this is never an
@@ -1882,8 +1884,9 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #'
 #' Tabulates which query parameters appear across a vector of URLs and what
 #' values they take, with a `would_drop` column previewing what
-#' \code{query_handling = "filter"} would remove. Useful for auditing a URL set
-#' before choosing a cleaning policy: see the trackers before you strip them.
+#' \code{query_handling = "filter"} would remove. With the default general
+#' admission only HTTP(S) queries are filtered. A mixed group reports the
+#' preview for its first occurrence.
 #'
 #' Parameter names are grouped \emph{faithfully} (case-sensitively and by their
 #' decoded spelling), so `utm_source` and `UTM_SOURCE` are reported as separate
@@ -1937,7 +1940,11 @@ query_param_summary <- function(urls,
   # each into decoded ordered pairs. would_drop is a FILTER-mode preview: the
   # same ._select_params() the cleaner uses, so denylist u params_drop minus
   # params_keep, plus empty-dropping, all honoring params_case_sensitive.
-  raw <- .extract_from_urls(urls, "query", protocol_handling = "keep")
+  cols <- ._parse_urls_cached(urls, .parse_options())
+  raw <- cols$query
+  # The only parsed queries with a missing scheme are kept // references,
+  # which Stage B processes using the HTTP stand-in.
+  eligible <- is.na(cols$scheme) | .query_transform_eligible(cols$scheme)
 
   per_url <- lapply(seq_along(raw), function(i) {
     query <- raw[i]
@@ -1958,7 +1965,7 @@ query_param_summary <- function(urls,
     )
     list(
       url_idx = rep.int(i, length(dec_key)),
-      param = dec_key, value = dec_val, would_drop = !surv
+      param = dec_key, value = dec_val, would_drop = eligible[i] & !surv
     )
   })
   per_url <- per_url[!vapply(per_url, is.null, logical(1))]

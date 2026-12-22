@@ -1,5 +1,17 @@
 # Tests for query_param_summary(): the query-introspection accessor.
 
+test_that("filter previews respect scheme eligibility and first occurrence", {
+  x <- c("ftp://example.com/p?utm_source=a", "https://h/p?utm_source=b",
+         "mailto:a@b.com?utm_source=c")
+  preview <- query_param_summary(x, level = "value")
+  expect_identical(preview$would_drop, c(FALSE, TRUE, FALSE))
+  clean <- get_clean_url(x, query_handling = "filter")
+  expect_identical(preview$would_drop,
+                   !grepl("utm_source", clean, fixed = TRUE))
+  expect_false(query_param_summary(x)$would_drop)
+  expect_true(query_param_summary(x[c(2, 1)])$would_drop)
+})
+
 test_that("level = 'param' tabulates distinct params with n vs n_urls", {
   urls <- c(
     "http://example.com/?utm_source=nl&id=42",

@@ -1,3 +1,11 @@
+test_that("WHATWG opaque hosts bypass IPv4 detection (URL §3.5)", {
+  x <- c("ssh://127.0.0.1/", "ws://127.0.0.1/", "ssh://[::1]/")
+  expect_identical(safe_parse_urls(x)$is_ip_host, c(FALSE, TRUE, TRUE))
+  expect_identical(get_host_type(x), c("reg-name", "ipv4", "ipv6"))
+  expect_identical(get_host_type(x, url_standard = "rfc3986"),
+                   c("ipv4", "ipv4", "ipv6"))
+})
+
 # WHATWG URL §4.4 (scheme state) and RFC 3986 §3.1 admit scheme
 # tokens independently of the web allowlist (ADR 0012, 4.0 amendment).
 test_that("general admission is the default across the parse surface", {

@@ -241,6 +241,11 @@
   out
 }
 
+# Stage B and query_param_summary() both read the parsed, lowercase scheme.
+.query_transform_eligible <- function(scheme) {
+  scheme %in% c("http", "https")
+}
+
 # --- Stage-B eligibility matrix (ADR 0012 D2 / Layer 3c, RURL-jqlnnaiw) ------
 #
 # Per-row eligibility masks that gate the Stage-B semantic-transform pipeline
@@ -298,14 +303,13 @@
 
   scheme_lc <- .ascii_tolower(scheme)
   is_special <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
-  is_http <- !is.na(scheme_lc) & scheme_lc %in% c("http", "https")
   ip <- !is.na(is_ip_host) & is_ip_host
 
   # D2 "Hierarchical path transforms": eligible for list paths, never for a
   # WHATWG opaque path.
   path_eligible <- path_kind != "opaque"
   # D2 "Automatic semantic transforms": HTTP(S) only.
-  semantic_transform_eligible <- is_http
+  semantic_transform_eligible <- .query_transform_eligible(scheme_lc)
   # D2 "Host presentation" + "DNS/PSL derivation": a WHATWG domain host only --
   # present, non-IP host under a special scheme. Opaque hosts, IP literals, and
   # empty/absent hosts are ineligible.

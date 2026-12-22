@@ -42,15 +42,9 @@ safe_parse_url(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}, \verb{tel:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -259,11 +253,12 @@ as its uppercase triplet.}
 }}
 
 \item{query_handling}{A character string controlling whether (and how) the
-query string is included in \code{clean_url}. Defaults to "drop", which preserves
-the historical query-free \code{clean_url}. The raw \code{query} result field is never
-affected by this option — it always reports the faithful original query.
+query string is included in \code{clean_url}. Under general admission these
+options apply to HTTP(S) only. Other schemes retain their queries.
+With \code{scheme_acceptance = "web"} the options apply to all admitted schemes.
+The raw \code{query} result field is unaffected.
 \itemize{
-\item{"drop": (Default) \code{clean_url} carries no query, exactly as before.}
+\item{"drop": (Default) Omit the query.}
 \item{"filter": Keep contentful params, dropping known trackers via a
 built-in denylist (e.g. \verb{utm_*}, \code{fbclid}, \code{gclid}). \code{params_drop}
 extends the denylist; \code{params_keep} rescues names (winning over both the
@@ -507,19 +502,19 @@ canonical spellings, the \code{tld} analog of \code{domain_ascii}/
 \item \code{is_ip_host}: Logical, TRUE if the host is an IP address.
 \item \code{clean_url}: A normalized canonical key reconstructed from
 scheme, host, and path, after processing and with case handling
-applied. The query is included only when \code{query_handling != "drop"}
-(the default is "drop", so by default the query is excluded); when
-included it is filtered/canonicalized per the query options and appended
-case-unfolded. The port is included only when
+applied. HTTP(S) queries are dropped by default. Other schemes
+retain their queries under general admission. See \code{query_handling}.
+The port is included only when
 \code{port_handling != "exclude"} (the default is "exclude", so by default
 the port is excluded, as before); fragment and userinfo are always
 excluded (use the dedicated components above to retrieve them). With
 \code{path_encoding = "decode"} the path shows its unreserved and UTF-8
 triplets decoded (reserved ones such as \verb{\%2F} stay encoded), so
 \code{clean_url} is human-readable rather than guaranteed URL-safe. NA on
-a parse error, when the host is empty/NA except for a valid hostless
-\verb{file:} URL, or under \code{credential_handling = "reject"} when the
-authority carried a userinfo delimiter.
+a parse error, for ambiguous scheme-less userinfo, or under
+\code{credential_handling = "reject"} when the authority carried a
+userinfo delimiter. A hostless URL can have a clean spelling,
+for example \code{mailto:a@b.com}.
 \item \code{parse_status}: Character string indicating parsing outcome
 ("ok", "ok-ftp", "ok-scheme-relative", "error", "warning-no-tld",
 "warning-invalid-tld", "warning-public-suffix", "warning-userinfo").

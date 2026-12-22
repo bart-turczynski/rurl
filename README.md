@@ -94,8 +94,8 @@ parsed$parse_status
 ```
 
 `clean_url` is a normalized canonical key built from **scheme, host, and
-path**. By default the query is dropped and port, fragment, and userinfo
-are always excluded — read them from the dedicated components
+path**. By default it excludes the HTTP(S) query, port, fragment and
+userinfo. Read them from the dedicated components
 (`get_port()`, `get_query()`, `get_fragment()`, `get_userinfo()`)
 instead. The query can be selectively kept on `clean_url` via
 `query_handling` on either `safe_parse_url()` or `get_clean_url()` (see
@@ -186,9 +186,12 @@ get_parse_status(c(u, "mailto:test@example.com"))
 
 ## Query handling
 
-By default `clean_url` is query-free (`query_handling = "drop"`), so a
-tracker like `?utm_source=` never changes the canonical key. Opt in to
-keep contentful params while stripping known trackers (`utm_*`,
+By default `clean_url` drops HTTP(S) queries. Other schemes retain their
+queries, including tracking parameters. Use `scheme_acceptance = "web"` to
+apply query handling to all five schemes on the web allowlist.
+
+For HTTP(S), opt in to keep contentful params while stripping known
+trackers (`utm_*`,
 `fbclid`, `gclid`, …) via a built-in denylist:
 
 ``` r

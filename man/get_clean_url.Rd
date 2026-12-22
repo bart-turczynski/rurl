@@ -41,15 +41,9 @@ get_clean_url(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}, \verb{tel:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -259,11 +253,12 @@ as its uppercase triplet.}
 }}
 
 \item{query_handling}{A character string controlling whether (and how) the
-query string is included in \code{clean_url}. Defaults to "drop", which preserves
-the historical query-free \code{clean_url}. The raw \code{query} result field is never
-affected by this option — it always reports the faithful original query.
+query string is included in \code{clean_url}. Under general admission these
+options apply to HTTP(S) only. Other schemes retain their queries.
+With \code{scheme_acceptance = "web"} the options apply to all admitted schemes.
+The raw \code{query} result field is unaffected.
 \itemize{
-\item{"drop": (Default) \code{clean_url} carries no query, exactly as before.}
+\item{"drop": (Default) Omit the query.}
 \item{"filter": Keep contentful params, dropping known trackers via a
 built-in denylist (e.g. \verb{utm_*}, \code{fbclid}, \code{gclid}). \code{params_drop}
 extends the denylist; \code{params_keep} rescues names (winning over both the
@@ -468,8 +463,10 @@ silently collapsed to its credential-free spelling by default
 instead (RFC 3986 sections 3.2.1, 7.5 and 7.6; ADR 0017 row 12).
 }
 \details{
-The query string is dropped by default (\code{query_handling = "drop"}), so
-the historical scheme/host/path output is byte-identical. Pass
+HTTP(S) queries are dropped by default (\code{query_handling = "drop"}).
+Other schemes retain their queries under general admission. Explicit
+\code{scheme_acceptance = "web"} applies query handling across its
+five schemes. For URLs subject to query handling, pass
 \code{query_handling = "keep"}, \code{"filter"}, or \code{"allow"} (with the
 companion \code{params_*} / \code{sort_params} / \code{empty_param_handling}
 / \code{decode_plus} arguments) to retain a shaped query on the cleaned URL;
@@ -486,8 +483,8 @@ The port is included only when \code{port_handling != "exclude"}; see
 
 A cleaned URL is an SEO and deduplication product, not an identity function
 and not a standard's serialization. It is deliberately \emph{lossy}: the
-fragment and userinfo are always dropped, the query is dropped by default,
-and the cleaning policies (\code{www_handling},
+fragment and userinfo are always dropped, HTTP(S) queries are dropped
+by default, and the cleaning policies (\code{www_handling},
 \code{trailing_slash_handling}, \code{index_page_handling}, subdomain
 trimming, \code{port_handling}) exist precisely to collapse URLs that differ.
 Distinct URLs therefore map to the same cleaned string, so this is never an
