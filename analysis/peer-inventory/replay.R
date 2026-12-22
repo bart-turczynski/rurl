@@ -124,6 +124,10 @@ save_table(hits, "catalog.tsv")
 peers <- hits[hits$decision %in% c("scalar", "vector", "wrapper"), ]
 stopifnot(nrow(peers) == 10L, all(peers$version == peers$cran_version),
           all(peers$offline == "yes"), all(peers$visibility == "export name"))
+# The urltools help calls this query. The native frame and historical adapter
+# use parameter (src/parsing.cpp:271 and inst/bench/parser-disagreement.R:217).
+stopifnot(identical(peers$fields[peers$package == "urltools"],
+                    "scheme domain port path parameter fragment"))
 save_table(peers, "peers.tsv")
 
 # Installed exact-version aliases, declared exports and R-universe records are

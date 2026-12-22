@@ -22,7 +22,7 @@ calls from native vectors and report any R loop or extra work separately.
 | urlparse 0.2.1 `url_parse` | Scalar | URLParser returns a list including parsed query. |
 | urlparse 0.2.1 `url_parse_v2` | Vector | Same core, frame with href and rebuilt raw_query, no query list. |
 | adaR 0.4.0 `ada_url_parse` | Vector | Ada. Use hostname, keep historical `decode = FALSE`. |
-| urltools 1.7.3.1 `url_parse` | Vector | C++ split, domain field, no userinfo. |
+| urltools 1.7.3.1 `url_parse` | Vector | C++ split, domain field, query in `parameter`, no userinfo. |
 | xml2 1.6.0 `url_parse` | Vector | libxml2. NULL parse skips row writes. Treat those rows as indeterminate. Successful zero port becomes NA. |
 | XML 3.99-0.25 `parseURI` | Scalar | URI list, same libxml family. Malformed input behavior unknown. |
 | nanonext 1.10.4 `parse_url` | Scalar | NNG. May supply default port. Malformed input behavior unknown. |
