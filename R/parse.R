@@ -421,13 +421,13 @@
 #'     applied, so a literal space reports as "%20"); under
 #'     `url_standard = "rfc3986"` it is the raw source spelling,
 #'     preserved byte-for-byte exactly as written in the URL (a bare key such
-#'     as "flag" stays "flag", not "flag="). A present-but-empty query (e.g.
-#'     from a trailing "?") is reported as NA.
+#'     as "flag" stays "flag", not "flag="). An absent or empty query gives
+#'     `NA`. Use [get_query()] to distinguish them.
 #'     \item `fragment`: The fragment identifier (e.g., "section"); never
 #'     percent-decoded, with the same two-branch contract as `query` (the
 #'     fragment percent-encode set is applied under `url_standard = "whatwg"`,
-#'     so a double-quote inside the fragment reports as "%22"). Empty is
-#'     reported as NA.
+#'     so a double-quote inside the fragment reports as "%22"). An absent or
+#'     empty fragment gives `NA`. Use [get_fragment()] to distinguish them.
 #'     \item `user`: The user name for authentication; never percent-decoded.
 #'     Under `url_standard = "whatwg"` it carries the standard's percent-encoded
 #'     spelling (the userinfo percent-encode set is applied, so
@@ -745,7 +745,10 @@ safe_parse_url <- function(url,
 #'   \code{parse_status = "error"}. Names on \code{url} are not carried into the
 #'   result: the frame always has ordinary sequential row names, matching the
 #'   accessors (\code{\link{get_host}} and friends), which return unnamed
-#'   vectors.
+#'   vectors. On successfully parsed rows, `is.na(query)` and
+#'   `is.na(fragment)` each mean the component is absent or empty.
+#'   [get_query()] and [get_fragment()] return `NA` for an absent component
+#'   and `""` for an empty one.
 #' @export
 #' @examples
 #' safe_parse_urls(c("example.com", "https://www.example.com/path"))

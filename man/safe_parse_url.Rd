@@ -476,13 +476,13 @@ standard's percent-encoded spelling (the query percent-encode set is
 applied, so a literal space reports as "\%20"); under
 \code{url_standard = "rfc3986"} it is the raw source spelling,
 preserved byte-for-byte exactly as written in the URL (a bare key such
-as "flag" stays "flag", not "flag="). A present-but-empty query (e.g.
-from a trailing "?") is reported as NA.
+as "flag" stays "flag", not "flag="). An absent or empty query gives
+\code{NA}. Use \code{\link[=get_query]{get_query()}} to distinguish them.
 \item \code{fragment}: The fragment identifier (e.g., "section"); never
 percent-decoded, with the same two-branch contract as \code{query} (the
 fragment percent-encode set is applied under \code{url_standard = "whatwg"},
-so a double-quote inside the fragment reports as "\%22"). Empty is
-reported as NA.
+so a double-quote inside the fragment reports as "\%22"). An absent or
+empty fragment gives \code{NA}. Use \code{\link[=get_fragment]{get_fragment()}} to distinguish them.
 \item \code{user}: The user name for authentication; never percent-decoded.
 Under \code{url_standard = "whatwg"} it carries the standard's percent-encoded
 spelling (the userinfo percent-encode set is applied, so

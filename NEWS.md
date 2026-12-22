@@ -17,6 +17,7 @@
 - Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` keep a host whose triplets cannot safely decode (reserved, `%25`, control, invalid UTF-8) as written: `a%2Fb` no longer becomes `a/b` (RFC 3986 §2.2) (`RURL-rhwcrezl`).
 - `get_query()` keeps every ASCII percent-triplet outside the unreserved set (`%26`, `%20`, `%7C`) encoded in the string form, so `a=%26b&c=1` no longer reads as three parameters (RFC 3986 §2.2) (`RURL-utkkuuaz`).
 - `get_query()` returns `""` for a present but empty query (`https://example.com/?`) and keeps `NA` for an absent one; the `query` column of `safe_parse_urls()` stays `NA` (WHATWG URL, query state; RFC 3986 §3.4) (`RURL-qvbkrrbm`).
+- `get_fragment()` returns `""` for an empty fragment (`https://example.com/#`) and `NA` for an absent one (WHATWG URL §4.4, RFC 3986 §3.5) (#13).
 - A `mailto:` URL has no host or user: the host, user, domain, TLD and subdomain accessors give `NA`; `get_host_type()`, `check_hosts()`, `is_valid_host()` see none (WHATWG URL, opaque path state; RFC 3986 §3) (`RURL-ezzhzoyf`).
 - `get_mailto_recipients()` gains a `mailto_domain_raw` column, where a recipient's domain is now read, after `mailto_local_part_form`, moving every later column one place right (`RURL-ezzhzoyf`).
 - In quoted local parts, `get_mailto_recipients()` rejects spaces and tabs even when escaped (RFC 6068 §2 item 3). SMTP accepts bare and escaped spaces and rejects tabs (RFC 5321 §4.1.2).
