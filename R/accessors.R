@@ -938,6 +938,11 @@ get_query <- function(url,
       null_row <- attr(cols, "null_row")
       value[null_row] <- NA_character_
       probe <- which(is.na(value) & !null_row)
+      if (field == "fragment" && length(probe) > 0L) {
+        # Neither standard introduces a #. Check the cache's UTF-8 input.
+        source <- cols[["original_url"]][probe]
+        probe <- probe[.bytes_detect(source, "#", fixed = TRUE)]
+      }
       if (length(probe) > 0L) {
         # Lex each distinct input once, as the parse cache parses it once.
         probed <- url[probe]
