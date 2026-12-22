@@ -53,8 +53,8 @@ test_that("a web parser that collapses empty to absent fails", {
   expect_false(any(empty_query_cases("foo:") %in% failed(res)))
   # Every serialization is still the right string; only its reparse shows it.
   expect_false(any(grepl("serialize", failed(res), fixed = TRUE)))
-  expect_in("presence.whatwg.serialize.special.both-empty",
-            failed(res, "reparse"))
+  expect_true("presence.whatwg.serialize.special.both-empty" %in%
+                failed(res, "reparse"))
 })
 
 test_that("the general parser's own kinds are what the adapter reports", {
