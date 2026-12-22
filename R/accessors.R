@@ -958,7 +958,9 @@ get_query <- function(url,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
   )
-  lapply(raw, ._parse_query_string, decode = decode)
+  .map_distinct_queries(raw, function(distinct) {
+    lapply(distinct, ._parse_query_string, decode = decode)
+  })
 }
 
 # Stage A maps absent and empty queries and fragments to NA (ADR 0012 D2).
@@ -992,21 +994,43 @@ get_query <- function(url,
   )
 }
 
+# Apply `fun` (a vector in, one result per element out) to the distinct queries
+# and give each row its own query's result. Two rows share a result only where
+# bytes and mark both agree: match() alone calls a latin1 string equal to its
+# UTF-8 twin and reads an unmarked one by the session locale. Matching copies
+# all declared UTF-8 compares bytes in every locale, and a row whose mark
+# differs from its match's is then computed on its own.
+# Both parsers hand over ASCII queries today; this does not rely on it.
+.map_distinct_queries <- function(raw, fun) {
+  key <- raw
+  Encoding(key) <- "UTF-8"
+  first <- match(key, key)
+  mark <- Encoding(raw)
+  own <- which(mark != mark[first])
+  first[own] <- own
+  distinct <- which(first == seq_along(first))
+  if (length(distinct) == length(raw)) {
+    return(fun(raw))
+  }
+  fun(raw[distinct])[match(first, distinct)]
+}
+
 # The default decode: the RURL-eokizmdi rule (.path_decode_readable_one()), so
 # a reserved triplet such as %26 stays encoded instead of becoming a delimiter.
+# For a query without a "%" that rule only declares the bytes UTF-8, which is
+# done here for all such rows at once.
 .decode_raw_query_strings <- function(raw) {
-  vapply(
-    raw,
-    function(q) {
-      if (is.na(q) || !nzchar(q)) {
-        q
-      } else {
+  pct <- grepl("%", raw, fixed = TRUE, useBytes = TRUE)
+  plain <- !pct & !is.na(raw)
+  Encoding(raw[plain]) <- "UTF-8"
+  if (any(pct)) {
+    raw[pct] <- .map_distinct_queries(raw[pct], function(distinct) {
+      vapply(distinct, function(q) {
         tryCatch(.path_decode_readable_one(q), error = function(e) q)
-      }
-    },
-    character(1),
-    USE.NAMES = FALSE
-  )
+      }, character(1), USE.NAMES = FALSE)
+    })
+  }
+  raw
 }
 
 .get_query_engine_path <- function(url, protocol_handling, format, decode,
@@ -1055,15 +1079,17 @@ get_query <- function(url,
                                      params_drop, params_case_sensitive,
                                      sort_params, empty_param_handling,
                                      decode_plus) {
-  vapply(seq_along(raw), function(i) {
-    if (is.na(raw[i])) {
-      return(NA_character_)
-    }
-    .get_query_engine_string_one(
-      raw[i], decode, query_handling, params_keep, params_drop,
-      params_case_sensitive, sort_params, empty_param_handling, decode_plus
-    )
-  }, character(1), USE.NAMES = FALSE)
+  .map_distinct_queries(raw, function(distinct) {
+    vapply(distinct, function(query) {
+      if (is.na(query)) {
+        return(NA_character_)
+      }
+      .get_query_engine_string_one(
+        query, decode, query_handling, params_keep, params_drop,
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+      )
+    }, character(1), USE.NAMES = FALSE)
+  })
 }
 
 .get_query_engine_string_one <- function(query, decode, query_handling,
@@ -1114,14 +1140,16 @@ get_query <- function(url,
                                    params_drop, params_case_sensitive,
                                    sort_params, empty_param_handling,
                                    decode_plus) {
-  lapply(raw, function(query) {
-    if (is.na(query) || identical(query_handling, "drop")) {
-      return(list())
-    }
-    .get_query_engine_list_one(
-      query, decode, query_handling, params_keep, params_drop,
-      params_case_sensitive, sort_params, empty_param_handling, decode_plus
-    )
+  .map_distinct_queries(raw, function(distinct) {
+    lapply(distinct, function(query) {
+      if (is.na(query) || identical(query_handling, "drop")) {
+        return(list())
+      }
+      .get_query_engine_list_one(
+        query, decode, query_handling, params_keep, params_drop,
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+      )
+    })
   })
 }
 
