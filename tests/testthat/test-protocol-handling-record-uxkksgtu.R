@@ -135,9 +135,10 @@ test_that("edge inputs keep the keep-row record under every value", {
       }
     }
   }
-  # ws: stays outside the default web allowlist.
+  # ws: stays outside the explicit web allowlist.
   expect_identical(
-    get_parse_status("ws://example.com/", protocol_handling = "https"),
+    get_parse_status("ws://example.com/", protocol_handling = "https",
+                     scheme_acceptance = "web"),
     "error"
   )
 })

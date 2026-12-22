@@ -62,7 +62,9 @@ test_that("rfc3986 keeps missing-slash special schemes as path-rootless", {
   expect_identical(res$scheme, c("http", "https"))
   expect_true(all(is.na(res$host)))
   expect_identical(res$path, c("example.com", "example.com/path"))
-  expect_true(all(is.na(res$clean_url)))
+  # General admission preserves the rootless path without adding //.
+  expect_identical(res$clean_url,
+                   c("http:example.com", "https:example.com/path"))
   expect_identical(res$parse_status, c("ok", "ok"))
 })
 

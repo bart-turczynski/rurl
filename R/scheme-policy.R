@@ -88,10 +88,9 @@
 #'   \code{mailto:someone@example.com} the parse record's \code{host} is
 #'   \code{NA} and its path is \code{someone@example.com}, and
 #'   \code{\link{get_host}} gives \code{NA} too.
-#' @note \code{scheme_acceptance} defaults to \code{"general"} here, not to the
-#'   package-wide \code{"web"}. Auditing which schemes a URL set carries is
-#'   pointless under an acceptance mode that has already collapsed every
-#'   non-web scheme into a parse error.
+#' @note Keep the default \code{scheme_acceptance = "general"} when auditing
+#'   schemes. With \code{"web"}, schemes outside the five-scheme allowlist
+#'   already failed parsing and appear as missing.
 #' @seealso \code{\link{check_hosts}} for the host axis,
 #'   \code{\link{get_scheme_class}}, \code{\link{get_url_diagnostics}}.
 #' @export

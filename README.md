@@ -130,6 +130,7 @@ safe_parse_urls(c("example.com", "https://www.example.com/path"))[, c("original_
 - `index_page_handling`: `keep`, `strip`
 - `path_normalization`: `none`, `collapse_slashes`, `dot_segments`,
   `both`
+- `scheme_acceptance`: `general` (default), `web` (five schemes)
 - `scheme_relative_handling`: `keep`, `http`, `https`, `error`
 - `host_encoding`: `keep`, `idna`, `unicode`
 - `path_encoding`: `keep`, `encode`, `decode`

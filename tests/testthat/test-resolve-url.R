@@ -85,11 +85,8 @@ test_that("an absolute reference ignores the base entirely", {
   )
 })
 
-test_that("an unsupported-scheme absolute ref yields NA (rurl allowlist)", {
-  # "g:h" resolves (per RFC) to the opaque "g:h", but rurl only canonicalizes
-  # http/https/ftp/ftps/file, so clean_url is NA -- same as parsing "g:h"
-  # directly.
-  expect_true(is.na(resolve_url("g:h", base)))
+test_that("a non-special absolute reference keeps its scheme", {
+  expect_identical(resolve_url("g:h", base), "g:h")
   expect_identical(resolve_url("g:h", base), get_clean_url("g:h"))
 })
 
@@ -263,9 +260,7 @@ test_that("rfc3986 keeps the same-scheme reference ABSOLUTE", {
                 output = "serialized"),
     "http:foo.com"
   )
-  # On the clean surface that same absolute `http:` reference carries no
-  # authority, which rurl's parser rejects exactly as it does a direct parse --
-  # pre-existing behavior, unchanged by this rule.
+  # The clean surface also agrees with a direct parse of the rootless path.
   expect_identical(
     resolve_url("http:foo.com", wbase, url_standard = "rfc3986"),
     get_clean_url("http:foo.com", url_standard = "rfc3986")

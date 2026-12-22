@@ -4040,8 +4040,7 @@
 # ADR 0012 D5 (RURL-qbnelzku): a general-routed opaque / non-special-authority
 # row is `ok` and EXEMPT from the reg-name host_has_dot / tld / domain cascade
 # -- an opaque or arbitrary-scheme host has no PSL domain, so it must NOT
-# become warning-no-tld. Empty under "web" (no general row exists there), so
-# this is a pure no-op for the default posture.
+# become warning-no-tld. This exemption is empty under web admission.
 .derive_parse_status_vec <- function(web_ok, final_host, is_ip_host, tld,
                                      domain, protocol_handling, final_scheme,
                                      looks_like_protocol,

@@ -24,9 +24,12 @@ test_that("a scheme-less host:port input gains no scheme under \"none\"", {
   )
   for (std in c("whatwg", "rfc3986")) {
     for (pt in c("keep", "exclude")) {
+      # The web route infers a host here. RFC general reads a scheme (§3.1).
       none <- safe_parse_urls(host_port_inputs, url_standard = std,
+                              scheme_acceptance = "web",
                               protocol_handling = "none", port_handling = pt)
       keep <- safe_parse_urls(host_port_inputs, url_standard = std,
+                              scheme_acceptance = "web",
                               protocol_handling = "keep", port_handling = pt)
       info <- paste(std, pt)
       expect_identical(none$clean_url, expected[[std]][[pt]], info = info)
@@ -65,6 +68,7 @@ test_that("the scalar engine agrees with the vector engine under \"none\"", {
     # the vector call matches it with port_handling = "exclude" and its
     # default host case fold.
     vec <- safe_parse_urls(host_port_inputs, url_standard = std,
+                           scheme_acceptance = "web",
                            protocol_handling = "none",
                            port_handling = "exclude")$clean_url
     sca <- vapply(host_port_inputs, function(u) {
@@ -79,6 +83,7 @@ test_that("the scalar engine agrees with the vector engine under \"none\"", {
     expect_identical(sca, vec, info = std)
     expect_identical(sca, expected_exclude[[std]], info = std)
     expect_identical(safe_parse_url(host_port_inputs[1], url_standard = std,
+                                    scheme_acceptance = "web",
                                     protocol_handling = "none")$clean_url,
                      vec[1], info = std)
   }

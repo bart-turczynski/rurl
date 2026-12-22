@@ -2,11 +2,6 @@
 # (ADR 0012 Layer 4b-2, RURL-qbnelzku). Layer 4b-1 (RURL-yutinyhb) unit-tested
 # the pure building blocks; here `general` is publicly reachable, so these drive
 # the PUBLIC API (safe_parse_urls + accessors) and assert the observable output.
-#
-# Byte-identity for the default `scheme_acceptance = "web"` posture is covered
-# by test-characterization-snapshot.R + the parity harness; this file adds the
-# general-posture behavior.
-
 # --- composition rule (ADR 0012 D3) -----------------------------------------
 
 test_that("general with url_standard = NULL reads it as whatwg (ADR 0020)", {
@@ -490,9 +485,10 @@ test_that("get_host_type is reachable with scheme_acceptance = general", {
 })
 
 test_that("get_scheme carries scheme_acceptance (opaque schemes resolve)", {
-  # Default web acceptance: an opaque scheme is outside the allowlist => NA.
-  expect_identical(get_scheme("mailto:jane@example.com"), NA_character_)
-  expect_identical(get_scheme("tel:+15551234567"), NA_character_)
+  # The explicit web allowlist excludes opaque schemes.
+  x <- c("mailto:jane@example.com", "tel:+15551234567")
+  expect_identical(get_scheme(x, scheme_acceptance = "web"),
+                   rep(NA_character_, length(x)))
   # general acceptance admits the literal scheme (both standards).
   expect_identical(
     get_scheme("mailto:jane@example.com",
@@ -511,11 +507,9 @@ test_that("get_scheme carries scheme_acceptance (opaque schemes resolve)", {
 })
 
 test_that("get_scheme_class cascade returns non-special under general", {
-  # D2 cascade completed: with general acceptance the opaque scheme resolves,
-  # so get_scheme_class classifies it as non-special rather than
-  # missing-or-error (the reachable-today web default).
   expect_identical(
-    get_scheme_class("mailto:jane@example.com", url_standard = "rfc3986"),
+    get_scheme_class("mailto:jane@example.com", url_standard = "rfc3986",
+                     scheme_acceptance = "web"),
     "missing-or-error"
   )
   expect_identical(
@@ -556,8 +550,8 @@ test_that("ws/wss parse as special (ports 80/443) under whatwg general", {
   expect_false(any(grepl(":80|:443", dd$clean_url)))
 })
 
-test_that("ws is still rejected under the default web acceptance", {
-  d <- safe_parse_urls("ws://example.com/s")
+test_that("ws is still rejected under explicit web acceptance", {
+  d <- safe_parse_urls("ws://example.com/s", scheme_acceptance = "web")
   expect_identical(d$parse_status, "error")
 })
 

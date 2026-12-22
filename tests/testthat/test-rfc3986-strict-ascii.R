@@ -51,7 +51,8 @@ test_that("rfc3986: percent-encoded twins and ASCII rows keep their parse", {
                   "http://h.de/", "http://h.de/", "http://h.de/", NA, NA,
                   "http://example.com/a", NA, "file:///x")
   )
-  expect_identical(frame(twin_rows, url_standard = "rfc3986"), web)
+  expect_identical(frame(twin_rows, url_standard = "rfc3986",
+                         scheme_acceptance = "web"), web)
 
   general <- list(
     parse_status = rep("ok", 10L),
@@ -107,7 +108,8 @@ test_that("whatwg: raw non-ASCII rows keep their parse on both routes", {
                   "http://h.de/", "http://h.de/", "http://h.de/",
                   "http://h.de/", NA, NA)
   )
-  expect_identical(frame(raw_rows, url_standard = "whatwg"), web)
+  expect_identical(frame(raw_rows, url_standard = "whatwg",
+                         scheme_acceptance = "web"), web)
 
   general <- web
   general$parse_status <- rep("ok", 8L)

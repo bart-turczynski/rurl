@@ -210,10 +210,12 @@ l5_whatwg_generic <- c("invalid-credentials", "invalid-URL-unit")
 
 test_that("the general-only L5 facts stay dormant under web acceptance", {
   # An input that fires several under `general` fires none of the general-only
-  # facts under the default `web` acceptance, even with url_standard = "whatwg".
-  web <- get_url_diagnostics("mailto:a@b.com#f", url_standard = "whatwg")
+  # facts under explicit `web` admission, even with url_standard = "whatwg".
+  web <- get_url_diagnostics("mailto:a@b.com#f",
+                             scheme_acceptance = "web")
   expect_length(intersect(web, l5_general_only), 0L)
-  web2 <- get_url_diagnostics("http://user@ex.com/%zz", url_standard = "whatwg")
+  web2 <- get_url_diagnostics("http://user@ex.com/%zz",
+                             scheme_acceptance = "web")
   expect_length(intersect(web2, l5_general_only), 0L)
 })
 
@@ -221,7 +223,8 @@ test_that("WHATWG-generic L5 facts fire under web + whatwg (RURL-sgjzbqzk)", {
   # invalid-credentials / invalid-URL-unit gate on the interpreting standard,
   # not acceptance -- so they fire on the pre-existing web route under
   # url_standard = "whatwg" (no scheme_acceptance = "general" needed).
-  web2 <- get_url_diagnostics("http://user@ex.com/%zz", url_standard = "whatwg")
+  web2 <- get_url_diagnostics("http://user@ex.com/%zz", url_standard = "whatwg",
+                              scheme_acceptance = "web")
   expect_true("invalid-credentials" %in% web2)
   expect_true("invalid-URL-unit" %in% web2)
   # A clean web+whatwg URL fires neither.

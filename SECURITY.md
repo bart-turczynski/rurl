@@ -72,10 +72,10 @@ diagnostic is evidence rather than a decision. In particular:
   link-local, and rurl deliberately holds no address-range classification. Answer
   that at the address layer, then apply policy above it.
 - **It does not decide which schemes you should accept.** The default
-  `scheme_acceptance = "web"` admits five schemes, but
-  `scheme_acceptance = "general"` accepts any syntactically valid scheme,
-  including `file:`, `smb:`, `scp:` and `javascript:`. Restricting schemes is the
-  caller's job.
+  `scheme_acceptance = "general"` admits any syntactically valid scheme,
+  including `file:`, `smb:`, `scp:` and `javascript:`. The explicit `"web"`
+  policy admits `http`, `https`, `ftp`, `ftps` and `file`. Check the parsed
+  scheme against your own allowlist before dereferencing a URL.
 - **A `file:` URL is local-filesystem access, and it is not always local.** If
   you hand a parsed `file:` URL to anything that dereferences it, `file:///etc/passwd`
   reads a local file. A `file:` URL with a *non-empty* host — `file://server/share/x`

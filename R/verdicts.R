@@ -242,7 +242,7 @@
 #'
 #' The single \code{parse_status} value is a \emph{lossy} projection of these
 #' three. The guaranteed loss is that a structural syntax failure and a policy
-#' rejection both surface as \code{"error"}: under the default
+#' rejection both surface as \code{"error"}: with explicit
 #' \code{scheme_acceptance = "web"}, \code{"mailto:jane@example.com"} and
 #' \code{"http://"} are both \code{"error"}, but the first is
 #' \code{layer2_policy_verdict = "rejected-scheme"} (rurl declined to accept the
@@ -293,7 +293,8 @@
 #' @export
 #' @examples
 #' # Both are parse_status "error" -- for entirely different reasons.
-#' get_parse_verdicts(c("mailto:jane@example.com", "http://"))
+#' get_parse_verdicts(c("mailto:jane@example.com", "http://"),
+#'                    scheme_acceptance = "web")
 #'
 #' # A PSL miss is an annotation state, never a fatal verdict.
 #' get_parse_verdicts("http://example.invalidtld/")
@@ -305,7 +306,7 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
                                  "keep", "http", "https", "error"
                                ),
                                scheme_policy = c("infer", "require"),
-                               scheme_acceptance = c("web", "general"),
+                               scheme_acceptance = c("general", "web"),
                                tld_source = c("all", "private", "icann")) {
   if (!is.character(url)) {
     stop(

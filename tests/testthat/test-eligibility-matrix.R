@@ -1,13 +1,8 @@
 # Layer 3c Stage-B eligibility matrix (ADR 0012 D2, RURL-jqlnnaiw).
 #
 # `.stage_b_eligibility` is a PURE classifier: it maps hand-built per-row state
-# to three transform-eligibility masks. These tests exercise it at the STATE
-# level (feeding hand-decomposed pieces), NOT end-to-end: `general` acceptance
-# is unexposed and opaque non-special inputs still error pre-Stage-B until L4b,
-# so end-to-end `general` coverage is L4b's slice, not this one. The critical
-# property proven here is BYTE-IDENTITY BY CONSTRUCTION: under any non-"general"
-# acceptance (notably "web", the default and only publicly reachable value)
-# every mask is TRUE, so no Stage-B revert ever fires.
+# to three transform-eligibility masks. With explicit web admission every
+# mask is TRUE, so no Stage-B revert ever fires.
 
 # --- grandfather clause: non-"general" => all masks TRUE ---------------------
 
@@ -130,11 +125,10 @@ test_that("get_scheme_class classifies special/non-special/missing", {
     get_scheme_class("ftps://example.com/", url_standard = "whatwg"),
     "non-special"
   )
-  # An unsupported scheme errors under the default web acceptance => get_scheme
-  # NA => missing-or-error. (Once L4b exposes general and admits the literal
-  # scheme, the same classifier returns non-special for free.)
+  # Explicit web admission rejects mailto before classification.
   expect_identical(
-    get_scheme_class("mailto:a@b.com", url_standard = "whatwg"),
+    get_scheme_class("mailto:a@b.com", url_standard = "whatwg",
+                     scheme_acceptance = "web"),
     "missing-or-error"
   )
 })

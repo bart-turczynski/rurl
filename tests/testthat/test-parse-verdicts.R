@@ -36,8 +36,9 @@ test_that("each shipped parse_status value maps to its owning layer", {
   )
 
   for (case in cases) {
-    v <- get_parse_verdicts(case$url)
-    expect_identical(get_parse_status(case$url), case$status, info = case$url)
+    v <- get_parse_verdicts(case$url, scheme_acceptance = "web")
+    expect_identical(get_parse_status(case$url, scheme_acceptance = "web"),
+                     case$status, info = case$url)
     expect_identical(v$layer1_syntax_verdict, case$l1, info = case$url)
     expect_identical(v$layer2_policy_verdict, case$l2, info = case$url)
     expect_identical(v$layer3_annotation_state, case$l3, info = case$url)
@@ -46,10 +47,11 @@ test_that("each shipped parse_status value maps to its owning layer", {
 
 test_that("the two error kinds are distinguishable, and parse_status is not", {
   urls <- c("mailto:jane@example.com", "not a url at all")
-  # Lossy: identical projections...
-  expect_identical(get_parse_status(urls), c("error", "error"))
-  # ...distinct verdicts. An admission rejection is not a syntax failure.
-  v <- get_parse_verdicts(urls)
+  expect_identical(get_parse_status(urls), c("ok", "error"))
+  # Explicit web admission collapses the two cases to the same status.
+  expect_identical(get_parse_status(urls, scheme_acceptance = "web"),
+                   c("error", "error"))
+  v <- get_parse_verdicts(urls, scheme_acceptance = "web")
   expect_identical(v$layer2_policy_verdict, c("rejected-scheme", "admitted"))
   expect_identical(v$layer1_syntax_verdict, c("pass", "fail"))
 })
@@ -197,8 +199,8 @@ test_that("the verdicts do not depend on cache warmth", {
   urls <- c("mailto:jane@example.com", "not a url at all", "sc://h/p",
             "http://example.com/")
   rurl_clear_caches()
-  cold <- get_parse_verdicts(urls)
-  warm <- get_parse_verdicts(urls)
+  cold <- get_parse_verdicts(urls, scheme_acceptance = "web")
+  warm <- get_parse_verdicts(urls, scheme_acceptance = "web")
   expect_identical(warm, cold)
   expect_identical(cold$layer2_policy_verdict[[1L]], "rejected-scheme")
 })

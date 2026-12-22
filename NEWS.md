@@ -4,7 +4,7 @@
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
-- `scheme_acceptance = "general"` no longer needs an explicit `url_standard`.
+- `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under the new default, WHATWG percent-encode sets apply to query, fragment and userinfo, a default port is `NA`, edge C0 controls and spaces are stripped, and tabs and newlines anywhere.
 - Under the new default, `file:` URLs follow the WHATWG `file:` states and `resolve_url()` the WHATWG reference rules; `resolve_url(output = "serialized")` no longer needs `url_standard`.
 - Under `"whatwg"`, explicit `case_handling` or `path_normalization = "both"` shapes only `clean_url`; `case_handling = "keep"`, `path_normalization = "none"` and `"collapse_slashes"` are errors (ADR 0020).
@@ -43,7 +43,7 @@
 - A trailing U+0085, U+2028 or U+2029 no longer ends the URL early: `example.com:8080<U+2028>` parses as scheme `example.com` under `scheme_acceptance = "general"` (`RURL-oahhlnvf`).
 - `*` in `params_keep`, `params_drop` and the built-in denylist now matches line terminators; `params_case_sensitive = TRUE` compares names octet for octet (`RURL-yyeohqah`).
 - Under `"rfc3986"`, a `//` row with an empty host (`///p`) reads as an empty authority and path `/p`, not host `p` (RFC 3986 §3.2) (`RURL-ozpxupgq`).
-- Under `"rfc3986"` with `scheme_relative_handling = "http"` or `"https"`, a `//` row with no host (`///p`) now fails under the default `scheme_acceptance = "web"`, as `http:///p` does (`RURL-kmkyicpt`).
+- Under `"rfc3986"` with `scheme_relative_handling = "http"` or `"https"`, a `//` row with no host (`///p`) now fails under explicit `scheme_acceptance = "web"`, as `http:///p` does (`RURL-kmkyicpt`).
 - `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).

@@ -298,20 +298,15 @@
 #' @param scheme_acceptance Which scheme *tokens* may enter parsing (a
 #' scheme-acceptance axis, distinct from `scheme_policy`, which governs
 #' scheme-*less* input, and from `url_standard`, which governs interpretation).
-#' Defaults to "web".
 #'   \itemize{
-#'     \item{"web": (Default) Only the curated web-scheme allowlist
-#'     (`http`/`https`/`ftp`/`ftps`/`file`) is admitted; a scheme-bearing input
-#'     outside it is `parse_status = "error"`. This is the historical,
-#'     byte-for-byte compatible behavior.}
-#'     \item{"general": Admit any syntactically valid scheme token and parse
-#'     opaque (`mailto:x`), non-special (`foo://host`), and RFC-generic URLs.
-#'     `url_standard` (`"whatwg"` by default, or `"rfc3986"`) decides the
-#'     interpretation. Non-special / opaque hosts receive no www-stripping,
-#'     no domain/TLD
-#'     derivation, and are never run through the IDNA/punycode helpers.
-#'     A non-special scheme with no `//` is an *opaque path*: it has no
-#'     authority, so `host`, `user`, `port` and the `domain`/`tld` columns are
+#'     \item{"web": Admit only `http`, `https`, `ftp`, `ftps` and `file`.
+#'     Other schemes give `parse_status = "error"`. The `seo` profile
+#'     selects this policy.}
+#'     \item{"general": (Default) Admit any syntactically valid scheme token.
+#'     `url_standard` decides how to parse the URL. Non-special hosts
+#'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
+#'     A non-special scheme followed by no slash has no authority, so
+#'     `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
 #'     still split off). This includes `mailto:` — the recipient's `@` never
 #'     re-triggers authority parsing, and the accessors (`get_host()`,
@@ -598,7 +593,7 @@ safe_parse_url <- function(url,
                              "exclude", "keep", "strip_default", "strip_all"
                            ),
                            scheme_policy = c("infer", "require"),
-                           scheme_acceptance = c("web", "general"),
+                           scheme_acceptance = c("general", "web"),
                            url_standard = "whatwg",
                            engine = NULL,
                            profile = NULL,
@@ -787,7 +782,7 @@ safe_parse_urls <- function(url,
                               "exclude", "keep", "strip_default", "strip_all"
                             ),
                             scheme_policy = c("infer", "require"),
-                            scheme_acceptance = c("web", "general"),
+                            scheme_acceptance = c("general", "web"),
                             url_standard = "whatwg",
                             engine = NULL,
                             profile = NULL,
@@ -1095,24 +1090,16 @@ safe_parse_urls <- function(url,
 # scheme-less host-shaped input (today's behavior, byte-for-byte). "require"
 # rejects it (strict / pure-parser posture). See .prepare_urls_for_parse_vec().
 .opt_scheme_policy <- c("infer", "require")
-# scheme_acceptance (ADR 0012 D3): the scheme-*acceptance* axis, orthogonal to
-# protocol_handling (presentation) and url_standard (interpretation). "web"
-# (default) keeps the curated web-scheme allowlist -- scheme-bearing input
-# outside http/https/ftp/ftps/file is an error, now decoupled from
-# protocol_handling. "general" admits any syntactically valid scheme token and
-# defers interpretation to url_standard (D3's composition rule; every call
-# names a standard now that NULL reads as "whatwg", ADR 0020 D4).
-.opt_scheme_acceptance <- c("web", "general")
+# Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
+# and interpretation. Only explicit "web" or the SEO profile limits schemes.
+.opt_scheme_acceptance <- c("general", "web")
 # --- fixup_posture (RURL-jynceqrj, ADR 0012 Layer 6a) -----------------------
 # The input-repair axis: "none" (default) never touches the string; "browser"
 # runs the bounded, deterministic single-pass string fixer BEFORE the WHATWG
 # parser (outer C0/space trim, `;`->`:` for recognized special schemes, `://`
 # insertion for those but `file`, and `file://` before a leading single `/`).
-# This is the fix-up posture that the future public `browser`
-# profile will set (ADR 0012 standing rule 2); like `scheme_acceptance =
-# "general"`, it is internal-only until the L6b profile lands -- it is NOT on
-# any public signature yet. The step-4 fallback `http` prepend is NOT part of
-# this fixer: it is the existing `scheme_policy = "infer"` seam, shared with the
+# The browser profile sets this internal option. The step-4 fallback
+# http prepend uses the existing scheme_policy = "infer" seam, shared with the
 # default posture (ADR 0012 D4 -- one prepend impl).
 .opt_fixup_posture <- c("none", "browser")
 .opt_host_encoding <- c("keep", "idna", "unicode")
@@ -1233,10 +1220,7 @@ safe_parse_urls <- function(url,
     path_identity = "none",
     credential_handling = "strip"
   ),
-  # rurl's ORIGIN cleaning intent, finally named. scheme_acceptance stays "web"
-  # (the default) -- the built-in semantic transforms are HTTP(S)-only, which
-  # the existing pipeline already enforces. Maps exactly onto get_clean_url()'s
-  # existing knobs; no new cleaning machinery.
+  # SEO explicitly keeps the five-scheme web policy (ADR 0012 D6).
   #
   # `url_standard` and `host_encoding` implement the clean-URL definition
   # (RURL-hcntbqku, ADR 0017 D1): a clean URL is a lossy policy projection of
@@ -2760,13 +2744,7 @@ safe_parse_urls <- function(url,
   tld <- ifelse(use_ascii, a$tld_ascii, a$tld_unicode)
 
   # ADR 0012 D2 / Layer 3c (RURL-jqlnnaiw): per-row Stage-B eligibility masks.
-  # The ENTIRE restriction is gated on `scheme_acceptance == "general"`; under
-  # "web" (the default and only publicly reachable value) `.stage_b_eligibility`
-  # returns all-TRUE masks, so every revert mask below is EMPTY and every
-  # transform runs exactly as today -- byte-identity is BY CONSTRUCTION. We only
-  # compute the masks (and pay the classifier cost) under "general" so the web
-  # hot path is untouched; the predicate itself still returns all-TRUE for any
-  # non-"general" value (unit-tested) as the source of truth.
+  # Under "web" all masks are TRUE. Only "general" needs the classifier.
   #
   # DEFERRAL: www_handling (Stage A, Phase 6) and PSL domain/TLD derivation
   # (Stage A) are NOT gated here -- Stage-A host handling for `general` is L4b's

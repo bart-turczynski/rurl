@@ -244,7 +244,7 @@ is_valid_host <- function(url,
                           rule = c("web", "dns", "registrable", "seo", "url"),
                           url_standard = "whatwg",
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general")) {
+                          scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -319,7 +319,7 @@ check_hosts <- function(url,
                         rules = c("url", "dns", "web", "registrable", "seo"),
                         url_standard = "whatwg",
                         scheme_policy = c("infer", "require"),
-                        scheme_acceptance = c("web", "general")) {
+                        scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",

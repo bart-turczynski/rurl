@@ -62,7 +62,7 @@ test_that("canonical_join handles collisions via first/all", {
 
 test_that("canonical_join keeps parse errors when requested", {
   A <- data.frame(
-    URL = c("http://example.com/a", "mailto:x@example.com"),
+    URL = c("http://example.com/a", "http://"),
     ValA = c(1, 2),
     stringsAsFactors = FALSE
   )
@@ -87,7 +87,7 @@ test_that("canonical_join keeps parse errors when requested", {
 
 test_that("canonical_join supports right/full joins and parse-error handling", {
   A <- data.frame(
-    URL = c("mailto:x@example.com", "http://example.com/a"),
+    URL = c("http://", "http://example.com/a"),
     ValA = c(1, 2),
     stringsAsFactors = FALSE
   )

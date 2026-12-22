@@ -136,14 +136,14 @@ test_that("get_parse_status validates allowed schemes only", {
   expect_equal(unname(get_parse_status("file:///home/user/file.txt")), "ok")
 })
 
-test_that("get_parse_status rejects unsupported or malformed schemes", {
-  expect_equal(unname(get_parse_status("mailto:x@example.com")), "error")
-  # A special scheme without its slashes is the URL `ftp://example.com/` under
-  # the default whatwg ("special authority slashes state").
+test_that("web policy rejects otherwise valid scheme tokens", {
+  x <- c("mailto:x@example.com", "s3://bucket-name", "data:text/plain,hello",
+         "htp://fake.com")
+  expect_identical(get_parse_status(x), rep("ok", length(x)))
+  expect_identical(get_parse_status(x, scheme_acceptance = "web"),
+                   rep("error", length(x)))
+  # The WHATWG special authority slashes state handles ftp without slashes.
   expect_equal(unname(get_parse_status("ftp:example.com")), "ok-ftp")
-  expect_equal(unname(get_parse_status("s3://bucket-name")), "error")
-  expect_equal(unname(get_parse_status("data:text/plain,hello")), "error")
-  expect_equal(unname(get_parse_status("htp://fake.com")), "error")
 })
 
 test_that("safe_parse_url returns NULL for NA, non-character, or empty input", {
@@ -177,12 +177,10 @@ test_that("safe_parse_url handles protocol-relative URLs", {
   expect_equal(res$parse_status, "ok-scheme-relative")
 })
 
-test_that(
-  "get_parse_status returns error for parseable but unsupported schemes",
-  {
-    expect_equal(unname(get_parse_status("ws://example.com")), "error")
-  }
-)
+test_that("web policy rejects even a special scheme outside the list", {
+  expect_identical(get_parse_status("ws://example.com",
+                                    scheme_acceptance = "web"), "error")
+})
 
 test_that("get_parse_status detects no-TLD hosts", {
   expect_equal(unname(get_parse_status("http://just-a-path")), "warning-no-tld")
@@ -199,9 +197,10 @@ test_that("get_parse_status detects no-TLD hosts", {
 })
 
 test_that(
-  "get_clean_url returns NA if parsed is NULL or host/path is missing",
+  "get_clean_url returns NA if the URL is rejected",
   {
-    expect_true(is.na(get_clean_url("mailto:user@example.com")))
+    expect_true(is.na(get_clean_url("mailto:user@example.com",
+                                    scheme_acceptance = "web")))
     expect_true(is.na(get_clean_url("")))
   }
 )
@@ -213,7 +212,8 @@ test_that("get_domain returns NA when parsed or host is missing", {
 })
 
 test_that("get_scheme returns NA when parsing fails", {
-  expect_true(is.na(get_scheme("mailto:user@example.com")))
+  expect_true(is.na(get_scheme("mailto:user@example.com",
+                               scheme_acceptance = "web")))
   expect_true(is.na(get_scheme("not a url")))
 })
 
@@ -247,7 +247,9 @@ test_that("get_path extracts path or returns NA", {
   expect_equal(unname(get_path("https://x.org/hello/world")), "/hello/world")
   # Default "lower_host" preserves path casing (paths are case-sensitive).
   expect_equal(unname(get_path("HTTP://EXAMPLE.NET/A/B/C/?p=1")), "/A/B/C/")
-  expect_true(is.na(get_path("mailto:user@example.com")))
+  expect_identical(get_path("mailto:user@example.com"), "user@example.com")
+  expect_true(is.na(get_path("mailto:user@example.com",
+                             scheme_acceptance = "web")))
   expect_true(is.na(get_path("not a url")))
 })
 
@@ -602,7 +604,8 @@ test_that("get_parse_status falls through to final error", {
   # row and get_parse_status reports its "error" null_value. (Previously this
   # mocked safe_parse_url to return a schemeless list; accessors now route
   # through the vector engine, so the contract is exercised with a real input.)
-  expect_identical(get_parse_status("gopher://example.com"), "error")
+  expect_identical(get_parse_status("gopher://example.com",
+                                    scheme_acceptance = "web"), "error")
 })
 
 test_that("get_tld matches correct TLDs across sources", {
@@ -1023,13 +1026,10 @@ test_that("host_encoding handles IDNA round-trips", {
 })
 
 test_that("safe_parse_url handles specific error conditions", {
-  # A URL that looks like it has a protocol but whose scheme is not allowed
-  # should yield parse_status "error" (and a NULL return from safe_parse_url
-  # itself), assuming gopher is not in allowed_prefixes.
-  expect_null(unname(safe_parse_url("gopher://example.com")))
-  # To be more robust, let's check parse_status via get_parse_status for this
-  # case
-  expect_equal((unname(get_parse_status("gopher://example.com"))), "error")
+  # The scalar and vector surfaces agree on an explicit web rejection.
+  x <- "gopher://example.com"
+  expect_null(safe_parse_url(x, scheme_acceptance = "web"))
+  expect_identical(get_parse_status(x, scheme_acceptance = "web"), "error")
 })
 
 test_that(".punycode_to_unicode handles various inputs and known TLDs", {

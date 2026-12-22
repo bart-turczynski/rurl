@@ -51,7 +51,7 @@ test_that("rfc3986 parses an IPvFuture host on the web route, as written", {
     expect_identical(r$domain, rep(NA_character_, 3L))
     expect_identical(r$tld, rep(NA_character_, 3L))
   }
-  expect_identical(get_host(ipvf_urls, url_standard = "rfc3986"), ipvf_lower)
+  expect_identical(get_host(ipvf_urls, url_standard = "rfc3986"), ipvf_hosts)
   for (acc in c("general", "web")) {
     expect_identical(
       get_host_type(ipvf_urls, url_standard = "rfc3986",
@@ -76,11 +76,12 @@ test_that("an IPvFuture host is kept as written under every host_encoding", {
                         scheme_acceptance = acc, host_encoding = enc)$host,
         ipvf_by_route[[acc]]
       )
+      expect_identical(
+        get_host(ipvf_urls, url_standard = "rfc3986", host_encoding = enc,
+                 scheme_acceptance = acc),
+        ipvf_by_route[[acc]]
+      )
     }
-    expect_identical(
-      get_host(ipvf_urls, url_standard = "rfc3986", host_encoding = enc),
-      ipvf_lower
-    )
   }
 })
 

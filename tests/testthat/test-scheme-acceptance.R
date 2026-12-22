@@ -1,12 +1,40 @@
-# Tests for the scheme_acceptance axis (RURL-pcobmxwv, ADR 0012 D3): the
-# scheme-*acceptance* knob, orthogonal to protocol_handling (presentation) and
-# url_standard (interpretation). "web" (default) keeps the curated web-scheme
-# allowlist; "general" admits any valid scheme token, interpreted under
-# url_standard ("whatwg" by default, ADR 0020). "general" is internal-only
-# (Layer-2 build-order gate), so the axis is driven through rurl::: rather
-# than any public signature. Also covers
-# the Option B decoupling: the unsupported-scheme reject fires on the acceptance
-# axis, regardless of protocol_handling.
+# WHATWG URL §4.4 (scheme state) and RFC 3986 §3.1 admit scheme
+# tokens independently of the web allowlist (ADR 0012, 4.0 amendment).
+test_that("general admission is the default across the parse surface", {
+  x <- c("mailto:a@b.com", "ws://h/", "foo://h/p", "data:,x")
+  expect_identical(safe_parse_urls(x)$parse_status,
+                   c("ok", "warning-no-tld", "ok", "ok"))
+  expect_identical(get_scheme(x), c("mailto", "ws", "foo", "data"))
+  expect_identical(get_scheme_class(x),
+                   c("non-special", "special", "non-special", "non-special"))
+  expect_identical(safe_parse_urls(x, url_standard = NULL), safe_parse_urls(x))
+  for (std in c("whatwg", "rfc3986")) {
+    parsed <- safe_parse_urls(x, url_standard = std)
+    expect_false(any(parsed$parse_status == "error"))
+    expect_identical(parsed, safe_parse_urls(
+      x, url_standard = std, scheme_acceptance = "general"
+    ))
+    expect_identical(get_parse_status(x, url_standard = std),
+                     parsed$parse_status)
+    expect_identical(get_clean_url(x, url_standard = std), parsed$clean_url)
+    expect_identical(serialize_url(x, standard = std), x)
+    expect_identical(get_parse_status(x, url_standard = std,
+                                      scheme_acceptance = "web"),
+                     rep("error", length(x)))
+  }
+})
+
+test_that("profiles retain their own admission and honor overrides", {
+  x <- "mailto:a@b.com"
+  for (p in c("whatwg", "rfc-syntax", "browser")) {
+    expect_identical(safe_parse_url(x, profile = p)$scheme, "mailto")
+    expect_null(safe_parse_url(x, profile = p, scheme_acceptance = "web"))
+  }
+  expect_null(safe_parse_url(x, profile = "seo"))
+  expect_identical(safe_parse_url(
+    x, profile = "seo", scheme_acceptance = "general"
+  )$scheme, "mailto")
+})
 
 test_that("general with url_standard = NULL reads it as whatwg", {
   # ADR 0020 D4: NULL means "whatwg", so general always has a standard.
@@ -29,8 +57,8 @@ test_that("general composes with either governed standard", {
   }
 })
 
-test_that("web is the default and composes freely with url_standard", {
-  expect_identical(rurl:::.parse_options()$scheme_acceptance, "web")
+test_that("web remains available with either standard", {
+  expect_identical(rurl:::.parse_options()$scheme_acceptance, "general")
   expect_identical(
     rurl:::.parse_options(scheme_acceptance = "web")$scheme_acceptance, "web"
   )
@@ -57,11 +85,10 @@ test_that("Stage-A cache key differs when only scheme_acceptance differs", {
   expect_false(identical(key_web, key_general))
 })
 
-test_that("Option B: unsupported scheme errors under any protocol_handling", {
-  # ws:// is outside the curated web allowlist. Under the default "web"
-  # acceptance the reject fires for strip/http/https too (not only keep/none).
-  for (ph in c("strip", "http", "https")) {
-    d <- safe_parse_urls("ws://example.com/s", protocol_handling = ph)
+test_that("explicit web rejects ws under any protocol_handling", {
+  for (ph in c("keep", "none", "strip", "http", "https")) {
+    d <- safe_parse_urls("ws://example.com/s", protocol_handling = ph,
+                         scheme_acceptance = "web")
     expect_identical(
       d$parse_status, "error",
       info = paste("protocol_handling =", ph)

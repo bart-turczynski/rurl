@@ -117,35 +117,20 @@
   identical(url_standard, "whatwg")
 }
 
-# The URL schemes rurl supports. rurl's domain is authority-based (hierarchical)
-# URLs. http/https/ftp/ftps carry "scheme://host[:port]/path"; file is the
-# one supported hostless hierarchical scheme. In the WHATWG profile, `file:`
-# has a small parser slice for drive-letter, host, and backslash state-machine
-# forms; default/RFC behavior remains limited to the plain local forms.
-# ftps is FTP-over-TLS (the https-analog for ftp), not the unrelated
-# SSH-based sftp.
-# This is the single source of truth: a scheme-bearing input whose scheme is not
-# here is rejected (opaque schemes like mailto:/tel:/data:, and unrecognized
-# schemes like ws:/ssh:/typos).
+# The five schemes admitted by the explicit web policy (also used by SEO).
+# General admission has no scheme allowlist.
 .SUPPORTED_SCHEMES <- c("http", "https", "ftp", "ftps", "file")
 
 # The WHATWG "special scheme" set (PRD v2 D7, RURL-jlvyjwog; file added by
 # RURL-rutsdflg; ws/wss added by RURL-qluqkdwl / ADR 0012 Layer 1). WHATWG
 # defines http/https/ftp/ws/wss/file as special, and all six are registered
-# here as WHATWG-special metadata. ws/wss are DELIBERATELY kept OUT of
-# .SUPPORTED_SCHEMES (the default-acceptance allowlist), so this metadata is
-# inert: ws/wss inputs still hard-error at the prefix gate, exactly like any
-# other unsupported scheme, until the Layer 2 acceptance axis exposes
-# scheme_acceptance = "general". ftp**s** is rurl's own addition (FTP-over-TLS)
-# and is NOT a WHATWG special scheme.
+# here. The web allowlist excludes ws/wss and includes ftps (FTP-over-TLS),
+# which is not a WHATWG special scheme.
 .WHATWG_SPECIAL_SCHEMES <- c("http", "https", "ftp", "ws", "wss", "file")
 
 # Special schemes whose WHATWG no-slash authority recovery is shared by this
 # parser's authority-based URL model. `file` has a separate state machine and is
-# intentionally left to the existing file:// slice. ws/wss are registered here
-# too (RURL-qluqkdwl / ADR 0012 Layer 1) but stay inert -- absent from
-# .SUPPORTED_SCHEMES, no ws/wss input reaches this recovery path under the
-# default acceptance allowlist.
+# intentionally left to the existing file:// slice.
 .SPECIAL_AUTHORITY_SCHEMES <- c("http", "https", "ftp", "ws", "wss")
 
 # WHATWG forbidden host/domain code points (RURL-jfuqpwvh) that can survive to a

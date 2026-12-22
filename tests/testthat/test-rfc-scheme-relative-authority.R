@@ -247,11 +247,12 @@ test_that("every empty-authority shape reads per RFC 3986 under rfc-syntax", {
 })
 
 test_that("url_standard = 'rfc3986' reads ///p as its http: twin does", {
-  # The default `web` acceptance rejects an empty host on a web-route scheme
+  # The explicit `web` acceptance rejects an empty host on a web-route scheme
   # (RURL-mugcdtrv), as it rejects `http:///p` here.
   x <- c("///p", "///example.com/x")
-  r <- safe_parse_urls(x, url_standard = "rfc3986")
-  twin <- safe_parse_urls(paste0("http:", x), url_standard = "rfc3986")
+  r <- safe_parse_urls(x, url_standard = "rfc3986", scheme_acceptance = "web")
+  twin <- safe_parse_urls(paste0("http:", x), url_standard = "rfc3986",
+                          scheme_acceptance = "web")
   expect_identical(r$parse_status, c("error", "error"))
   expect_identical(r$parse_status, twin$parse_status)
   expect_identical(r$host, twin$host)
@@ -371,10 +372,11 @@ test_that("rfc3986 http: ///p is an empty authority and the path /p", {
   expect_identical(r$host, c(NA_character_, NA_character_))
   expect_identical(r$path, c("/p", "/"))
   expect_identical(r$clean_url, c("https:///p", "https:///"))
-  # Under the default web acceptance the empty host fails, as it does for
+  # Under the explicit web acceptance the empty host fails, as it does for
   # `http:///p` (RURL-mugcdtrv), where `///p` had parsed as host `p`.
   r <- safe_parse_urls("///p", url_standard = "rfc3986",
-                       scheme_relative_handling = "http")
+                       scheme_relative_handling = "http",
+                       scheme_acceptance = "web")
   expect_identical(r$parse_status, "error")
   expect_identical(r$host, NA_character_)
 })

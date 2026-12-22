@@ -424,8 +424,7 @@
   # unit) gate on the INTERPRETING standard, not the acceptance axis (ADR 0012
   # D5, RURL-sgjzbqzk). They are route-independent -- credentials in a parsed
   # authority; a malformed `%`-escape or a non-URL code point -- so they fire
-  # whenever url_standard is WHATWG, INCLUDING the default `web` acceptance
-  # path, under either parser. Credentials
+  # whenever url_standard is WHATWG under either acceptance. Credentials
   # are an authority's userinfo, so they count only where the parse produced
   # an authority (`has_authority` above): the web route's special schemes and
   # a non-special `//` authority. A row with no authority has no username or

@@ -66,7 +66,7 @@ test_that("a non-ASCII valid base resolves under NULL and whatwg", {
 })
 
 test_that("a base the standard accepts is a base even when `web` refuses it", {
-  # `non-spec:/p` is a valid URL under both standards; rurl's default
+  # `non-spec:/p` is a valid URL under both standards; rurl's explicit
   # scheme_acceptance = "web" refuses it, but that is acceptance policy
   # (ADR 0004), not a standard's parse failure, so it stays a base.
   out <- c(
@@ -163,7 +163,7 @@ test_that("every WPT base-relative row resolves through the public surface", {
 #     so a relative reference is NA and an absolute one still resolves.
 #
 # "Refuses" means the standard's own parser, `serialize_url()` NA -- not
-# get_parse_status(), whose default `web` acceptance refuses valid URLs such
+# get_parse_status(), whose explicit `web` acceptance refuses valid URLs such
 # as `non-spec:/p` (pinned above).
 
 ws_bad <- "http://exa mple.com/a" # U+0020 is a forbidden host code point

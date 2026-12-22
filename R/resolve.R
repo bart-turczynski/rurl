@@ -475,7 +475,7 @@
 # failing one. The standard's parser is `serialize_url()`, the standards
 # surface, which
 # is NA exactly where that parser fails. `get_parse_status()` is not the
-# oracle: under the default `scheme_acceptance = "web"` it calls `non-spec:/p`
+# oracle: under explicit `scheme_acceptance = "web"` it calls `non-spec:/p`
 # or `about:blank` an "error" by rurl's acceptance policy (ADR 0004), not by
 # either standard, and every one of those is a base WPT resolves against.
 # Each distinct base is parsed once and mapped back to its rows.

@@ -49,7 +49,7 @@
                                decode_plus = FALSE,
                                port_handling = "exclude",
                                scheme_policy = "infer",
-                               scheme_acceptance = "web",
+                               scheme_acceptance = "general",
                                url_standard = "whatwg",
                                fixup_posture = "none",
                                engine = NULL,
@@ -147,7 +147,7 @@ get_parse_status <- function(url,
                              subdomain_levels_to_keep = NULL,
                              source = c("all", "private", "icann"),
                              scheme_policy = c("infer", "require"),
-                             scheme_acceptance = c("web", "general"),
+                             scheme_acceptance = c("general", "web"),
                              url_standard = "whatwg") {
   source <- match.arg(source)
   url_standard <- .validate_url_standard(url_standard)
@@ -351,7 +351,7 @@ get_clean_url <- function(url,
                             "exclude", "keep", "strip_default", "strip_all"
                           ),
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general"),
+                          scheme_acceptance = c("general", "web"),
                           url_standard = "whatwg",
                           engine = NULL,
                           profile = NULL,
@@ -518,7 +518,7 @@ get_domain <- function(url,
                        source = c("all", "private", "icann"),
                        host_encoding = c("keep", "idna", "unicode"),
                        scheme_policy = c("infer", "require"),
-                       scheme_acceptance = c("web", "general"),
+                       scheme_acceptance = c("general", "web"),
                        url_standard = "whatwg",
                        engine = NULL) {
   source <- match.arg(source)
@@ -552,11 +552,10 @@ get_domain <- function(url,
 #' @inheritParams safe_parse_url
 #' @return A character vector of URL schemes.
 #' @details
-#' By default (\code{scheme_acceptance = "web"}) only rurl's web-scheme
-#' allowlist parses, so an opaque scheme such as \code{mailto:} or \code{tel:}
-#' yields \code{NA}. Pass \code{scheme_acceptance = "general"} (which requires
-#' an explicit \code{url_standard}) to run the general parser, under which those
-#' schemes resolve and their scheme string is returned.
+#' By default, \code{get_scheme()} returns the parsed scheme even for
+#' opaque paths such as \code{mailto:jane@example.com}. With
+#' \code{scheme_acceptance = "web"}, schemes outside the web allowlist
+#' yield \code{NA}.
 #'
 #' The result is always the parsed scheme. \code{protocol_handling} only
 #' changes how \code{clean_url} presents the scheme, so it no longer moves
@@ -565,14 +564,12 @@ get_domain <- function(url,
 #' @export
 #' @examples
 #' get_scheme("https://example.com")
-#' get_scheme(
-#'   "mailto:jane@example.com",
-#'   url_standard = "rfc3986", scheme_acceptance = "general"
-#' )
+#' get_scheme("mailto:jane@example.com")
+#' get_scheme("mailto:jane@example.com", scheme_acceptance = "web")
 get_scheme <- function(url, protocol_handling = "keep",
                        scheme_relative_handling = "keep",
                        scheme_policy = c("infer", "require"),
-                       scheme_acceptance = c("web", "general"),
+                       scheme_acceptance = c("general", "web"),
                        url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   # Scheme is unaffected by www/subdomain/case handling, so "lower" is pinned
@@ -643,7 +640,7 @@ get_host <- function(url,
                      ),
                      host_encoding = c("keep", "idna", "unicode"),
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg",
                      engine = NULL) {
   source <- match.arg(source)
@@ -712,7 +709,7 @@ get_path <- function(
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   path_encoding = c("keep", "encode", "decode"),
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   path_normalisation = NULL
 ) {
@@ -861,7 +858,7 @@ get_query <- function(url,
                       empty_param_handling = c("keep", "drop"),
                       decode_plus = FALSE,
                       scheme_policy = c("infer", "require"),
-                      scheme_acceptance = c("web", "general"),
+                      scheme_acceptance = c("general", "web"),
                       url_standard = "whatwg") {
   format <- match.arg(format)
   query_handling <- match.arg(query_handling)
@@ -1131,7 +1128,7 @@ get_query <- function(url,
 #' get_fragment("http://example.com/p#a\"b", url_standard = "whatwg")
 get_fragment <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .component_with_empty_presence(url, "fragment",
@@ -1165,7 +1162,7 @@ get_fragment <- function(url, protocol_handling = "keep",
 #' get_port("http://example.com:80/path", url_standard = "whatwg")
 get_port <- function(url, protocol_handling = "keep",
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "port",
@@ -1205,7 +1202,7 @@ get_port <- function(url, protocol_handling = "keep",
 #'   scheme_acceptance = "general", url_standard = "rfc3986") # NA: no authority
 get_user <- function(url, protocol_handling = "keep",
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "user",
@@ -1235,7 +1232,7 @@ get_user <- function(url, protocol_handling = "keep",
 #' get_password("http://u:p:q@example.com/", url_standard = "whatwg")
 get_password <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "password",
@@ -1259,7 +1256,7 @@ get_password <- function(url, protocol_handling = "keep",
 #' get_userinfo("ftp://user@ftp.example.com/file.txt")
 get_userinfo <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, NULL,
@@ -1371,7 +1368,7 @@ get_subdomain <- function(url,
                           format = c("string", "labels"),
                           host_encoding = c("keep", "idna", "unicode"),
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general"),
+                          scheme_acceptance = c("general", "web"),
                           url_standard = "whatwg",
                           engine = NULL) {
   source <- match.arg(source)
@@ -1427,7 +1424,7 @@ get_subdomain <- function(url,
 get_tld <- function(url, source = c("all", "private", "icann"),
                     host_encoding = c("keep", "idna", "unicode"),
                     scheme_policy = c("infer", "require"),
-                    scheme_acceptance = c("web", "general"),
+                    scheme_acceptance = c("general", "web"),
                     url_standard = "whatwg",
                     engine = NULL) {
   source <- match.arg(source)
@@ -1487,7 +1484,7 @@ get_tld <- function(url, source = c("all", "private", "icann"),
 #' get_host_type("http://2130706433/", url_standard = "whatwg")
 get_host_type <- function(url, url_standard = "whatwg",
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general")) {
+                          scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1566,7 +1563,7 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'
 #'   Two WHATWG-generic facts gate on the \emph{interpreting standard}, not the
 #'   acceptance axis, so they are reported whenever \code{url_standard =
-#'   "whatwg"} --- including the default \code{"web"} acceptance path (they are
+#'   "whatwg"} --- including explicit \code{"web"} acceptance path (they are
 #'   route-independent, string-level facts; RURL-sgjzbqzk):
 #'   \itemize{
 #'     \item \code{invalid-URL-unit} / \code{invalid-credentials} --- WHATWG
@@ -1574,12 +1571,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       or a non-URL code point, and credentials (userinfo) in a parsed
 #'       authority. Bounded detection.
 #'   }
-#'   The default combination (\code{"web"} acceptance with \code{url_standard =
-#'   NULL}) emits no diagnostics at all, so it is unaffected.
-#'
-#'   With \code{scheme_acceptance = "general"} (the general-parser posture) a
-#'   further set of selected facts is reported. These fire \emph{only} under
-#'   \code{"general"}; the default \code{"web"} acceptance never emits them:
+#'   The default \code{scheme_acceptance = "general"} also reports the
+#'   following facts. Explicit \code{"web"} suppresses them.
 #'   \itemize{
 #'     \item \code{transform-skipped-ineligible-scheme} --- the scheme is
 #'       non-HTTP(S) and so ineligible for the SEO/semantic Stage-B transforms.
@@ -1797,7 +1790,7 @@ get_host_type <- function(url, url_standard = "whatwg",
 #' )
 get_url_diagnostics <- function(url, url_standard = "whatwg",
                                 scheme_policy = c("infer", "require"),
-                                scheme_acceptance = c("web", "general")) {
+                                scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1832,12 +1825,9 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' resolved scheme this classification reads is itself produced by a
 #' profile-dependent parse.
 #'
-#' Within rurl's allowlist (\code{http}/\code{https}/\code{ftp}/\code{ftps}/
-#' \code{file}), \code{http}, \code{https}, \code{ftp}, and \code{file} are
-#' WHATWG special schemes; \code{ftps} (FTP-over-TLS, rurl's own addition) is
-#' not. This is metadata only -- it does not add \code{ws}/\code{wss} to
-#' rurl's allowed schemes and does not change what
-#' \code{\link{safe_parse_url}} accepts.
+#' The WHATWG special schemes are \code{http}, \code{https}, \code{ftp},
+#' \code{file}, \code{ws} and \code{wss}. The web allowlist excludes
+#' \code{ws} and \code{wss} and includes the non-special \code{ftps}.
 #'
 #' @param url A character vector of URLs.
 #' @param url_standard Standard profile under which each URL is parsed before
@@ -1855,24 +1845,20 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #'   classifies as \code{"missing-or-error"} rather than falling through to
 #'   \code{NA}.
 #' @details
-#' Under the default \code{scheme_acceptance = "web"} an opaque scheme such as
-#' \code{mailto:} is outside rurl's web allowlist and classifies as
-#' \code{"missing-or-error"}. Pass \code{scheme_acceptance = "general"} to run
-#' the general parser, under which such a scheme resolves and classifies as
-#' \code{"non-special"} (it is not a WHATWG special scheme).
+#' By default, \code{mailto:} classifies as \code{"non-special"}.
+#' With \code{scheme_acceptance = "web"} it is outside the allowlist and
+#' classifies as \code{"missing-or-error"}.
 #' @seealso \code{\link{get_host_type}}, \code{\link{get_scheme}}
 #' @export
 #' @examples
 #' get_scheme_class("http://example.com/", url_standard = "whatwg")
 #' get_scheme_class("ftps://example.com/", url_standard = "whatwg")
 #' get_scheme_class("//example.com/path", url_standard = "whatwg")
-#' get_scheme_class(
-#'   "mailto:jane@example.com",
-#'   url_standard = "rfc3986", scheme_acceptance = "general"
-#' )
+#' get_scheme_class("mailto:jane@example.com")
+#' get_scheme_class("mailto:jane@example.com", scheme_acceptance = "web")
 get_scheme_class <- function(url, url_standard = "whatwg",
                              scheme_policy = c("infer", "require"),
-                             scheme_acceptance = c("web", "general")) {
+                             scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",

@@ -13,13 +13,8 @@ test_that("the WHATWG special-scheme lookup covers the full WHATWG set", {
   )
   # ftps (rurl's own FTP-over-TLS addition) is deliberately NOT special.
   expect_false("ftps" %in% rurl:::.WHATWG_SPECIAL_SCHEMES)
-  # ws/wss are registered as WHATWG-special metadata by ADR 0012 Layer 1
-  # (RURL-qluqkdwl) but remain OUT of .SUPPORTED_SCHEMES -- inert until the
-  # Layer 2 acceptance axis lands.
+  # Special schemes and the web allowlist are separate (ADR 0012 D3).
   expect_true(all(c("ws", "wss") %in% rurl:::.WHATWG_SPECIAL_SCHEMES))
-  # The special-metadata set and the acceptance allowlist are deliberately
-  # split (ADR 0012 Layer 1, D4 byte-compat): ws/wss are special but NOT
-  # admitted, so the special set is no longer a subset of .SUPPORTED_SCHEMES.
   expect_false(
     all(rurl:::.WHATWG_SPECIAL_SCHEMES %in% rurl:::.SUPPORTED_SCHEMES)
   )
@@ -71,13 +66,13 @@ test_that("get_scheme_class pins ftps as non-special", {
 
 test_that("get_scheme_class reports missing-or-error for absent/bad schemes", {
   u <- c(
-    "mailto:x@y.com", # unsupported scheme -> rejected upstream, scheme NA
+    "mailto:x@y.com", # outside the explicit web allowlist
     "not a url", # unparseable
     "//example.com/path", # scheme-relative, default scheme_relative_handling
     "" # empty input
   )
   expect_identical(
-    get_scheme_class(u, url_standard = "whatwg"),
+    get_scheme_class(u, url_standard = "whatwg", scheme_acceptance = "web"),
     rep("missing-or-error", length(u))
   )
 })

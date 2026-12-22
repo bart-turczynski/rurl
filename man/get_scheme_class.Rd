@@ -8,7 +8,7 @@ get_scheme_class(
   url,
   url_standard = "whatwg",
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general")
+  scheme_acceptance = c("general", "web")
 )
 }
 \arguments{
@@ -39,20 +39,15 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. Non-special hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+A non-special scheme followed by no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -91,27 +86,20 @@ something RFC 3986 redefines. \code{url_standard} still matters: the
 resolved scheme this classification reads is itself produced by a
 profile-dependent parse.
 
-Within rurl's allowlist (\code{http}/\code{https}/\code{ftp}/\code{ftps}/
-\code{file}), \code{http}, \code{https}, \code{ftp}, and \code{file} are
-WHATWG special schemes; \code{ftps} (FTP-over-TLS, rurl's own addition) is
-not. This is metadata only -- it does not add \code{ws}/\code{wss} to
-rurl's allowed schemes and does not change what
-\code{\link{safe_parse_url}} accepts.
+The WHATWG special schemes are \code{http}, \code{https}, \code{ftp},
+\code{file}, \code{ws} and \code{wss}. The web allowlist excludes
+\code{ws} and \code{wss} and includes the non-special \code{ftps}.
 
-Under the default \code{scheme_acceptance = "web"} an opaque scheme such as
-\code{mailto:} is outside rurl's web allowlist and classifies as
-\code{"missing-or-error"}. Pass \code{scheme_acceptance = "general"} to run
-the general parser, under which such a scheme resolves and classifies as
-\code{"non-special"} (it is not a WHATWG special scheme).
+By default, \code{mailto:} classifies as \code{"non-special"}.
+With \code{scheme_acceptance = "web"} it is outside the allowlist and
+classifies as \code{"missing-or-error"}.
 }
 \examples{
 get_scheme_class("http://example.com/", url_standard = "whatwg")
 get_scheme_class("ftps://example.com/", url_standard = "whatwg")
 get_scheme_class("//example.com/path", url_standard = "whatwg")
-get_scheme_class(
-  "mailto:jane@example.com",
-  url_standard = "rfc3986", scheme_acceptance = "general"
-)
+get_scheme_class("mailto:jane@example.com")
+get_scheme_class("mailto:jane@example.com", scheme_acceptance = "web")
 }
 \seealso{
 \code{\link{get_host_type}}, \code{\link{get_scheme}}

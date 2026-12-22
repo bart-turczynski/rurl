@@ -8,7 +8,7 @@ get_url_diagnostics(
   url,
   url_standard = "whatwg",
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general")
+  scheme_acceptance = c("general", "web")
 )
 }
 \arguments{
@@ -38,20 +38,15 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. Non-special hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+A non-special scheme followed by no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -141,7 +136,7 @@ host. \code{\link{get_mailto_recipients}} judges recipients.
 
 Two WHATWG-generic facts gate on the \emph{interpreting standard}, not the
 acceptance axis, so they are reported whenever \code{url_standard =
-  "whatwg"} --- including the default \code{"web"} acceptance path (they are
+  "whatwg"} --- including explicit \code{"web"} acceptance path (they are
 route-independent, string-level facts; RURL-sgjzbqzk):
 \itemize{
 \item \code{invalid-URL-unit} / \code{invalid-credentials} --- WHATWG
@@ -149,12 +144,8 @@ validation errors (WHATWG-verbatim names): a malformed \code{\%}-escape
 or a non-URL code point, and credentials (userinfo) in a parsed
 authority. Bounded detection.
 }
-The default combination (\code{"web"} acceptance with \code{url_standard =
-  NULL}) emits no diagnostics at all, so it is unaffected.
-
-With \code{scheme_acceptance = "general"} (the general-parser posture) a
-further set of selected facts is reported. These fire \emph{only} under
-\code{"general"}; the default \code{"web"} acceptance never emits them:
+The default \code{scheme_acceptance = "general"} also reports the
+following facts. Explicit \code{"web"} suppresses them.
 \itemize{
 \item \code{transform-skipped-ineligible-scheme} --- the scheme is
 non-HTTP(S) and so ineligible for the SEO/semantic Stage-B transforms.

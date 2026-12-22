@@ -10,7 +10,7 @@ get_parse_verdicts(
   protocol_handling = c("keep", "none", "strip", "http", "https"),
   scheme_relative_handling = c("keep", "http", "https", "error"),
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   tld_source = c("all", "private", "icann")
 )
 }
@@ -80,20 +80,15 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. Non-special hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+A non-special scheme followed by no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -125,7 +120,7 @@ annotation find (layer 3).
 \details{
 The single \code{parse_status} value is a \emph{lossy} projection of these
 three. The guaranteed loss is that a structural syntax failure and a policy
-rejection both surface as \code{"error"}: under the default
+rejection both surface as \code{"error"}: with explicit
 \code{scheme_acceptance = "web"}, \code{"mailto:jane@example.com"} and
 \code{"http://"} are both \code{"error"}, but the first is
 \code{layer2_policy_verdict = "rejected-scheme"} (rurl declined to accept the
@@ -167,7 +162,8 @@ an opaque authority --- is \code{"not-applicable"}, never \code{"unknown"}.
 
 \examples{
 # Both are parse_status "error" -- for entirely different reasons.
-get_parse_verdicts(c("mailto:jane@example.com", "http://"))
+get_parse_verdicts(c("mailto:jane@example.com", "http://"),
+                   scheme_acceptance = "web")
 
 # A PSL miss is an annotation state, never a fatal verdict.
 get_parse_verdicts("http://example.invalidtld/")

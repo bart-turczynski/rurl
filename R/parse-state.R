@@ -252,14 +252,8 @@
 # punycode/domain
 # helpers (ADR 0002).
 #
-# CRITICAL BYTE-IDENTITY DESIGN: the ENTIRE restriction is gated on
-# `scheme_acceptance == "general"`. Under any other value (notably "web", the
-# only publicly reachable value and the default), ALL masks are TRUE -- the
-# previously supported web schemes (http/https/ftp/ftps/file) are GRANDFATHERED
-# and keep exactly today's Stage-B behavior (D2: "without changing existing
-# direct-selector results for the previously supported schemes"). This mirrors
-# L2's reject decoupling (`if (scheme_acceptance == "web")`, parse-phases.R):
-# byte-identity for web is BY CONSTRUCTION, not by hoping masks come out TRUE.
+# Explicit web acceptance keeps the historical Stage-B transforms. All
+# masks are TRUE there, even for schemes that general admission restricts.
 #
 # Returns a list of three masks, each length-n:
 #   - path_eligible: hierarchical/path transforms (dot-segment normalization,
@@ -286,8 +280,7 @@
   host_kind <- rep_len(host_kind, n)
   is_ip_host <- rep_len(is_ip_host, n)
 
-  # Grandfather clause: any non-"general" acceptance (incl. "web", the default
-  # and only publicly reachable value) imposes NO restriction. All masks TRUE.
+  # The web policy imposes no Stage-B restrictions.
   if (!identical(scheme_acceptance, "general")) {
     all_true <- rep(TRUE, n)
     return(list(
@@ -1417,12 +1410,8 @@
 # (the cache stores only `.spu_stage_a_fields`; these functions are pure and
 # re-run cheaply in Stage B for the routed rows only).
 #
-# CRITICAL BYTE-IDENTITY DESIGN: both are a pure no-op unless
-# `scheme_acceptance == "general"`. Under any other value (notably "web", the
-# default and, until this unit, the only publicly reachable value) the mask is
-# all-FALSE and the parse returns empty/NA columns, so the `general_route`
-# masks in Stage A/B are EMPTY, web-route vectors are bit-identical, and no
-# new behavior runs. Byte-identity for web is BY CONSTRUCTION.
+# General admission enables the additional scheme routes. The web policy
+# retains its own restrictions on supported schemes.
 #
 # ROUTING RULE (posture-keyed). A row is general-routed iff it is scheme-bearing
 # (`^scheme:`), is NOT a host:port form (`example.com:8080`, which Phase 1

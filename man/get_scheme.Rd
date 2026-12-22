@@ -9,7 +9,7 @@ get_scheme(
   protocol_handling = "keep",
   scheme_relative_handling = "keep",
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg"
 )
 }
@@ -75,20 +75,15 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. Non-special hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+A non-special scheme followed by no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -132,11 +127,10 @@ A character vector of URL schemes.
 Extracts the scheme (protocol) of a URL.
 }
 \details{
-By default (\code{scheme_acceptance = "web"}) only rurl's web-scheme
-allowlist parses, so an opaque scheme such as \code{mailto:} or \code{tel:}
-yields \code{NA}. Pass \code{scheme_acceptance = "general"} (which requires
-an explicit \code{url_standard}) to run the general parser, under which those
-schemes resolve and their scheme string is returned.
+By default, \code{get_scheme()} returns the parsed scheme even for
+opaque paths such as \code{mailto:jane@example.com}. With
+\code{scheme_acceptance = "web"}, schemes outside the web allowlist
+yield \code{NA}.
 
 The result is always the parsed scheme. \code{protocol_handling} only
 changes how \code{clean_url} presents the scheme, so it no longer moves
@@ -145,8 +139,6 @@ is \code{"ftp"}, and a scheme-less host is \code{"http"} under every value.
 }
 \examples{
 get_scheme("https://example.com")
-get_scheme(
-  "mailto:jane@example.com",
-  url_standard = "rfc3986", scheme_acceptance = "general"
-)
+get_scheme("mailto:jane@example.com")
+get_scheme("mailto:jane@example.com", scheme_acceptance = "web")
 }

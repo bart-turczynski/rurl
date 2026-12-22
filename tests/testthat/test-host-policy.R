@@ -170,8 +170,7 @@ test_that("is_valid_host equals the matching check_hosts column", {
 # --- NA (no host to judge) contract ------------------------------------------
 
 test_that("rules are NA (never FALSE) when there is no host to judge", {
-  # A host-less scheme under the default web acceptance errors; an unparseable
-  # string does not parse. Both have no host -> NA.
+  # A parsed opaque path and a parse failure both lack a host to judge.
   df <- check_hosts(c("mailto:jane@example.com", "not a url"))
   expect_true(all(is.na(df$url_valid)))
   expect_true(all(is.na(df$web)))
