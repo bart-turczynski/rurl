@@ -1443,6 +1443,7 @@
 
   list(
     url = url, scheme = scheme, host = host, port = port, path = path,
+    host_token = host_token,
     query = qn$value, fragment = fn$value, user = user, password = password
   )
 }

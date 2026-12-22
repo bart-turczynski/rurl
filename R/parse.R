@@ -2380,6 +2380,15 @@ safe_parse_urls <- function(url,
   raw_host <- vapply(parsed_list, function(p) {
     if (is.null(p)) NA_character_ else .if_null(p$host, NA_character_)
   }, character(1), USE.NAMES = FALSE)
+  # Cache the web parser's own token alongside the normalized host. The
+  # general parser already keeps the spelling of an RFC reg-name.
+  escaped_host <- rep(NA_character_, n)
+  if (identical(opts$url_standard, "rfc3986") && any(web_ok)) {
+    tokens <- vapply(parsed_list[web_ok], `[[`, character(1), "host_token")
+    escaped_host[web_ok] <- ifelse(
+      .bytes_detect(tokens, "%", fixed = TRUE), tokens, NA_character_
+    )
+  }
   # The host shim's restore step used to run here (RURL-dxwxeamq /
   # RURL-rgjpcbuk): for rows Phase 1 had masked, the parser's `$host` was
   # filler and the profile-correct host was substituted back before IP
@@ -2657,6 +2666,7 @@ safe_parse_urls <- function(url,
     source_scheme = source_scheme,
     raw_scheme = raw_scheme,
     final_host = model_host,
+    escaped_host = escaped_host,
     is_ip_host = is_ip_host,
     raw_path = raw_path,
     raw_query = raw_query,
@@ -3260,6 +3270,18 @@ safe_parse_urls <- function(url,
   # assembles as `file://`. Apply the invariant after the verdict projection so
   # every serializer route is covered at one seam (RURL-pjqchuqs).
   clean_url[parse_status == "error"] <- NA_character_
+
+  # RFC 3986 sections 6.2.2.1-2 reserve hex folding and unreserved decoding
+  # for normalization. Only rfc-syntax permits keeping host case.
+  # Leave the cleaning projection and explicit renderings alone.
+  if (identical(opts$url_standard, "rfc3986") &&
+        opts$case_handling == "keep" && opts$host_encoding == "keep") {
+    escaped <- web_ok & !is.na(a$escaped_host)
+    cased$host[escaped] <- a$escaped_host[escaped]
+    # Only reg-name admits triplets, even if decoding gives a dotted quad
+    # (RFC 3986 section 3.2.2).
+    is_ip_host[escaped] <- FALSE
+  }
 
   # Phase 13: assemble the 14 typed columns.
   result <- .assemble_parse_result_vec(
