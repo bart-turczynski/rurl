@@ -50,7 +50,11 @@ qd_profiles <- list(
 
 test_that("a shuffled vector with duplicates gives each row its own query", {
   urls <- qd_urls()
-  expect_gt(anyDuplicated(urls), 0L)
+  # One reference call per distinct URL, told apart by bytes and mark.
+  sig <- qd_sig(urls)
+  first <- which(!duplicated(sig))
+  row <- match(sig, sig[first])
+  expect_lt(length(first), length(urls))
   for (std in c("whatwg", "rfc3986")) {
     for (format in c("string", "list")) {
       for (decode in c(TRUE, FALSE)) {
@@ -60,7 +64,9 @@ test_that("a shuffled vector with duplicates gives each row its own query", {
             qd_profiles[[i]]
           )
           got <- do.call(get_query, c(list(urls), args))
-          one <- lapply(urls, function(u) do.call(get_query, c(list(u), args)))
+          one <- lapply(urls[first], function(u) {
+            do.call(get_query, c(list(u), args))
+          })[row]
           expect_identical(
             qd_sig(got), qd_sig(do.call(c, one)),
             info = paste(std, format, decode, i)
@@ -84,7 +90,7 @@ test_that("NA, empty, malformed and invalid UTF-8 keep their own values", {
 })
 
 test_that("equal-comparing queries with unlike bytes or marks stay apart", {
-  # All five compare equal in a UTF-8 session, or do so in pairs elsewhere.
+  # Several of these five compare equal; which ones depends on the locale.
   raw <- c(
     qd_mark("a=\xe9%41", "latin1"), "a=\u00e9%41",
     qd_mark("a=\xc3\xa9%41", "unknown"), qd_mark("a=\xe9%41", "unknown"),
