@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Conformance response, wire version 1 (one JSON object per line)",
+  "description": "What the implementation observed. observed accompanies outcome success and no other outcome; its keys are fields of the request's profile.",
+  "type": "object",
+  "required": [
+    "wire",
+    "id",
+    "outcome"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "wire": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*(/reparse)?$"
+    },
+    "outcome": {
+      "enum": [
+        "success",
+        "failure",
+        "unsupported",
+        "unrepresentable"
+      ]
+    },
+    "observed": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "note": {
+      "type": "string",
+      "description": "Free text for a reader. Never compared."
+    }
+  }
+}

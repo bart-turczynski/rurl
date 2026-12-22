@@ -1187,6 +1187,12 @@
 #             the `whatwg` setting.
 #   "accept"  `[v<hex>.<chars>]` is also a host, stored as written. The
 #             `rfc3986` setting; see `.web_ipvfuture_policy()`.
+#
+# `observe_presence` -- a private observation for conformance evidence, never
+# a parse policy. TRUE adds `query_kind` and `fragment_kind` to a SUCCESSFUL
+# parse, read from this parser's own slices; `$query` and `$fragment` are NULL
+# for an empty component and an absent one alike. FALSE (every package caller)
+# returns the same list as before. Stage A and the cache do not carry them.
 .parse_web_url_one <- function(url, last_at_userinfo = FALSE,
                                host_pct = "decode", pqf_bytes = "reject",
                                host_charset = "whatwg",
@@ -1195,7 +1201,8 @@
                                host_pct_octets = "restricted",
                                port_range = "u16",
                                pqf_source = "whatwg",
-                               ip_future = "reject") {
+                               ip_future = "reject",
+                               observe_presence = FALSE) {
   if (is.na(url)) {
     return(NULL)
   }
@@ -1411,6 +1418,13 @@
     path <- "/"
   }
 
+  # The slices still tell empty ("") from absent (NULL) here; `norm_opt()`
+  # below returns NULL for both.
+  presence <- if (observe_presence) {
+    slice_kind <- function(x) .presence_kind(.if_null(x, NA_character_))
+    list(query_kind = slice_kind(query), fragment_kind = slice_kind(fragment))
+  }
+
   # Apply the same byte policy to both spellings, keeping triplet case.
   norm_opt <- function(x) {
     if (is.null(x) || !nzchar(x)) {
@@ -1441,9 +1455,10 @@
     return(NULL)
   }
 
-  list(
+  out <- list(
     url = url, scheme = scheme, host = host, port = port, path = path,
     host_token = host_token,
     query = qn$value, fragment = fn$value, user = user, password = password
   )
+  if (observe_presence) c(out, presence) else out
 }

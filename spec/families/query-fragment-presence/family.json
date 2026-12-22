@@ -1,0 +1,87 @@
+{
+  "family": "query-fragment-presence",
+  "title": "Query and fragment presence",
+  "scope": "Whether a query and a fragment are absent, present but empty, or nonempty, after a parse and through serialization.",
+  "exclusions": [
+    "Which characters a query or fragment encode set escapes, beyond the one control character used as a representability case.",
+    "Relative references and base resolution.",
+    "Any implementation's public columns, which may merge empty and absent."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-22",
+    "derived_by": "agent, from the clause text at the pinned revisions",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "query.presence",
+      "obligation": "The first \"?\" before any \"#\" starts a query. With no such delimiter the query is null; with nothing after it the query is the empty string.",
+      "clauses": {
+        "whatwg": [
+          "concept-url-query",
+          "path-state",
+          "query-state"
+        ],
+        "rfc3986": [
+          "section-3.4",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "fragment.presence",
+      "obligation": "The first \"#\" starts a fragment. With no such delimiter the fragment is null; with nothing after it the fragment is the empty string.",
+      "clauses": {
+        "whatwg": [
+          "concept-url-fragment",
+          "path-state",
+          "fragment-state"
+        ],
+        "rfc3986": [
+          "section-3.5",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "delimiters.data",
+      "obligation": "A \"?\" inside a query or fragment is data. A \"#\" inside a fragment is data to WHATWG and outside the RFC 3986 fragment grammar.",
+      "clauses": {
+        "whatwg": [
+          "query-state",
+          "fragment-state"
+        ],
+        "rfc3986": [
+          "section-3.4",
+          "section-3.5"
+        ]
+      }
+    },
+    {
+      "id": "delimiters.failure",
+      "obligation": "An input that does not parse has no query and no fragment, whatever delimiters it holds. RFC 3986 allows the empty host that WHATWG refuses for a special scheme.",
+      "clauses": {
+        "whatwg": [
+          "host-state"
+        ],
+        "rfc3986": [
+          "section-3.2.2"
+        ]
+      }
+    },
+    {
+      "id": "delimiters.serialize",
+      "obligation": "A serializer writes a delimiter exactly when its component is not null, so an empty component keeps its delimiter and reparses to the same state.",
+      "clauses": {
+        "whatwg": [
+          "concept-url-serializer"
+        ],
+        "rfc3986": [
+          "section-5.3"
+        ]
+      }
+    }
+  ]
+}

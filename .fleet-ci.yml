@@ -63,6 +63,12 @@ cheap_gates:
   - LC_ALL=C LANG=C Rscript tools/check-locale-tests.R
   - Rscript tools/check-source-tests.R
 
+# On the host, which has Python: the portable URL cases against their
+# schemas, and the independent verifier against bad adapters. No R runs here;
+# tools/spec-gate.R, a manifest gate, runs the same cases through rurl.
+host_gates:
+  - python3 -B spec/runner/verify.py --self-test
+
 # test-strings-base.R and test-invalid-utf8-batch.R switch LC_CTYPE to
 # en_US.UTF-8, and test-scheme-policy.R to tr_TR.UTF-8 and az_AZ.UTF-8 (the
 # dotless-i case folds), and each skips when its locale is missing;

@@ -1,0 +1,38 @@
+{
+  "whatwg.parse": {
+    "standard": "whatwg",
+    "operation": "parse",
+    "summary": "The basic URL parser with no base URL.",
+    "fields": {
+      "query": "The URL record's query: null, or a string that may be empty.",
+      "fragment": "The URL record's fragment: null, or a string that may be empty."
+    }
+  },
+  "whatwg.serialize": {
+    "standard": "whatwg",
+    "operation": "serialize",
+    "summary": "Parse with no base URL, then the URL serializer with the fragment included.",
+    "fields": {
+      "serialized": "The serializer's output."
+    },
+    "reparse": "whatwg.parse"
+  },
+  "rfc3986.syntax": {
+    "standard": "rfc3986",
+    "operation": "parse",
+    "summary": "Split a URI by the generic syntax. Nothing is normalized or resolved.",
+    "fields": {
+      "query": "null when undefined (no \"?\" delimiter), otherwise the characters written.",
+      "fragment": "null when undefined (no \"#\" delimiter), otherwise the characters written."
+    }
+  },
+  "rfc3986.source": {
+    "standard": "rfc3986",
+    "operation": "serialize",
+    "summary": "Split, then recompose the components as written.",
+    "fields": {
+      "serialized": "The recomposed URI."
+    },
+    "reparse": "rfc3986.syntax"
+  }
+}

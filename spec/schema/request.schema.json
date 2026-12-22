@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Conformance request, wire version 1 (one JSON object per line)",
+  "type": "object",
+  "required": [
+    "wire",
+    "id",
+    "profile",
+    "input"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "wire": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*(/reparse)?$"
+    },
+    "profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input": {
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "The input as Unicode scalar values. Control characters are JSON-escaped and arrive as themselves: \"\\u0000\" is U+0000, never the six characters. Raw bytes that are not Unicode text have no representation in wire version 1."
+        }
+      }
+    }
+  }
+}
