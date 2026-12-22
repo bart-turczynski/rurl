@@ -110,6 +110,7 @@ def index(cases, rows, parsers=RURL + PEERS):
         require(key in expected and row["input"] == expected[key], "input changed")
         require(p in table and key not in table[p], "unexpected or duplicate observation")
         require(row["status"] in ("ok", "reject", "peer_error"), f"adapter failure {p} {key}")
+        require("batch_error" not in row, f"batch failure {p} {key}")
         if row["status"] == "ok":
             row["fields"] = project(row)
         table[p][key] = row

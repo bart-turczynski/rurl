@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import check_manifest
 from corpus import digest, require
-from observe import FIELDS, PEERS, RURL, index, python_rows, split
+from observe import FIELDS, PEERS, RURL, external, index, python_rows, split
 
 
 def fails(fn, message):
@@ -42,6 +42,12 @@ def controls():
     fails(lambda: validate(injected), "adapter failure")
     require("getter_error" in split("http://x:bad/")["raw"]["port"], "port")
     require(split("http://[x")["status"] == "reject", "split failure")
+    _, isolated = external("R", "--fault")
+    require([r["id"] for r in isolated] == ["1", "2", "3"], "R neighbors lost")
+    require([r["status"] for r in isolated] == ["ok", "adapter_failure", "ok"],
+            "R exception recovery")
+    require([r["raw"]["host"] for r in isolated[::2]] == ["a", "c"], "R neighbors changed")
+    fails(lambda: index(isolated, isolated, ("default",)), "batch failure")
     print("Detected missing/duplicate IDs, changed %2F, drift and throwing row. Neighbors intact.")
 
 
@@ -67,25 +73,39 @@ def verify(out):
     for p in ("python", "node", "curl_encoded", *RURL):
         require(table[p][key]["fields"]["path"] == "/a%2Fb", f"reserved escape {p}")
     review = read(out, "review")
-    keys = {(r["id"], r["posture"], r["peer"], r["field"]) for r in review}
-    require(len(keys) == len(review), "duplicate review row")
+    ledger = {(r["id"], r["posture"], r["peer"], r["field"]): r for r in review}
+    require(len(ledger) == len(review), "duplicate review row")
     for p in RURL:
         for q in PEERS:
-            counts = totals["pairs"][f"{p}/{q}"]["fields"]
+            pair = totals["pairs"][f"{p}/{q}"]
+            differing = set()
             for field in ("status", *FIELDS):
-                n = counts[field]
-                eligible = sum(field == "status" or a["status"] == table[q][i]["status"] == "ok"
-                               for i, a in table[p].items())
-                require(eligible == n["compared"] + n["incomparable"], "denominator")
+                n = dict(compared=0, different=0, incomparable=0)
                 for i, a in table[p].items():
                     b = table[q][i]
                     if field == "status":
-                        differs = a[field] != b[field]
+                        x, y = a[field], b[field]
+                        available = "peer_error" not in (x, y)
+                    elif a["status"] == b["status"] == "ok":
+                        x, y = a["fields"][field], b["fields"][field]
+                        available = all(v is None or isinstance(v, str) for v in (x, y))
                     else:
-                        differs = (a["status"] == b["status"] == "ok"
-                                   and a["fields"][field] != b["fields"][field])
-                    if differs:
-                        require((i, p, q, field) in keys, "missing difference")
+                        continue
+                    if available:
+                        n["compared"] += 1
+                        if x == y:
+                            continue
+                        n["different"] += 1
+                        differing.add(i)
+                    else:
+                        n["incomparable"] += 1
+                    row = ledger.pop((i, p, q, field))
+                    kind = "difference" if available else "incomparable"
+                    require((row["kind"], row["left"], row["right"]) == (kind, x, y),
+                            "wrong review classification or values")
+                require(n == pair["fields"][field], f"denominator {p}/{q}/{field}")
+            require(len(differing) == pair["differing_cases"], "case total")
+    require(not ledger, "extra review rows")
     print(out, len(raw), "observations", len(review), "review rows verified")
     return manifest
 

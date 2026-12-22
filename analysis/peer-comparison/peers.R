@@ -39,7 +39,12 @@ emit(list(
   parse = profiles, serialize = forms
 ))
 if (length(args) == 1L) quit("no")
-cases <- jsonlite::read_json(args[2], simplifyVector = TRUE)
+fault <- identical(args[2], "--fault")
+cases <- if (fault) {
+  data.frame(id = as.character(1:3), input = c("http://a/", "http://b/", "http://c/"))
+} else {
+  jsonlite::read_json(args[2], simplifyVector = TRUE)
+}
 urls <- cases$input
 
 # Never let JSON serialization silently replace undecodable octets.
@@ -81,8 +86,9 @@ emit_row <- function(i, parser, fn) {
 
 # Each vector call must retain the full ordered input. Isolate a failing
 # batch by splitting, so diagnostics still contain its neighboring rows.
-run_rurl <- function(p, idx) {
+run_rurl <- function(p, idx, batch_error = NULL) {
   batch <- tryCatch({
+    if (fault && 2L %in% idx) stop("deliberate row failure")
     d <- do.call(rurl::safe_parse_urls, c(list(urls[idx]), profiles[[p]]))
     s <- do.call(rurl::serialize_url, c(list(urls[idx]), forms[[p]]))
     stopifnot(identical(d$original_url, urls[idx]), length(s) == length(idx))
@@ -91,9 +97,10 @@ run_rurl <- function(p, idx) {
   }, warning = identity, error = identity)
   if (inherits(batch, "condition") && length(idx) > 1L) {
     k <- seq_len(length(idx) %/% 2L)
-    run_rurl(p, idx[k])
-    run_rurl(p, idx[-k])
-    if (inherits(batch, "error")) stop(conditionMessage(batch))
+    # Keep vector-only errors visible even if both halves subsequently work.
+    if (inherits(batch, "error")) batch_error <- condition(batch)
+    run_rurl(p, idx[k], batch_error)
+    run_rurl(p, idx[-k], batch_error)
     return(invisible(NULL))
   }
   fields <- c("scheme", "host", "user", "password", "port", "path", "query",
@@ -102,10 +109,16 @@ run_rurl <- function(p, idx) {
     emit_row(idx[j], p, function() {
       if (inherits(batch, "condition")) stop(conditionMessage(batch))
       state <- batch$parse_status[j]
-      list(status = if (state == "error") "reject" else "ok",
-           parse_status = state, raw = lapply(batch[j, fields], scalar))
+      row <- list(status = if (state == "error") "reject" else "ok",
+                  parse_status = state, raw = lapply(batch[j, fields], scalar))
+      row$batch_error <- batch_error
+      row
     })
   }
+}
+if (fault) {
+  run_rurl("default", seq_along(urls))
+  quit("no")
 }
 for (p in names(profiles)) run_rurl(p, seq_along(urls))
 

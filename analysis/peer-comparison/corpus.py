@@ -77,7 +77,8 @@ def corpus():
         add("conformance", row["id"], row["input"], row["source_reference"])
     for row in read(EXTERNAL):
         if row["runnable"] != "yes":
-            excluded.append({k: row[k] for k in ("id", "runnable", "input_json", "source_reference")})
+            excluded.append({k: row[k] for k in (
+                "id", "runnable", "input_json", "source_reference", "notes")})
             continue
         key, value = row["id"], row["input"]
         require(value != "NA", key)
