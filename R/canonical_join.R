@@ -197,10 +197,7 @@ canonical_join <- function(data_A, data_B,
   # safe_parse_urls() (each is a named formal there and resolves in its own
   # frame); canonical_join only pre-runs the url_standard conflict check.
   #
-  # With a profile, safe_parse_urls() checks the forwarded knobs if the
-  # caller changed the standard. Direct calls keep ADR 0007's fail-fast
-  # behavior via .check_url_standard_conflicts_dots(). Validate the profile up
-  # front so a bad name fails here rather than deep in safe_parse_urls().
+  # Check a change of standard here too, before warning about legacy dials.
   dots <- list(...)
   # safe_parse_urls() matches each forwarded name exactly or by unique prefix
   # (`prof` is `profile`), so the pre-check reads the dots under the names the
@@ -213,9 +210,7 @@ canonical_join <- function(data_A, data_B,
     names(parse_dots)[!is.na(hit)] <- formal_names[hit[!is.na(hit)]]
   }
   profile <- .validate_profile(parse_dots$profile)
-  if (is.null(profile)) {
-    .check_url_standard_conflicts_dots(parse_dots)
-  }
+  .check_url_standard_conflicts_dots(parse_dots, profile)
   # P3.1 D-E.1: the unrestricted `...` that makes every cleaning/display dial
   # an equality dial is closed by WARNING (results stay byte-identical). Warn
   # here, once, and after the hard checks above: safe_parse_urls() is called

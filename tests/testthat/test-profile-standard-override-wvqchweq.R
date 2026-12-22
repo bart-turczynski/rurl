@@ -142,6 +142,44 @@ test_that("WHATWG overrides confine case and slash changes to clean_url", {
   )
 })
 
+test_that("names on a standard do not change profile resolution", {
+  x <- "http://EX.com/a/../B"
+  same <- c(std = "rfc3986")
+  expect_identical(
+    safe_parse_url(x, profile = "rfc-syntax", url_standard = same,
+                   path_normalization = "none")$path,
+    "/a/../B"
+  )
+  expect_identical(
+    url_profile("rfc-syntax", url_standard = same,
+                path_normalization = "none")$path_normalization,
+    "none"
+  )
+  expect_identical(
+    get_clean_url(x, profile = "rfc-syntax", url_standard = c(std = "whatwg"),
+                  case_handling = "lower"),
+    "http://ex.com/b"
+  )
+})
+
+test_that("profile conflicts precede empty results and legacy dial warnings", {
+  expect_error(
+    resolve_url(character(), "https://ex.com/", prof = "rfc-syntax",
+                url_standard = "whatwg", path_normalisation = "none"),
+    "governs `path_normalization`"
+  )
+  a <- data.frame(URL = "https://ex.com/")
+  expect_no_warning(
+    expect_error(
+      cj_deprecated(canonical_join(
+        a, a, profile = "rfc-syntax", url_standard = NULL,
+        case_handling = "keep"
+      )),
+      "governs `case_handling`"
+    )
+  )
+})
+
 test_that("controls: the bundle's own standard keeps the exceptions", {
   ascii <- wvq_inputs[c(1L, 2L, 3L, 5L)]
   kept <- c("/a/../b", "/a/%2e%2e/b", "/a/./b", "/%7e/x")

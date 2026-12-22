@@ -1342,6 +1342,10 @@ safe_parse_urls <- function(url,
   }
   bundle <- .URL_PROFILES[[name]]
   supplied <- supplied[!vapply(supplied, is.null, logical(1))]
+  # A name on a character scalar does not select a different standard.
+  if (!is.null(supplied$url_standard)) {
+    supplied$url_standard <- unname(supplied$url_standard)
+  }
   # The bundle's governed knobs are exceptions authorized for the bundle's
   # OWN standard (ADR 0012 D6). Under a caller's different `url_standard`
   # they would rewrite that standard's record (`rfc-syntax` + "whatwg" kept
@@ -1635,11 +1639,12 @@ safe_parse_urls <- function(url,
   args
 }
 
-# Conflict check across a `...` seam (canonical_join()), where missing() cannot
-# tell which knobs the caller supplied. Reads the governed knob names straight
-# from the captured dots list, validates url_standard, and applies the same
-# conflict rule.
-.check_url_standard_conflicts_dots <- function(dots) {
+# Check forwarded options before resolve_url() can return an empty result
+# or canonical_join() can warn. Return the standard for resolution as well.
+.check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
+  if (!is.null(profile) && !"url_standard" %in% names(dots)) {
+    return(.resolve_profile(profile)$opts$url_standard)
+  }
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {
     dots$path_normalization <- .resolve_path_normalisation_alias(
@@ -1649,7 +1654,12 @@ safe_parse_urls <- function(url,
   url_standard <- .validate_url_standard(dots$url_standard)
   governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
   supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
-  invisible(.check_url_standard_conflicts(url_standard, supplied))
+  if (!is.null(profile)) {
+    supplied$url_standard <- url_standard
+    return(.resolve_profile(profile, supplied)$opts$url_standard)
+  }
+  .check_url_standard_conflicts(url_standard, supplied)
+  url_standard
 }
 
 # Validate a params_keep / params_drop argument: NULL or a character vector of
