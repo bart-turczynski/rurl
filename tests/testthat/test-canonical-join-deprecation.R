@@ -7,8 +7,8 @@
 # unchanged, so existing class-selective suppressions keep working.
 #
 # The results pin below was captured from the shipped implementation before the
-# deprecation landed. The deprecation is a warning only: these values must not
-# move.
+# deprecation landed. General admission now gives mailto URLs a key.
+# The warning leaves that key unchanged.
 
 cjd_a <- function() {
   data.frame(
@@ -52,7 +52,8 @@ test_that("canonical_join() results are pinned", {
       B = c("https://example.com/page?utm_source=nl", NA, NA,
             "https://example.com/missing"),
       JoinKey = c(
-        "https://example.com/page", "https://example.com/other", NA,
+        "https://example.com/page", "https://example.com/other",
+        "mailto:x@example.com",
         "https://example.com/missing"
       ),
       ValA_A = c(1L, 2L, 3L, NA), ValB_B = c("x", NA, NA, "y"),
@@ -84,7 +85,7 @@ test_that("the recipe the warning gives needs incomparables = NA", {
   # get_clean_url() is NA for a URL with no clean form, and merge() pairs NA
   # keys with each other unless told not to. canonical_join() never matches
   # such rows, so the recipe has to say incomparables = NA.
-  A <- data.frame(URL = c("https://Example.com/page", "mailto:x@example.com"),
+  A <- data.frame(URL = c("https://Example.com/page", "http://["),
                   ValA = 1:2, stringsAsFactors = FALSE)
   B <- data.frame(URL = c("https://example.com/page?utm_source=nl", "nope"),
                   ValB = c("x", "y"), stringsAsFactors = FALSE)
@@ -146,9 +147,11 @@ test_that("muting the dial class does not mute the deprecation", {
 })
 
 test_that("the deprecation fires even when the call then errors", {
+  a <- cjd_a()
+  a$URL[3] <- "http://["
   expect_warning(
     expect_error(
-      canonical_join(cjd_a(), cjd_b(), on_parse_error = "error"),
+      canonical_join(a, cjd_b(), on_parse_error = "error"),
       "parsing errors"
     ),
     class = "rurl_canonical_join_deprecated"

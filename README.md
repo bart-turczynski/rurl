@@ -95,14 +95,14 @@ parsed$parse_status
 
 `clean_url` is a normalized canonical key built from **scheme, host, and
 path**. By default it excludes the HTTP(S) query, port, fragment and
-userinfo. Read them from the dedicated components
-(`get_port()`, `get_query()`, `get_fragment()`, `get_userinfo()`)
-instead. The query can be selectively kept on `clean_url` via
-`query_handling` on either `safe_parse_url()` or `get_clean_url()` (see
-[Query handling](#query-handling)). With `path_encoding = "decode"` the
-path shows its percent-encoded UTF-8 and unreserved characters decoded,
-so `clean_url` is human-readable rather than guaranteed URL-safe;
-reserved triplets such as `%2F` stay encoded.
+userinfo. Read them from the dedicated components (`get_port()`,
+`get_query()`, `get_fragment()`, `get_userinfo()`) instead. The query
+can be selectively kept on `clean_url` via `query_handling` on either
+`safe_parse_url()` or `get_clean_url()` (see [Query
+handling](#query-handling)). With `path_encoding = "decode"` the path
+shows its percent-encoded UTF-8 and unreserved characters decoded, so
+`clean_url` is human-readable rather than guaranteed URL-safe; reserved
+triplets such as `%2F` stay encoded.
 
 Without a base, WHATWG rejects scheme-relative input even with explicit
 `scheme_relative_handling = "keep"`. Use RFC 3986 to retain a reference,
@@ -143,9 +143,9 @@ safe_parse_urls(c("example.com", "https://www.example.com/path"))[, c("original_
   [Query handling](#query-handling))
 
 Host cleaning affects only `clean_url`. It applies `www_handling` first,
-then keeps the requested number of labels closest to the registered domain.
-`get_host()`, `get_domain()` and `get_subdomain()` error if cleaning would
-change their result.
+then keeps the requested number of labels closest to the registered
+domain. `get_host()`, `get_domain()` and `get_subdomain()` error if
+cleaning would change their result.
 
 ``` r
 u <- "http://www.three.two.one.example.com/path"
@@ -195,12 +195,11 @@ get_parse_status(c(u, "mailto:test@example.com"))
 ## Query handling
 
 By default `clean_url` drops HTTP(S) queries. Other schemes retain their
-queries, including tracking parameters. Use `scheme_acceptance = "web"` to
-apply query handling to all five schemes on the web allowlist.
+queries, including tracking parameters. Use `scheme_acceptance = "web"`
+to apply query handling to all five schemes on the web allowlist.
 
 For HTTP(S), opt in to keep contentful params while stripping known
-trackers (`utm_*`,
-`fbclid`, `gclid`, …) via a built-in denylist:
+trackers (`utm_*`, `fbclid`, `gclid`, …) via a built-in denylist:
 
 ``` r
 # "filter": keep contentful params, drop known trackers

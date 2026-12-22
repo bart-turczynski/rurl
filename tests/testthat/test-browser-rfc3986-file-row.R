@@ -200,7 +200,7 @@ test_that("a fixed ws/wss row reads like its typed spelling under rfc3986", {
   typed <- .bff_parse("wss://Sub.Example.co.uk/x", url_standard = "rfc3986",
                       scheme_acceptance = "general")
   r <- .bff_parse(u, profile = "browser", url_standard = "rfc3986")
-  expect_identical(r$host, rep("sub.example.co.uk", 4L))
+  expect_identical(r$host, rep("Sub.Example.co.uk", 4L))
   expect_identical(r$domain, rep(NA_character_, 4L))
   expect_identical(r$tld, rep(NA_character_, 4L))
   expect_identical(r$clean_url, rep("wss://Sub.Example.co.uk/x", 4L))

@@ -288,7 +288,7 @@ test_that("the public API keeps its values over the moved chains", {
   w <- safe_parse_urls(url, url_standard = "whatwg")
   expect_same_bytes(w$clean_url, c(
     "http://xn--9ca4731b.com/p/q", "http://h.example.com/p\u3002q",
-    "http://example.com/p", "file://host/\u00e9", "file:///C:/x",
+    "http://example.com/p", "file://host/\u00e9?q", "file:///C:/x",
     "http://[1:0:0:2::3]/", "http://[::7f00:1]/", "http://example.com/p\u00e9",
     NA, NA, "http://example.com/caf\ufffd", NA
   ))

@@ -101,7 +101,7 @@ test_that("whatwg: raw non-ASCII rows keep their parse on both routes", {
   web <- list(
     parse_status = c("ok", "ok", "ok", "ok", "ok", "ok", "error", "error"),
     host = c(hb, "h.de", "h.de", "h.de", "h.de", "h.de", NA, NA),
-    path = c("/", paste0("/", a_uml), "/", "/", "/", "/", NA, NA),
+    path = c("/", "/%C3%A4", "/", "/", "/", "/", NA, NA),
     query = c(NA, NA, "q=%C3%A4", NA, NA, NA, NA, NA),
     fragment = c(NA, NA, NA, "%C3%A4", NA, NA, NA, NA),
     clean_url = c(paste0("http://", hb, "/"), paste0("http://h.de/", a_uml),

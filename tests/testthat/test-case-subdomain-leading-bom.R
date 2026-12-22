@@ -145,11 +145,11 @@ test_that("whatwg: no cased string starts with the mark", {
   }
   expect_identical(
     case_parse(paste0("file:", bom, "aB"), "whatwg", "upper")$path,
-    paste0("/", bom, "AB")
+    "/%EF%BB%BFAB"
   )
   expect_identical(
     case_parse(paste0("file:", bom, "aB"), "whatwg", "lower")$path,
-    paste0("/", bom, "ab")
+    "/%EF%BB%BFab"
   )
 })
 

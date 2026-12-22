@@ -18,11 +18,14 @@ zwsp <- "\u200b"
 # the path column (ADR 0017 D2 rows 5-6, RURL-sudxboym), so a call passing
 # either dial reads the path `clean_url` carries, and also asserts that the
 # path column equals the undialled parse's.
-arm_parse <- function(url, arm, ...) {
+# File cleaning runs under web admission. General admission skips these
+# transformations on non-HTTP schemes (ADR 0012 D2).
+arm_parse <- function(url, arm, ..., scheme_acceptance = "web") {
   if (is.null(arm)) {
-    safe_parse_url(url, ...)
+    safe_parse_url(url, ..., scheme_acceptance = scheme_acceptance)
   } else {
-    safe_parse_url(url, url_standard = arm, ...)
+    safe_parse_url(url, url_standard = arm, ...,
+                   scheme_acceptance = scheme_acceptance)
   }
 }
 
@@ -150,6 +153,11 @@ test_that("negative controls: paths with no mark, or a mark not first", {
 })
 
 test_that("whatwg: a mark-led file: path is rooted before the dials see it", {
+  expect_identical(
+    get_clean_url("file:\ufeff/a/index.html/", index_page_handling = "strip",
+                  trailing_slash_handling = "strip"),
+    "file:///\ufeff/a/index.html/"
+  )
   # The file state gives `file:\ufeff/a` the path `/\ufeff/a`, so the leading
   # character the helpers see is `/`, and this arm was already right.
   expect_identical(
@@ -183,6 +191,7 @@ test_that("rfc3986: these rows are parse errors on both acceptance routes", {
   }
   expect_null(
     safe_parse_url(paste0("file:", bom, "/a"), url_standard = "rfc3986",
+                   scheme_acceptance = "web",
                    path_encoding = "encode")$clean_url
   )
   expect_null(cu(paste0("file:", bom, "/index.html"),
