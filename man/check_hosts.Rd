@@ -29,8 +29,9 @@ each rule's meaning.}
 \item{"require": (Default) Leave the input as written. Without a
 base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
 admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). Relative paths keep their dot
-segments until resolution. Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
+no scheme or host (section 4.2). With the default path settings,
+dot segments stay unresolved and encoded dot segments stay encoded.
+Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
 \item{"infer": Prepend \verb{http://} to host-shaped input such as
 \code{example.com/path} before parsing. This also applies to
 \code{example.com:8080} except under RFC 3986 with general admission,

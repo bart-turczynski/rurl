@@ -157,6 +157,8 @@ There an explicit \code{"both"} collapses repeated slashes in \code{clean_url}
 only, after the parse removed the dot segments; \code{"none"} and
 \code{"collapse_slashes"} are an error, since they ask for the dot segments
 the parse removed. Under \code{"rfc3986"} only \code{"dot_segments"} is accepted.
+A reference without a scheme or authority keeps its dot segments
+until resolution.
 \code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
 
 \item{scheme_relative_handling}{How to handle a reference like
@@ -224,7 +226,9 @@ Under \code{url_standard = "rfc3986"},
 the profile's RFC 3986
 §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 decoded, every other triplet stays encoded with uppercased hex, so
-\verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. Under
+\verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. A reference without
+a scheme or authority keeps encoded dots in \code{.} and \code{..} segments
+until resolution. Under
 \code{url_standard = "whatwg"}, existing percent-triplet
 spelling is preserved byte-for-byte. Use "encode" to escape
 readable text in the cleaned HTTP path too.}
@@ -327,8 +331,9 @@ This is the value \code{profile = "seo"} pins.}
 \item{"require": (Default) Leave the input as written. Without a
 base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
 admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). Relative paths keep their dot
-segments until resolution. Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
+no scheme or host (section 4.2). With the default path settings,
+dot segments stay unresolved and encoded dot segments stay encoded.
+Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
 \item{"infer": Prepend \verb{http://} to host-shaped input such as
 \code{example.com/path} before parsing. This also applies to
 \code{example.com:8080} except under RFC 3986 with general admission,
@@ -530,6 +535,9 @@ bytes such as \code{\%2F}, \code{\%3F}, \code{\%23}, and non-ASCII bytes
 such as \code{\%C3} --- is left encoded with its hex digits uppercased.
 It is applied \emph{before} dot-segment removal, so an encoded dot segment
 (\code{\%2E} / \code{\%2E\%2E}) resolves like a literal one.
+For a reference without a scheme or authority, dot segments remain
+unresolved and encoded dot segments stay encoded until resolution
+with a base. Other triplets normalize as above.
 \item \code{url_standard = "whatwg"} (the default; \code{NULL} means
 the same) preserves existing percent-triplets byte-for-byte, hex case
 included, and resolves encoded dot segments without any decode.

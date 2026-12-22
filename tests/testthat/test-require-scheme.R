@@ -55,6 +55,28 @@ test_that("RFC references retain their path until resolution", {
                    rep("error", length(u)))
 })
 
+test_that("web admission rejects numeric scheme payloads at the policy layer", {
+  x <- c("tel:1234", "tel:+1234", "example.com:8080/", "12345")
+  for (std in c("whatwg", "rfc3986")) {
+    v <- get_parse_verdicts(x, url_standard = std, scheme_acceptance = "web")
+    expect_identical(v$layer1_syntax_verdict, c(rep("pass", 3), "fail"))
+    expect_identical(v$layer2_policy_verdict,
+                     c(rep("rejected-scheme", 3), "admitted"))
+    expect_identical(get_host(x[3], url_standard = std,
+                              scheme_acceptance = "web",
+                              scheme_policy = "infer"), "example.com")
+  }
+})
+
+test_that("RFC references normalize escapes without creating dot segments", {
+  u <- c("../%7euser/%2f", "a/%2e%2E/.%2e/%2e/%2eb//", "/%41", "")
+  want <- c("../~user/%2F", "a/%2E%2E/.%2E/%2E/.b//", "/A", "")
+  expect_identical(get_path(u, url_standard = "rfc3986"), want)
+  expect_identical(get_clean_url(u, url_standard = "rfc3986"), want)
+  expect_identical(safe_parse_urls(u, profile = "rfc-syntax")$path, u)
+  expect_identical(get_clean_url(u, profile = "rfc-syntax"), u)
+})
+
 test_that("the port limit applies only to actual authorities", {
   u <- "example.com:2147483648/"
   for (policy in c("require", "infer")) {
@@ -75,4 +97,12 @@ test_that("the port limit applies only to actual authorities", {
                            scheme_policy = "infer", scheme_acceptance = "web")
   expect_identical(d[1:2], rep(list("port-out-of-integer-range"), 2))
   expect_length(d[[3]], 0L)
+  bad <- c("1host:2147483648/", "1host:0/", "user@host:2147483648",
+           "user@host:0")
+  expect_identical(get_parse_status(bad, url_standard = "rfc3986",
+                                    scheme_policy = "infer"),
+                   rep("error", length(bad)))
+  expect_identical(get_url_diagnostics(bad, url_standard = "rfc3986",
+                                       scheme_policy = "infer"),
+                   rep(list(character()), length(bad)))
 })

@@ -122,6 +122,8 @@
 #'   only, after the parse removed the dot segments; `"none"` and
 #'   `"collapse_slashes"` are an error, since they ask for the dot segments
 #'   the parse removed. Under `"rfc3986"` only `"dot_segments"` is accepted.
+#'   A reference without a scheme or authority keeps its dot segments
+#'   until resolution.
 #'   `profile = "rfc-syntax"` takes any value; its own is `"none"`.
 #' @param scheme_relative_handling How to handle a reference like
 #'   `//example.com/p`. By default, or with explicit `"keep"`, leave the
@@ -168,7 +170,9 @@
 #'     the profile's RFC 3986
 #'     §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 #'     decoded, every other triplet stays encoded with uppercased hex, so
-#'     `%7E` becomes `~` while `%2F` stays `%2F`. Under
+#'     `%7E` becomes `~` while `%2F` stays `%2F`. A reference without
+#'     a scheme or authority keeps encoded dots in `.` and `..` segments
+#'     until resolution. Under
 #'     `url_standard = "whatwg"`, existing percent-triplet
 #'     spelling is preserved byte-for-byte. Use "encode" to escape
 #'     readable text in the cleaned HTTP path too.}
@@ -279,8 +283,9 @@
 #'     \item{"require": (Default) Leave the input as written. Without a
 #'     base, WHATWG rejects `example.com/path`. RFC 3986 with general
 #'     admission accepts it as a relative reference with that path and
-#'     no scheme or host (section 4.2). Relative paths keep their dot
-#'     segments until resolution. Use [resolve_url()] with a base.}
+#'     no scheme or host (section 4.2). With the default path settings,
+#'     dot segments stay unresolved and encoded dot segments stay encoded.
+#'     Use [resolve_url()] with a base.}
 #'     \item{"infer": Prepend `http://` to host-shaped input such as
 #'     `example.com/path` before parsing. This also applies to
 #'     `example.com:8080` except under RFC 3986 with general admission,
@@ -472,8 +477,9 @@
 #'       \code{clean_url} is NA (rurl will not fabricate a canonical URL from an
 #'       ambiguous, email-shaped, scheme-less string).
 #'   }
-#'   Returns `NULL` if the URL is fundamentally unparseable (e.g., NA, empty)
-#'   or uses a disallowed scheme.
+#'   Returns `NULL` for missing or unparseable input or a disallowed scheme.
+#'   Empty input fails under WHATWG but is a valid empty reference under
+#'   RFC 3986 with general admission and the default scheme policy.
 #' @seealso \code{\link{safe_parse_urls}}
 #' @importFrom utils tail
 #' @keywords internal
@@ -2822,8 +2828,12 @@ safe_parse_urls <- function(url,
     revert <- !elig$path_eligible
     path_final[revert] <- a$raw_path[revert]
     if (any(unresolved)) {
+      ref_path <- a$raw_path[unresolved]
+      if (opts$path_identity == ".rfc3986_unreserved") {
+        ref_path <- .rfc_reference_path_normalize(ref_path)
+      }
       path_final[unresolved] <- .normalize_path_vec(
-        a$raw_path[unresolved], opts$path_encoding, "none", "keep", "none"
+        ref_path, opts$path_encoding, "none", "keep", "none"
       )
     }
   }
@@ -3152,6 +3162,9 @@ safe_parse_urls <- function(url,
       # forbids that path, RFC 3986 has no `/.` escape, and `foo://p` would
       # name a host.
       rfc_path <- gen_b$path[gp]
+      if (any(unresolved)) {
+        rfc_path[unresolved[gp]] <- ref_path
+      }
       if (opts$path_normalization %in% c("dot_segments", "both")) {
         has_path <- !unresolved[gp] & !is.na(rfc_path) & nzchar(rfc_path)
         dotless <- rfc_path

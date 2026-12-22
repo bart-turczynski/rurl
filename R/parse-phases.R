@@ -1591,7 +1591,7 @@
   }
 
   looks_like_host_port <- rep(FALSE, n)
-  maybe_host_port <- looks_like_protocol &
+  maybe_host_port <- scheme_policy == "infer" & looks_like_protocol &
     !original_has_allowed_scheme &
     !has_scheme_slashes
   if (any(maybe_host_port)) {
@@ -1626,10 +1626,8 @@
   # scheme-bearing token outside the curated allowlist is an error regardless
   # of how the scheme would be presented (keep/none/strip/http/https). Under
   # "general" this reject is suppressed -- general admits any valid scheme token
-  # and defers shaping to L3/L4 (unimplemented here). The
-  # `!looks_like_host_port` term stays so host:port inputs (`example.com:8080`,
-  # which match the scheme regex) are never demoted -- Phase 1 recognizes and
-  # parses them as host:port.
+  # and defers shaping to L3/L4 (unimplemented here). Only inference
+  # exempts a host:port shape like `example.com:8080` from this check.
   if (scheme_acceptance == "web") {
     unsupported <- looks_like_protocol &
       !original_has_allowed_scheme &
@@ -3995,6 +3993,22 @@
   fragment_suffix[fragment_kind == "empty"] <- "#"
 
   paste0(out, query_suffix, fragment_suffix)
+}
+
+# Normalize unreserved escapes without creating a traversal segment in a
+# reference that has yet to be merged with a base (RFC 3986 section 5.2).
+.rfc_reference_path_normalize <- function(path) {
+  idx <- which(.bytes_detect(path, "%", fixed = TRUE))
+  if (length(idx)) {
+    parts <- .bytes_split_fixed(path[idx], "/", keep_trailing_empty = TRUE)
+    path[idx] <- vapply(parts, function(segments) {
+      normalized <- .rfc_pct_normalize(segments)
+      dots <- normalized %in% c(".", "..")
+      normalized[dots] <- .pct_hex_upper(segments[dots])
+      paste(normalized, collapse = "/")
+    }, character(1), USE.NAMES = FALSE)
+  }
+  path
 }
 
 # RFC 3986 section 6.2.2.1 + 6.2.2.2 percent-encoding normalization, vectorized

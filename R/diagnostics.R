@@ -135,14 +135,16 @@
 
 # The twin of each URL whose authority port is a digit run above 2147483647,
 # with that port written `0`; NA for every other URL (RUL-036). The authority
-# follows `//` (after an optional scheme), its userinfo ends at the one "@"
+# follows `//` (or starts the input for a bare host under inference).
+# Its userinfo ends at the one "@"
 # rfc3986 admits, and its host is a bracketed IP literal or a run with no ":".
 # Read in bytes (ADR 0019). `port-out-of-integer-range` fires where the twin
 # parses, so the token names the port only when the port alone failed the row.
-.port_overflow_twin <- function(url) {
+.port_overflow_twin <- function(url, bare = FALSE) {
   out <- rep(NA_character_, length(url))
+  prefix <- if (bare) "" else "(?:[A-Za-z][A-Za-z0-9+.-]*:)?//"
   re <- paste0(
-    "(?s)^((?:[A-Za-z][A-Za-z0-9+.-]*:)?//(?:[^/?#@]*@)?",
+    "(?s)^(", prefix, "(?:[^/?#@]*@)?",
     "(?:\\[[^\\]/?#]*\\]|[^/?#:@\\[\\]]*)):([0-9]+)([/?#].*)?\\z"
   )
   hit <- .bytes_detect(url, re)
@@ -498,16 +500,16 @@
     # Look for the port on the authority the web parser actually saw.
     # A scheme-shaped host:port on the RFC general route is a URI with
     # a rootless path instead (RUL-014).
-    subject <- url
+    twin <- .port_overflow_twin(url)
     if (identical(opts$scheme_policy, "infer")) {
       inferred <- !a$is_scheme_relative &
         (!a$looks_like_protocol | a$looks_like_host_port) & !is.na(url)
       if (general) {
         inferred <- inferred & !gen_b$general_parsed
       }
-      subject[inferred] <- paste0("http://", url[inferred])
+      # Keep the twin bare so it must pass the same host-shape check.
+      twin[inferred] <- .port_overflow_twin(url[inferred], bare = TRUE)
     }
-    twin <- .port_overflow_twin(subject)
     cand <- which(!live & !is.na(twin))
     if (length(cand) > 0L) {
       twin_null <- attr(._parse_stage_a_vec(twin[cand], opts), "null_row")

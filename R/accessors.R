@@ -252,6 +252,9 @@ get_parse_status <- function(url,
 #'   such as \code{\%C3} --- is left encoded with its hex digits uppercased.
 #'   It is applied \emph{before} dot-segment removal, so an encoded dot segment
 #'   (\code{\%2E} / \code{\%2E\%2E}) resolves like a literal one.
+#'   For a reference without a scheme or authority, dot segments remain
+#'   unresolved and encoded dot segments stay encoded until resolution
+#'   with a base. Other triplets normalize as above.
 #'   \item \code{url_standard = "whatwg"} (the default; \code{NULL} means
 #'   the same) preserves existing percent-triplets byte-for-byte, hex case
 #'   included, and resolves encoded dot segments without any decode.
