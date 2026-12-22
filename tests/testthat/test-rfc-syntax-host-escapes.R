@@ -56,6 +56,15 @@ test_that("host escapes stay inside the authority and survive cache hits", {
   expect_true(all(is.na(rejected$host)))
 })
 
+test_that("escaped numeric reg-names are distinct from literal IPv4", {
+  x <- c("http://%31.2.3.4/", "http://1%2e2.3.4/", "http://1.2.3.4/")
+  p <- safe_parse_urls(x, profile = "rfc-syntax")
+  expect_identical(p$host, c("%31.2.3.4", "1%2e2.3.4", "1.2.3.4"))
+  expect_identical(p$is_ip_host, c(FALSE, FALSE, TRUE))
+  expect_true(all(safe_parse_urls(x, url_standard = "rfc3986")$is_ip_host))
+  expect_true(all(safe_parse_urls(x, profile = "whatwg")$is_ip_host))
+})
+
 test_that("only the unmodified RFC host presentation keeps source escapes", {
   x <- c("https://%61/", "https://%2f/", "https://MiX%45d.com/")
   normalized <- c("a", "%2F", "mixed.com")

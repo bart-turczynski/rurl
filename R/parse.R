@@ -3278,6 +3278,9 @@ safe_parse_urls <- function(url,
         opts$case_handling == "keep" && opts$host_encoding == "keep") {
     escaped <- web_ok & !is.na(a$escaped_host)
     cased$host[escaped] <- a$escaped_host[escaped]
+    # Only reg-name admits triplets, even if decoding gives a dotted quad
+    # (RFC 3986 section 3.2.2).
+    is_ip_host[escaped] <- FALSE
   }
 
   # Phase 13: assemble the 14 typed columns.
