@@ -207,8 +207,8 @@ test_that("rfc3986: these rows are parse errors on both acceptance routes", {
 })
 
 test_that("the WHATWG dot remover already keeps a mark-led segment", {
-  # Every cut in `._remove_dot_segments_whatwg()` starts on a `.`, `%` or `/`
-  # its anchored pattern matched, so no cut starts on the mark.
+  # The path is split on "/" in base R, which reads the mark as data, so it
+  # stays on its segment and that segment is no dot atom.
   rows <- list(
     c("%s/./b", "%s/b"), c("%s../x", "%s../x"), c("%s./x", "%s./x"),
     c("%s/.", "%s/"), c("%s/../b", "/b"), c("./%s/b", "%s/b"),
