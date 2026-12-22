@@ -410,10 +410,13 @@ test_that("mailto_domain_raw is each domain as written, NA with the local", {
   expect_identical(is.na(n$mailto_domain_raw), is.na(n$mailto_local_part_raw))
 })
 
-test_that("extraction is a strict no-op under the default web acceptance", {
-  expect_true(is.na(get_host("mailto:jane@example.com")))
-  expect_true(is.na(get_user("mailto:jane@example.com")))
-  expect_true(is.na(get_domain("mailto:jane@example.com")))
+test_that("extraction is a strict no-op under the explicit web acceptance", {
+  expect_true(is.na(get_host("mailto:jane@example.com",
+                             scheme_acceptance = "web")))
+  expect_true(is.na(get_user("mailto:jane@example.com",
+                             scheme_acceptance = "web")))
+  expect_true(is.na(get_domain("mailto:jane@example.com",
+                             scheme_acceptance = "web")))
 })
 
 test_that("extraction never disturbs the mailto clean_url / round-trip", {

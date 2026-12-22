@@ -39,6 +39,8 @@ ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 
 # Each bad path row and the row that spells its ill-formed octets as U+FFFD.
 fffd <- "�"
+# The WHATWG path state stores U+FFFD as its percent-encoded UTF-8 bytes.
+encoded_fffd <- "%EF%BF%BD"
 path_twins <- list(
   end = list(oct("http://example.com/caf", 0xE9),
              paste0("http://example.com/caf", fffd)),
@@ -68,12 +70,13 @@ for (loc in names(ctypes)) {
           rurl_clear_caches()
           r <- safe_parse_urls(x, url_standard = std)
           expect_identical(r$parse_status, c("ok", "ok", "ok"), info = mk)
-          expect_identical(r$path, rep(paste0("/caf", fffd), 3L), info = mk)
+          expect_identical(r$path, rep(paste0("/caf", encoded_fffd), 3L),
+                           info = mk)
           expect_identical(r$query, c(NA, "q=1", NA), info = mk)
         }
         rurl_clear_caches()
-        expect_identical(safe_parse_urls(x)$path, rep(paste0("/caf", fffd), 3L),
-                         info = mk)
+        expect_identical(safe_parse_urls(x)$path,
+                         rep(paste0("/caf", encoded_fffd), 3L), info = mk)
       }
     })
   })
@@ -108,21 +111,21 @@ for (loc in names(ctypes)) {
     in_ctype(loc, ctypes[[loc]], {
       x <- c(oct("http://example.com/caf", 0xE9),
              oct("http://example.com/caf", 0xE9, "?q=1"))
-      expect_identical(get_path(x), rep(paste0("/caf", fffd), 2L))
+      expect_identical(get_path(x), rep(paste0("/caf", encoded_fffd), 2L))
       expect_identical(get_parse_status(x), c("ok", "ok"))
       expect_identical(get_clean_url(x),
                        rep(paste0("http://example.com/caf", fffd), 2L))
     })
   })
 
-  test_that(paste("an existing %E9 and a valid UTF-8 path are unchanged under",
+  test_that(paste("existing %E9 stays and raw UTF-8 is percent-encoded under",
                   loc), {
     in_ctype(loc, ctypes[[loc]], {
       r <- safe_parse_urls(c("http://example.com/caf%E9",
                              "http://example.com/caf%e9",
                              "http://example.com/café"))
       expect_identical(r$parse_status, c("ok", "ok", "ok"))
-      expect_identical(r$path, c("/caf%E9", "/caf%e9", "/caf\u00e9"))
+      expect_identical(r$path, c("/caf%E9", "/caf%e9", "/caf%C3%A9"))
     })
   })
 
@@ -149,5 +152,5 @@ test_that("every lone high octet in a path reads as U+FFFD, row ok", {
   bad <- vapply(octets, function(o) oct("http://example.com/x", o), "")
   r <- safe_parse_urls(bad)
   expect_identical(r$parse_status, rep("ok", length(bad)))
-  expect_identical(r$path, rep(paste0("/x", fffd), length(bad)))
+  expect_identical(r$path, rep(paste0("/x", encoded_fffd), length(bad)))
 })

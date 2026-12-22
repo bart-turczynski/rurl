@@ -146,16 +146,17 @@ test_that("file: the RFC 8089 overlay's bracket tails do not move", {
   expect_identical(serialize_url(bs, standard = "rfc3986"), NA_character_)
 })
 
-test_that("default web acceptance: a non-special bracket tail is rejected", {
-  # Under the default `scheme_acceptance = "web"` a `foo:` URL is outside the
+test_that("explicit web acceptance: a non-special bracket tail is rejected", {
+  # Under the explicit `scheme_acceptance = "web"` a `foo:` URL is outside the
   # allowlist and is rejected before any host parse. Omitting `url_standard`
   # and passing NULL agree (both read as whatwg; ADR 0020 D4).
   urls <- c(
     "foo://[::1]x/", "foo://[::1]]/", "foo://[::1]\\x", "foo://u@[::1]x/",
     "foo://[::1]x", "foo://[::1]/", "foo://[::1]:80/"
   )
-  omitted <- safe_parse_urls(urls)
-  explicit <- safe_parse_urls(urls, url_standard = NULL)
+  omitted <- safe_parse_urls(urls, scheme_acceptance = "web")
+  explicit <- safe_parse_urls(urls, url_standard = NULL,
+                              scheme_acceptance = "web")
   expect_identical(omitted, explicit)
   expect_identical(omitted$parse_status, rep("error", length(urls)))
   expect_true(all(is.na(omitted$host)))

@@ -8,7 +8,7 @@ get_user(
   url,
   protocol_handling = "keep",
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg"
 )
 }
@@ -19,15 +19,9 @@ get_user(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -64,20 +58,20 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+Under RFC 3986, eligible registered names such as the host in
+\verb{ftps://example.com/} can receive domain and TLD fields.
+With WHATWG and the default \code{scheme_policy = "infer"}, numeric
+inputs such as \code{tel:1234} can be read as a host and port. Use
+\code{scheme_policy = "require"} to parse these as telephone URLs.
+Once recognized, a non-special scheme with no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},

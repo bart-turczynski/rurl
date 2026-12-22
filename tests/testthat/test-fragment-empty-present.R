@@ -18,7 +18,11 @@ test_that("fragment presence follows preprocessing and scheme acceptance", {
     get_fragment("https://example.com/#\t", url_standard = "whatwg"), ""
   )
   for (std in c("whatwg", "rfc3986")) {
-    expect_identical(get_fragment("foo:x#", url_standard = std), NA_character_)
+    expect_identical(get_fragment("foo:x#", url_standard = std), "")
+    expect_identical(
+      get_fragment("foo:x#", scheme_acceptance = "web", url_standard = std),
+      NA_character_
+    )
     expect_identical(
       get_fragment("foo:x#", scheme_acceptance = "general", url_standard = std),
       "", info = std

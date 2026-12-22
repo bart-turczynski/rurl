@@ -19,7 +19,9 @@
 # carries the whatwg_web pins (RURL-mbhuhwzk). The whatwg host rows moved to
 # the A-label, and both whatwg digests with them, when the default
 # host_encoding = "keep" became the ASCII host the WHATWG host parser records
-# (RUL-034, RURL-ofortppo).
+# (RUL-034, RURL-ofortppo). The WHATWG path state (#4) now escapes U+00FC
+# and U+FFFD in list paths. This changes both WHATWG seam digests and the
+# six NULL/whatwg default parse and get_path export digests below.
 #
 # Row order: ascii, utf8, utf8_host, native, native_host, latin1, latin1_host,
 # bytes, bytes_host, invalid, invalid_query, invalid_host, invalid_marked,
@@ -38,7 +40,7 @@ ib_seam_pins <- list(
       "http://h.example.com/caf\ufffd", "http://h.example.com/p", NA,
       "http://h.example.com/p\ufffd", NA, NA, NA
     ),
-    md5 = "7a81ee051b8cbe5ebf89fe5585cfb2a9"
+    md5 = "ff0c21fd45d7ff261408552597252cf3"
   ),
   # rfc3986, both routes: every row but the ASCII one carries a non-ASCII
   # code point (raw, latin1, native or undecodable), and RFC 3986 admits
@@ -63,7 +65,7 @@ ib_seam_pins <- list(
       "http://h.example.com/caf\ufffd", "http://h.example.com/p", NA,
       "http://h.example.com/p\ufffd", "mailto:a%C3%BC@b.example.com", NA, NA
     ),
-    md5 = "20bf60f03c31f9b4473cf50795e0e340"
+    md5 = "9cfbedb5a46febf5ac93c81928bdc174"
   ),
   rfc3986_general = list(
     status = c("ok", rep("error", 15L)),
@@ -131,14 +133,14 @@ test_that("the parse seams keep their output for every input representation", {
 # RURL-ofortppo); `get_host ... 1` now equals its idna twin `... 2`, and no
 # rfc3986 digest, nor any key or serializer digest, moved.
 ib_export_pins <- c(
-  "safe_parse_urls NULL 1 url" = "0dc973b40d1003e0451be82951c1f5cd",
+  "safe_parse_urls NULL 1 url" = "878cd90d443143f06c4ffdcdbbcadf5e",
   "safe_parse_urls NULL 2 url" = "63f48a002ab3191a63a3c9a0ce135f74",
-  "safe_parse_urls whatwg 1 url" = "0dc973b40d1003e0451be82951c1f5cd",
+  "safe_parse_urls whatwg 1 url" = "878cd90d443143f06c4ffdcdbbcadf5e",
   "safe_parse_urls whatwg 2 url" = "63f48a002ab3191a63a3c9a0ce135f74",
   "safe_parse_urls rfc3986 1 url" = "639d33dd3f6c5ddddde9865bf28aedb3",
   "safe_parse_urls rfc3986 2 url" = "39c42a884a867428d299bebd6dcbf388",
-  "safe_parse_url NULL 1 url" = "66e48df0c105f2e818b5f3f870e4d6a1",
-  "safe_parse_url whatwg 1 url" = "66e48df0c105f2e818b5f3f870e4d6a1",
+  "safe_parse_url NULL 1 url" = "0915c0db0f1da617371066462754df55",
+  "safe_parse_url whatwg 1 url" = "0915c0db0f1da617371066462754df55",
   "safe_parse_url rfc3986 1 url" = "3f96613be42b629df6b449399eb52468",
   "get_parse_status NULL 1 url" = "615b3db3d471ae82a316696057e710f6",
   "get_parse_status whatwg 1 url" = "615b3db3d471ae82a316696057e710f6",
@@ -173,9 +175,9 @@ ib_export_pins <- c(
   "get_port NULL 1 url" = "d4d66df5918166849f609197e6a0a3cb",
   "get_port whatwg 1 url" = "d4d66df5918166849f609197e6a0a3cb",
   "get_port rfc3986 1 url" = "d4d66df5918166849f609197e6a0a3cb",
-  "get_path NULL 1 url" = "863cf9a94c352a2d8c43d933f328d1e4",
+  "get_path NULL 1 url" = "68bbebc5f74161ddda44d280f3345cfd",
   "get_path NULL 2 url" = "68bbebc5f74161ddda44d280f3345cfd",
-  "get_path whatwg 1 url" = "863cf9a94c352a2d8c43d933f328d1e4",
+  "get_path whatwg 1 url" = "68bbebc5f74161ddda44d280f3345cfd",
   "get_path whatwg 2 url" = "68bbebc5f74161ddda44d280f3345cfd",
   "get_path rfc3986 1 url" = "3b0c52351c00a654fd36e3118989ab89",
   "get_path rfc3986 2 url" = "3b0c52351c00a654fd36e3118989ab89",

@@ -133,21 +133,21 @@ test_that("D5: warning-userinfo rows are non-joinable (NA key)", {
   expect_true(all(is.na(joined$y)))
 })
 
-# D6: user:pass@host stays error ---------------------------------------------
-
-test_that("D6: user:pass@host (no //) is error, like scheme:opaque", {
-  # Indistinguishable from scheme:opaque (mailto:a@b.com), so both are error.
-  expect_identical(unname(get_parse_status("user:pass@example.com")), "error")
-  expect_identical(unname(get_parse_status("mailto:a@b.com")), "error")
-  # Escape hatch: scheme-relative authority still resolves.
+test_that("D6: user:pass@host is an opaque path under general admission", {
+  x <- c("user:pass@example.com", "mailto:a@b.com")
+  expect_identical(get_parse_status(x), c("ok", "ok"))
+  expect_identical(get_parse_status(x, scheme_acceptance = "web"),
+                   c("error", "error"))
+  # RFC 3986 section 4.2 admits the reference without a base.
+  expect_identical(get_host("//user:pass@example.com"), NA_character_)
   expect_identical(
-    unname(get_host("//user:pass@example.com")), "example.com"
+    get_host("//user:pass@example.com", url_standard = "rfc3986"), "example.com"
   )
 })
 
 # D7/D8: supported scheme set -------------------------------------------------
 
-test_that("D7: only http/https/ftp/ftps/file are supported schemes", {
+test_that("D7: web allows only http/https/ftp/ftps/file", {
   expect_identical(
     rurl:::.SUPPORTED_SCHEMES, c("http", "https", "ftp", "ftps", "file")
   )
@@ -158,10 +158,11 @@ test_that("D7: only http/https/ftp/ftps/file are supported schemes", {
   expect_identical(unname(get_parse_status("file:///tmp/a.txt")), "ok")
 })
 
-test_that("D7: unsupported hierarchical + opaque schemes are error", {
+test_that("D7: web rejects other hierarchical and opaque schemes", {
   for (u in c("ws://example.com", "wss://example.com/s", "ssh://git@h.com/r",
               "redis://localhost:6379/0", "gopher://example.com",
               "tel:+15551234", "data:text/plain,hi", "javascript:void(0)")) {
-    expect_identical(unname(get_parse_status(u)), "error", info = u)
+    expect_identical(get_parse_status(u, scheme_acceptance = "web"),
+                     "error", info = u)
   }
 })

@@ -168,13 +168,21 @@ test_that("scalar, vectorized, and chunked parses recombine identically", {
 })
 
 # ---------------------------------------------------------------------------
-# Axis 6: external-data / key stability -- a change on a keyed axis is a
-# distinct entry and can never yield a cross-profile stale hit. www_handling is
-# a keyed Stage-A axis whose change is observable (it strips the leading www.),
-# so warm entries for one profile must never leak into another profile's call.
+# Axis 6: distinguish keyed changes (PSL section) from www_handling, which
+# now shares the Stage-A entry (#5) and recomputes the Stage-B projection.
 # ---------------------------------------------------------------------------
 
-test_that("a keyed-axis change never produces a stale cross-profile hit", {
+test_that("a keyed PSL section change never produces a stale hit", {
+  x <- "https://blog.github.io/"
+  all <- tx_oracle(x, tld_source = "all")
+  icann <- tx_oracle(x, tld_source = "icann")
+  expect_false(identical(all, icann))
+  expect_identical(safe_parse_urls(x, tld_source = "all"), all)
+  expect_identical(safe_parse_urls(x, tld_source = "icann"), icann)
+  tx_restore_defaults()
+})
+
+test_that("a cached parse never returns a stale www projection", {
   none_oracle <- tx_oracle(tx_inputs, www_handling = "none")
   strip_oracle <- tx_oracle(tx_inputs, www_handling = "strip")
   # Negative/discriminating power: the two profiles genuinely differ, so a stale

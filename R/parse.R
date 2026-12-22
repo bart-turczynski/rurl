@@ -13,15 +13,9 @@
 #'   presented in \code{clean_url}. Defaults to "keep". It changes nothing
 #'   else: the \code{scheme} column, \code{get_scheme()}, the other components
 #'   and \code{parse_status} always report the parse of the input (ADR 0010).
-#'   Regardless of this option, rurl only processes authority-based URLs whose
-#'   scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-#'   other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-#'   \code{parse_status = "error"}. Scheme inference (below) also requires the
-#'   input to be host-shaped: a scheme-less string that is not a host (e.g.
-#'   \code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-#'   IP literal (integer/hex/octal/short forms, or leading-zero octets like
-#'   \code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-#'   scheme fabricated for it.
+#'   `scheme_acceptance` controls admission. For example, `mailto:`
+#'   and `ws:` are admitted by default and rejected under `"web"`.
+#'   See `scheme_policy` for scheme-less inputs.
 #'   \itemize{
 #'     \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 #'     host-shaped input parses as "http://"; any other scheme-less input is
@@ -40,7 +34,12 @@
 #'     "https"; any other scheme is kept.}
 #'   }
 #' @param www_handling A character string specifying how to handle "www"
-#'   and `www[number]` prefixes in the host. Defaults to "none".
+#'   and `www[number]` prefixes in `clean_url` only. Defaults to "none".
+#'   With `scheme_acceptance = "general"`, only HTTP(S) hosts receive
+#'   www and subdomain cleaning. The parsed host, domain, TLD and status
+#'   always describe the input.
+#'   `get_host()`, `get_domain()` and `get_subdomain()` error if the requested
+#'   cleaning would change the component they return for any input.
 #'   \itemize{
 #'     \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 #'     untouched.}
@@ -81,7 +80,8 @@
 #'   trailing slashes in the path of `clean_url`. Defaults to "none". It
 #'   shapes `clean_url` only: the `path` column is the input's path, since
 #'   `/dir` and `/dir/` are different paths (WHATWG URL path state, RFC 3986
-#'   section 6.2.3).
+#'   section 6.2.3). Under general admission, WebSocket and FTP URLs
+#'   keep their index pages and trailing slashes.
 #'   \itemize{
 #'     \item{"none": (Default) No specific handling is applied. Path remains as
 #'     is after initial parsing.}
@@ -124,15 +124,15 @@
 #'   `"collapse_slashes"` are an error, since they ask for the dot segments
 #'   the parse removed. Under `"rfc3986"` only `"dot_segments"` is accepted.
 #'   `profile = "rfc-syntax"` takes any value; its own is `"none"`.
-#' @param scheme_relative_handling How to handle URLs starting with "//".
-#' Defaults to "keep".
-#'   \itemize{
-#'     \item{"keep": Parse using http but return scheme as NA and set status to
-#'     "ok-scheme-relative".}
-#'     \item{"http": Assume http for parsing and output.}
-#'     \item{"https": Assume https for parsing and output.}
-#'     \item{"error": Treat scheme-relative URLs as invalid.}
-#'   }
+#' @param scheme_relative_handling How to handle a reference like
+#'   `//example.com/p`. By default, or with explicit `"keep"`, leave the
+#'   scheme absent. Under `"whatwg"` (including `url_standard = NULL`) this
+#'   gives a parse error because there is no base. Use [resolve_url()] with
+#'   a base instead. Under `"rfc3986"` the reference parses with scheme
+#'   `NA` and can have status `"ok-scheme-relative"`. Its `clean_url` can
+#'   still show the HTTP stand-in. Choose `"error"` to reject references
+#'   under either standard, or `"http"` or `"https"` to supply a scheme
+#'   before parsing. The `"browser"` profile supplies `"http"` by default.
 #' @param host_encoding How to present the host in `clean_url`. Defaults to
 #' "keep".
 #'   \itemize{
@@ -157,29 +157,22 @@
 #'   3.2.2). Use `"idna"` or `"keep"` for a host that parses again. A
 #'   `path_encoding = "decode"` path is a display form in the same way: under
 #'   `"rfc3986"`, `http://h.de/%C3%A4` presents as `http://h.de/ä`.
-#' @param path_encoding How to present the path percent-encoding in `clean_url`
-#' — the readable-vs-browser rendering choice (the path analog of
-#' `host_encoding`). Defaults to "keep". This is an orthogonal presentation
-#' knob: it is independent of `url_standard` and layers on top of any profile
-#' (e.g. `url_standard = "whatwg", path_encoding = "encode"` emits the
-#' WHATWG-parsed path in browser form), exactly like `host_encoding`. Only
-#' "keep" preserves a profile's canonical identity path verbatim. "encode"
-#' only adds escapes, so every existing triplet, `/` and empty segment stays;
-#' "decode" is a display form that decodes only unreserved triplets (which
-#' RFC 3986 §6.2.2.2 makes equivalent) and well-formed UTF-8, so a reserved
-#' octet such as `%2F` stays encoded and never becomes a path-separating
-#' `/`, under every `url_standard`.
+#' @param path_encoding How to present the path. All three values work
+#' with either standard. Under WHATWG, the default "keep" gives the
+#' percent-encoded path in `path` and `get_path()` while `clean_url` can
+#' keep readable text. For example, `/école` becomes `/%C3%A9cole` in
+#' the record and stays `/école` in a cleaned HTTP URL. Opaque paths
+#' such as the payload of `mailto:` keep their opaque path encoding.
 #'   \itemize{
-#'     \item{"keep": Leave the path percent-encoding untouched (the path is
-#'     preserved as written in the URL, so `%2F` stays `%2F` rather than
-#'     decoding into a path-separating `/`). Under `url_standard = "rfc3986"`,
+#'     \item{"keep": Preserve the standard's path spelling.
+#'     Under `url_standard = "rfc3986"`,
 #'     the profile's RFC 3986
 #'     §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 #'     decoded, every other triplet stays encoded with uppercased hex, so
 #'     `%7E` becomes `~` while `%2F` stays `%2F`. Under
 #'     `url_standard = "whatwg"`, existing percent-triplet
-#'     spelling is preserved byte-for-byte. Use "encode" to additionally
-#'     normalize which bytes are encoded.}
+#'     spelling is preserved byte-for-byte. Use "encode" to escape
+#'     readable text in the cleaned HTTP path too.}
 #'     \item{"encode": The browser/percent-encoded rendering. Percent-encodes
 #'     every octet the selected standard does not allow in a path and decodes
 #'     nothing, so a readable non-ASCII path is emitted in its percent-encoded
@@ -202,7 +195,7 @@
 #'     as its uppercase triplet.}
 #'   }
 #' @param subdomain_levels_to_keep An integer or NULL. Determines how many
-#' levels of subdomains are kept,
+#'   levels of subdomains are kept in `clean_url` only,
 #'   in addition to any 'www.' prefix handled by `www_handling`.
 #'   \itemize{
 #'     \item{`NULL`: (Default) No specific subdomain stripping is performed
@@ -219,11 +212,12 @@
 #'          'www.one.example.com'.}
 #'   }
 #' @param query_handling A character string controlling whether (and how) the
-#' query string is included in `clean_url`. Defaults to "drop", which preserves
-#' the historical query-free `clean_url`. The raw `query` result field is never
-#' affected by this option — it always reports the faithful original query.
+#' query string is included in `clean_url`. Under general admission these
+#' options apply to HTTP(S) only. Other schemes retain their queries.
+#' With `scheme_acceptance = "web"` the options apply to all admitted schemes.
+#' The raw `query` result field is unaffected.
 #'   \itemize{
-#'     \item{"drop": (Default) `clean_url` carries no query, exactly as before.}
+#'     \item{"drop": (Default) Omit the query.}
 #'     \item{"filter": Keep contentful params, dropping known trackers via a
 #'     built-in denylist (e.g. `utm_*`, `fbclid`, `gclid`). `params_drop`
 #'     extends the denylist; `params_keep` rescues names (winning over both the
@@ -298,20 +292,20 @@
 #' @param scheme_acceptance Which scheme *tokens* may enter parsing (a
 #' scheme-acceptance axis, distinct from `scheme_policy`, which governs
 #' scheme-*less* input, and from `url_standard`, which governs interpretation).
-#' Defaults to "web".
 #'   \itemize{
-#'     \item{"web": (Default) Only the curated web-scheme allowlist
-#'     (`http`/`https`/`ftp`/`ftps`/`file`) is admitted; a scheme-bearing input
-#'     outside it is `parse_status = "error"`. This is the historical,
-#'     byte-for-byte compatible behavior.}
-#'     \item{"general": Admit any syntactically valid scheme token and parse
-#'     opaque (`mailto:x`), non-special (`foo://host`), and RFC-generic URLs.
-#'     `url_standard` (`"whatwg"` by default, or `"rfc3986"`) decides the
-#'     interpretation. Non-special / opaque hosts receive no www-stripping,
-#'     no domain/TLD
-#'     derivation, and are never run through the IDNA/punycode helpers.
-#'     A non-special scheme with no `//` is an *opaque path*: it has no
-#'     authority, so `host`, `user`, `port` and the `domain`/`tld` columns are
+#'     \item{"web": Admit only `http`, `https`, `ftp`, `ftps` and `file`.
+#'     Other schemes give `parse_status = "error"`. The `seo` profile
+#'     selects this policy.}
+#'     \item{"general": (Default) Admit any syntactically valid scheme token.
+#'     `url_standard` decides how to parse the URL. WHATWG opaque hosts
+#'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
+#'     Under RFC 3986, eligible registered names such as the host in
+#'     `ftps://example.com/` can receive domain and TLD fields.
+#'     With WHATWG and the default `scheme_policy = "infer"`, numeric
+#'     inputs such as `tel:1234` can be read as a host and port. Use
+#'     `scheme_policy = "require"` to parse these as telephone URLs.
+#'     Once recognized, a non-special scheme with no slash has no authority, so
+#'     `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
 #'     still split off). This includes `mailto:` — the recipient's `@` never
 #'     re-triggers authority parsing, and the accessors (`get_host()`,
@@ -357,7 +351,7 @@
 #'   serialize across R sessions or parallel workers — build it in the process
 #'   that uses it; never cache it to disk or send it to a worker (rebuild one
 #'   per process instead). Only the domain-derived outputs (`domain`, `tld`,
-#'   and the subdomain-trimmed host / `clean_url`) depend on it.
+#'   and the host in `clean_url`) depend on it.
 #' @param profile Optional named profile bundling several knobs at once: `NULL`
 #'   (default; behaves exactly as the individual arguments select, fully
 #'   backward compatible), `"browser"`, `"whatwg"`, `"rfc-syntax"`, `"seo"`, or
@@ -407,14 +401,16 @@
 #'   \itemize{
 #'     \item `original_url`: The original URL string provided.
 #'     \item `scheme`: The scheme (e.g., "http", "https").
-#'     \item `host`: The host (e.g., "www.example.com"). NA if the host becomes
-#'     empty after processing.
+#'     \item `host`: The parsed host (e.g., "www.example.com") before
+#'     cleaning. NA if the host is empty.
 #'     \item `port`: The port number, an R integer. RFC 3986 §3.2.3 allows
 #'     any digit run, but a port above 2147483647 does not fit: under
 #'     `url_standard = "rfc3986"` it makes the URL a parse error whatever
 #'     its scheme, a representation limit that [get_url_diagnostics()]
 #'     names `port-out-of-integer-range` (RUL-036).
-#'     \item `path`: The path component (e.g., "/path/to/resource").
+#'     \item `path`: The path component. By default WHATWG percent-encodes
+#'     list paths with the path percent-encode set (`/a<b` becomes
+#'     `/a%3Cb`). Use `path_encoding = "decode"` for a readable rendering.
 #'     \item `query`: The query string (e.g., "name=value"); never
 #'     percent-decoded. Under `url_standard = "whatwg"` it carries the
 #'     standard's percent-encoded spelling (the query percent-encode set is
@@ -457,19 +453,19 @@
 #'     \item `is_ip_host`: Logical, TRUE if the host is an IP address.
 #'     \item `clean_url`: A normalized canonical key reconstructed from
 #'     scheme, host, and path, after processing and with case handling
-#'     applied. The query is included only when `query_handling != "drop"`
-#'     (the default is "drop", so by default the query is excluded); when
-#'     included it is filtered/canonicalized per the query options and appended
-#'     case-unfolded. The port is included only when
+#'     applied. HTTP(S) queries are dropped by default. Other schemes
+#'     retain their queries under general admission. See `query_handling`.
+#'     The port is included only when
 #'     `port_handling != "exclude"` (the default is "exclude", so by default
 #'     the port is excluded, as before); fragment and userinfo are always
 #'     excluded (use the dedicated components above to retrieve them). With
 #'     `path_encoding = "decode"` the path shows its unreserved and UTF-8
 #'     triplets decoded (reserved ones such as `%2F` stay encoded), so
 #'     `clean_url` is human-readable rather than guaranteed URL-safe. NA on
-#'     a parse error, when the host is empty/NA except for a valid hostless
-#'     `file:` URL, or under `credential_handling = "reject"` when the
-#'     authority carried a userinfo delimiter.
+#'     a parse error, for ambiguous scheme-less userinfo, or under
+#'     `credential_handling = "reject"` when the authority carried a
+#'     userinfo delimiter. A hostless URL can have a clean spelling,
+#'     for example `mailto:a@b.com`.
 #'     \item `parse_status`: Character string indicating parsing outcome
 #'       ("ok", "ok-ftp", "ok-scheme-relative", "error", "warning-no-tld",
 #'       "warning-invalid-tld", "warning-public-suffix", "warning-userinfo").
@@ -497,22 +493,9 @@
 #'   case_handling = "upper",
 #'   trailing_slash_handling = "keep"
 #' )
-#' safe_parse_url(
-#'   "example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.example.com
-#' safe_parse_url(
-#'   "sub.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> sub.example.com
-#' safe_parse_url(
-#'   "www1.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.example.com
-#' safe_parse_url(
-#'   "www1.sub.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.sub.example.com
+#' p <- safe_parse_url("http://www1.example.com/", www_handling = "strip")
+#' p$host      # "www1.example.com"
+#' p$clean_url # "http://example.com/"
 #' safe_parse_url(
 #'   "http://www.example.com/path/",
 #'   trailing_slash_handling = "strip"
@@ -598,7 +581,7 @@ safe_parse_url <- function(url,
                              "exclude", "keep", "strip_default", "strip_all"
                            ),
                            scheme_policy = c("infer", "require"),
-                           scheme_acceptance = c("web", "general"),
+                           scheme_acceptance = c("general", "web"),
                            url_standard = "whatwg",
                            engine = NULL,
                            profile = NULL,
@@ -787,7 +770,7 @@ safe_parse_urls <- function(url,
                               "exclude", "keep", "strip_default", "strip_all"
                             ),
                             scheme_policy = c("infer", "require"),
-                            scheme_acceptance = c("web", "general"),
+                            scheme_acceptance = c("general", "web"),
                             url_standard = "whatwg",
                             engine = NULL,
                             profile = NULL,
@@ -1095,24 +1078,16 @@ safe_parse_urls <- function(url,
 # scheme-less host-shaped input (today's behavior, byte-for-byte). "require"
 # rejects it (strict / pure-parser posture). See .prepare_urls_for_parse_vec().
 .opt_scheme_policy <- c("infer", "require")
-# scheme_acceptance (ADR 0012 D3): the scheme-*acceptance* axis, orthogonal to
-# protocol_handling (presentation) and url_standard (interpretation). "web"
-# (default) keeps the curated web-scheme allowlist -- scheme-bearing input
-# outside http/https/ftp/ftps/file is an error, now decoupled from
-# protocol_handling. "general" admits any syntactically valid scheme token and
-# defers interpretation to url_standard (D3's composition rule; every call
-# names a standard now that NULL reads as "whatwg", ADR 0020 D4).
-.opt_scheme_acceptance <- c("web", "general")
+# Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
+# and interpretation. Only explicit "web" or the SEO profile limits schemes.
+.opt_scheme_acceptance <- c("general", "web")
 # --- fixup_posture (RURL-jynceqrj, ADR 0012 Layer 6a) -----------------------
 # The input-repair axis: "none" (default) never touches the string; "browser"
 # runs the bounded, deterministic single-pass string fixer BEFORE the WHATWG
 # parser (outer C0/space trim, `;`->`:` for recognized special schemes, `://`
 # insertion for those but `file`, and `file://` before a leading single `/`).
-# This is the fix-up posture that the future public `browser`
-# profile will set (ADR 0012 standing rule 2); like `scheme_acceptance =
-# "general"`, it is internal-only until the L6b profile lands -- it is NOT on
-# any public signature yet. The step-4 fallback `http` prepend is NOT part of
-# this fixer: it is the existing `scheme_policy = "infer"` seam, shared with the
+# The browser profile sets this internal option. The step-4 fallback
+# http prepend uses the existing scheme_policy = "infer" seam, shared with the
 # default posture (ADR 0012 D4 -- one prepend impl).
 .opt_fixup_posture <- c("none", "browser")
 .opt_host_encoding <- c("keep", "idna", "unicode")
@@ -1233,10 +1208,7 @@ safe_parse_urls <- function(url,
     path_identity = "none",
     credential_handling = "strip"
   ),
-  # rurl's ORIGIN cleaning intent, finally named. scheme_acceptance stays "web"
-  # (the default) -- the built-in semantic transforms are HTTP(S)-only, which
-  # the existing pipeline already enforces. Maps exactly onto get_clean_url()'s
-  # existing knobs; no new cleaning machinery.
+  # SEO explicitly keeps the five-scheme web policy (ADR 0012 D6).
   #
   # `url_standard` and `host_encoding` implement the clean-URL definition
   # (RURL-hcntbqku, ADR 0017 D1): a clean URL is a lossy policy projection of
@@ -1329,6 +1301,13 @@ safe_parse_urls <- function(url,
   profile
 }
 
+# Without a base, keeping the scheme absent fails in WHATWG's no scheme
+# state. RFC 3986 section 4.2 admits the reference. Explicit repairs supply
+# a scheme before parsing under either standard (ADR 0010).
+.resolve_scheme_relative <- function(handling, standard) {
+  if (handling == "keep" && standard == "whatwg") "error" else handling
+}
+
 # Resolve a profile to its final knob->value bundle. `supplied` is a named list
 # of knobs the caller EXPLICITLY supplied (already resolved to canonical
 # spellings); for each such knob that the bundle also sets, the caller's value
@@ -1364,10 +1343,20 @@ safe_parse_urls <- function(url,
       names(supplied)
     )
     bundle <- bundle[setdiff(names(bundle), governed)]
+    # The standards profiles' error/keep defaults follow the new selector.
+    # The browser profile's HTTP repair is independent of that choice.
+    if (name %in% c("whatwg", "rfc-syntax")) {
+      bundle$scheme_relative_handling <- "keep"
+    }
   }
   overrides <- supplied[intersect(names(supplied), names(bundle))]
   for (knob in names(overrides)) {
     bundle[[knob]] <- overrides[[knob]]
+  }
+  if (!is.null(bundle$scheme_relative_handling)) {
+    bundle$scheme_relative_handling <- .resolve_scheme_relative(
+      bundle$scheme_relative_handling, bundle$url_standard
+    )
   }
   list(
     profile = name,
@@ -1768,6 +1757,9 @@ safe_parse_urls <- function(url,
   # the missing()-based conflict check they alone can see). A NULL reads as
   # "whatwg" (ADR 0020 D4), so opts$url_standard always names a standard.
   opts$url_standard <- .validate_url_standard(url_standard)
+  opts$scheme_relative_handling <- .resolve_scheme_relative(
+    opts$scheme_relative_handling, opts$url_standard
+  )
   # engine (RURL-mhibnqbd): the optional per-request pslr snapshot threaded into
   # the domain/PSL derivation. NULL (the default) means "use pslr's session-
   # global default engine" and keeps every call path byte-identical. Validated
@@ -1815,10 +1807,9 @@ safe_parse_urls <- function(url,
 # options. Stage A is the option-INDEPENDENT parse core (RURL-dkwrebdt), so the
 # key covers ONLY the options that actually change that core: the two scheme
 # policies that decide what the web parser is handed (protocol_handling,
-# scheme_relative_handling), the www policy that shapes the post-www host fed to
-# the PSL decomposition (www_handling), and the PSL section (tld_source). Every
+# scheme_relative_handling), and the PSL section (tld_source). Every
 # other option (case, trailing slash, index page, path normalization, path/host
-# encoding, subdomain levels, and ALL seven query options) is a pure Stage-B
+# encoding, www, subdomain levels, and all query options) is a pure Stage-B
 # presentation transform and is deliberately EXCLUDED, so profiles differing
 # only in presentation share one cache entry. In particular the query engine
 # (query_handling / params_keep / params_drop / sort_params /
@@ -1886,7 +1877,7 @@ safe_parse_urls <- function(url,
   # decomposition against a specific list, so it MUST enter the key or a second
   # call under a different engine would reuse a stale cached domain/TLD. NULL ->
   # "" keeps the no-engine key byte-identical (see .engine_cache_token()).
-  cache_key <- paste(urls, opts$protocol_handling, opts$www_handling,
+  cache_key <- paste(urls, opts$protocol_handling,
     opts$tld_source, opts$scheme_relative_handling,
     opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
     opts$fixup_posture, .engine_cache_token(opts$engine),
@@ -1937,9 +1928,8 @@ safe_parse_urls <- function(url,
 # attribute -- the rows the scalar pipeline would have returned NULL for.
 #
 # Parse/present split (RURL-dkwrebdt): the full_parse cache stores STAGE A --
-# the option-independent parse core (raw components, IP detection, post-www
-# host, and the PSL decomposition in both spellings) -- keyed by
-# url x protocol x www x tld_source x scheme_relative only. STAGE B
+# the option-independent parse core (raw components, IP detection, parsed
+# host, and the PSL decomposition in both spellings). STAGE B
 # (._parse_stage_b_vec) then derives the 14 presented columns from the cached
 # Stage A plus the presentation options and is NEVER cached. So two accessor
 # profiles that differ only in presentation (case, path handling, host_encoding
@@ -2233,13 +2223,12 @@ safe_parse_urls <- function(url,
 # Stage A (vector): the option-INDEPENDENT parse core (RURL-dkwrebdt). Runs the
 # expensive, presentation-independent phases -- scheme detection + parser input
 # prep (1), the parse and raw-component extraction (2), final-scheme policy
-# (4), IP detection (5), the www-prefix policy that shapes the host (6), and the
+# (4), IP detection (5), the standard host model (5b), and the
 # registered-domain / TLD derivation (7) computed in BOTH the ascii and unicode
 # spellings so host_encoding stays a Stage-B choice. Returns the Stage A columns
 # named by .spu_stage_a_fields plus a `null_row` attribute (invalid input,
 # phase-1 rejection, or parse failure). Its output for a given URL depends only
-# on opts$protocol_handling / www_handling / tld_source /
-# scheme_relative_handling (the full_parse cache key), so it is memoized once
+# on the options in .parse_cache_keys(), so it is memoized once
 # and reused across every presentation profile.
 ._parse_stage_a_vec <- function(urls, opts) {
   n <- length(urls)
@@ -2609,6 +2598,10 @@ safe_parse_urls <- function(url,
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
   is_ip_host <- .detect_ip_host_vec(raw_host)
+  # WHATWG §3.5: an opaque host never goes through the IPv4 parser,
+  # even when its spelling is dotted decimal. Bracketed IPv6 is separate.
+  opaque <- !is.na(gen$host_form) & gen$host_form == "opaque"
+  is_ip_host[general_route & opaque] <- FALSE
   is_ip_pre_model <- is_ip_host
 
   # Phase 5b: url_standard host IPv4/reg-name model (RURL-luwvkwhd). It
@@ -2633,18 +2626,8 @@ safe_parse_urls <- function(url,
     null_row <- null_row | model$fatal
   }
 
-  # Phase 6: www-prefix policy shapes the host fed to the PSL decomposition.
-  final_host <- .apply_www_policy_vec(
-    model_host, opts$www_handling, is_ip_host, opts$engine,
-    url_standard = opts$url_standard
-  )
-  # ADR 0012 D2 (the one edit inside the cached Stage-A path): a general
-  # non-special / opaque / reg-name / empty host does NOT get www-stripping.
-  # Empty mask under "web", so a strict no-op for every web/special row.
-  if (general_acceptance && any(general_route)) {
-    final_host[general_route] <- model_host[general_route]
-  }
-
+  # PSL facts describe the parsed host. Even a leading www may be part
+  # of the registered domain (www.com), so Phase 6 runs in Stage B only.
   # Phase 7: registered-domain and TLD derivation (batched pslr calls), computed
   # in BOTH spellings. "idna" forces ascii A-labels and "unicode" forces
   # decoded Unicode for every eligible host, so Stage B can reproduce every
@@ -2658,7 +2641,7 @@ safe_parse_urls <- function(url,
   # to NA and the host never enters the pslr / punycode helpers (ADR 0002).
   # `psl_host` masks ONLY the general-routed rows; `final_host` (the public host
   # column) keeps the opaque host verbatim. Empty mask under "web".
-  psl_host <- final_host
+  psl_host <- model_host
   if (general_acceptance && any(general_route)) {
     psl_host[general_route] <- NA_character_
   }
@@ -2674,7 +2657,7 @@ safe_parse_urls <- function(url,
     final_scheme = final_scheme,
     source_scheme = source_scheme,
     raw_scheme = raw_scheme,
-    final_host = final_host,
+    final_host = model_host,
     is_ip_host = is_ip_host,
     raw_path = raw_path,
     raw_query = raw_query,
@@ -2731,7 +2714,7 @@ safe_parse_urls <- function(url,
 # never-cached function of the cached Stage A columns (`a`), the per-row
 # original URL, `web_ok` (the complement of Stage A's null rows), and the
 # validated presentation options. Runs the option-dependent phases -- path
-# normalization (3), subdomain-level trimming (8), host encoding (9), case
+# normalization (3), www (6), subdomain trimming (8), host encoding (9), case
 # policy (10), clean-URL assembly (11), parse-status (12), and result assembly
 # (13) -- selecting the domain/TLD spelling from Stage A's two spellings.
 # Returns the 14 columns named by .spu_result_fields (null-row error defaults
@@ -2760,17 +2743,7 @@ safe_parse_urls <- function(url,
   tld <- ifelse(use_ascii, a$tld_ascii, a$tld_unicode)
 
   # ADR 0012 D2 / Layer 3c (RURL-jqlnnaiw): per-row Stage-B eligibility masks.
-  # The ENTIRE restriction is gated on `scheme_acceptance == "general"`; under
-  # "web" (the default and only publicly reachable value) `.stage_b_eligibility`
-  # returns all-TRUE masks, so every revert mask below is EMPTY and every
-  # transform runs exactly as today -- byte-identity is BY CONSTRUCTION. We only
-  # compute the masks (and pay the classifier cost) under "general" so the web
-  # hot path is untouched; the predicate itself still returns all-TRUE for any
-  # non-"general" value (unit-tested) as the source of truth.
-  #
-  # DEFERRAL: www_handling (Stage A, Phase 6) and PSL domain/TLD derivation
-  # (Stage A) are NOT gated here -- Stage-A host handling for `general` is L4b's
-  # slice. This block gates only Stage-B path/host/query transforms.
+  # Under "web" all masks are TRUE. Only "general" needs the classifier.
   general_acceptance <- identical(opts$scheme_acceptance, "general")
   if (general_acceptance) {
     # Eligibility is a fact about the PARSED scheme (RURL-uxkksgtu): the
@@ -2805,13 +2778,19 @@ safe_parse_urls <- function(url,
       "general", a$raw_scheme, opts$url_standard,
       path_kind = pk, host_kind = hk, is_ip_host = is_ip_host
     )
+    # Special schemes like ws use the web parser but are outside the
+    # HTTP(S) index and trailing-slash policy (ADR 0012 D2).
+    index_slash_eligible <- elig$semantic_transform_eligible
+  } else {
+    index_slash_eligible <- rep(TRUE, length(a$raw_path))
   }
 
   # Phase 3: path normalization.
   path_final <- .normalize_path_vec(
     a$raw_path, opts$path_encoding, opts$path_normalization,
     opts$index_page_handling, opts$trailing_slash_handling,
-    path_identity = opts$path_identity
+    path_identity = opts$path_identity,
+    index_slash_eligible = index_slash_eligible
   )
   # D2 "Hierarchical path transforms": revert ineligible (opaque-path) rows to
   # the pre-normalization baseline (a$raw_path). Presentation via path_encoding
@@ -2867,16 +2846,22 @@ safe_parse_urls <- function(url,
     }
   }
 
-  # Phase 8: subdomain-level policy (may trim labels from the host).
-  final_host <- .apply_subdomain_policy_vec(
-    a$final_host, domain, opts$subdomain_levels_to_keep, is_ip_host,
-    opts$engine, url_standard = opts$url_standard
-  )
-  # D2 "Host presentation" / "DNS/PSL derivation": revert host-transform for
-  # ineligible (opaque/IP/empty/non-domain) hosts to the pre-trim host.
-  if (general_acceptance) {
-    revert <- !elig$host_transform_eligible
-    final_host[revert] <- a$final_host[revert]
+  # Phases 6 and 8 change clean_url only (ADR 0003, ADR 0017 D2).
+  final_host <- a$final_host
+  host_dialled <- opts$www_handling != "none" ||
+    !is.null(opts$subdomain_levels_to_keep)
+  if (host_dialled) {
+    eligible <- web_ok
+    if (general_acceptance) {
+      # ADR 0012 D2 separates host rendering from HTTP(S) cleaning.
+      eligible <- eligible & !gp & elig$host_transform_eligible &
+        elig$semantic_transform_eligible
+    }
+    final_host[eligible] <- .clean_host_vec(
+      a$final_host[eligible], domain[eligible], is_ip_host[eligible],
+      opts$www_handling, opts$subdomain_levels_to_keep, opts$tld_source,
+      opts$engine, opts$url_standard
+    )
   }
 
   # Phase 9: host encoding (idna / unicode).
@@ -2935,7 +2920,8 @@ safe_parse_urls <- function(url,
         clean_path[collapse] <- .normalize_path_vec(
           a$raw_path[collapse], opts$path_encoding, opts$path_normalization,
           opts$index_page_handling, opts$trailing_slash_handling,
-          path_identity = opts$path_identity, collapse_after_dots = TRUE
+          path_identity = opts$path_identity, collapse_after_dots = TRUE,
+          index_slash_eligible = index_slash_eligible[collapse]
         )
       }
     }
@@ -2957,6 +2943,26 @@ safe_parse_urls <- function(url,
         clean_cased$host[keep_host] <- host_for_clean[keep_host]
         keep_path <- !elig$path_eligible | gp
         clean_cased$path[keep_path] <- path_final[keep_path]
+      }
+    }
+  }
+  # Restore the record from the parsed host on just the rows that moved.
+  # Compare the accessor's own output after both policies and presentation.
+  if (host_dialled) {
+    moved <- which(!is.na(a$final_host) & a$final_host != final_host)
+    if (length(moved)) {
+      encoded <- .apply_host_encoding_vec(
+        a$final_host[moved], opts$host_encoding, is_ip_host[moved],
+        opts$url_standard
+      )
+      cased$host[moved] <- .apply_case_policy_vec(
+        encoded, NA_character_, NA_character_, opts$case_handling
+      )$host
+      if (!is.null(opts$host_component)) {
+        .check_host_component(
+          cased$host[moved], domain[moved], clean_cased$host[moved],
+          final_host[moved], is_ip_host[moved], opts
+        )
       }
     }
   }
@@ -3006,6 +3012,16 @@ safe_parse_urls <- function(url,
     a$raw_scheme, a$raw_port, opts$url_standard
   )
   if (.is_whatwg(opts$url_standard)) {
+    # WHATWG path state (#4). Only the record needs this pass: clean_cased
+    # keeps the readable spelling, "encode" already ran in Phase 3 and
+    # "decode" explicitly requests display. Opaque paths already took the
+    # distinct C0-control set in the general parser.
+    if (opts$path_encoding == "keep") {
+      list_path <- if (general_acceptance) pk == "list" else TRUE
+      cased$path[list_path] <- .whatwg_path_percent_encode(
+        cased$path[list_path]
+      )
+    }
     query_output <- .whatwg_query_percent_encode(
       query_output, a$raw_scheme
     )
@@ -3057,8 +3073,22 @@ safe_parse_urls <- function(url,
     url_standard = opts$url_standard,
     # RUL-016: `strip_default` keys the default-port table off the parsed
     # scheme, not the cased/upgraded one the string is rendered with.
-    port_scheme = a$raw_scheme
+    port_scheme = a$raw_scheme,
+    strip_root = index_slash_eligible
   )
+  # Stage A maps empty and absent queries to NA. For a skipped query
+  # transform on the web route, recover an empty delimiter from the source.
+  # The general serializers below already have the query presence state.
+  if (general_acceptance) {
+    candidates <- which(!gp & skip & !is.na(clean_url) &
+                          is.na(a$raw_query) &
+                          .bytes_detect(original_url, "?", fixed = TRUE))
+    if (length(candidates)) {
+      lex <- .fsss_source_lex(original_url[candidates], opts$url_standard)
+      empty <- candidates[lex$query_kind == "empty"]
+      clean_url[empty] <- paste0(clean_url[empty], "?")
+    }
+  }
   # ADR 0012 Layer 4b-2 (RURL-qbnelzku): serializer dispatch. Under general the
   # posture-serialized clean_url REPLACES the special/host-present builder for
   # the general-routed rows -- WHATWG (opaque/list, null-vs-empty host, `/.`
@@ -3103,7 +3133,8 @@ safe_parse_urls <- function(url,
         query_kind = gen_b$query_kind[gp], port = gen_b$port[gp],
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp],
-        trailing_slash_handling = opts$trailing_slash_handling
+        # WHATWG routes only non-special schemes here (ADR 0012 D2).
+        trailing_slash_handling = "none"
       )
     } else {
       # `path_normalization` governs this path too (RURL-rwlrcvnh, owner
@@ -3133,14 +3164,23 @@ safe_parse_urls <- function(url,
         dotless[names_a_host] <- rfc_path[names_a_host]
         rfc_path <- dotless
       }
+      # Hostless HTTP(S) still follows query_handling. A bare "?" survives
+      # non-drop modes, but filtering out the last parameter removes it.
+      rfc_query <- gen_b$query[gp]
+      rfc_kind <- gen_b$query_kind[gp]
+      apply_query <- elig$semantic_transform_eligible[gp]
+      rfc_query[apply_query] <- clean_query[gp][apply_query]
+      removed <- !nzchar(rfc_query) &
+        (rfc_kind == "present" | opts$query_handling == "drop")
+      rfc_kind[apply_query & removed] <- "absent"
       clean_url[gp] <- .serialize_rfc_generic_vec(
         scheme = gp_scheme, host = gen_b$host[gp],
         host_kind = gen_b$host_kind[gp],
         authority_delimiter_present =
           gen_b$authority_delimiter_present[gp],
         path = rfc_path,
-        rfc_path_form = gen_b$rfc_path_form[gp], query = gen_b$query[gp],
-        query_kind = gen_b$query_kind[gp], port = gen_b$port[gp],
+        rfc_path_form = gen_b$rfc_path_form[gp], query = rfc_query,
+        query_kind = rfc_kind, port = gen_b$port[gp],
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp]
       )
@@ -3163,14 +3203,14 @@ safe_parse_urls <- function(url,
   }
 
   # Phase 12: the three independent verdict layers (R/verdicts.R), then the
-  # legacy `parse_status` as their projection pi. Uses the post-subdomain-trim
-  # host, exactly as the previous single-stage engine did. The layers are
+  # legacy parse_status as their projection pi. Use the parsed host even
+  # when cleaning strips it to an empty string. The layers are
   # carried out of Stage B on an attribute so `get_parse_verdicts()` reads the
   # SAME derivation the status came from; the public parse frame is untouched
   # (ADR 0006 -- companion helpers never widen it).
   verdicts <- .derive_verdict_layers_vec(
     web_ok = web_ok,
-    final_host = final_host,
+    final_host = a$final_host,
     is_ip_host = is_ip_host,
     tld = tld,
     domain = domain,
@@ -3329,11 +3369,6 @@ safe_parse_urls <- function(url,
   # Phase 5: IP host detection
   is_ip_host <- .detect_ip_host(raw_host)
 
-  # Phase 6: www prefix policy
-  final_host <- .apply_www_policy(
-    raw_host, www_handling, is_ip_host, engine, url_standard
-  )
-
   # Phase 7: registered-domain and TLD derivation. `domain`/`tld` follow
   # host_encoding (a rendering choice); the two fixed spellings (idna/unicode)
   # are also derived so the encoding-independent identity columns
@@ -3347,21 +3382,21 @@ safe_parse_urls <- function(url,
     host_encoding
   }
   domain_tld <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, domain_encoding, engine
+    raw_host, is_ip_host, tld_source, domain_encoding, engine
   )
   domain <- domain_tld$domain
   tld <- domain_tld$tld
   dt_ascii <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, "idna", engine
+    raw_host, is_ip_host, tld_source, "idna", engine
   )
   dt_unicode <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, "unicode", engine
+    raw_host, is_ip_host, tld_source, "unicode", engine
   )
 
-  # Phase 8: subdomain-level policy
-  final_host <- .apply_subdomain_policy(
-    final_host, domain, subdomain_levels_to_keep, is_ip_host, engine,
-    url_standard
+  # Phases 6 and 8 affect only the host used for clean_url.
+  final_host <- .clean_host_vec(
+    raw_host, domain, is_ip_host, www_handling, subdomain_levels_to_keep,
+    tld_source, engine, url_standard
   )
 
   # Phase 9: host encoding (idna / unicode)
@@ -3374,7 +3409,10 @@ safe_parse_urls <- function(url,
   cased <- .apply_case_policy(
     host_for_clean, path_final, raw$scheme, case_handling
   )
-  host_output <- cased$host
+  host_output <- .apply_case_policy(
+    .apply_host_encoding(raw_host, host_encoding, is_ip_host, url_standard),
+    NA_character_, NA_character_, case_handling
+  )$host
   scheme_output <- cased$scheme
   presented_scheme <- .apply_case_policy(
     NA_character_, NA_character_, final_scheme, case_handling
@@ -3395,13 +3433,13 @@ safe_parse_urls <- function(url,
 
   # Phase 11: clean URL reconstruction
   clean_url <- .build_clean_url(
-    presented_scheme, host_output, cased$path, trailing_slash_handling
+    presented_scheme, cased$host, cased$path, trailing_slash_handling
   )
 
   # Phase 12: parse-status assignment
   parse_status <- .derive_parse_status(
     parsed_web = parsed_web,
-    final_host = final_host,
+    final_host = raw_host,
     is_ip_host = is_ip_host,
     tld = tld,
     domain = domain,

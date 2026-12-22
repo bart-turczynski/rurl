@@ -13,7 +13,7 @@ get_path(
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   path_encoding = c("keep", "encode", "decode"),
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   path_normalisation = NULL
 )
@@ -25,15 +25,9 @@ get_path(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -93,29 +87,22 @@ only, after the parse removed the dot segments; \code{"none"} and
 the parse removed. Under \code{"rfc3986"} only \code{"dot_segments"} is accepted.
 \code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
 
-\item{path_encoding}{How to present the path percent-encoding in \code{clean_url}
-— the readable-vs-browser rendering choice (the path analog of
-\code{host_encoding}). Defaults to "keep". This is an orthogonal presentation
-knob: it is independent of \code{url_standard} and layers on top of any profile
-(e.g. \verb{url_standard = "whatwg", path_encoding = "encode"} emits the
-WHATWG-parsed path in browser form), exactly like \code{host_encoding}. Only
-"keep" preserves a profile's canonical identity path verbatim. "encode"
-only adds escapes, so every existing triplet, \code{/} and empty segment stays;
-"decode" is a display form that decodes only unreserved triplets (which
-RFC 3986 §6.2.2.2 makes equivalent) and well-formed UTF-8, so a reserved
-octet such as \verb{\%2F} stays encoded and never becomes a path-separating
-\code{/}, under every \code{url_standard}.
+\item{path_encoding}{How to present the path. All three values work
+with either standard. Under WHATWG, the default "keep" gives the
+percent-encoded path in \code{path} and \code{get_path()} while \code{clean_url} can
+keep readable text. For example, \verb{/école} becomes \verb{/\%C3\%A9cole} in
+the record and stays \verb{/école} in a cleaned HTTP URL. Opaque paths
+such as the payload of \verb{mailto:} keep their opaque path encoding.
 \itemize{
-\item{"keep": Leave the path percent-encoding untouched (the path is
-preserved as written in the URL, so \verb{\%2F} stays \verb{\%2F} rather than
-decoding into a path-separating \code{/}). Under \code{url_standard = "rfc3986"},
+\item{"keep": Preserve the standard's path spelling.
+Under \code{url_standard = "rfc3986"},
 the profile's RFC 3986
 §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 decoded, every other triplet stays encoded with uppercased hex, so
 \verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. Under
 \code{url_standard = "whatwg"}, existing percent-triplet
-spelling is preserved byte-for-byte. Use "encode" to additionally
-normalize which bytes are encoded.}
+spelling is preserved byte-for-byte. Use "encode" to escape
+readable text in the cleaned HTTP path too.}
 \item{"encode": The browser/percent-encoded rendering. Percent-encodes
 every octet the selected standard does not allow in a path and decodes
 nothing, so a readable non-ASCII path is emitted in its percent-encoded
@@ -156,20 +143,20 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+Under RFC 3986, eligible registered names such as the host in
+\verb{ftps://example.com/} can receive domain and TLD fields.
+With WHATWG and the default \code{scheme_policy = "infer"}, numeric
+inputs such as \code{tel:1234} can be read as a host and port. Use
+\code{scheme_policy = "require"} to parse these as telephone URLs.
+Once recognized, a non-special scheme with no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -207,11 +194,15 @@ govern \code{path_encoding} (an orthogonal path-presentation knob that layers
 on any profile), IDNA rendering, or query handling.}
 }
 \value{
-A character vector of URL paths.
+A character vector of URL paths. The default WHATWG path
+is percent-encoded. Existing escapes such as \verb{\%2f} keep their spelling.
 }
 \description{
 Extracts the path component of a URL.
 }
 \examples{
 get_path("http://example.com/some/path?query=1")
+school <- "https://example.com/\u00e9cole"
+get_path(school)
+get_clean_url(school)
 }

@@ -145,11 +145,11 @@ test_that("whatwg: no cased string starts with the mark", {
   }
   expect_identical(
     case_parse(paste0("file:", bom, "aB"), "whatwg", "upper")$path,
-    paste0("/", bom, "AB")
+    "/%EF%BB%BFAB"
   )
   expect_identical(
     case_parse(paste0("file:", bom, "aB"), "whatwg", "lower")$path,
-    paste0("/", bom, "ab")
+    "/%EF%BB%BFab"
   )
 })
 
@@ -215,7 +215,7 @@ test_that("subdomain trim: the U+200B twins and the negative controls", {
   for (an in names(arms)) {
     arm <- arms[[an]]
     sub_host <- function(u, k) {
-      arm_parse(u, arm, subdomain_levels_to_keep = k)$host
+      clean_url_host(arm_parse(u, arm, subdomain_levels_to_keep = k))
     }
     expect_identical(sub_host(paste0("http://", zwsp, "www.example.com/"), 0),
                      if (an == "whatwg") "www.example.com" else
@@ -308,8 +308,8 @@ test_that("rfc-syntax: a mark-led www host is a parse error", {
   expect_identical(
     rs(c("http://a.B.Example.com/", paste0("http://", bom, "a.B.Example.com/"),
          paste0("http://", bom, bom, "www.a.Example.com/"),
-         paste0("http://", zwsp, "www.a.B.Example.com/")), 5)$host,
-    c("a.B.example.com", NA, NA, NA)
+         paste0("http://", zwsp, "www.a.B.Example.com/")), 5)$clean_url,
+    c("http://a.B.example.com/", NA, NA, NA)
   )
 })
 
@@ -319,7 +319,7 @@ test_that("whatwg: the subdomain trim reads the mapped host", {
   # which no longer holds the mark, and the values are unchanged.
   for (arm in c("std", "profile")) {
     sub_host <- function(u, k) {
-      whatwg_parse(u, arm, subdomain_levels_to_keep = k)$host
+      clean_url_host(whatwg_parse(u, arm, subdomain_levels_to_keep = k))
     }
     for (k in c(0, 1)) {
       expect_identical(
@@ -364,8 +364,8 @@ test_that("rows the subdomain fix does not reach keep their values", {
          paste0("http://", bom, "a.B.Example.com/"),
          paste0("http://", bom, "Example.com/"))
   rs <- function(k) {
-    safe_parse_urls(u, profile = "rfc-syntax",
-                    subdomain_levels_to_keep = k)$host
+    clean_url_host(safe_parse_urls(u, profile = "rfc-syntax",
+                                   subdomain_levels_to_keep = k))
   }
   # RUL-030: under rfc-syntax every row with a raw non-ASCII code point (the
   # IDN rows, the twin and the marked rows) is a parse error (RFC 3986
@@ -399,8 +399,8 @@ test_that("rows the subdomain fix does not reach keep their values", {
       "www.a.example.com", "a.b.example.com", "example.com")
   )
   expect_identical(
-    safe_parse_urls(u, profile = "rfc-syntax",
-                    www_handling = "if_no_subdomain")$host,
+    clean_url_host(safe_parse_urls(u, profile = "rfc-syntax",
+                                   www_handling = "if_no_subdomain")),
     rfc_na_rows(u, c(
       "www.example.com", "www.Example.com", "www.a.B.Example.com",
       "a.B.Example.com", "www.com", "www.example.com", "www.m\u00fcnchen.de",
@@ -419,7 +419,7 @@ test_that("if_no_subdomain: the U+200B twins and the negative controls", {
   for (an in names(arms)) {
     arm <- arms[[an]]
     www_host <- function(u) {
-      arm_parse(u, arm, www_handling = "if_no_subdomain")$host
+      clean_url_host(arm_parse(u, arm, www_handling = "if_no_subdomain"))
     }
     expect_identical(
       www_host(paste0("http://", zwsp, "www.com/")),

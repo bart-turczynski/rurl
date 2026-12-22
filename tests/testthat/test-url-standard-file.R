@@ -450,15 +450,15 @@ test_that("WHATWG file parser rejects forbidden decoded file hosts", {
   expect_true(is.na(get_clean_url("file://%43%3A", url_standard = "whatwg")))
 })
 
-test_that("hostless invalid file: rows never emit a clean URL", {
+test_that("web policy suppresses clean URLs for invalid file: rows", {
   # RURL-hnddjptl. `clean_url` renders a hostless row as `scheme://` + path,
   # so a path not beginning with "/" lands in the authority position:
   # "file:C:/W" emitted "file://C:/W" (authority "C:" -- an SMB fetch on
   # Windows), "file:etc/passwd" -> "file://etc/passwd", "file:." -> "file://.".
-  # All three are parse errors, so there is no canonical spelling to emit.
-  # They are errors under `rfc3986`, which has no file state.
+  # Only the web policy enforces this file-specific restriction.
   offenders <- c("file:C:/W", "file:etc/passwd", "file:.")
-  parsed <- safe_parse_urls(offenders, url_standard = "rfc3986")
+  parsed <- safe_parse_urls(offenders, url_standard = "rfc3986",
+                            scheme_acceptance = "web")
   expect_identical(parsed$parse_status, rep("error", length(offenders)))
   # An error row has no canonical spelling to emit. This also covers the
   # RFC-normalized empty-path edge: "file:." must not become "file://".
@@ -504,7 +504,9 @@ test_that("a colon before any slash in a host-less file: path", {
   expect_identical(safe_parse_urls(u)$clean_url, want)
   # Negative control: `rfc3986` has no file state, and still refuses these
   # rows on the web route.
-  parsed <- suppressWarnings(safe_parse_urls(u, url_standard = "rfc3986"))
+  parsed <- suppressWarnings(safe_parse_urls(
+    u, url_standard = "rfc3986", scheme_acceptance = "web"
+  ))
   expect_identical(parsed$parse_status, rep("error", length(u)))
   expect_true(all(is.na(parsed$clean_url)))
   expect_identical(parsed$path, c("C:/x", "C:x", "a:/x", "ab:cd", "1:2"))

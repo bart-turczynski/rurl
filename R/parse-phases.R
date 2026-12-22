@@ -1920,7 +1920,8 @@
                                 index_page_handling,
                                 trailing_slash_handling,
                                 path_identity = "none",
-                                collapse_after_dots = FALSE) {
+                                collapse_after_dots = FALSE,
+                                index_slash_eligible = TRUE) {
   path_work <- raw_path
 
   # Two ORTHOGONAL axes (ADR 0011), applied as independent, composing steps:
@@ -2017,7 +2018,7 @@
 
   # Index/default page stripping (only where such a trailing segment appears).
   if (index_page_handling == "strip") {
-    mask <- !is.na(path_work) & nzchar(path_work) &
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
       .bytes_detect(path_work, .INDEX_PAGE_TAIL)
     if (any(mask)) {
       path_work[mask] <- vapply(
@@ -2031,14 +2032,14 @@
   # starts its input while stri_length() counts it (see .starts_with_bom()),
   # so `\ufeff/a/` lost the mark and kept the slash, `/a/` (RURL-zxnxczsw).
   if (trailing_slash_handling == "strip") {
-    mask <- !is.na(path_work) & nzchar(path_work) & path_work != "/" &
-      endsWith(path_work, "/")
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
+      path_work != "/" & endsWith(path_work, "/")
     path_work[mask] <- .bytes_cut(
       path_work[mask], 1L, .byte_length(path_work[mask]) - 1L
     )
   } else if (trailing_slash_handling == "keep") {
-    mask <- !is.na(path_work) & nzchar(path_work) & path_work != "/" &
-      !endsWith(path_work, "/")
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
+      path_work != "/" & !endsWith(path_work, "/")
     path_work[mask] <- paste0(path_work[mask], "/")
   }
 
@@ -2665,6 +2666,26 @@
   cut <- !is.na(stop)
   rest[cut] <- .bytes_cut(rest[cut], 1L, stop[cut] - 1L)
   rest
+}
+
+# Both engines apply www first. Trimming tests for a registrable domain
+# on that intermediate host, which may have lost or gained one (www.com).
+# Keep that lookup local to the projection and off the default path.
+.clean_host_vec <- function(host, domain, is_ip_host, www_handling,
+                            subdomain_levels_to_keep, tld_source, engine,
+                            url_standard) {
+  clean <- .apply_www_policy_vec(
+    host, www_handling, is_ip_host, engine, url_standard
+  )
+  if (!is.null(subdomain_levels_to_keep) && www_handling != "none") {
+    changed <- which(clean != host)
+    domain[changed] <- .derive_domain_tld_vec(
+      clean[changed], is_ip_host[changed], tld_source, "idna", engine
+    )$domain
+  }
+  .apply_subdomain_policy_vec(
+    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard
+  )
 }
 
 # Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts.
@@ -3358,7 +3379,8 @@
                                  trailing_slash_handling, query = NULL,
                                  port = NULL, port_handling = "exclude",
                                  url_standard = "whatwg",
-                                 port_scheme = scheme_output) {
+                                 port_scheme = scheme_output,
+                                 strip_root = TRUE) {
   n <- length(host_output)
   clean_url <- rep(NA_character_, n)
   has_host <- !is.na(host_output) & host_output != ""
@@ -3382,7 +3404,7 @@
   # and a dots-only host with a non-empty path ("http://./x/") still strips.
   dots_only_host <- has_host & grepl("^\\.+$", host_output)
   if (trailing_slash_handling == "strip") {
-    path_part[path_part == "/" & !dots_only_host] <- ""
+    path_part[strip_root & path_part == "/" & !dots_only_host] <- ""
   }
   host_part <- ifelse(has_host, host_output, "")
 
@@ -4040,8 +4062,7 @@
 # ADR 0012 D5 (RURL-qbnelzku): a general-routed opaque / non-special-authority
 # row is `ok` and EXEMPT from the reg-name host_has_dot / tld / domain cascade
 # -- an opaque or arbitrary-scheme host has no PSL domain, so it must NOT
-# become warning-no-tld. Empty under "web" (no general row exists there), so
-# this is a pure no-op for the default posture.
+# become warning-no-tld. This exemption is empty under web admission.
 .derive_parse_status_vec <- function(web_ok, final_host, is_ip_host, tld,
                                      domain, protocol_handling, final_scheme,
                                      looks_like_protocol,

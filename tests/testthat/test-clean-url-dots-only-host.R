@@ -134,12 +134,11 @@ test_that("RUL-005 signature: host, status, serialize_url, get_url_key hold", {
   )
 })
 
-# --- the non-special sibling builder mirrors the guard ----------------------
+# --- non-special schemes retain all root separators ----------------------
 #
 # Under `scheme_acceptance = "general"` a non-special scheme is rendered by the
-# WHATWG posture serializer (`.serialize_whatwg_vec`), which carries its own
-# lone-"/" strip. It can receive a dots-only opaque host ("foo://./"), so it
-# mirrors the exception. The RFC generic serializer never strips.
+# WHATWG posture serializer. ADR 0012 D2 rules out slash stripping even for
+# a non-special host with a final dot. The RFC generic serializer never strips.
 
 test_that("RUL-005: the non-special WHATWG serializer keeps the separator", {
   y <- c("foo://./", "foo://../", "foo://a./")
@@ -148,7 +147,7 @@ test_that("RUL-005: the non-special WHATWG serializer keeps the separator", {
       y, url_standard = "whatwg", scheme_acceptance = "general",
       scheme_policy = "require", trailing_slash_handling = "strip"
     ),
-    c("foo://./", "foo://../", "foo://a.")
+    y
   )
   expect_identical(
     get_clean_url(

@@ -288,7 +288,7 @@ test_that("the public API keeps its values over the moved chains", {
   w <- safe_parse_urls(url, url_standard = "whatwg")
   expect_same_bytes(w$clean_url, c(
     "http://xn--9ca4731b.com/p/q", "http://h.example.com/p\u3002q",
-    "http://example.com/p", "file://host/\u00e9", "file:///C:/x",
+    "http://example.com/p", "file://host/\u00e9?q", "file:///C:/x",
     "http://[1:0:0:2::3]/", "http://[::7f00:1]/", "http://example.com/p\u00e9",
     NA, NA, "http://example.com/caf\ufffd", NA
   ))
@@ -299,8 +299,8 @@ test_that("the public API keeps its values over the moved chains", {
   # The default is whatwg (ADR 0020).
   expect_identical(safe_parse_urls(url), w)
   expect_same_bytes(w$path, c(
-    "/p/q", "/p\u3002q", "/p", "/\u00e9", "/C:/x", "/", "/", "/p\u00e9", NA,
-    NA, "/caf\ufffd", NA
+    "/p/q", "/p%E3%80%82q", "/p", "/%C3%A9", "/C:/x", "/", "/", "/p%C3%A9",
+    NA, NA, "/caf%EF%BF%BD", NA
   ))
   r <- safe_parse_urls(off_u(c(
     "http:example.com/\u00e9?q#f", "https:a.example.com", "http:example.com/p"
@@ -316,17 +316,18 @@ test_that("the public API keeps its values over the moved chains", {
   # Under the default whatwg, UTS-46 maps the leading U+FEFF away first, and
   # the default host_encoding = "keep" gives the ASCII host the host parser
   # records (RUL-034).
-  expect_same_bytes(safe_parse_urls(hosts, www_handling = "keep")$host, c(
+  projected <- function(...) clean_url_host(safe_parse_urls(hosts, ...))
+  expect_same_bytes(projected(www_handling = "keep"), c(
     "www.example.com", "www.xn--9ca4731b.com", "www.a.b.example.com",
     "www.example.com"
   ))
   expect_same_bytes(
-    safe_parse_urls(hosts, www_handling = "if_no_subdomain")$host,
+    projected(www_handling = "if_no_subdomain"),
     c("www.example.com", "www.xn--9ca4731b.com", "a.b.example.com",
       "www.example.com")
   )
   expect_same_bytes(
-    safe_parse_urls(hosts, subdomain_levels_to_keep = 0)$host,
+    projected(subdomain_levels_to_keep = 0),
     c("example.com", "www.xn--9ca4731b.com", "example.com",
       "www.example.com")
   )

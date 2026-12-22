@@ -241,6 +241,11 @@
   out
 }
 
+# Stage B and query_param_summary() both read the parsed, lowercase scheme.
+.query_transform_eligible <- function(scheme) {
+  scheme %in% c("http", "https")
+}
+
 # --- Stage-B eligibility matrix (ADR 0012 D2 / Layer 3c, RURL-jqlnnaiw) ------
 #
 # Per-row eligibility masks that gate the Stage-B semantic-transform pipeline
@@ -252,14 +257,8 @@
 # punycode/domain
 # helpers (ADR 0002).
 #
-# CRITICAL BYTE-IDENTITY DESIGN: the ENTIRE restriction is gated on
-# `scheme_acceptance == "general"`. Under any other value (notably "web", the
-# only publicly reachable value and the default), ALL masks are TRUE -- the
-# previously supported web schemes (http/https/ftp/ftps/file) are GRANDFATHERED
-# and keep exactly today's Stage-B behavior (D2: "without changing existing
-# direct-selector results for the previously supported schemes"). This mirrors
-# L2's reject decoupling (`if (scheme_acceptance == "web")`, parse-phases.R):
-# byte-identity for web is BY CONSTRUCTION, not by hoping masks come out TRUE.
+# Explicit web acceptance keeps the historical Stage-B transforms. All
+# masks are TRUE there, even for schemes that general admission restricts.
 #
 # Returns a list of three masks, each length-n:
 #   - path_eligible: hierarchical/path transforms (dot-segment normalization,
@@ -267,13 +266,12 @@
 #     path transforms": never applied to a WHATWG opaque path; TRUE for list
 #     paths.
 #   - host_transform_eligible: host presentation (host_encoding IDNA/unicode),
-#     subdomain trimming, and the host case fold. D2 rows "Host presentation
-#     (host_encoding)" + "DNS/PSL derivation": a WHATWG *domain* host only. A
-#     domain host arises only under a special scheme; opaque hosts (non-special
-#     scheme), IP literals, and empty/absent hosts are NOT domain hosts.
+#     and the host case fold. D2 rows "Host presentation
+#     (host_encoding)" + "DNS/PSL derivation": a WHATWG domain host or
+#     an RFC registered name under a built-in web scheme.
 #   - semantic_transform_eligible: automatic semantic transforms beyond the
-#     standard (query filter/sort here; www/subdomain/scheme-force are Stage A
-#     or covered by the host mask). D2 row "Automatic semantic transforms":
+#     standard (query filter/sort and www/subdomain cleaning, which also
+#     requires an eligible host). D2 row "Automatic semantic transforms":
 #     HTTP(S) only (ftp/file are special but not HTTP(S)). This FALSE case is
 #     the `transform-skipped-ineligible-scheme` signal L5 will surface.
 .stage_b_eligibility <- function(scheme_acceptance, scheme, url_standard,
@@ -286,8 +284,7 @@
   host_kind <- rep_len(host_kind, n)
   is_ip_host <- rep_len(is_ip_host, n)
 
-  # Grandfather clause: any non-"general" acceptance (incl. "web", the default
-  # and only publicly reachable value) imposes NO restriction. All masks TRUE.
+  # The web policy imposes no Stage-B restrictions.
   if (!identical(scheme_acceptance, "general")) {
     all_true <- rep(TRUE, n)
     return(list(
@@ -297,26 +294,22 @@
     ))
   }
 
-  # url_standard is part of the classifier signature (D2 keys eligibility off
-  # the selected posture); the D2 rows implemented below are posture-agnostic in
-  # `general` today, so it is accepted for forward-compatibility and to keep
-  # the signature stable for L4b/L5. `force` documents the deliberate non-use.
-  force(url_standard)
-
   scheme_lc <- .ascii_tolower(scheme)
-  is_special <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
-  is_http <- !is.na(scheme_lc) & scheme_lc %in% c("http", "https")
+  dns_schemes <- if (.is_whatwg(url_standard)) {
+    .WHATWG_SPECIAL_SCHEMES
+  } else {
+    .SUPPORTED_SCHEMES
+  }
   ip <- !is.na(is_ip_host) & is_ip_host
 
   # D2 "Hierarchical path transforms": eligible for list paths, never for a
   # WHATWG opaque path.
   path_eligible <- path_kind != "opaque"
   # D2 "Automatic semantic transforms": HTTP(S) only.
-  semantic_transform_eligible <- is_http
-  # D2 "Host presentation" + "DNS/PSL derivation": a WHATWG domain host only --
-  # present, non-IP host under a special scheme. Opaque hosts, IP literals, and
-  # empty/absent hosts are ineligible.
-  host_transform_eligible <- is_special & host_kind == "present" & !ip
+  semantic_transform_eligible <- .query_transform_eligible(scheme_lc)
+  # RFC FTPS has a DNS host, whereas WHATWG treats it as opaque.
+  host_transform_eligible <- scheme_lc %in% dns_schemes &
+    host_kind == "present" & !ip
 
   list(
     path_eligible = path_eligible,
@@ -1417,12 +1410,8 @@
 # (the cache stores only `.spu_stage_a_fields`; these functions are pure and
 # re-run cheaply in Stage B for the routed rows only).
 #
-# CRITICAL BYTE-IDENTITY DESIGN: both are a pure no-op unless
-# `scheme_acceptance == "general"`. Under any other value (notably "web", the
-# default and, until this unit, the only publicly reachable value) the mask is
-# all-FALSE and the parse returns empty/NA columns, so the `general_route`
-# masks in Stage A/B are EMPTY, web-route vectors are bit-identical, and no
-# new behavior runs. Byte-identity for web is BY CONSTRUCTION.
+# General admission enables the additional scheme routes. The web policy
+# retains its own restrictions on supported schemes.
 #
 # ROUTING RULE (posture-keyed). A row is general-routed iff it is scheme-bearing
 # (`^scheme:`), is NOT a host:port form (`example.com:8080`, which Phase 1

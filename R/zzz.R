@@ -88,7 +88,7 @@ names(.CACHE_CONFIG_FIELDS) <- vapply(
   # environment in place rather than rebinding the (locked) namespace binding,
   # mirroring how the cache environments above are populated by reference. The
   # full_parse cache is bounded by default (.FULL_PARSE_MAX_DEFAULT unique url x
-  # core-option combos, i.e. protocol/scheme handling, www_handling, and
+  # core-option combos, i.e. protocol/scheme handling and
   # tld_source) so parsing millions of unique URLs cannot grow it without limit;
   # override with rurl_cache_config(max_full_parse = ...).
   assign("full_parse_max", .FULL_PARSE_MAX_DEFAULT, envir = .rurl_config)
@@ -396,7 +396,7 @@ rurl_cache_info <- function() {
 #' working-set size — once the bound is hit the cache empties completely and
 #' rebuilds from scratch. The default bound is \code{100000} unique url ×
 #' core-option combinations (the cache stores the option-independent parse core,
-#' keyed by url, protocol/scheme handling, \code{www_handling}, and
+#' keyed by url, protocol/scheme handling and
 #' \code{tld_source}; set \code{max_full_parse = Inf} for the historical
 #' unbounded behavior). The
 #' \code{puny_encode} and \code{puny_decode} caches are unbounded by design

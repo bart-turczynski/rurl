@@ -13,7 +13,7 @@ get_host(
   case_handling = c("lower", "keep", "upper", "lower_host"),
   host_encoding = c("keep", "idna", "unicode"),
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   engine = NULL
 )
@@ -25,15 +25,9 @@ get_host(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -53,7 +47,12 @@ kept.}
 }}
 
 \item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in the host. Defaults to "none".
+and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
+With \code{scheme_acceptance = "general"}, only HTTP(S) hosts receive
+www and subdomain cleaning. The parsed host, domain, TLD and status
+always describe the input.
+\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
+cleaning would change the component they return for any input.
 \itemize{
 \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 untouched.}
@@ -75,7 +74,7 @@ Subdomain trimming depends on which section is consulted, so pass
 \code{source = "icann"} to exclude private suffixes (e.g. github.io).}
 
 \item{subdomain_levels_to_keep}{An integer or NULL. Determines how many
-levels of subdomains are kept,
+levels of subdomains are kept in \code{clean_url} only,
 in addition to any 'www.' prefix handled by \code{www_handling}.
 \itemize{
 \item{\code{NULL}: (Default) No specific subdomain stripping is performed
@@ -141,20 +140,20 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+Under RFC 3986, eligible registered names such as the host in
+\verb{ftps://example.com/} can receive domain and TLD fields.
+With WHATWG and the default \code{scheme_policy = "infer"}, numeric
+inputs such as \code{tel:1234} can be read as a host and port. Use
+\code{scheme_policy = "require"} to parse these as telephone URLs.
+Once recognized, a non-special scheme with no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -202,7 +201,7 @@ load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
 serialize across R sessions or parallel workers — build it in the process
 that uses it; never cache it to disk or send it to a worker (rebuild one
 per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the subdomain-trimmed host / \code{clean_url}) depend on it.}
+and the host in \code{clean_url}) depend on it.}
 }
 \value{
 A character vector of URL hosts.
@@ -219,26 +218,8 @@ recipient's domain with \code{\link{get_mailto_recipients}}.
 }
 \examples{
 get_host("http://sub.example.com:8080")
-get_host(
-  "http://www.two.one.example.com",
-  subdomain_levels_to_keep = 1
-) # Result: "www.one.example.com"
-get_host(
-  "http://www.two.one.example.com",
-  www_handling = "strip",
-  subdomain_levels_to_keep = 1
-) # Result: "one.example.com"
-get_host(
-  "http://www.two.one.example.com",
-  www_handling = "keep",
-  subdomain_levels_to_keep = 1
-) # Result: "www.one.example.com"
-get_host(
-  "http://three.two.one.example.com",
-  subdomain_levels_to_keep = 0
-) # Result: "example.com"
-get_host(
-  "http://www.three.two.one.example.com",
-  subdomain_levels_to_keep = 0
-) # Result: "www.example.com"
+u <- "http://www.two.one.example.com/"
+get_host(u) # "www.two.one.example.com"
+get_clean_url(u, www_handling = "strip", subdomain_levels_to_keep = 1)
+# "http://one.example.com/"
 }

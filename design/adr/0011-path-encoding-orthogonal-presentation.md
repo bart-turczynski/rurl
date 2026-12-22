@@ -1,6 +1,6 @@
 # ADR 0011: `path_encoding` is an orthogonal presentation axis, not a governed knob
 
-- **Status:** Accepted; superseded in part by ADR-0020 (the `encode` byte-compat clause)
+- **Status:** Accepted with amendments under ADR 0020 (`encode` compatibility and WHATWG `keep` in #4)
 - **Date:** 2026-07-08
 - **Tracking:** RURL-sjnqhwtl (parent RURL-osrjtiwk, the HERO paper). Sibling:
   RURL-ndrgrwcz (Scope A — shipped the public `keep`/`encode`/`decode` knob).
@@ -138,3 +138,17 @@ triplet for an unreserved octet (RFC 3986 §6.2.2.2) and a run of triplets that
 forms well-formed non-ASCII UTF-8. Every other ASCII triplet, `%2F`, `%25` and
 the rest of the reserved set included, stays as written (§2.2).
 The string form of `get_query(decode = TRUE)` follows the same rule since RURL-utkkuuaz.
+
+## Amendment for #4 — WHATWG record and presentation
+
+The owner approved option (a) on 2026-11-19. Under WHATWG, `keep` means
+the spelling in the URL record for `path` and `get_path()`. This supersedes
+the promise that the readable input spelling survives there. The path
+state percent-encodes list paths using the path percent-encode set, so
+`/école/%2f` becomes `/%C3%A9cole/%2f`. The opaque path state still uses
+the C0 control percent-encode set and its own trailing-space rule.
+
+`clean_url` retains its existing presentation under ADR 0017. A cleaned
+HTTP path can still show `/école/%2f`. Explicit `encode` and `decode` keep
+their meanings and remain independent of profile selection. RFC 3986,
+standard serialization and URL keys are unchanged.

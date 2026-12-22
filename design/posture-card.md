@@ -17,8 +17,9 @@ tree, the tree wins and this card is the file to fix.
 2. **Which acceptance?** `scheme_policy`: `"infer"` (omnibox affordance, the
    2.x default) vs `"require"` (what both standards' parsers actually do; the
    3.0 default, [ADR 0010](adr/0010-scheme-policy-acceptance-axis.md)).
-   `scheme_acceptance`: `"web"` (five-scheme allowlist, ADR 0004) vs
-   `"general"` (any scheme token; `url_standard` decides the interpretation).
+   `scheme_acceptance` defaults to `"general"` (any valid scheme token).
+   `"web"` restricts admission to five schemes, as does the `seo` profile
+   (ADR 0012, 4.0 amendment).
 3. **Which substrate?** A conformance claim is made on `serialize_url()`.
    Identity is made on `safe_parse_urls()` components or `get_url_key()`.
    **`clean_url` is never a conformance oracle** — it is a lossy policy
@@ -45,7 +46,7 @@ prints exactly what a profile bundles.
   `get_mailto_recipients`, which defaults to `"rfc3986"`. `NULL` means
   `"whatwg"` everywhere, so `get_mailto_recipients(x, url_standard = NULL)`
   is not `get_mailto_recipients(x)`. The other dials keep their own defaults
-  (`scheme_policy = "infer"`, `scheme_acceptance = "web"`), so the bare
+  (`scheme_policy = "infer"`, `scheme_acceptance = "general"`), so the bare
   default is not the WHATWG recipe above. Name the posture even when it
   equals the default.
 - **The axis is spelled two ways.** `serialize_url()` and `url_key_policy()`

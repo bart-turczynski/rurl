@@ -311,16 +311,17 @@ test_that("port diagnostics cover https/ftp defaults and ftps (no default)", {
     ),
     "explicit-default-port"
   )
+  # General admission also reports the skipped non-HTTP transforms.
   expect_identical(
     get_url_diagnostics("ftp://example.com:21/path", url_standard = "whatwg"),
-    "explicit-default-port"
+    c("explicit-default-port", "transform-skipped-ineligible-scheme")
   )
   # ftps has no WHATWG default -- any explicit port is "non-default".
   expect_identical(
     get_url_diagnostics(
       "ftps://example.com:990/path", url_standard = "whatwg"
     ),
-    "non-default-port"
+    c("non-default-port", "transform-skipped-ineligible-scheme")
   )
 })
 

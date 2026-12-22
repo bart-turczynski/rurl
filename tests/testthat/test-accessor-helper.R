@@ -10,9 +10,9 @@ test_that(".extract_from_urls pulls a single field and returns unnamed", {
 })
 
 test_that(".extract_from_urls returns null_value for unparseable URLs", {
-  expect_true(is.na(rurl:::.extract_from_urls("mailto:a@b.com", "host")))
+  expect_true(is.na(rurl:::.extract_from_urls("not a url", "host")))
   expect_equal(
-    rurl:::.extract_from_urls("mailto:a@b.com", "parse_status",
+    rurl:::.extract_from_urls("not a url", "parse_status",
       null_value = "error"
     ),
     "error"

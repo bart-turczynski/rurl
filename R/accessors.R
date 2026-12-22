@@ -49,13 +49,14 @@
                                decode_plus = FALSE,
                                port_handling = "exclude",
                                scheme_policy = "infer",
-                               scheme_acceptance = "web",
+                               scheme_acceptance = "general",
                                url_standard = "whatwg",
                                fixup_posture = "none",
                                engine = NULL,
                                profile_authorized = NULL,
                                credential_handling = "strip",
-                               clean_only = NULL) {
+                               clean_only = NULL,
+                               include_www = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -96,6 +97,12 @@
     credential_handling = credential_handling,
     clean_only = clean_only
   )
+  if (!is.null(field) && field %in% c("host", "domain")) {
+    opts$host_component <- field
+  } else if (!is.null(include_www)) {
+    opts$host_component <- "subdomain"
+    opts$include_www <- include_www
+  }
   cols <- ._parse_urls_cached(url, opts)
 
   if (is.null(field)) {
@@ -147,7 +154,7 @@ get_parse_status <- function(url,
                              subdomain_levels_to_keep = NULL,
                              source = c("all", "private", "icann"),
                              scheme_policy = c("infer", "require"),
-                             scheme_acceptance = c("web", "general"),
+                             scheme_acceptance = c("general", "web"),
                              url_standard = "whatwg") {
   source <- match.arg(source)
   url_standard <- .validate_url_standard(url_standard)
@@ -183,8 +190,10 @@ get_parse_status <- function(url,
 #' \code{credential_handling = "reject"} to get \code{NA} for such a row
 #' instead (RFC 3986 sections 3.2.1, 7.5 and 7.6; ADR 0017 row 12).
 #'
-#' The query string is dropped by default (\code{query_handling = "drop"}), so
-#' the historical scheme/host/path output is byte-identical. Pass
+#' HTTP(S) queries are dropped by default (\code{query_handling = "drop"}).
+#' Other schemes retain their queries under general admission. Explicit
+#' \code{scheme_acceptance = "web"} applies query handling across its
+#' five schemes. For URLs subject to query handling, pass
 #' \code{query_handling = "keep"}, \code{"filter"}, or \code{"allow"} (with the
 #' companion \code{params_*} / \code{sort_params} / \code{empty_param_handling}
 #' / \code{decode_plus} arguments) to retain a shaped query on the cleaned URL;
@@ -200,8 +209,8 @@ get_parse_status <- function(url,
 #'
 #' A cleaned URL is an SEO and deduplication product, not an identity function
 #' and not a standard's serialization. It is deliberately \emph{lossy}: the
-#' fragment and userinfo are always dropped, the query is dropped by default,
-#' and the cleaning policies (\code{www_handling},
+#' fragment and userinfo are always dropped, HTTP(S) queries are dropped
+#' by default, and the cleaning policies (\code{www_handling},
 #' \code{trailing_slash_handling}, \code{index_page_handling}, subdomain
 #' trimming, \code{port_handling}) exist precisely to collapse URLs that differ.
 #' Distinct URLs therefore map to the same cleaned string, so this is never an
@@ -351,7 +360,7 @@ get_clean_url <- function(url,
                             "exclude", "keep", "strip_default", "strip_all"
                           ),
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general"),
+                          scheme_acceptance = c("general", "web"),
                           url_standard = "whatwg",
                           engine = NULL,
                           profile = NULL,
@@ -499,10 +508,48 @@ get_clean_url <- function(url,
   do.call(.extract_from_urls, extract_args)
 }
 
+# A changed host need not change its registered domain or the labels
+# get_subdomain() returns. Compare only the requested component (RUL-033).
+.check_host_component <- function(host, domain, clean_host, policy_host,
+                                  is_ip_host, opts) {
+  component <- opts$host_component
+  if (component == "host") {
+    changed <- !identical(host, clean_host)
+  } else {
+    encoding <- opts$host_encoding
+    if (encoding == "keep" && .is_whatwg(opts$url_standard)) {
+      encoding <- "idna"
+    }
+    clean_domain <- .derive_domain_tld_vec(
+      policy_host, is_ip_host, opts$tld_source, encoding, opts$engine
+    )$domain
+    if (component == "domain") {
+      changed <- !identical(domain, clean_domain)
+    } else {
+      changed <- !identical(
+        .subdomain_labels_vec(host, domain, is_ip_host, opts$include_www),
+        .subdomain_labels_vec(clean_host, clean_domain, is_ip_host,
+                              opts$include_www)
+      )
+    }
+  }
+  if (changed) {
+    options <- c(
+      if (opts$www_handling != "none") "www_handling",
+      if (!is.null(opts$subdomain_levels_to_keep)) "subdomain_levels_to_keep"
+    )
+    stop(paste(options, collapse = " and "), " would change the ", component,
+         " returned by get_", component, "(). Use get_clean_url() instead.",
+         call. = FALSE)
+  }
+}
+
 #' Get domain names
 #'
 #' Extracts the registered domain name from a URL (e.g., "example.com").
-#' Relies on the Public Suffix List.
+#' Relies on the Public Suffix List. Stripping `www.` usually leaves the
+#' domain unchanged, but `www.com` would lose its registered domain, so
+#' `get_domain("https://www.com/", www_handling = "strip")` would error.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -518,7 +565,7 @@ get_domain <- function(url,
                        source = c("all", "private", "icann"),
                        host_encoding = c("keep", "idna", "unicode"),
                        scheme_policy = c("infer", "require"),
-                       scheme_acceptance = c("web", "general"),
+                       scheme_acceptance = c("general", "web"),
                        url_standard = "whatwg",
                        engine = NULL) {
   source <- match.arg(source)
@@ -552,11 +599,10 @@ get_domain <- function(url,
 #' @inheritParams safe_parse_url
 #' @return A character vector of URL schemes.
 #' @details
-#' By default (\code{scheme_acceptance = "web"}) only rurl's web-scheme
-#' allowlist parses, so an opaque scheme such as \code{mailto:} or \code{tel:}
-#' yields \code{NA}. Pass \code{scheme_acceptance = "general"} (which requires
-#' an explicit \code{url_standard}) to run the general parser, under which those
-#' schemes resolve and their scheme string is returned.
+#' By default, \code{get_scheme()} returns the parsed scheme even for
+#' opaque paths such as \code{mailto:jane@example.com}. With
+#' \code{scheme_acceptance = "web"}, schemes outside the web allowlist
+#' yield \code{NA}.
 #'
 #' The result is always the parsed scheme. \code{protocol_handling} only
 #' changes how \code{clean_url} presents the scheme, so it no longer moves
@@ -565,14 +611,12 @@ get_domain <- function(url,
 #' @export
 #' @examples
 #' get_scheme("https://example.com")
-#' get_scheme(
-#'   "mailto:jane@example.com",
-#'   url_standard = "rfc3986", scheme_acceptance = "general"
-#' )
+#' get_scheme("mailto:jane@example.com")
+#' get_scheme("mailto:jane@example.com", scheme_acceptance = "web")
 get_scheme <- function(url, protocol_handling = "keep",
                        scheme_relative_handling = "keep",
                        scheme_policy = c("infer", "require"),
-                       scheme_acceptance = c("web", "general"),
+                       scheme_acceptance = c("general", "web"),
                        url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   # Scheme is unaffected by www/subdomain/case handling, so "lower" is pinned
@@ -611,28 +655,10 @@ get_scheme <- function(url, protocol_handling = "keep",
 #' @export
 #' @examples
 #' get_host("http://sub.example.com:8080")
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "www.one.example.com"
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   www_handling = "strip",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "one.example.com"
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   www_handling = "keep",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "www.one.example.com"
-#' get_host(
-#'   "http://three.two.one.example.com",
-#'   subdomain_levels_to_keep = 0
-#' ) # Result: "example.com"
-#' get_host(
-#'   "http://www.three.two.one.example.com",
-#'   subdomain_levels_to_keep = 0
-#' ) # Result: "www.example.com"
+#' u <- "http://www.two.one.example.com/"
+#' get_host(u) # "www.two.one.example.com"
+#' get_clean_url(u, www_handling = "strip", subdomain_levels_to_keep = 1)
+#' # "http://one.example.com/"
 get_host <- function(url,
                      protocol_handling = "keep",
                      www_handling = "none",
@@ -643,7 +669,7 @@ get_host <- function(url,
                      ),
                      host_encoding = c("keep", "idna", "unicode"),
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg",
                      engine = NULL) {
   source <- match.arg(source)
@@ -699,10 +725,14 @@ get_host <- function(url,
 #' RFC 3986 section 6.2.3): `get_path("https://example.com/dir/",
 #' trailing_slash_handling = "strip")` is `"/dir/"`. Use `get_clean_url()` for
 #' the path with a trailing slash or index page removed.
-#' @return A character vector of URL paths.
+#' @return A character vector of URL paths. The default WHATWG path
+#' is percent-encoded. Existing escapes such as `%2f` keep their spelling.
 #' @export
 #' @examples
 #' get_path("http://example.com/some/path?query=1")
+#' school <- "https://example.com/\u00e9cole"
+#' get_path(school)
+#' get_clean_url(school)
 get_path <- function(
   url,
   protocol_handling = "keep",
@@ -712,7 +742,7 @@ get_path <- function(
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   path_encoding = c("keep", "encode", "decode"),
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   path_normalisation = NULL
 ) {
@@ -861,7 +891,7 @@ get_query <- function(url,
                       empty_param_handling = c("keep", "drop"),
                       decode_plus = FALSE,
                       scheme_policy = c("infer", "require"),
-                      scheme_acceptance = c("web", "general"),
+                      scheme_acceptance = c("general", "web"),
                       url_standard = "whatwg") {
   format <- match.arg(format)
   query_handling <- match.arg(query_handling)
@@ -1131,7 +1161,7 @@ get_query <- function(url,
 #' get_fragment("http://example.com/p#a\"b", url_standard = "whatwg")
 get_fragment <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .component_with_empty_presence(url, "fragment",
@@ -1165,7 +1195,7 @@ get_fragment <- function(url, protocol_handling = "keep",
 #' get_port("http://example.com:80/path", url_standard = "whatwg")
 get_port <- function(url, protocol_handling = "keep",
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "port",
@@ -1205,7 +1235,7 @@ get_port <- function(url, protocol_handling = "keep",
 #'   scheme_acceptance = "general", url_standard = "rfc3986") # NA: no authority
 get_user <- function(url, protocol_handling = "keep",
                      scheme_policy = c("infer", "require"),
-                     scheme_acceptance = c("web", "general"),
+                     scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "user",
@@ -1235,7 +1265,7 @@ get_user <- function(url, protocol_handling = "keep",
 #' get_password("http://u:p:q@example.com/", url_standard = "whatwg")
 get_password <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "password",
@@ -1259,7 +1289,7 @@ get_password <- function(url, protocol_handling = "keep",
 #' get_userinfo("ftp://user@ftp.example.com/file.txt")
 get_userinfo <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
-                         scheme_acceptance = c("web", "general"),
+                         scheme_acceptance = c("general", "web"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, NULL,
@@ -1348,7 +1378,9 @@ get_userinfo <- function(url, protocol_handling = "keep",
 
 #' Get URL subdomains
 #'
-#' Extracts the subdomain component of a URL.
+#' Extracts the subdomain component of a URL. The check for a change from
+#' `www_handling` accounts for `include_www`. Stripping a lone `www` is a
+#' no-op by default and an error when `include_www = TRUE`.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -1371,7 +1403,7 @@ get_subdomain <- function(url,
                           format = c("string", "labels"),
                           host_encoding = c("keep", "idna", "unicode"),
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general"),
+                          scheme_acceptance = c("general", "web"),
                           url_standard = "whatwg",
                           engine = NULL) {
   source <- match.arg(source)
@@ -1384,6 +1416,7 @@ get_subdomain <- function(url,
   # then vectorized label derivation. field = NULL hands the column list to the
   # transform, which returns the per-row label list.
   results <- .extract_from_urls(url, NULL,
+    include_www = include_www,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     transform = function(cols) {
@@ -1427,7 +1460,7 @@ get_subdomain <- function(url,
 get_tld <- function(url, source = c("all", "private", "icann"),
                     host_encoding = c("keep", "idna", "unicode"),
                     scheme_policy = c("infer", "require"),
-                    scheme_acceptance = c("web", "general"),
+                    scheme_acceptance = c("general", "web"),
                     url_standard = "whatwg",
                     engine = NULL) {
   source <- match.arg(source)
@@ -1487,7 +1520,7 @@ get_tld <- function(url, source = c("all", "private", "icann"),
 #' get_host_type("http://2130706433/", url_standard = "whatwg")
 get_host_type <- function(url, url_standard = "whatwg",
                           scheme_policy = c("infer", "require"),
-                          scheme_acceptance = c("web", "general")) {
+                          scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1566,7 +1599,7 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'
 #'   Two WHATWG-generic facts gate on the \emph{interpreting standard}, not the
 #'   acceptance axis, so they are reported whenever \code{url_standard =
-#'   "whatwg"} --- including the default \code{"web"} acceptance path (they are
+#'   "whatwg"} --- including explicit \code{"web"} acceptance path (they are
 #'   route-independent, string-level facts; RURL-sgjzbqzk):
 #'   \itemize{
 #'     \item \code{invalid-URL-unit} / \code{invalid-credentials} --- WHATWG
@@ -1574,12 +1607,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       or a non-URL code point, and credentials (userinfo) in a parsed
 #'       authority. Bounded detection.
 #'   }
-#'   The default combination (\code{"web"} acceptance with \code{url_standard =
-#'   NULL}) emits no diagnostics at all, so it is unaffected.
-#'
-#'   With \code{scheme_acceptance = "general"} (the general-parser posture) a
-#'   further set of selected facts is reported. These fire \emph{only} under
-#'   \code{"general"}; the default \code{"web"} acceptance never emits them:
+#'   The default \code{scheme_acceptance = "general"} also reports the
+#'   following facts. Explicit \code{"web"} suppresses them.
 #'   \itemize{
 #'     \item \code{transform-skipped-ineligible-scheme} --- the scheme is
 #'       non-HTTP(S) and so ineligible for the SEO/semantic Stage-B transforms.
@@ -1797,7 +1826,7 @@ get_host_type <- function(url, url_standard = "whatwg",
 #' )
 get_url_diagnostics <- function(url, url_standard = "whatwg",
                                 scheme_policy = c("infer", "require"),
-                                scheme_acceptance = c("web", "general")) {
+                                scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1822,8 +1851,7 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' URL's resolved scheme is a WHATWG \dQuote{special scheme} (\code{"special"}),
 #' one rurl supports but WHATWG does not treat specially (\code{"non-special"}),
 #' or absent/unparseable (\code{"missing-or-error"} -- an unsupported scheme, a
-#' scheme-relative URL under the default \code{scheme_relative_handling =
-#' "keep"}, or an input that failed to parse at all).
+#' network-path reference under RFC 3986, or an input that failed to parse).
 #'
 #' Unlike \code{\link{get_host_type}}, the classification itself does not vary
 #' between \code{"rfc3986"} and \code{"whatwg"} -- \dQuote{special scheme} is a
@@ -1832,12 +1860,9 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' resolved scheme this classification reads is itself produced by a
 #' profile-dependent parse.
 #'
-#' Within rurl's allowlist (\code{http}/\code{https}/\code{ftp}/\code{ftps}/
-#' \code{file}), \code{http}, \code{https}, \code{ftp}, and \code{file} are
-#' WHATWG special schemes; \code{ftps} (FTP-over-TLS, rurl's own addition) is
-#' not. This is metadata only -- it does not add \code{ws}/\code{wss} to
-#' rurl's allowed schemes and does not change what
-#' \code{\link{safe_parse_url}} accepts.
+#' The WHATWG special schemes are \code{http}, \code{https}, \code{ftp},
+#' \code{file}, \code{ws} and \code{wss}. The web allowlist excludes
+#' \code{ws} and \code{wss} and includes the non-special \code{ftps}.
 #'
 #' @param url A character vector of URLs.
 #' @param url_standard Standard profile under which each URL is parsed before
@@ -1855,24 +1880,20 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #'   classifies as \code{"missing-or-error"} rather than falling through to
 #'   \code{NA}.
 #' @details
-#' Under the default \code{scheme_acceptance = "web"} an opaque scheme such as
-#' \code{mailto:} is outside rurl's web allowlist and classifies as
-#' \code{"missing-or-error"}. Pass \code{scheme_acceptance = "general"} to run
-#' the general parser, under which such a scheme resolves and classifies as
-#' \code{"non-special"} (it is not a WHATWG special scheme).
+#' By default, \code{mailto:} classifies as \code{"non-special"}.
+#' With \code{scheme_acceptance = "web"} it is outside the allowlist and
+#' classifies as \code{"missing-or-error"}.
 #' @seealso \code{\link{get_host_type}}, \code{\link{get_scheme}}
 #' @export
 #' @examples
 #' get_scheme_class("http://example.com/", url_standard = "whatwg")
 #' get_scheme_class("ftps://example.com/", url_standard = "whatwg")
 #' get_scheme_class("//example.com/path", url_standard = "whatwg")
-#' get_scheme_class(
-#'   "mailto:jane@example.com",
-#'   url_standard = "rfc3986", scheme_acceptance = "general"
-#' )
+#' get_scheme_class("mailto:jane@example.com")
+#' get_scheme_class("mailto:jane@example.com", scheme_acceptance = "web")
 get_scheme_class <- function(url, url_standard = "whatwg",
                              scheme_policy = c("infer", "require"),
-                             scheme_acceptance = c("web", "general")) {
+                             scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1896,8 +1917,9 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #'
 #' Tabulates which query parameters appear across a vector of URLs and what
 #' values they take, with a `would_drop` column previewing what
-#' \code{query_handling = "filter"} would remove. Useful for auditing a URL set
-#' before choosing a cleaning policy: see the trackers before you strip them.
+#' \code{query_handling = "filter"} would remove. With the default general
+#' admission only HTTP(S) queries are filtered. A mixed group reports the
+#' preview for its first occurrence.
 #'
 #' Parameter names are grouped \emph{faithfully} (case-sensitively and by their
 #' decoded spelling), so `utm_source` and `UTM_SOURCE` are reported as separate
@@ -1951,7 +1973,11 @@ query_param_summary <- function(urls,
   # each into decoded ordered pairs. would_drop is a FILTER-mode preview: the
   # same ._select_params() the cleaner uses, so denylist u params_drop minus
   # params_keep, plus empty-dropping, all honoring params_case_sensitive.
-  raw <- .extract_from_urls(urls, "query", protocol_handling = "keep")
+  cols <- ._parse_urls_cached(urls, .parse_options())
+  raw <- cols$query
+  # The only parsed queries with a missing scheme are kept // references,
+  # which Stage B processes using the HTTP stand-in.
+  eligible <- is.na(cols$scheme) | .query_transform_eligible(cols$scheme)
 
   per_url <- lapply(seq_along(raw), function(i) {
     query <- raw[i]
@@ -1972,7 +1998,7 @@ query_param_summary <- function(urls,
     )
     list(
       url_idx = rep.int(i, length(dec_key)),
-      param = dec_key, value = dec_val, would_drop = !surv
+      param = dec_key, value = dec_val, would_drop = eligible[i] & !surv
     )
   })
   per_url <- per_url[!vapply(per_url, is.null, logical(1))]

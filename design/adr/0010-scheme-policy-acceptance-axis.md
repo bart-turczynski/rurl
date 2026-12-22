@@ -1,6 +1,6 @@
 # ADR 0010: `scheme_policy` — the input-acceptance axis for scheme-less input
 
-- **Status:** Accepted
+- **Status:** Accepted, amended for scheme-relative input (2026-12-22)
 - **Date:** 2026-07-08 (rurl 2.4.0)
 - **Tracking:** RURL-vzgeurae. Origin: RURL-dxwxeamq / ADR 0009 (ada-005
   scheme-inference divergence). Relates to ADR 0004 (host-shape gate), ADR 0007
@@ -119,3 +119,23 @@ acceptance, presentation, interpretation, and scheme-relative handling are four
 independent axes. Revisit only if a future standard profile needs to *force* a
 scheme_policy value (as `url_standard` forces `path_encoding`); that would be a
 profile→knob mapping in `.parse_options()`, not a merge of the axes.
+
+## Amendment (2026-12-22) — network-path references in 4.0
+
+The boundary above still applies. Its `keep` → `ok-scheme-relative` example
+now applies only to RFC 3986 §4.2. The effective `url_standard` determines
+the default even when it overrides a standards profile (issue #3, owner
+decision of 2026-11-19). RUL-018 still treats `scheme_relative_handling`
+as a separate interpretation axis.
+
+Omission and explicit `"keep"` leave the scheme absent. With no base,
+WHATWG URL's no scheme state requires failure, including when
+`url_standard = NULL` (ADR 0020 D4). This fails the row alone, so callers
+such as pagerankr can still pass `"keep"` for mixed input. To migrate,
+resolve the reference against its base with `resolve_url()`, or select
+`"rfc3986"` to retain the reference with scheme `NA`. The latter's
+`clean_url` can display the HTTP stand-in.
+
+Explicit `"error"` rejects under either standard. The approved `"http"`
+and `"https"` repairs supply a scheme before parsing, as does the browser
+profile's HTTP default. Explicit `"keep"` disables that repair.

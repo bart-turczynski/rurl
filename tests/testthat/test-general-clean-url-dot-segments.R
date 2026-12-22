@@ -137,11 +137,11 @@ test_that("whatwg: a non-special list path cleans to its parsed path", {
   }
 })
 
-test_that("whatwg: the trailing-slash strip still sees the dot-removed path", {
+test_that("whatwg: non-special paths keep the slash after dot removal", {
   expect_identical(
     general_rows(c("foo://h/a/..", "foo://h/a/../b/"), url_standard = "whatwg",
                  trailing_slash_handling = "strip")$clean_url,
-    c("foo://h", "foo://h/b/")
+    c("foo://h/", "foo://h/b/")
   )
 })
 

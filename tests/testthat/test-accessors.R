@@ -136,14 +136,14 @@ test_that("get_parse_status validates allowed schemes only", {
   expect_equal(unname(get_parse_status("file:///home/user/file.txt")), "ok")
 })
 
-test_that("get_parse_status rejects unsupported or malformed schemes", {
-  expect_equal(unname(get_parse_status("mailto:x@example.com")), "error")
-  # A special scheme without its slashes is the URL `ftp://example.com/` under
-  # the default whatwg ("special authority slashes state").
+test_that("web policy rejects otherwise valid scheme tokens", {
+  x <- c("mailto:x@example.com", "s3://bucket-name", "data:text/plain,hello",
+         "htp://fake.com")
+  expect_identical(get_parse_status(x), rep("ok", length(x)))
+  expect_identical(get_parse_status(x, scheme_acceptance = "web"),
+                   rep("error", length(x)))
+  # The WHATWG special authority slashes state handles ftp without slashes.
   expect_equal(unname(get_parse_status("ftp:example.com")), "ok-ftp")
-  expect_equal(unname(get_parse_status("s3://bucket-name")), "error")
-  expect_equal(unname(get_parse_status("data:text/plain,hello")), "error")
-  expect_equal(unname(get_parse_status("htp://fake.com")), "error")
 })
 
 test_that("safe_parse_url returns NULL for NA, non-character, or empty input", {
@@ -166,23 +166,64 @@ test_that("safe_parse_urls returns a data.frame with expected fields", {
     "original_url", "host", "clean_url", "parse_status"
   ) %in% names(res)))
   expect_equal(res$host[1], "example.com")
-  expect_equal(res$clean_url[2], "http://example.org/path")
+  expect_true(is.na(res$clean_url[2]))
   expect_equal(res$parse_status[3], "error")
 })
 
-test_that("safe_parse_url handles protocol-relative URLs", {
-  res <- safe_parse_url("//example.com/path")
+test_that("a network-path reference needs a base under WHATWG only", {
+  x <- "//example.com/path"
+  expect_null(safe_parse_url(x))
+  expect_identical(get_parse_status(x), "error")
+  expect_identical(
+    resolve_url(x, "https://other.org/"), "https://example.com/path"
+  )
+  res <- safe_parse_url(x, url_standard = "rfc3986")
   expect_equal(res$clean_url, "http://example.com/path")
   expect_true(is.na(res$scheme))
   expect_equal(res$parse_status, "ok-scheme-relative")
 })
 
-test_that(
-  "get_parse_status returns error for parseable but unsupported schemes",
-  {
-    expect_equal(unname(get_parse_status("ws://example.com")), "error")
+test_that("keep leaves the reference without a scheme, even under WHATWG", {
+  x <- c("//example.com/p", "https://example.com/p")
+  for (std in list(NULL, "whatwg", c(named = "whatwg"))) {
+    result <- safe_parse_urls(x, url_standard = std)
+    expect_identical(result$parse_status, c("error", "ok"))
+    expect_identical(result$host, c(NA, "example.com"))
+    expect_identical(
+      get_clean_url(x, url_standard = std, scheme_relative_handling = "keep"),
+      c(NA, "https://example.com/p")
+    )
+    expect_identical(
+      safe_parse_urls(x, url_standard = std, scheme_relative_handling = "k"),
+      result
+    )
   }
-)
+})
+
+test_that("profile switches follow the selector and preserve repairs", {
+  x <- "//example.com/p"
+  expect_null(safe_parse_url(x, profile = "rfc-syntax", url_standard = NULL))
+  expect_identical(
+    url_profile("rfc-syntax", url_standard = NULL)$scheme_relative_handling,
+    "error"
+  )
+  expect_identical(
+    safe_parse_url(x, profile = "whatwg", url_standard = "rfc3986")$host,
+    "example.com"
+  )
+  expect_identical(safe_parse_url(x, profile = "browser")$scheme, "http")
+  expect_null(safe_parse_url(x, profile = "browser",
+                             scheme_relative_handling = "keep"))
+  expect_identical(
+    get_clean_url(x, profile = "whatwg", scheme_relative_handling = "https"),
+    "https://example.com/p"
+  )
+})
+
+test_that("web policy rejects even a special scheme outside the list", {
+  expect_identical(get_parse_status("ws://example.com",
+                                    scheme_acceptance = "web"), "error")
+})
 
 test_that("get_parse_status detects no-TLD hosts", {
   expect_equal(unname(get_parse_status("http://just-a-path")), "warning-no-tld")
@@ -199,9 +240,10 @@ test_that("get_parse_status detects no-TLD hosts", {
 })
 
 test_that(
-  "get_clean_url returns NA if parsed is NULL or host/path is missing",
+  "get_clean_url returns NA if the URL is rejected",
   {
-    expect_true(is.na(get_clean_url("mailto:user@example.com")))
+    expect_true(is.na(get_clean_url("mailto:user@example.com",
+                                    scheme_acceptance = "web")))
     expect_true(is.na(get_clean_url("")))
   }
 )
@@ -213,7 +255,8 @@ test_that("get_domain returns NA when parsed or host is missing", {
 })
 
 test_that("get_scheme returns NA when parsing fails", {
-  expect_true(is.na(get_scheme("mailto:user@example.com")))
+  expect_true(is.na(get_scheme("mailto:user@example.com",
+                               scheme_acceptance = "web")))
   expect_true(is.na(get_scheme("not a url")))
 })
 
@@ -247,7 +290,9 @@ test_that("get_path extracts path or returns NA", {
   expect_equal(unname(get_path("https://x.org/hello/world")), "/hello/world")
   # Default "lower_host" preserves path casing (paths are case-sensitive).
   expect_equal(unname(get_path("HTTP://EXAMPLE.NET/A/B/C/?p=1")), "/A/B/C/")
-  expect_true(is.na(get_path("mailto:user@example.com")))
+  expect_identical(get_path("mailto:user@example.com"), "user@example.com")
+  expect_true(is.na(get_path("mailto:user@example.com",
+                             scheme_acceptance = "web")))
   expect_true(is.na(get_path("not a url")))
 })
 
@@ -602,7 +647,8 @@ test_that("get_parse_status falls through to final error", {
   # row and get_parse_status reports its "error" null_value. (Previously this
   # mocked safe_parse_url to return a schemeless list; accessors now route
   # through the vector engine, so the contract is exercised with a real input.)
-  expect_identical(get_parse_status("gopher://example.com"), "error")
+  expect_identical(get_parse_status("gopher://example.com",
+                                    scheme_acceptance = "web"), "error")
 })
 
 test_that("get_tld matches correct TLDs across sources", {
@@ -848,35 +894,35 @@ test_that(".normalize_and_punycode handles NA and empty input", {
 test_that("safe_parse_url handles www_handling options correctly", {
   # www_handling strip mode
   expect_equal(
-    safe_parse_url("http://www.example.com", www_handling = "strip")$host,
-    "example.com"
+    safe_parse_url("http://www.example.com", www_handling = "strip")$clean_url,
+    "http://example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www123.example.com", www_handling = "strip")$host,
-    "example.com"
+    get_clean_url("http://www123.example.com", www_handling = "strip"),
+    "http://example.com/"
   )
   expect_equal(
-    safe_parse_url("http://example.com", www_handling = "strip")$host,
-    "example.com"
+    safe_parse_url("http://example.com", www_handling = "strip")$clean_url,
+    "http://example.com/"
   ) # No www to strip
   # Test with IP, strip should not apply
   expect_equal(
-    safe_parse_url("http://1.2.3.4", www_handling = "strip")$host,
-    "1.2.3.4"
+    safe_parse_url("http://1.2.3.4", www_handling = "strip")$clean_url,
+    "http://1.2.3.4/"
   )
 
   # www_handling keep mode
   expect_equal(
-    safe_parse_url("http://example.com", www_handling = "keep")$host,
-    "www.example.com"
+    safe_parse_url("http://example.com", www_handling = "keep")$clean_url,
+    "http://www.example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www123.example.com", www_handling = "keep")$host,
-    "www.example.com"
+    get_clean_url("http://www123.example.com", www_handling = "keep"),
+    "http://www.example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www.example.com", www_handling = "keep")$host,
-    "www.example.com"
+    safe_parse_url("http://www.example.com", www_handling = "keep")$clean_url,
+    "http://www.example.com/"
   )
   # Test with empty raw_host for keep - should remain empty or NA
   # safe_parse_url with an effectively empty host after protocol strip might be
@@ -888,8 +934,8 @@ test_that("safe_parse_url handles www_handling options correctly", {
   expect_null(safe_parse_url("http://", www_handling = "keep")$host)
   # Test with IP, keep should not apply
   expect_equal(
-    safe_parse_url("http://1.2.3.4", www_handling = "keep")$host,
-    "1.2.3.4"
+    safe_parse_url("http://1.2.3.4", www_handling = "keep")$clean_url,
+    "http://1.2.3.4/"
   )
 
   # www_handling = "none" (default, for completeness)
@@ -1023,13 +1069,10 @@ test_that("host_encoding handles IDNA round-trips", {
 })
 
 test_that("safe_parse_url handles specific error conditions", {
-  # A URL that looks like it has a protocol but whose scheme is not allowed
-  # should yield parse_status "error" (and a NULL return from safe_parse_url
-  # itself), assuming gopher is not in allowed_prefixes.
-  expect_null(unname(safe_parse_url("gopher://example.com")))
-  # To be more robust, let's check parse_status via get_parse_status for this
-  # case
-  expect_equal((unname(get_parse_status("gopher://example.com"))), "error")
+  # The scalar and vector surfaces agree on an explicit web rejection.
+  x <- "gopher://example.com"
+  expect_null(safe_parse_url(x, scheme_acceptance = "web"))
+  expect_identical(get_parse_status(x, scheme_acceptance = "web"), "error")
 })
 
 test_that(".punycode_to_unicode handles various inputs and known TLDs", {
@@ -1159,7 +1202,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 0
   )
-  expect_equal(res_strip$host, "example.com")
+  expect_equal(res_strip$clean_url, "http://example.com/")
   expect_equal(res_strip$domain, "example.com")
 
   # Functional behavior: keep N rightmost subdomain labels (counted from the
@@ -1168,21 +1211,21 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 1
   )
-  expect_equal(res_keep1$host, "domain.example.com")
+  expect_equal(res_keep1$clean_url, "http://domain.example.com/")
   expect_equal(res_keep1$domain, "example.com")
 
   res_keep2 <- safe_parse_url(
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 2
   )
-  expect_equal(res_keep2$host, "sub.domain.example.com")
+  expect_equal(res_keep2$clean_url, "http://sub.domain.example.com/")
 
   # Requesting more levels than available keeps all subdomains (capped).
   res_keep_over <- safe_parse_url(
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 9
   )
-  expect_equal(res_keep_over$host, "deep.sub.domain.example.com")
+  expect_equal(res_keep_over$clean_url, "http://deep.sub.domain.example.com/")
 
   # www is preserved by www_handling = "keep" and is orthogonal to the
   # subdomain level count.
@@ -1191,7 +1234,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     www_handling = "keep",
     subdomain_levels_to_keep = 1
   )
-  expect_equal(res_www_keep1$host, "www.domain.example.com")
+  expect_equal(res_www_keep1$clean_url, "http://www.domain.example.com/")
 
   # Interaction with www_handling = keep
   res_www <- safe_parse_url(
@@ -1199,7 +1242,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     www_handling = "keep",
     subdomain_levels_to_keep = 0
   )
-  expect_equal(res_www$host, "www.example.com")
+  expect_equal(res_www$clean_url, "http://www.example.com/")
 
   # Cache hit path: second call should return cached result
   res_first <- safe_parse_url("example.com", subdomain_levels_to_keep = 1)

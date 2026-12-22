@@ -346,9 +346,10 @@ test_that("get_parse_status agrees with clean_url for scheme-less host:port", {
   expect_equal(get_parse_status("example.com:8080/x"), "ok")
   expect_equal(get_host("example.com:8080/x"), "example.com")
   expect_equal(get_clean_url("example.com:8080/x"), "http://example.com/x")
-  # mailto: / user:pass@host stay error (genuinely unsupported / opaque).
-  expect_equal(get_parse_status("mailto:a@b.com"), "error")
-  expect_equal(get_parse_status("user:pass@example.com"), "error")
+  # A scheme with an opaque path is rejected only under web admission.
+  x <- c("mailto:a@b.com", "user:pass@example.com")
+  expect_equal(get_parse_status(x, scheme_acceptance = "web"),
+               c("error", "error"))
 })
 
 test_that(".assemble_parse_result coerces port to integer", {

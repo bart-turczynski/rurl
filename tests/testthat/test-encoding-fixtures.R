@@ -63,12 +63,21 @@ test_that("path_encoding picks readable vs browser path form (ada-003/022)", {
   )
 })
 
-test_that("url_standard does not force path percent-encoding by default", {
-  # A profile governs path IDENTITY (dot/percent handling) but must NOT silently
-  # switch the path to the browser/percent-encoded rendering: the readable
-  # default survives. (Combining an explicit path_encoding WITH a profile is a
-  # separate, larger change -- the profile currently governs path_encoding.)
+test_that("the WHATWG record encodes the path while clean_url stays readable", {
+  # WHATWG path state, ADR 0011 amendment (#4). The readable default
+  # belongs to the cleaning surface, even when both share one parse.
   readable <- "http://ex.com/école"
+  expect_identical(get_path(readable, url_standard = "whatwg"), "/%C3%A9cole")
+  expect_identical(get_path(readable), "/%C3%A9cole")
+  expect_identical(safe_parse_url(readable)$path, "/%C3%A9cole")
+  expect_identical(get_path(readable, path_encoding = "decode"), "/école")
+  expect_identical(get_path("http://ex.com/a%2Fb"), "/a%2Fb")
+  parsed <- safe_parse_urls(
+    "https://example.com/a<b>c?q<r>#f<>", profile = "whatwg"
+  )
+  expect_identical(parsed$path, "/a%3Cb%3Ec")
+  expect_identical(parsed$query, "q%3Cr%3E")
+  expect_identical(parsed$fragment, "f%3C%3E")
   expect_identical(get_clean_url(readable, url_standard = "whatwg"), readable)
   # rfc3986 rejects the raw code point (RFC 3986 sections 2, 2.5; RUL-030,
   # owner ruling 2026-10-12, RURL-pntbujzc); its percent-encoded UTF-8 twin
@@ -79,6 +88,30 @@ test_that("url_standard does not force path percent-encoding by default", {
     get_clean_url("http://ex.com/%C3%A9cole", url_standard = "rfc3986"),
     "http://ex.com/%C3%A9cole"
   )
+})
+
+test_that("only list paths take the WHATWG path percent-encode set", {
+  u <- c(
+    "https://ex.com/old/%2e%2e/é%2f%25%zz/\"^`{}",
+    "file:///C:/é", "wss://ex.com/<", "ftp://ex.com/é",
+    "foo://H/a^", "foo:/a^", "foo:a^ <é>", NA_character_
+  )
+  expected <- c(
+    "/%C3%A9%2f%25%zz/%22%5E%60%7B%7D",
+    "/C:/%C3%A9", "/%3C", "/%C3%A9",
+    "/a%5E", "/a%5E", "a^ <%C3%A9>", NA_character_
+  )
+  expect_identical(safe_parse_urls(u, profile = "whatwg")$path, expected)
+  expect_identical(get_path(u, scheme_acceptance = "general"), expected)
+  expect_identical(
+    get_path(u, scheme_acceptance = "general", path_encoding = "encode"),
+    expected
+  )
+  # The serializer and key already encode their own record exactly once.
+  serialized <- paste0("https://ex.com", expected[1L])
+  twins <- c(u[1L], serialized)
+  expect_identical(serialize_url(twins), rep(serialized, 2L))
+  expect_identical(duplicated(get_url_key(twins)), c(FALSE, TRUE))
 })
 
 test_that("raw query fidelity honors the decode flag", {

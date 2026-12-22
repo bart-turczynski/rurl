@@ -27,8 +27,7 @@
 #                                            "whatwg" (NULL means the same,
 #                                            ADR 0020) with scheme_policy =
 #                                            "infer" and scheme_acceptance =
-#                                            "web". NOT the WHATWG recipe, so
-#                                            nothing is an oracle for it.
+#                                            "general". No default oracle.
 #
 # SERIALIZATION. The WHATWG and RFC 3986 claims are `serialize_url(x,
 # standard = ...)`; `rfc-syntax` parses under RFC 3986 and is shown with the
@@ -291,7 +290,7 @@ probe_posture <- function(url, posture, ns, root, base = NULL, oracle_env = NULL
   if (identical(posture, "default")) {
     out <- c(out, paste0("   note: the bare default (url_standard = \"whatwg\", ",
                          "scheme_policy = \"infer\", scheme_acceptance = ",
-                         "\"web\") is not the WHATWG recipe"))
+                         "\"general\") is not the WHATWG recipe"))
   }
   call_args <- fmt_args(spec$args)
   out <- c(out, sprintf(

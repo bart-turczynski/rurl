@@ -99,7 +99,8 @@ marked <- function(x, mark) if (mark == "UTF-8") utf8_marked(x) else x
 # the fix must leave every one of them byte-identical.
 expected_valid <- list(
   rfc3986 = list(
-    path = c("/a", "/caf\u00e9", "/b", "/x"),
+    # WHATWG path state encodes both valid UTF-8 and replacement characters.
+    path = c("/a", "/caf%C3%A9", "/b", "/x"),
     clean_url = c("https://www.example.com/a", "http://example.com/caf\u00e9",
                   "http://example.com/b", "ftp://example.com/x")
   )
@@ -160,7 +161,7 @@ for (loc in names(ctypes)) {
           res <- parse_arm(c(valid, marked(bad_rows[["end"]], mark)),
                            arms[[arm]])
           expect_identical(res$parse_status[5L], "ok", info = mark)
-          expect_identical(res$path[5L], "/caf\ufffd", info = mark)
+          expect_identical(res$path[5L], "/caf%EF%BF%BD", info = mark)
           expect_identical(
             res$clean_url[5L], "http://example.com/caf\ufffd", info = mark
           )
@@ -322,7 +323,7 @@ for (loc in names(ctypes)) {
       expect_identical(
         get_parse_status(batch), c("ok", "ok", "ok", "ok-ftp", "ok")
       )
-      expect_identical(get_path(batch)[5L], "/caf\ufffd")
+      expect_identical(get_path(batch)[5L], "/caf%EF%BF%BD")
       expect_identical(get_clean_url(batch)[5L], "http://example.com/caf\ufffd")
       # The row parses (whatwg reads U+FFFD), so its syntax verdict is a pass.
       verdicts <- get_parse_verdicts(batch)

@@ -51,15 +51,14 @@ expect_bytes <- function(actual, expected, label) {
   expect_identical(as_bytes(actual), as_bytes(expected), label = label)
 }
 
-# The UTF-8 twin's value under each arm. `scheme_acceptance = "general"` is an
-# error under url_standard = NULL.
+# Both WHATWG routes percent-encode the UTF-8 twin's path (#4).
 # The whatwg host is the ASCII host the host parser records (`h\u00fc.com` is
 # `xn--h-eha.com`) under the default host_encoding = "keep" (RUL-034).
 twin <- list(
   "NULL web" = list(
-    args = list(url_standard = NULL),
+    args = list(url_standard = NULL, scheme_acceptance = "web"),
     host = c("h", "h", "xn--h-eha.com", NA),
-    path = c("/", "/\u00fc", "/", NA),
+    path = c("/", "/%C3%BC", "/", NA),
     query = c("%C3%BC", "q=%C3%BC", NA, NA),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "error")
@@ -70,7 +69,7 @@ twin <- list(
   # RURL-pntbujzc). A latin1 element still reads as its twin, so it fails
   # the same way.
   "rfc3986 web" = list(
-    args = list(url_standard = "rfc3986"),
+    args = list(url_standard = "rfc3986", scheme_acceptance = "web"),
     host = rep(NA_character_, 4L),
     path = rep(NA_character_, 4L),
     query = rep(NA_character_, 4L),
@@ -86,9 +85,9 @@ twin <- list(
     parse_status = rep("error", 4L)
   ),
   "whatwg web" = list(
-    args = list(url_standard = "whatwg"),
+    args = list(url_standard = "whatwg", scheme_acceptance = "web"),
     host = c("h", "h", "xn--h-eha.com", NA),
-    path = c("/", "/\u00fc", "/", NA),
+    path = c("/", "/%C3%BC", "/", NA),
     query = c("%C3%BC", "q=%C3%BC", NA, NA),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "error")
@@ -96,7 +95,7 @@ twin <- list(
   "whatwg general" = list(
     args = list(url_standard = "whatwg", scheme_acceptance = "general"),
     host = c("h", "h", "xn--h-eha.com", "h"),
-    path = c("/", "/\u00fc", "/", "/\u00fc"),
+    path = c("/", "/%C3%BC", "/", "/%C3%BC"),
     query = c("%C3%BC", "q=%C3%BC", NA, "%C3%BC"),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "ok")
@@ -116,7 +115,8 @@ test_that("a UTF-8 input parses to these values under every arm", {
 })
 
 test_that("whatwg web already reads a latin1 element as its UTF-8 twin", {
-  r <- cold_parse(latin1_urls, url_standard = "whatwg")
+  r <- cold_parse(latin1_urls, url_standard = "whatwg",
+                  scheme_acceptance = "web")
   for (col in twin_cols) {
     expect_bytes(r[[col]], twin[["whatwg web"]][[col]], col)
   }
@@ -174,7 +174,7 @@ test_that("NULL witness: a latin1 element parses as its UTF-8 twin", {
   for (r in list(cold_parse(latin1_urls),
                  cold_parse(latin1_urls, url_standard = NULL))) {
     for (col in twin_cols) {
-      expect_bytes(r[[col]], twin[["NULL web"]][[col]], col)
+      expect_bytes(r[[col]], twin[["whatwg general"]][[col]], col)
     }
     expect_identical(r$query[1:2], c("%C3%BC", "q=%C3%BC"))
   }

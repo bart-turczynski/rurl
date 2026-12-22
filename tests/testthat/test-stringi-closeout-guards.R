@@ -142,7 +142,7 @@ test_that("a WHATWG file path led by U+FEFF keeps the mark", {
   )
   expect_identical(
     safe_parse_url(paste0("file:", bom, "\\a"), url_standard = "whatwg")$path,
-    paste0("/", bom, "/a")
+    "/%EF%BB%BF/a"
   )
   expect_twins(
     c("file:{M}\\a\\b", "file:{M}/a", "file:{M}", "file:{M}\\"),

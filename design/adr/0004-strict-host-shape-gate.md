@@ -1,6 +1,6 @@
 # ADR 0004: Strict host-shape gate on scheme-less input, relaxable under `url_standard`
 
-- **Status:** Accepted
+- **Status:** Accepted, closed scheme set superseded by ADR 0012 and its 4.0 amendment
 - **Date:** 2026 (rurl 1.5.0)
 - **Tracking:** RURL-muwpjsmn; host model under RURL-luwvkwhd. WHATWG-conformance
   scope boundaries recorded from the WPT-failure triage (RURL-zjbzdmdr); the one
@@ -92,3 +92,10 @@ coercion choice, so every such host now rejects under `whatwg`; `rfc3986`/`NULL`
 reg-name behavior is unchanged. Regression fixtures live in
 `tests/testthat/fixtures/url-standard-conformance.csv`
 (`host-ends-in-number-*`).
+
+## Amendment for 4.0 (owner decision 2026-11-19, #2)
+
+The closed scheme set in the Decision and Consequences no longer governs
+default admission. ADR 0012 retains the five-scheme allowlist for explicit
+`scheme_acceptance = "web"` and the SEO profile. Its 4.0 amendment makes
+general admission the default. This change leaves host inference alone.

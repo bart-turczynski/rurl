@@ -9,7 +9,7 @@ get_scheme(
   protocol_handling = "keep",
   scheme_relative_handling = "keep",
   scheme_policy = c("infer", "require"),
-  scheme_acceptance = c("web", "general"),
+  scheme_acceptance = c("general", "web"),
   url_standard = "whatwg"
 )
 }
@@ -20,15 +20,9 @@ get_scheme(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-Regardless of this option, rurl only processes authority-based URLs whose
-scheme is one of http, https, ftp, or ftps; a scheme-bearing input with any
-other scheme (e.g. \code{mailto:}, \code{tel:}, \code{ws:}) yields
-\code{parse_status = "error"}. Scheme inference (below) also requires the
-input to be host-shaped: a scheme-less string that is not a host (e.g.
-\code{"asdfghjkl"}, \code{"12345"}, \code{"/path"}) or is a non-canonical
-IP literal (integer/hex/octal/short forms, or leading-zero octets like
-\code{"192.168.010.1"}) is rejected as \code{"error"} rather than having a
-scheme fabricated for it.
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
+and \verb{ws:} are admitted by default and rejected under \code{"web"}.
+See \code{scheme_policy} for scheme-less inputs.
 \itemize{
 \item{"keep": \code{clean_url} carries the parsed scheme. A scheme-less
 host-shaped input parses as "http://"; any other scheme-less input is
@@ -47,15 +41,15 @@ kept.}
 "https"; any other scheme is kept.}
 }}
 
-\item{scheme_relative_handling}{How to handle URLs starting with "//".
-Defaults to "keep".
-\itemize{
-\item{"keep": Parse using http but return scheme as NA and set status to
-"ok-scheme-relative".}
-\item{"http": Assume http for parsing and output.}
-\item{"https": Assume https for parsing and output.}
-\item{"error": Treat scheme-relative URLs as invalid.}
-}}
+\item{scheme_relative_handling}{How to handle a reference like
+\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
+scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
+gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
+a base instead. Under \code{"rfc3986"} the reference parses with scheme
+\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
+still show the HTTP stand-in. Choose \code{"error"} to reject references
+under either standard, or \code{"http"} or \code{"https"} to supply a scheme
+before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
 
 \item{scheme_policy}{Controls whether scheme-less, host-shaped input is
 \emph{accepted} (an input-acceptance axis, distinct from \code{protocol_handling},
@@ -75,20 +69,20 @@ separately by \code{scheme_relative_handling}.}
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
 scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-Defaults to "web".
 \itemize{
-\item{"web": (Default) Only the curated web-scheme allowlist
-(\code{http}/\code{https}/\code{ftp}/\code{ftps}/\code{file}) is admitted; a scheme-bearing input
-outside it is \code{parse_status = "error"}. This is the historical,
-byte-for-byte compatible behavior.}
-\item{"general": Admit any syntactically valid scheme token and parse
-opaque (\code{mailto:x}), non-special (\verb{foo://host}), and RFC-generic URLs.
-\code{url_standard} (\code{"whatwg"} by default, or \code{"rfc3986"}) decides the
-interpretation. Non-special / opaque hosts receive no www-stripping,
-no domain/TLD
-derivation, and are never run through the IDNA/punycode helpers.
-A non-special scheme with no \verb{//} is an \emph{opaque path}: it has no
-authority, so \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
+\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
+Other schemes give \code{parse_status = "error"}. The \code{seo} profile
+selects this policy.}
+\item{"general": (Default) Admit any syntactically valid scheme token.
+\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
+receive no www-stripping, domain/TLD derivation or IDNA conversion.
+Under RFC 3986, eligible registered names such as the host in
+\verb{ftps://example.com/} can receive domain and TLD fields.
+With WHATWG and the default \code{scheme_policy = "infer"}, numeric
+inputs such as \code{tel:1234} can be read as a host and port. Use
+\code{scheme_policy = "require"} to parse these as telephone URLs.
+Once recognized, a non-special scheme with no slash has no authority, so
+\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never
 re-triggers authority parsing, and the accessors (\code{get_host()},
@@ -132,11 +126,10 @@ A character vector of URL schemes.
 Extracts the scheme (protocol) of a URL.
 }
 \details{
-By default (\code{scheme_acceptance = "web"}) only rurl's web-scheme
-allowlist parses, so an opaque scheme such as \code{mailto:} or \code{tel:}
-yields \code{NA}. Pass \code{scheme_acceptance = "general"} (which requires
-an explicit \code{url_standard}) to run the general parser, under which those
-schemes resolve and their scheme string is returned.
+By default, \code{get_scheme()} returns the parsed scheme even for
+opaque paths such as \code{mailto:jane@example.com}. With
+\code{scheme_acceptance = "web"}, schemes outside the web allowlist
+yield \code{NA}.
 
 The result is always the parsed scheme. \code{protocol_handling} only
 changes how \code{clean_url} presents the scheme, so it no longer moves
@@ -145,8 +138,6 @@ is \code{"ftp"}, and a scheme-less host is \code{"http"} under every value.
 }
 \examples{
 get_scheme("https://example.com")
-get_scheme(
-  "mailto:jane@example.com",
-  url_standard = "rfc3986", scheme_acceptance = "general"
-)
+get_scheme("mailto:jane@example.com")
+get_scheme("mailto:jane@example.com", scheme_acceptance = "web")
 }

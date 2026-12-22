@@ -66,12 +66,11 @@ test_that("whatwg: the mapped twins keep their policy output", {
     for (policy in names(policies)) {
       p <- policy_parse(urls, posture, policy)
       lab <- paste(posture, policy)
-      expect_identical(p$host, expected[[policy]], label = lab)
+      expect_identical(p$host, expected$none, label = lab)
       expect_identical(p$clean_url, paste0("http://", expected[[policy]], "/"),
                        label = lab)
-      # Stripping `www.` from `www.com` leaves the bare suffix `com`.
+      # Stripping www from www.com leaves com only in clean_url.
       status <- rep("ok", length(urls))
-      status[expected[[policy]] == "com"] <- "warning-no-tld"
       expect_identical(p$parse_status, status, label = lab)
     }
   }
@@ -86,7 +85,9 @@ test_that("whatwg: IDN and ACE twins keep their policy output", {
   urls <- c("http://www.b\u00fccher.de/", "http://B\u00dcCHER.de/",
             "http://www.xn--bcher-kva.de/", "http://a.b.b\u00fccher.de/",
             "http://www.\uff45xample.com/")
-  host <- function(policy) policy_parse(urls, "whatwg", policy)$host
+  host <- function(policy) {
+    clean_url_host(policy_parse(urls, "whatwg", policy))
+  }
   expect_identical(host("none"), c(
     "www.xn--bcher-kva.de", "xn--bcher-kva.de", "www.xn--bcher-kva.de",
     "a.b.xn--bcher-kva.de", "www.example.com"
@@ -191,9 +192,11 @@ test_that("whatwg: a mixed ACE host trims to the spelling of its domain", {
       }
       lab <- paste(posture, www)
       trimmed <- c("xn--o1ac.com", "xn--mnchen-3ya.de")
+      expect_identical(p$host, whole$host, label = lab)
       expect_identical(p$domain, trimmed, label = lab)
       expect_identical(
-        p$host, if (www == "keep") paste0("www.", trimmed) else trimmed,
+        clean_url_host(p),
+        if (www == "keep") paste0("www.", trimmed) else trimmed,
         label = lab
       )
       expect_true(all(endsWith(whole$host, paste0(".", trimmed))), label = lab)
@@ -205,7 +208,7 @@ test_that("whatwg: a mixed ACE host trims to the spelling of its domain", {
   # non-ASCII label (RFC 3986 sections 2, 2.5, 3.2.2; RUL-030, owner ruling
   # 2026-10-12, RURL-pntbujzc).
   for (posture in c("NULL", "NULL-explicit")) {
-    expect_identical(policy_parse(urls, posture, "sub0")$host,
+    expect_identical(clean_url_host(policy_parse(urls, posture, "sub0")),
                      c("xn--o1ac.com", "xn--mnchen-3ya.de"), label = posture)
   }
   expect_identical(policy_parse(urls, "rfc3986", "sub0")$host,
@@ -218,11 +221,11 @@ test_that("whatwg: ACE and Unicode hosts give the parsed ASCII host", {
   urls <- c("http://www.xn--bcher-kva.de/", "http://a.b.xn--bcher-kva.de/",
             "http://www.b\u00fccher.de/", "http://a.b.b\u00fccher.de/")
   for (posture in c("whatwg", "whatwg-profile")) {
-    expect_identical(policy_parse(urls, posture, "sub0")$host, c(
+    expect_identical(clean_url_host(policy_parse(urls, posture, "sub0")), c(
       "www.xn--bcher-kva.de", "xn--bcher-kva.de", "www.xn--bcher-kva.de",
       "xn--bcher-kva.de"
     ), label = posture)
-    expect_identical(policy_parse(urls, posture, "strip")$host, c(
+    expect_identical(clean_url_host(policy_parse(urls, posture, "strip")), c(
       "xn--bcher-kva.de", "a.b.xn--bcher-kva.de", "xn--bcher-kva.de",
       "a.b.xn--bcher-kva.de"
     ), label = posture)
@@ -240,8 +243,8 @@ test_that("whatwg: a first label UTS-46 maps to www is policed as www", {
   twin <- "http://www.example.com/"
   for (posture in c("whatwg", "whatwg-profile")) {
     for (policy in names(policies)) {
-      want <- policy_parse(twin, posture, policy)$host
-      got <- policy_parse(marked, posture, policy)$host
+      want <- policy_parse(twin, posture, policy)$clean_url
+      got <- policy_parse(marked, posture, policy)$clean_url
       expect_identical(got, rep(want, length(marked)),
         label = paste(posture, policy))
     }
@@ -269,9 +272,10 @@ test_that("whatwg: the scalar engine polices the mapped host too", {
       path_normalization = "none", scheme_relative_handling = "keep",
       subdomain_levels_to_keep = levels, host_encoding = "keep",
       path_encoding = "keep", url_standard = "whatwg"
-    )$host
+    )
   }
-  expect_identical(scalar("strip", NULL), "example.com")
-  expect_identical(scalar("keep", NULL), "www.example.com")
-  expect_identical(scalar("none", 0), "www.example.com")
+  expect_identical(scalar("strip", NULL)$host, "www.example.com")
+  expect_identical(scalar("strip", NULL)$clean_url, "http://example.com/")
+  expect_identical(scalar("keep", NULL)$clean_url, "http://www.example.com/")
+  expect_identical(scalar("none", 0)$clean_url, "http://www.example.com/")
 })

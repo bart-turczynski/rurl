@@ -99,36 +99,23 @@ test_that("//host rows keep their parse under the postures that assume http", {
   )
 })
 
-test_that("//host rows keep their parse under whatwg, NULL and seo", {
-  web_keep <- srel_host_rows$fields(
-    srel_na5, srel_path_web,
-    c("http://p/", "http://p/", "http://example.com/a", "http://h.com/x",
-      "http://[::1]/x"),
-    srel_status_keep
-  )
-  srel_expect(srel_hosts, list(), web_keep, "NULL")
-  srel_expect(srel_hosts, list(url_standard = "whatwg"), web_keep, "whatwg")
-  seo <- srel_host_rows$fields(
-    srel_na5, srel_path_web,
-    c("https://p", "https://p", "https://example.com/a",
-      "https://h.com:8080/x", "https://[::1]/x"),
-    srel_status_keep
-  )
-  srel_expect(srel_hosts, list(profile = "seo"), seo, "seo")
-  srel_expect(srel_hosts, list(profile = "canonical"), seo, "canonical")
+# WHATWG's no scheme state rejects these inputs before the special
+# authority state can read any extra slashes. Cleaning cannot supply a base.
+test_that("without a base or a repair WHATWG rejects every // row", {
+  x <- c(srel_hosts, srel_empty)
+  for (args in list(list(), list(url_standard = NULL),
+                    list(url_standard = "whatwg"), list(profile = "whatwg"),
+                    list(profile = "seo"), list(profile = "canonical"),
+                    list(scheme_relative_handling = "keep"))) {
+    r <- do.call(safe_parse_urls, c(list(x), args))
+    expect_identical(r$parse_status, rep("error", length(x)))
+    for (field in setdiff(srel_cols, "parse_status")) {
+      expect_true(all(is.na(r[[field]])), info = field)
+    }
+  }
 })
 
-test_that("the whatwg profile rejects every // row", {
-  r <- safe_parse_urls(c(srel_hosts, srel_empty), profile = "whatwg")
-  expect_identical(r$parse_status, rep("error", 11L))
-  expect_identical(r$host, rep(NA_character_, 11L))
-})
-
-# The empty-authority shapes under `whatwg`, `NULL` and the profiles built on
-# them. They read the leading slashes the WHATWG way: the special authority
-# state skips the slash run, so `///p` reads host `p`, and `////p` has no
-# WHATWG answer rurl reproduces (rejected). Neither RURL-ozpxupgq nor
-# RURL-vubwgoxo moves them; rfc3986 with "http"/"https" is pinned below.
+# With a repair the special authority state can still read ///p as host p.
 srel_empty_fields <- function(scheme, path, clean_url) {
   list(
     scheme = c(scheme, rep(NA, 5L)),
@@ -142,14 +129,6 @@ srel_empty_fields <- function(scheme, path, clean_url) {
 }
 
 test_that("other postures keep reading the empty-authority shapes as before", {
-  srel_expect(srel_empty, list(), srel_empty_fields(NA, "/", "http://p/"),
-              "NULL")
-  srel_expect(srel_empty, list(url_standard = "whatwg"),
-              srel_empty_fields(NA, "/", "http://p/"), "whatwg")
-  srel_expect(srel_empty, list(profile = "seo"),
-              srel_empty_fields(NA, "/", "https://p"), "seo")
-  srel_expect(srel_empty, list(profile = "canonical"),
-              srel_empty_fields(NA, "/", "https://p"), "canonical")
   srel_expect(srel_empty, list(scheme_relative_handling = "http"),
               srel_empty_fields("http", "/", "http://p/"), "NULL http")
   srel_expect(srel_empty, list(scheme_relative_handling = "https"),
@@ -247,11 +226,12 @@ test_that("every empty-authority shape reads per RFC 3986 under rfc-syntax", {
 })
 
 test_that("url_standard = 'rfc3986' reads ///p as its http: twin does", {
-  # The default `web` acceptance rejects an empty host on a web-route scheme
+  # The explicit `web` acceptance rejects an empty host on a web-route scheme
   # (RURL-mugcdtrv), as it rejects `http:///p` here.
   x <- c("///p", "///example.com/x")
-  r <- safe_parse_urls(x, url_standard = "rfc3986")
-  twin <- safe_parse_urls(paste0("http:", x), url_standard = "rfc3986")
+  r <- safe_parse_urls(x, url_standard = "rfc3986", scheme_acceptance = "web")
+  twin <- safe_parse_urls(paste0("http:", x), url_standard = "rfc3986",
+                          scheme_acceptance = "web")
   expect_identical(r$parse_status, c("error", "error"))
   expect_identical(r$parse_status, twin$parse_status)
   expect_identical(r$host, twin$host)
@@ -371,10 +351,11 @@ test_that("rfc3986 http: ///p is an empty authority and the path /p", {
   expect_identical(r$host, c(NA_character_, NA_character_))
   expect_identical(r$path, c("/p", "/"))
   expect_identical(r$clean_url, c("https:///p", "https:///"))
-  # Under the default web acceptance the empty host fails, as it does for
+  # Under the explicit web acceptance the empty host fails, as it does for
   # `http:///p` (RURL-mugcdtrv), where `///p` had parsed as host `p`.
   r <- safe_parse_urls("///p", url_standard = "rfc3986",
-                       scheme_relative_handling = "http")
+                       scheme_relative_handling = "http",
+                       scheme_acceptance = "web")
   expect_identical(r$parse_status, "error")
   expect_identical(r$host, NA_character_)
 })

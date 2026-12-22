@@ -1,6 +1,6 @@
 # ADR 0012: rurl becomes a general URL parser with web features layered on top
 
-- **Status:** Accepted
+- **Status:** Accepted, default scheme admission superseded by the 4.0 amendment
 - **Date:** 2026-07-10
 - **Tracking:** RURL-pbbkzccp (additional-schemes scope), RURL-mpktqfto
   (presets-vs-knobs decision), RURL-vzgeurae / ADR 0010 (`scheme_policy`
@@ -1082,3 +1082,17 @@ now agree with the parse record, so `safe_parse_url`(mailto)`$host` and
   positional recipient. It gains `mailto_domain_raw`, the domain as written
   in the path, beside `mailto_local_part_raw` and on the same terms, so a
   recipient's domain stays readable after the accessors stop returning it.
+
+## Amendment for 4.0 (owner decision 2026-11-19, #2)
+
+`scheme_acceptance` defaults to `"general"` under both standards. This
+supersedes the web default and byte-compatibility clauses in D3, D4,
+the v3.0 amendment and standing rule 1. WHATWG URL §4.4 (scheme state)
+and RFC 3986 §3.1 admit any syntactically valid scheme token. The selected
+standard still decides how the rest of the URL parses (ADR 0020 D1).
+
+Explicit `"web"` and the `seo` profile retain the five-scheme policy
+(`http`, `https`, `ftp`, `ftps`, `file`). The other profiles keep general
+admission. Caller overrides still win. RUL-003's empty-host distinction
+and RUL-021's separate policy check still apply. Neither scheme inference
+nor scheme-relative handling changes in this decision.
