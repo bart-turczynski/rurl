@@ -1,0 +1,48 @@
+{
+  "packages": {
+    "Rcpp": {
+      "version": "1.1.2",
+      "archive": "e135ad06daffae1f7f93da59b9789dd87b6b3c4a94ef61ccfe9b258593206aa3",
+      "tree": "9ce0cd26f7843fe14c5e3ce61f61f9e3fa536efaf211e17fbac44fbed402dc66"
+    },
+    "XML": {
+      "version": "3.99-0.25",
+      "archive": "89d71002dd5e392f61c7a8b1a104918f643d39d74bcf098bdf4eef442ce0f9b3",
+      "tree": "0f748287efb0664cc7c87db888298afbce3d220ffadf48c25147d9874e46258c"
+    },
+    "adaR": {
+      "version": "0.4.0",
+      "archive": "898e731d35636ec48dc634fb560fe73c603dfacca52b0788667959e7a36abb3b",
+      "tree": "2ec50ff374563ff31798a31cf9c54b3e421c27bdd39842b599e0f096b0f9d459"
+    },
+    "nanonext": {
+      "version": "1.10.4",
+      "archive": "4dda90b952f8278c318f88670637ddfb1b177a446ba5d3cfa126d851117e028c",
+      "tree": "fb3d1b518590135e54edceb053706dd7c7e32a687df713cbf80b40fd94fcd049"
+    },
+    "triebeard": {
+      "version": "0.4.1",
+      "archive": "f345e3260adab08961329ecd56dce4c4d1466f30962d31dfc58d55098039eb2b",
+      "tree": "420d981ac41ab4919fd03ed4871c87640409dfb8fc084b1f4bc8fe8dcb85a2e5"
+    },
+    "urlparse": {
+      "version": "0.2.1",
+      "archive": "82780bae456eeca541fd46a209ed19b5e41dee69c7e6294f4a9d4b81a12453bf",
+      "tree": "2a494bd180beaaa983da136455624a8a211ccff42390901c181eadf72da7ad64"
+    },
+    "urltools": {
+      "version": "1.7.3.1",
+      "archive": "53b687d7e6f8ce0b894b4f4ea52a62f44aa9e310e273411b93bdd1d95f11e379",
+      "tree": "376c9d78fa48fae2fb9a5215300246580144f96361b7d0fc455eb0f389fead4c"
+    }
+  },
+  "runtime": [
+    "R version 4.6.2 (2026-10-29)",
+    "aarch64-apple-darwin23",
+    "C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8",
+    "25.6.0",
+    "2.09.13",
+    "1.12.3",
+    "Mbed TLS 3.6.5"
+  ]
+}

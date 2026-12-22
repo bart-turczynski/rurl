@@ -1,5 +1,8 @@
 # Which reading does each parser result support?
 
+See the [six-interface continuation](SIX.md) for all 51,077 comparison
+rows and the #28 replay on main. The results below preserve schema 2.
+
 This is a no-base study of rurl 3.1.0.9000 at
 `6ecc01357e881a14309970adf2574a565fc7a630` (2026-12-22). The expanded
 comparison covers 392 inputs, 4,312 observations, 13,852 differences
