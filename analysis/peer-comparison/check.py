@@ -1,0 +1,98 @@
+"""Fault controls and independent read-back of the two scratch runs."""
+import gzip
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compare import check_manifest
+from corpus import digest, require
+from observe import FIELDS, PEERS, RURL, index, python_rows, split
+
+
+def fails(fn, message):
+    try:
+        fn()
+    except ValueError as e:
+        require(message in str(e), str(e))
+        return
+    raise AssertionError(message)
+
+
+def controls():
+    cases = [dict(id=str(i), input=u) for i, u in enumerate(
+        ["http://a/", "http://ex.com/a%2Fb", "http://b/"])]
+    rows = list(python_rows(cases))
+    def validate(data):
+        return index(cases, [dict(r) for r in data], ("python",))
+
+    fails(lambda: validate(rows[::2]), "missing ID")
+    fails(lambda: validate([*rows, rows[1]]), "duplicate")
+    altered = [rows[0], dict(rows[1], input="http://ex.com/a/b"), rows[2]]
+    fails(lambda: validate(altered), "input changed")
+    fails(lambda: check_manifest({"R": 1}, {"R": 2}), "drift")
+
+    def throwing(u):
+        if "%2F" in u:
+            raise RuntimeError("deliberate")
+        return split(u)
+
+    injected = list(python_rows(cases, throwing))
+    require(injected[::2] == rows[::2], "neighbors lost")
+    fails(lambda: validate(injected), "adapter failure")
+    require("getter_error" in split("http://x:bad/")["raw"]["port"], "port")
+    require(split("http://[x")["status"] == "reject", "split failure")
+    print("Detected missing/duplicate IDs, changed %2F, drift and throwing row. Neighbors intact.")
+
+
+def read(out, name):
+    with gzip.open(out / (name + ".jsonl.gz")) as src:
+        return list(map(json.loads, src))
+
+
+def verify(out):
+    manifest = json.loads((out / "manifest.json").read_bytes())
+    for name, sha in manifest["files"].items():
+        require(digest((out / name).read_bytes()) == sha, name)
+    cases = json.loads((out / "cases.json").read_bytes())
+    totals = json.loads((out / "totals.json").read_bytes())
+    require(len(cases) == totals["cases"] == 392, "case population")
+    mapping = {(r["id"], r["source"], r["input"]) for r in read(out, "sources")}
+    require(mapping == {(c["id"], s, c["input"]) for c in cases for s in c["sources"]},
+            "source join")
+    raw = read(out, "raw")
+    table = index(cases, raw)
+    require(raw == read(out, "observations"), "projection changed")
+    key = digest(b"http://ex.com/a%2Fb")
+    for p in ("python", "node", "curl_encoded", *RURL):
+        require(table[p][key]["fields"]["path"] == "/a%2Fb", f"reserved escape {p}")
+    review = read(out, "review")
+    keys = {(r["id"], r["posture"], r["peer"], r["field"]) for r in review}
+    require(len(keys) == len(review), "duplicate review row")
+    for p in RURL:
+        for q in PEERS:
+            counts = totals["pairs"][f"{p}/{q}"]["fields"]
+            for field in ("status", *FIELDS):
+                n = counts[field]
+                eligible = sum(field == "status" or a["status"] == table[q][i]["status"] == "ok"
+                               for i, a in table[p].items())
+                require(eligible == n["compared"] + n["incomparable"], "denominator")
+                for i, a in table[p].items():
+                    b = table[q][i]
+                    if field == "status":
+                        differs = a[field] != b[field]
+                    else:
+                        differs = (a["status"] == b["status"] == "ok"
+                                   and a["fields"][field] != b["fields"][field])
+                    if differs:
+                        require((i, p, q, field) in keys, "missing difference")
+    print(out, len(raw), "observations", len(review), "review rows verified")
+    return manifest
+
+
+if __name__ == "__main__":
+    controls()
+    if len(sys.argv) != 1:
+        require(len(sys.argv) == 3, "pass two replay directories")
+        check_manifest(verify(Path(sys.argv[1])), verify(Path(sys.argv[2])))
+        print("Identical manifests, IDs, observations, differences and totals.")
