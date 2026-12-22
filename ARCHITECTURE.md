@@ -329,9 +329,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   admission routes them through `.rfc3986_uri_reference_ok()` and splits
   the path, query and fragment without inventing an authority. The separate
   `scheme_relative_handling` policy still governs `//host`.
+  One field, `parse_state`, records what the parser that owned the row knew
+  and the other columns cannot say: the route, empty against absent query and
+  fragment, the path and host kinds, whether a `//` introduces the authority, and a general
+  port's spelling. `.pack_parse_state()` writes it for every route and
+  `.unpack_parse_state()` is its only reader; it is `NA` for a null row.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
   host encoding, www/subdomain policy, path normalization/encoding, query
-  filtering, port rendering, and the final `clean_url` assembly. Stage B is
+  filtering, port rendering, and the final `clean_url` assembly. It never
+  parses: the kinds it dispatches on come from `parse_state`. Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.

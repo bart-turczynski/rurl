@@ -1188,11 +1188,11 @@
 #   "accept"  `[v<hex>.<chars>]` is also a host, stored as written. The
 #             `rfc3986` setting; see `.web_ipvfuture_policy()`.
 #
-# `observe_presence` -- a private observation for conformance evidence, never
-# a parse policy. TRUE adds `query_kind` and `fragment_kind` to a SUCCESSFUL
-# parse, read from this parser's own slices; `$query` and `$fragment` are NULL
-# for an empty component and an absent one alike. FALSE (every package caller)
-# returns the same list as before. Stage A and the cache do not carry them.
+# `observe_presence` -- never a parse policy. TRUE adds `query_kind` and
+# `fragment_kind` to a SUCCESSFUL parse, read from this parser's own slices;
+# `$query` and `$fragment` are NULL for an empty component and an absent one
+# alike. Stage A passes TRUE and packs both into its cached `parse_state`
+# (`.pack_parse_state()`, R/parse-state.R). FALSE returns the plain list.
 .parse_web_url_one <- function(url, last_at_userinfo = FALSE,
                                host_pct = "decode", pqf_bytes = "reject",
                                host_charset = "whatwg",
@@ -1421,7 +1421,10 @@
   # The slices still tell empty ("") from absent (NULL) here; `norm_opt()`
   # below returns NULL for both.
   presence <- if (observe_presence) {
-    slice_kind <- function(x) .presence_kind(.if_null(x, NA_character_))
+    # `.presence_kind()` for one slice; this runs once per row.
+    slice_kind <- function(x) {
+      if (is.null(x)) "absent" else if (nzchar(x)) "present" else "empty"
+    }
     list(query_kind = slice_kind(query), fragment_kind = slice_kind(fragment))
   }
 

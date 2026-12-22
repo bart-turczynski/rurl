@@ -631,11 +631,10 @@
 # strips-and-accepts.
 #
 # This function is deliberately the single seam for step 1, shared by prep, the
-# Stage-A general route, the Stage-B general re-parse and
-# `.has_explicit_authority()`: putting step 1 here (never at a call site) is
-# what keeps every stage's strip byte-identical by construction. It is not the
-# whole general-route input, though: prep, Stage A and Stage B run the browser
-# fixer first, Stage A, Stage B and `.fsss_record_vec()` through
+# Stage-A general route and `.has_explicit_authority()`: putting step 1 here
+# (never at a call site) is what keeps every stage's strip byte-identical by
+# construction. It is not the whole general-route input, though: prep and
+# Stage A run the browser fixer first, Stage A and `.fsss_record_vec()` through
 # .general_route_input_vec() (RURL-vmsmlflr). A caller that runs this alone
 # sees that input only where the fixer is a no-op or cannot change its answer:
 # the url-key, resolve and scheme-policy surfaces never run under
@@ -954,7 +953,9 @@
     scheme = rep(NA_character_, n),
     path = rep(NA_character_, n),
     query = rep(NA_character_, n),
-    fragment = rep(NA_character_, n)
+    fragment = rep(NA_character_, n),
+    query_kind = rep("absent", n),
+    fragment_kind = rep("absent", n)
   )
   if (!identical(url_standard, "rfc3986")) {
     return(no_op)
@@ -1032,6 +1033,8 @@
   no_op$path[eligible] <- parts[, "path"]
   no_op$query[eligible] <- .blank_to_na(parts[, "query"])
   no_op$fragment[eligible] <- .blank_to_na(parts[, "fragment"])
+  no_op$query_kind[eligible] <- .presence_kind(parts[, "query"])
+  no_op$fragment_kind[eligible] <- .presence_kind(parts[, "fragment"])
   no_op
 }
 
@@ -1221,7 +1224,10 @@
     host = rep(NA_character_, n),
     path = rep(NA_character_, n),
     query = rep(NA_character_, n),
-    fragment = rep(NA_character_, n)
+    fragment = rep(NA_character_, n),
+    query_kind = rep("absent", n),
+    fragment_kind = rep("absent", n),
+    authority_delimiter_present = rep(FALSE, n)
   )
   if (n == 0L) {
     return(out)
@@ -1324,6 +1330,9 @@
   out$path[ok] <- path
   out$query[ok] <- .blank_to_na(parts[, "query"])
   out$fragment[ok] <- .blank_to_na(parts[, "fragment"])
+  out$query_kind[ok] <- .presence_kind(parts[, "query"])
+  out$fragment_kind[ok] <- .presence_kind(parts[, "fragment"])
+  out$authority_delimiter_present[ok] <- has_authority
   out
 }
 
@@ -1434,8 +1443,9 @@
 
 # The string the general route parses: the browser fixer's output, then WHATWG
 # step 1's strip (RURL-lsgdeisl), the same two passes in the same order as at
-# the top of .prepare_urls_for_parse_vec(). Stage A and Stage B both call this,
-# so they agree on which rows are general-routed.
+# the top of .prepare_urls_for_parse_vec(). Stage A calls this; so does every
+# caller that runs the general parser again, so that they agree on which rows
+# are general-routed.
 #
 # The general route read the raw input until RURL-vmsmlflr, so a row the fixer
 # rewrote was claimed on its raw spelling while the web route parsed the fixed
@@ -1783,6 +1793,12 @@
     rfc3986_path_rootless_path = rfc_rootless$path,
     rfc3986_path_rootless_query = rfc_rootless$query,
     rfc3986_path_rootless_fragment = rfc_rootless$fragment,
+    rfc3986_path_rootless_query_kind = rfc_rootless$query_kind,
+    rfc3986_path_rootless_fragment_kind = rfc_rootless$fragment_kind,
+    # Whether a `//` introduced the authority, in the string as the standard's
+    # own rewrites left it (WHATWG reads `http:\\h` and `http:h` as `http://h`).
+    # FALSE for a bare host: the `http://` it is parsed behind is rurl's.
+    authority_delimiter_present = has_scheme_slashes | is_scheme_relative,
     whatwg_file = is_whatwg_file,
     whatwg_file_input = whatwg_file_input
   )

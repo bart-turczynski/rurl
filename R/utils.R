@@ -420,6 +420,11 @@
   # delimiter is a parse fact the `credential_handling = "reject"` dial in
   # Stage B keys off, so it must survive a cache hit like the other facts.
   list(name = "authority_userinfo", default = FALSE, template = logical(1)),
+  # What the parser that owned the row knew and the columns above cannot say:
+  # the route, empty against absent, the path and host kinds, the `//`, and a
+  # port's spelling. Packed in one string by `.pack_parse_state()` and read
+  # only through `.unpack_parse_state()` (R/parse-state.R). NA for a null row.
+  list(name = "parse_state", default = NA_character_, template = character(1)),
   # Whether Stage A produced NO usable parse for this row (invalid input, a
   # Phase-1 rejection, or a parse failure). Cached WITH the other fields rather
   # than signaled by caching a NULL value, so a null row's classifier flags --
