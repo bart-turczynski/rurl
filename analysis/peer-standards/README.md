@@ -320,8 +320,11 @@ label survives. The implementation pin uses Unicode 17.
 Cross-checks use the general admission overlap in
 [standard-parity.R](../../inst/bench/standard-parity.R) and its
 [frozen tables](../parity/README.md), plus pinned WPT inputs (202
-failures, 47 exact hrefs). Of 17 overlapping RFC rejection probes,
+failures, 47 exact hrefs). Of 18 overlapping RFC rejection probes,
 five carry historical policy departures and satisfy generic syntax.
+Join the [original probes](../../inst/bench/rfc3986-probes.csv) by ID.
+For `rfc-reject-c0-host`, `input_json` preserves U+0001 between a and b
+in the host. The display column omits it. Reg-name excludes that control.
 The ABNF referee from [the RFC audit](../../tools/oracle-audit-rfc3986.R)
 checks only scheme-bearing inputs. Neither its URI production nor Ruby
 decides relative references. All expectations above are derived before

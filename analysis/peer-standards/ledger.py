@@ -222,13 +222,25 @@ def crosscheck(inputs):
             require(row["posture"] == "general" and row[column] == "TRUE"
                     and accepted == (group == "success")
                     and accepted == (row["rurl_status"] not in ("error", "reject")), row)
-    probes = [x for x in table(ROOT / "analysis/parity/rfc-probes-scored.csv")
-              if x["input"] in values]
-    require(len(probes) == 17, "RFC parity overlap")
-    for x in probes:
-        accept = derive(x["input"], "syntax")[0]["status"] == "ok"
-        require(x["expect"] == "reject" and accept == bool(x["rurl_deviation"]), x)
-    print("Cross-check: WPT 47 href + 202 failure, parity 249 + 17 RFC")
+    # standard-parity.R writes display text to the score table, even when
+    # the parser received a different sequence of bytes via input_json.
+    probes = index(table(ROOT / "inst/bench/rfc3986-probes.csv"), "id")
+    scored = index(table(ROOT / "analysis/parity/rfc-probes-scored.csv"), "id")
+    require(probes.keys() == scored.keys(), "RFC parity IDs")
+    overlap = {}
+    for key, src in probes.items():
+        value = json.loads(src["input_json"]) if src["input_json"] else src["input"]
+        if value not in values:
+            continue
+        overlap[key] = value
+        x = scored[key]
+        accept = derive(value, "syntax")[0]["status"] == "ok"
+        require(src["input"] == x["input"] and src["expect"] == x["expect"] == "reject"
+                and x["pass"] == "TRUE" and x["rurl_status"] == "error"
+                and accept == bool(x["rurl_deviation"]) == (x["is_departure"] == "TRUE"), x)
+    require(len(overlap) == 18 and overlap.get(("rfc-reject-c0-host",)) == "http://a\x01b/"
+            and sum(bool(scored[k]["rurl_deviation"]) for k in overlap) == 5, "RFC parity overlap")
+    print("Cross-check: WPT 47 href + 202 failure, parity 249 + 18 RFC")
 
 
 def controls():
