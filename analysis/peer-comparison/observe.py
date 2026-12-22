@@ -12,7 +12,9 @@ from urllib.parse import urlsplit
 from corpus import HERE, ROOT, digest, inputs, require
 
 RURL = ("default", "whatwg", "syntax", "normalized")
-PEERS = ("python", "node", "httr", "httr2", "curl", "curl_encoded")
+PEERS = ("python", "node", "httr", "httr2", "curl", "curl_encoded", "xml2")
+UNAVAILABLE = ["urlparse::url_parse", "urlparse::url_parse_v2", "adaR::ada_url_parse",
+               "urltools::url_parse", "XML::parseURI", "nanonext::parse_url"]
 FIELDS = ("scheme", "user", "password", "host", "port", "path", "query",
           "fragment", "serialization")
 COMMANDS = {
@@ -30,6 +32,7 @@ def external(name, *paths):
     meta, *rows = map(json.loads, lines)
     if name == "R":
         require(Path(meta.pop("loaded")) == ROOT, "unexpected namespace")
+        meta["xml2_sha256"] = digest(Path(meta.pop("xml2_dll")).read_bytes())
     return meta, rows
 
 
@@ -77,12 +80,28 @@ def project(row):
                        path="pathname", query="search", fragment="hash", serialization="href")
     elif p in ("python", "httr", "httr2"):
         aliases = dict(user="username", host="hostname")
+    elif p == "xml2":
+        aliases = dict(host="server")
+        text = {"scheme", "server", "user", "path", "query", "fragment"}
+        require(raw.keys() == text | {"port"}, "xml2 record shape")
+        require(all(isinstance(raw[k], str) or
+                    (isinstance(raw[k], dict) and raw[k].keys() == {"bytes"})
+                    for k in text) and any(raw[k] for k in text), "xml2 text witness")
+        require(type(raw["port"]) is int or raw["port"] == {"missing": "NA"}, "xml2 port")
     elif p in ("curl", "curl_encoded"):
         aliases = dict(serialization="url")
         if p == "curl" and "query" not in raw:
             aliases["query"] = "params"
     fields = {}
     for key in FIELDS:
+        if p == "xml2":
+            if key in ("user", "password", "serialization"):
+                fields[key] = {"unsupported": "combined userinfo" if key != "serialization"
+                               else "no serializer"}
+                continue
+            if key == "port" and (isinstance(raw[key], dict) or raw[key] < 0):
+                fields[key] = {"unavailable": "ambiguous or sentinel port"}
+                continue
         src = aliases.get(key, key)
         optional = p in ("curl", "curl_encoded") and src in ("user", "password", "query", "fragment")
         if not optional:
@@ -109,7 +128,11 @@ def index(cases, rows, parsers=RURL + PEERS):
         key, p = row["id"], row["parser"]
         require(key in expected and row["input"] == expected[key], "input changed")
         require(p in table and key not in table[p], "unexpected or duplicate observation")
-        require(row["status"] in ("ok", "reject", "peer_error"), f"adapter failure {p} {key}")
+        allowed = ("ok", "indeterminate") if p == "xml2" else ("ok", "reject", "peer_error")
+        require(row["status"] in allowed, f"adapter failure {p} {key}")
+        if row["status"] == "indeterminate":
+            require(row.get("reason") == "no_nonempty_text" and
+                    not {"raw", "fields", "error"}.intersection(row), "unsafe xml2 record")
         require("batch_error" not in row, f"batch failure {p} {key}")
         if row["status"] == "ok":
             row["fields"] = project(row)
@@ -149,7 +172,8 @@ def pairs(cases, table, totals):
                     sx, sy = state(x), state(y)
                     # Ordered decoded pairs cannot stand in for source text.
                     comparable = ({sx, sy} <= {"absent", "empty", "value"}
-                                  and not (field == "status" and "peer_error" in (x, y)))
+                                  and not (field == "status" and
+                                           {x, y} & {"peer_error", "indeterminate"}))
                     if comparable:
                         n["compared"] += 1
                         if x == y:

@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import check_manifest, scripts
 from corpus import HERE, digest, require
-from observe import FIELDS, PEERS, RURL, external, index, python_rows, split
+from observe import FIELDS, PEERS, RURL, UNAVAILABLE, external, index, python_rows, split, state
 
 
 def fails(fn, message):
@@ -52,6 +52,25 @@ def controls():
     require(isolated[2]["batch_notes"][0]["text"] == "deliberate vector warning",
             "R batch warning lost")
     fails(lambda: index(isolated, isolated, ("default",)), "batch failure")
+    meta, xml = external("R", "--xml-fault")
+    check_manifest(meta, json.loads((HERE / "versions.json").read_bytes())["R"])
+    require([r["status"] for r in xml] == ["ok", "indeterminate", "indeterminate", "ok"],
+            "xml2 success witness")
+    def xml_index(data):
+        return index(xml, data, ("xml2",))["xml2"]
+
+    parsed = xml_index(xml)
+    require(parsed["1"]["fields"]["host"] == "a" and
+            state(parsed["1"]["fields"]["port"]) == "unavailable", "xml2 zero port")
+    require(parsed["4"]["raw"]["user"] == "u:p" and parsed["4"]["fields"]["port"] == "81"
+            and parsed["4"]["fields"]["path"] == "/a/b" and
+            all(state(parsed["4"]["fields"][k]) == "unsupported"
+                for k in ("user", "password", "serialization")), "xml2 projections")
+    fails(lambda: xml_index([xml[0], dict(xml[1], raw={"port": 80}), *xml[2:]]),
+          "unsafe xml2 record")
+    fails(lambda: xml_index([xml[0], dict(xml[1], status="adapter_failure"), *xml[2:]]),
+          "adapter failure")
+    print("Verified xml2 indeterminate rows, port guard, unsupported fields and failures.")
     print("Detected missing/duplicate IDs, changed %2F, drift and throwing row. Neighbors intact.")
 
 
@@ -64,6 +83,13 @@ def verify(out):
     manifest = json.loads((out / "manifest.json").read_bytes())
     check_manifest(manifest["pins"], json.loads((HERE / "versions.json").read_bytes()))
     check_manifest(manifest["scripts"], scripts())
+    require(manifest["schema"] == 2 and manifest["peers"] == list(PEERS)
+            and manifest["rurl"] == list(RURL) and manifest["unavailable"] == UNAVAILABLE
+            and manifest["coverage"] == "incomplete", "roster drift")
+    expected = {"cases.json", "totals.json"} | {
+        f"{name}.jsonl.gz" for name in ("sources", "exclusions", "raw", "observations",
+                                        "review", "history")}
+    require(manifest["files"].keys() == expected, "missing or extra manifest files")
     for name, sha in manifest["files"].items():
         require(digest((out / name).read_bytes()) == sha, name)
     cases = json.loads((out / "cases.json").read_bytes())
@@ -74,6 +100,14 @@ def verify(out):
             "source join")
     raw = read(out, "raw")
     table = index(cases, raw)
+    require(len(raw) == totals["observations"], "observation total")
+    require(totals["statuses"].keys() == table.keys(), "status roster")
+    for parser, records in table.items():
+        counts = {}
+        for r in records.values():
+            label = r.get("parse_status", r["status"])
+            counts[label] = counts.get(label, 0) + 1
+        require(counts == totals["statuses"][parser], f"status counts {parser}")
     require(raw == read(out, "observations"), "projection changed")
     key = digest(b"http://ex.com/a%2Fb")
     for p in ("python", "node", "curl_encoded", *RURL):
@@ -91,7 +125,7 @@ def verify(out):
                     b = table[q][i]
                     if field == "status":
                         x, y = a[field], b[field]
-                        available = "peer_error" not in (x, y)
+                        available = x in ("ok", "reject") and y in ("ok", "reject")
                     elif a["status"] == b["status"] == "ok":
                         x, y = a["fields"][field], b["fields"][field]
                         available = all(v is None or isinstance(v, str) for v in (x, y))
@@ -106,6 +140,7 @@ def verify(out):
                     else:
                         n["incomparable"] += 1
                     row = ledger.pop((i, p, q, field))
+                    require(row["states"] == [state(x), state(y)], "wrong field states")
                     kind = "difference" if available else "incomparable"
                     require((row["kind"], row["left"], row["right"]) == (kind, x, y),
                             "wrong review classification or values")

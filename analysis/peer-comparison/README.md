@@ -17,7 +17,7 @@ python3 -I -B analysis/peer-comparison/check.py /tmp/study-a /tmp/study-b
 
 [versions.json](versions.json) fixes the input and package SHA-256 digests,
 postures, R 4.6.2, CPython 3.15.3, Node 26.15.1, locales and libraries
-including libcurl 8.14.1-DEV and punycoder 1.3.0.9000 (Unicode 17,
+including libcurl 8.14.1-DEV, libxml2 2.14.4 and punycoder 1.3.0.9000 (Unicode 17,
 fallback, relaxed WHATWG profile). Reproduce on that installation.
 Drift stops the run. The package digest covers DESCRIPTION, NAMESPACE
 and the R sources, allowing the study commit on top of the measured
@@ -42,12 +42,28 @@ Running it without arguments exercises only the fault controls.
   at defaults and again with `decode=FALSE, params=FALSE`. Preserve
   httr `build_url`, httr2 `url_build` and curl's returned url separately
   from parsing. A returned split counts as ok even without validation.
-- **Incomplete coverage.** Uninstalled urlparse 0.2.1 `url_parse` and
-  `url_parse_v2` share URLParser. urltools 1.7.3.1 `url_parse` and adaR
-  0.4.0 `ada_url_parse` are also unavailable. No current behavior assumed.
+- xml2 1.6.0 `url_parse` runs on one input per call for row isolation.
+  Pin its reported libxml2 version and the SHA-256 of the loaded binary
+  (no separate libxml2 dylib in its link list). See the
+  [wrapper source](https://github.com/cran/xml2/blob/1.6.0/src/xml2_url.cpp).
+  When xmlParseURI returns NULL the wrapper skips every write. Require
+  at least one nonempty character component before reading the integer
+  port. All-blank text can also describe a successful empty reference.
+  Keep such rows indeterminate with no raw fields or admission comparison.
+  Unexpected exceptions stop scoring as adapter failures.
+- **Incomplete coverage.** Six nominated interfaces are uninstalled.
+  urlparse 0.2.1 `url_parse` and `url_parse_v2` share URLParser.
+  #24 found identical parser source and exports in the DyfanJones
+  development snapshot (62d5193), so omit the duplicate. Also unavailable
+  are urltools 1.7.3.1 `url_parse`, adaR 0.4.0 `ada_url_parse`,
+  XML 3.99-0.25 `parseURI` (libxml family) and nanonext 1.10.4
+  `parse_url` (NNG). Malformed-input behavior remains unmeasured.
   Node shares Ada lineage and cannot substitute for adaR. July used
   adaR 0.3.5, urltools 1.7.3.1, curl 7.1.0 and rurl 2.8.0. July's
   Python version and complete Python output were not recorded.
+- Exclude the optional R tools `parse_URI_reference` splitter because
+  it leaves host and port together. Consumers, codecs, I/O and builders
+  alone do not supply standalone parse records.
 
 ## Ledger for #26
 
@@ -80,6 +96,11 @@ normalization. Inputs round-trip through an echo check in each adapter.
   remain separate. R warnings retain their parse_status or notes.
   Vector warnings appear in batch_notes with the 1-based inclusive
   case range. They apply to the call as a whole.
+  For xml2, map server to host and keep the returned path and query.
+  Blank strings can hide absent parts. Keep the combined userinfo only
+  in raw.user. Separate user and password fields and serialization are
+  unsupported. Keep NA (which also covers port zero) and negative sentinel
+  ports in raw only, marking the projected port unavailable.
 - `review.jsonl.gz` routes every current rurl–peer difference and
   incomparable observation to clause review. Unique key (id, posture,
   peer, field) joins to the two observations using posture and peer as
@@ -103,8 +124,11 @@ normalization. Inputs round-trip through an echo check in each adapter.
 
 ## Observations from two identical runs
 
-3,920 observations, 11,642 differing fields and 754 incomparable entries
-across 24 pairs. Defaults matched explicit WHATWG throughout. Node and
+The original 24 pairs excluding xml2 account for 3,920 observations,
+11,642 differing fields and 754 incomparable entries. Schema 2 adds
+one xml2 observation per case and four pairs. See `totals.json` under
+`statuses.xml2` and `pairs` for their coverage. Defaults matched
+explicit WHATWG throughout. Node and
 WHATWG differed on 0/392 admissions and 0/166 returned serializations,
 but 10/166 hostname presentations. Python had 28 split failures and 13
 separate port getter exceptions. For `http://ex.com/a%2Fb`, curl's default

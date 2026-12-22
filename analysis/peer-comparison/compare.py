@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corpus import HERE, ROOT, corpus, digest, require
 from history import bridge
-from observe import PEERS, RURL, external, index, inventory, pairs, python_rows
+from observe import PEERS, RURL, UNAVAILABLE, external, index, inventory, pairs, python_rows
 
 
 def encode(value):
@@ -64,13 +64,12 @@ def run(out):
     write_rows(out / "review.jsonl.gz", pairs(cases, table, totals["pairs"]))
     write_rows(out / "history.jsonl.gz", bridge(cases, table, totals["history"]))
     (out / "totals.json").write_bytes(encode(totals))
-    manifest = dict(schema=1, pins=pins, loaded=str(ROOT), base=None,
+    manifest = dict(schema=2, pins=pins, loaded=str(ROOT), base=None,
                     programs=dict(python=sys.executable, node=shutil.which("node"),
                                   Rscript=shutil.which("Rscript")),
                     scripts=scripts(),
                     files={f.name: digest(f.read_bytes()) for f in out.iterdir()},
-                    unavailable=["urlparse::url_parse", "urlparse::url_parse_v2",
-                                 "adaR::ada_url_parse", "urltools::url_parse"],
+                    unavailable=UNAVAILABLE,
                     rurl=RURL, peers=PEERS, coverage="incomplete", review=26)
     (out / "manifest.json").write_bytes(encode(manifest))
     print(len(cases), "cases", len(rows), "observations", totals["history"])

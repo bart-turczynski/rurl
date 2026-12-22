@@ -11,7 +11,8 @@ emit <- function(x) {
 }
 
 packages <- c("rurl", "punycoder", "pslr", "raddr", "stringi", "jsonlite",
-              "pkgload", "httr", "httr2", "curl", "urlparse", "adaR", "urltools")
+              "pkgload", "httr", "httr2", "curl", "urlparse", "adaR", "urltools",
+              "xml2", "XML", "nanonext")
 versions <- function(p) {
   if (!length(find.package(p, quiet = TRUE))) return(NULL)
   as.character(getNamespaceVersion(p))
@@ -29,7 +30,9 @@ forms <- list(
   syntax = list(standard = "rfc3986", form = "source"),
   normalized = list(standard = "rfc3986", form = "normalized")
 )
+libxml2 <- as.character(xml2:::libxml2_version())
 emit(list(
+  libxml2 = libxml2, xml2_dll = getLoadedDLLs()[["xml2"]][["path"]],
   loaded = loaded, R = R.version.string, platform = R.version$platform,
   locale = Sys.getlocale(), packages = lapply(setNames(packages, packages), versions),
   libcurl = curl::curl_version(), native = as.list(extSoftVersion()),
@@ -40,7 +43,10 @@ emit(list(
 ))
 if (length(args) == 1L) quit("no")
 fault <- identical(args[2], "--fault")
-cases <- if (fault) {
+cases <- if (identical(args[2], "--xml-fault")) {
+  data.frame(id = as.character(1:4),
+             input = c("http://a:0/", "http://[x", "", "http://u:p@c:81/a%2Fb"))
+} else if (fault) {
   data.frame(id = as.character(1:3), input = c("http://a/", "http://b/", "http://c/"))
 } else {
   jsonlite::read_json(args[2], simplifyVector = TRUE)
@@ -127,6 +133,31 @@ run_rurl <- function(p, idx, batch_error = NULL, notes = list()) {
     })
   }
 }
+# xml2 1.6.0 skips all writes on a NULL xmlParseURI result. R initializes
+# character slots to blanks, but the integer port slot can contain garbage.
+# Force the lazy port argument only after a nonblank string proves a write.
+xml_record <- function(text, port) {
+  stopifnot(all(vapply(text, function(x) is.character(x) && length(x) == 1L &&
+                         !is.na(x), logical(1))))
+  if (!any(vapply(text, nzchar, logical(1)))) {
+    return(list(status = "indeterminate", reason = "no_nonempty_text"))
+  }
+  stopifnot(is.integer(port), length(port) == 1L)
+  list(status = "ok", raw = lapply(c(text, list(port = port)), scalar))
+}
+observe_xml <- function(u) {
+  d <- xml2::url_parse(u)
+  fields <- c("scheme", "server", "user", "path", "query", "fragment")
+  stopifnot(is.data.frame(d), nrow(d) == 1L,
+            setequal(names(d), c(fields, "port")), length(d) == 7L)
+  text <- lapply(setNames(fields, fields), function(k) d[[k]])
+  xml_record(text, d[["port"]])
+}
+if (identical(args[2], "--xml-fault")) {
+  stopifnot(xml_record(list(""), stop("unsafe port read"))$status == "indeterminate")
+  for (i in seq_along(urls)) emit_row(i, "xml2", function() observe_xml(urls[i]))
+  quit("no")
+}
 if (fault) {
   run_rurl("default", seq_along(urls))
   quit("no")
@@ -173,3 +204,4 @@ observe <- function(p, u) {
 for (p in names(parsers)) {
   for (i in seq_along(urls)) emit_row(i, p, function() observe(p, urls[i]))
 }
+for (i in seq_along(urls)) emit_row(i, "xml2", function() observe_xml(urls[i]))
