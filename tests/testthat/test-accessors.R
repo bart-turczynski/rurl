@@ -166,15 +166,58 @@ test_that("safe_parse_urls returns a data.frame with expected fields", {
     "original_url", "host", "clean_url", "parse_status"
   ) %in% names(res)))
   expect_equal(res$host[1], "example.com")
-  expect_equal(res$clean_url[2], "http://example.org/path")
+  expect_true(is.na(res$clean_url[2]))
   expect_equal(res$parse_status[3], "error")
 })
 
-test_that("safe_parse_url handles protocol-relative URLs", {
-  res <- safe_parse_url("//example.com/path")
+test_that("a network-path reference needs a base under WHATWG only", {
+  x <- "//example.com/path"
+  expect_null(safe_parse_url(x))
+  expect_identical(get_parse_status(x), "error")
+  expect_identical(
+    resolve_url(x, "https://other.org/"), "https://example.com/path"
+  )
+  res <- safe_parse_url(x, url_standard = "rfc3986")
   expect_equal(res$clean_url, "http://example.com/path")
   expect_true(is.na(res$scheme))
   expect_equal(res$parse_status, "ok-scheme-relative")
+})
+
+test_that("keep leaves the reference without a scheme, even under WHATWG", {
+  x <- c("//example.com/p", "https://example.com/p")
+  for (std in list(NULL, "whatwg", c(named = "whatwg"))) {
+    result <- safe_parse_urls(x, url_standard = std)
+    expect_identical(result$parse_status, c("error", "ok"))
+    expect_identical(result$host, c(NA, "example.com"))
+    expect_identical(
+      get_clean_url(x, url_standard = std, scheme_relative_handling = "keep"),
+      c(NA, "https://example.com/p")
+    )
+    expect_identical(
+      safe_parse_urls(x, url_standard = std, scheme_relative_handling = "k"),
+      result
+    )
+  }
+})
+
+test_that("profile switches follow the selector and preserve repairs", {
+  x <- "//example.com/p"
+  expect_null(safe_parse_url(x, profile = "rfc-syntax", url_standard = NULL))
+  expect_identical(
+    url_profile("rfc-syntax", url_standard = NULL)$scheme_relative_handling,
+    "error"
+  )
+  expect_identical(
+    safe_parse_url(x, profile = "whatwg", url_standard = "rfc3986")$host,
+    "example.com"
+  )
+  expect_identical(safe_parse_url(x, profile = "browser")$scheme, "http")
+  expect_null(safe_parse_url(x, profile = "browser",
+                             scheme_relative_handling = "keep"))
+  expect_identical(
+    get_clean_url(x, profile = "whatwg", scheme_relative_handling = "https"),
+    "https://example.com/p"
+  )
 })
 
 test_that("web policy rejects even a special scheme outside the list", {

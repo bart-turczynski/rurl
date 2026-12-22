@@ -77,8 +77,7 @@ Companion helper for the \code{url_standard} selector: reports whether each
 URL's resolved scheme is a WHATWG \dQuote{special scheme} (\code{"special"}),
 one rurl supports but WHATWG does not treat specially (\code{"non-special"}),
 or absent/unparseable (\code{"missing-or-error"} -- an unsupported scheme, a
-scheme-relative URL under the default \code{scheme_relative_handling =
-"keep"}, or an input that failed to parse at all).
+network-path reference under RFC 3986, or an input that failed to parse).
 }
 \details{
 Unlike \code{\link{get_host_type}}, the classification itself does not vary

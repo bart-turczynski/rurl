@@ -138,9 +138,10 @@ test_that("D6: user:pass@host is an opaque path under general admission", {
   expect_identical(get_parse_status(x), c("ok", "ok"))
   expect_identical(get_parse_status(x, scheme_acceptance = "web"),
                    c("error", "error"))
-  # Escape hatch: scheme-relative authority still resolves.
+  # RFC 3986 section 4.2 admits the reference without a base.
+  expect_identical(get_host("//user:pass@example.com"), NA_character_)
   expect_identical(
-    unname(get_host("//user:pass@example.com")), "example.com"
+    get_host("//user:pass@example.com", url_standard = "rfc3986"), "example.com"
   )
 })
 

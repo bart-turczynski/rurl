@@ -41,15 +41,15 @@ kept.}
 "https"; any other scheme is kept.}
 }}
 
-\item{scheme_relative_handling}{How to handle URLs starting with "//".
-Defaults to "keep".
-\itemize{
-\item{"keep": Parse using http but return scheme as NA and set status to
-"ok-scheme-relative".}
-\item{"http": Assume http for parsing and output.}
-\item{"https": Assume https for parsing and output.}
-\item{"error": Treat scheme-relative URLs as invalid.}
-}}
+\item{scheme_relative_handling}{How to handle a reference like
+\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
+scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
+gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
+a base instead. Under \code{"rfc3986"} the reference parses with scheme
+\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
+still show the HTTP stand-in. Choose \code{"error"} to reject references
+under either standard, or \code{"http"} or \code{"https"} to supply a scheme
+before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
 
 \item{scheme_policy}{Controls whether scheme-less, host-shaped input is
 \emph{accepted} (an input-acceptance axis, distinct from \code{protocol_handling},

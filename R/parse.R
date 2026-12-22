@@ -119,15 +119,15 @@
 #'   `"collapse_slashes"` are an error, since they ask for the dot segments
 #'   the parse removed. Under `"rfc3986"` only `"dot_segments"` is accepted.
 #'   `profile = "rfc-syntax"` takes any value; its own is `"none"`.
-#' @param scheme_relative_handling How to handle URLs starting with "//".
-#' Defaults to "keep".
-#'   \itemize{
-#'     \item{"keep": Parse using http but return scheme as NA and set status to
-#'     "ok-scheme-relative".}
-#'     \item{"http": Assume http for parsing and output.}
-#'     \item{"https": Assume https for parsing and output.}
-#'     \item{"error": Treat scheme-relative URLs as invalid.}
-#'   }
+#' @param scheme_relative_handling How to handle a reference like
+#'   `//example.com/p`. By default, or with explicit `"keep"`, leave the
+#'   scheme absent. Under `"whatwg"` (including `url_standard = NULL`) this
+#'   gives a parse error because there is no base. Use [resolve_url()] with
+#'   a base instead. Under `"rfc3986"` the reference parses with scheme
+#'   `NA` and can have status `"ok-scheme-relative"`. Its `clean_url` can
+#'   still show the HTTP stand-in. Choose `"error"` to reject references
+#'   under either standard, or `"http"` or `"https"` to supply a scheme
+#'   before parsing. The `"browser"` profile supplies `"http"` by default.
 #' @param host_encoding How to present the host in `clean_url`. Defaults to
 #' "keep".
 #'   \itemize{
@@ -1311,6 +1311,13 @@ safe_parse_urls <- function(url,
   profile
 }
 
+# Without a base, keeping the scheme absent fails in WHATWG's no scheme
+# state. RFC 3986 section 4.2 admits the reference. Explicit repairs supply
+# a scheme before parsing under either standard (ADR 0010).
+.resolve_scheme_relative <- function(handling, standard) {
+  if (handling == "keep" && standard == "whatwg") "error" else handling
+}
+
 # Resolve a profile to its final knob->value bundle. `supplied` is a named list
 # of knobs the caller EXPLICITLY supplied (already resolved to canonical
 # spellings); for each such knob that the bundle also sets, the caller's value
@@ -1346,10 +1353,20 @@ safe_parse_urls <- function(url,
       names(supplied)
     )
     bundle <- bundle[setdiff(names(bundle), governed)]
+    # The standards profiles' error/keep defaults follow the new selector.
+    # The browser profile's HTTP repair is independent of that choice.
+    if (name %in% c("whatwg", "rfc-syntax")) {
+      bundle$scheme_relative_handling <- "keep"
+    }
   }
   overrides <- supplied[intersect(names(supplied), names(bundle))]
   for (knob in names(overrides)) {
     bundle[[knob]] <- overrides[[knob]]
+  }
+  if (!is.null(bundle$scheme_relative_handling)) {
+    bundle$scheme_relative_handling <- .resolve_scheme_relative(
+      bundle$scheme_relative_handling, bundle$url_standard
+    )
   }
   list(
     profile = name,
@@ -1750,6 +1767,9 @@ safe_parse_urls <- function(url,
   # the missing()-based conflict check they alone can see). A NULL reads as
   # "whatwg" (ADR 0020 D4), so opts$url_standard always names a standard.
   opts$url_standard <- .validate_url_standard(url_standard)
+  opts$scheme_relative_handling <- .resolve_scheme_relative(
+    opts$scheme_relative_handling, opts$url_standard
+  )
   # engine (RURL-mhibnqbd): the optional per-request pslr snapshot threaded into
   # the domain/PSL derivation. NULL (the default) means "use pslr's session-
   # global default engine" and keeps every call path byte-identical. Validated

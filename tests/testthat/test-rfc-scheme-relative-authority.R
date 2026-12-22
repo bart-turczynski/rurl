@@ -99,36 +99,23 @@ test_that("//host rows keep their parse under the postures that assume http", {
   )
 })
 
-test_that("//host rows keep their parse under whatwg, NULL and seo", {
-  web_keep <- srel_host_rows$fields(
-    srel_na5, srel_path_web,
-    c("http://p/", "http://p/", "http://example.com/a", "http://h.com/x",
-      "http://[::1]/x"),
-    srel_status_keep
-  )
-  srel_expect(srel_hosts, list(), web_keep, "NULL")
-  srel_expect(srel_hosts, list(url_standard = "whatwg"), web_keep, "whatwg")
-  seo <- srel_host_rows$fields(
-    srel_na5, srel_path_web,
-    c("https://p", "https://p", "https://example.com/a",
-      "https://h.com:8080/x", "https://[::1]/x"),
-    srel_status_keep
-  )
-  srel_expect(srel_hosts, list(profile = "seo"), seo, "seo")
-  srel_expect(srel_hosts, list(profile = "canonical"), seo, "canonical")
+# WHATWG's no scheme state rejects these inputs before the special
+# authority state can read any extra slashes. Cleaning cannot supply a base.
+test_that("without a base or a repair WHATWG rejects every // row", {
+  x <- c(srel_hosts, srel_empty)
+  for (args in list(list(), list(url_standard = NULL),
+                    list(url_standard = "whatwg"), list(profile = "whatwg"),
+                    list(profile = "seo"), list(profile = "canonical"),
+                    list(scheme_relative_handling = "keep"))) {
+    r <- do.call(safe_parse_urls, c(list(x), args))
+    expect_identical(r$parse_status, rep("error", length(x)))
+    for (field in setdiff(srel_cols, "parse_status")) {
+      expect_true(all(is.na(r[[field]])), info = field)
+    }
+  }
 })
 
-test_that("the whatwg profile rejects every // row", {
-  r <- safe_parse_urls(c(srel_hosts, srel_empty), profile = "whatwg")
-  expect_identical(r$parse_status, rep("error", 11L))
-  expect_identical(r$host, rep(NA_character_, 11L))
-})
-
-# The empty-authority shapes under `whatwg`, `NULL` and the profiles built on
-# them. They read the leading slashes the WHATWG way: the special authority
-# state skips the slash run, so `///p` reads host `p`, and `////p` has no
-# WHATWG answer rurl reproduces (rejected). Neither RURL-ozpxupgq nor
-# RURL-vubwgoxo moves them; rfc3986 with "http"/"https" is pinned below.
+# With a repair the special authority state can still read ///p as host p.
 srel_empty_fields <- function(scheme, path, clean_url) {
   list(
     scheme = c(scheme, rep(NA, 5L)),
@@ -142,14 +129,6 @@ srel_empty_fields <- function(scheme, path, clean_url) {
 }
 
 test_that("other postures keep reading the empty-authority shapes as before", {
-  srel_expect(srel_empty, list(), srel_empty_fields(NA, "/", "http://p/"),
-              "NULL")
-  srel_expect(srel_empty, list(url_standard = "whatwg"),
-              srel_empty_fields(NA, "/", "http://p/"), "whatwg")
-  srel_expect(srel_empty, list(profile = "seo"),
-              srel_empty_fields(NA, "/", "https://p"), "seo")
-  srel_expect(srel_empty, list(profile = "canonical"),
-              srel_empty_fields(NA, "/", "https://p"), "canonical")
   srel_expect(srel_empty, list(scheme_relative_handling = "http"),
               srel_empty_fields("http", "/", "http://p/"), "NULL http")
   srel_expect(srel_empty, list(scheme_relative_handling = "https"),

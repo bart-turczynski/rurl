@@ -113,7 +113,7 @@ test_that("the seo bundle's clean_url is unchanged for http and https input", {
     c("https://example.com/a", "https://example.com",
       "https://example.com:443/a", "https://example.com/a",
       "https://bücher.example/p", "https://example.com/x",
-      "https://host.example/p")
+      NA_character_) # SEO's HTTPS presentation cannot supply a missing base.
   )
 })
 

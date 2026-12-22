@@ -1817,8 +1817,7 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' URL's resolved scheme is a WHATWG \dQuote{special scheme} (\code{"special"}),
 #' one rurl supports but WHATWG does not treat specially (\code{"non-special"}),
 #' or absent/unparseable (\code{"missing-or-error"} -- an unsupported scheme, a
-#' scheme-relative URL under the default \code{scheme_relative_handling =
-#' "keep"}, or an input that failed to parse at all).
+#' network-path reference under RFC 3986, or an input that failed to parse).
 #'
 #' Unlike \code{\link{get_host_type}}, the classification itself does not vary
 #' between \code{"rfc3986"} and \code{"whatwg"} -- \dQuote{special scheme} is a

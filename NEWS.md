@@ -14,6 +14,7 @@
 - `get_host()` and `get_path()` error on a `case_handling` value that would change the returned component, under both standards.
 - `profile = "rfc-syntax"` paths keep a percent-triplet's hex case (`/%7e` stays `/%7e`), so `get_clean_url()` no longer equates `%2f` and `%2F` there.
 - An explicit `url_standard = NULL` beside a `profile` overrides the bundle's standard as `"whatwg"` does.
+- Without a base, `//host` now fails by default and with explicit `"keep"` (WHATWG URL, no scheme state). Use `url_standard = "rfc3986"` to retain references (RFC 3986 §4.2) (#3).
 - `profile = "rfc-syntax"` with `url_standard = "whatwg"` or `NULL` resolves dot segments (`/a/../b` is `/b`), and `url_profile()` no longer lists its case and path exceptions there (WHATWG URL, path state) (`RURL-wvqchweq`).
 - Changing a profile's `url_standard` now checks explicit `case_handling` and `path_normalization` against the new standard (WHATWG URL, host parsing and path state; RFC 3986 §6.2.2) (#12).
 - Under `"rfc3986"`, `path_encoding = "encode"` only adds escapes: `%2F`, empty segments and `pchar` sub-delimiters survive (RFC 3986 §3.3) (`RURL-dbyavcjt`).

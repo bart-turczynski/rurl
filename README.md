@@ -104,10 +104,14 @@ path shows its percent-encoded UTF-8 and unreserved characters decoded,
 so `clean_url` is human-readable rather than guaranteed URL-safe;
 reserved triplets such as `%2F` stay encoded.
 
-Scheme-relative URL handling is configurable:
+Without a base, WHATWG rejects scheme-relative input even with explicit
+`scheme_relative_handling = "keep"`. Use RFC 3986 to retain a reference,
+or supply a scheme before parsing.
 
 ``` r
-safe_parse_url("//example.com/path", scheme_relative_handling = "keep")$parse_status
+get_parse_status("//example.com/path")
+#> [1] "error"
+safe_parse_url("//example.com/path", url_standard = "rfc3986")$parse_status
 #> [1] "ok-scheme-relative"
 safe_parse_url("//example.com/path", scheme_relative_handling = "https")$clean_url
 #> [1] "https://example.com/path"

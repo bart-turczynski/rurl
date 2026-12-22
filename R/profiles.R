@@ -75,6 +75,9 @@
 #'   \code{case_handling}, \code{path_identity}) that you did not pass, since
 #'   they hold under its own standard only. Explicit case and path settings
 #'   must pass the new standard's checks as in \code{\link{safe_parse_url}}.
+#'   The standards profiles take their scheme-relative default from the
+#'   selected standard. Explicit \code{"keep"} resolves to \code{"error"}
+#'   under WHATWG because the parser has no base.
 #' @return A named list of the resolved knob \eqn{\rightarrow} value pairs the
 #'   profile sets (the same shape as an internal profile bundle), plus a
 #'   trailing logical \code{customized} element.
