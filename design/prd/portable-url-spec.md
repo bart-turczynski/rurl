@@ -136,7 +136,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 - A request has no base URL. An adapter that ignored one would give a wrong answer silently, so A4 needs a new wire version.
 - Input that is not Unicode text has no form yet.
 - The adapter repeats Stage A's routing for one row, and stops if the parser and the public column disagree. `file:` URLs under WHATWG have no observable presence and are answered `unsupported`.
-- The R and Python verifiers state the same protocol rules twice. Both run every entry of `spec/faults.json` and must give its listed result, so their agreement is tested for those entries and no further. The header of the R verifier lists the three differences that are left.
+- The R and Python verifiers state the same protocol rules twice. Both run every entry of `spec/faults.json` and must give its listed result, so their agreement is tested for those entries and no further. The header of the R verifier lists the differences known beyond them.
 - `tests/testthat/spec` is a symbolic link, so a Windows checkout needs symbolic links turned on in git. The built package does not.
 
 ### Before anything expands

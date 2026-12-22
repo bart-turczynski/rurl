@@ -136,6 +136,8 @@ def load_suite(root=ROOT):
         return read_suite(root)
     except (KeyError, TypeError, AttributeError) as exc:
         raise SpecError("a suite file lacks a member: %r" % exc)
+    except OSError as exc:
+        raise SpecError("the suite cannot be read: %s" % exc)
 
 
 def read_suite(root):
@@ -159,6 +161,7 @@ def read_suite(root):
         target = prof.get("reparse")
         if target is not None and (target not in profiles or "serialized" not in prof["fields"]):
             errors.append("profile %s: cannot reparse through %s" % (name, target))
+    errors += ["source %s: no url" % n for n, s in suite["sources"].items() if "url" not in s]
     if errors:
         raise SpecError("\n".join(errors))
 
@@ -175,7 +178,9 @@ def read_suite(root):
             if rule["id"] in rules:
                 errors.append("rule %s: duplicate" % rule["id"])
             rules[rule["id"]] = rule
-            if not set(rule["clauses"]) <= set(suite["sources"]) or not all(rule["clauses"].values()):
+            clauses = rule["clauses"]
+            if (not clauses or not set(clauses) <= set(suite["sources"])
+                    or not all(a and isinstance(a, list) for a in clauses.values())):
                 errors.append("rule %s: bad clause source" % rule["id"])
         rel = "families/%s/cases.jsonl" % name
         lines = load(rel, lambda text: text.split("\n"))

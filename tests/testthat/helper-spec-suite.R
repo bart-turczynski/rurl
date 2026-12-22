@@ -6,11 +6,13 @@
 #
 # THE SAME RULES. spec/faults.json lists damaged data, damaged responses and
 # wrong answers, and both verifiers must give the listed result for each:
-# spec_fault_problems() here, `verify.py --self-test` there. Three differences
-# are left:
+# spec_fault_problems() here, `verify.py --self-test` there. Beyond that list
+# they can differ on damaged input. Known differences:
 #   - An adapter here hands over lines, not bytes, so a missing final newline
 #     cannot be seen.
 #   - A literal U+E000 cannot be told from U+0000 (below). No case holds one.
+#   - A raw NUL or a bare CR in a suite file is read as a line end here and
+#     refused there.
 #   - Selecting by family or profile, and the exit status, are verify.py's.
 
 # U+0000 travels through R as U+E000, a private-use character no case holds.
@@ -37,7 +39,7 @@
   if (grepl("[^][{}:,0-9A-Za-z+. \t\r\n-]", bare, perl = TRUE)) {
     stop("not JSON", call. = FALSE)
   }
-  escapes <- gsub("\\\\", "", text, fixed = TRUE)
+  escapes <- gsub("\\\\", "_", text, fixed = TRUE)
   escapes <- gsub("\\\\u[dD][89abAB]..\\\\u[dD][c-fC-F]..", "", escapes,
                   perl = TRUE)
   if (grepl("\\\\u[dD][89a-fA-F]", escapes, perl = TRUE)) {
@@ -199,8 +201,10 @@ spec_read_suite <- function(dir) {
   rules <- family$rules
   names(rules) <- .spec_ids(rules)
   sound <- vapply(rules, function(rule) {
-    all(names(rule$clauses) %in% names(suite$sources)) &&
-      all(lengths(rule$clauses) > 0L)
+    clauses <- rule[["clauses"]]
+    all(names(clauses) %in% names(suite$sources)) &&
+      length(clauses) > 0L && all(vapply(clauses, is.list, NA)) &&
+      all(lengths(clauses) > 0L)
   }, NA)
   errors <- c(
     if (family$family != name) {
