@@ -7,13 +7,12 @@
 #
 # WHERE EACH FACT IS READ:
 #   outcome           the public parse_status, or an NA serialization
-#   query, fragment   whether each is null, empty or nonempty comes from the
-#                     parser that owned the row: the general parser's
-#                     `query_kind`/`fragment_kind`, or `.parse_web_url_one()`
-#                     with `observe_presence`. A nonempty value is the public
-#                     column. The serializer's lexer (`.fsss_source_lex()`)
-#                     reads the source again, so it is no evidence of what the
-#                     parser kept, and it is not used.
+#   query, fragment   whether each is null, empty or nonempty is what the
+#                     parser that owned the row recorded in Stage A's cached
+#                     `parse_state`. A nonempty value is the public column.
+#                     The serializer's lexer (`.fsss_source_lex()`) reads the
+#                     source again, so it is no evidence of what the parser
+#                     kept, and it is not used.
 #   path              the public column, left out where that is NA
 #   serialized        serialize_url()
 #
@@ -41,54 +40,23 @@
   grepl("(?<!\\\\)(?:\\\\\\\\)*\\\\u0000", line, perl = TRUE)
 }
 
-# Presence as the parser that owned the row recorded it, or NULL when neither
-# observable parser owned it. The routing below is Stage A's
-# (`._parse_stage_a_vec()`), one row at a time.
+# Presence as the parser that owned the row recorded it, or NULL for a row
+# with no recorded state.
 .spec_presence <- function(url, profile) {
   bundle <- rurl:::.URL_PROFILES[[profile]]
-  std <- bundle$url_standard
   opts <- rurl:::.parse_options(
     scheme_relative_handling = bundle$scheme_relative_handling,
     scheme_policy = bundle$scheme_policy,
     scheme_acceptance = bundle$scheme_acceptance,
-    url_standard = std
+    url_standard = bundle$url_standard
   )
-  gen <- rurl:::.general_parse_vec(
-    rurl:::.general_route_input_vec(url, opts), std,
-    opts$scheme_acceptance, opts$scheme_policy
-  )
-  if (gen$general_parsed) {
-    if (!gen$ok) {
-      return(NULL)
-    }
-    return(list(route = "general", query = gen$query_kind,
-                fragment = gen$fragment_kind))
-  }
-  prep <- rurl:::.prepare_urls_for_parse_vec(
-    url, opts$protocol_handling, opts$scheme_relative_handling, std,
-    opts$scheme_policy, opts$scheme_acceptance, opts$fixup_posture
-  )
-  if (prep$rejected || prep$whatwg_file || prep$rfc3986_path_rootless) {
+  row <- rurl:::._parse_stage_a_vec(url, opts)
+  if (is.na(row$parse_state)) {
     return(NULL)
   }
-  web <- rurl:::.parse_web_url_one(
-    prep$url_to_parse,
-    last_at_userinfo = rurl:::.is_whatwg(std),
-    host_pct = rurl:::.web_host_pct_policy(std),
-    pqf_bytes = rurl:::.web_pqf_policy(std),
-    host_charset = rurl:::.web_host_charset_policy(std),
-    host_ipv4 = rurl:::.web_host_ipv4_policy(std),
-    empty_path = rurl:::.web_empty_path_policy(std),
-    host_pct_octets = rurl:::.web_host_pct_octets_policy(std),
-    port_range = rurl:::.web_port_range_policy(std),
-    pqf_source = rurl:::.web_pqf_source_policy(std),
-    ip_future = rurl:::.web_ipvfuture_policy(std),
-    observe_presence = TRUE
-  )
-  if (is.null(web)) {
-    return(NULL)
-  }
-  list(route = "web", query = web$query_kind, fragment = web$fragment_kind)
+  state <- rurl:::.unpack_parse_state(row$parse_state, row$raw_port)
+  list(route = if (state$general_routed) "general" else "web",
+       query = state$query_kind, fragment = state$fragment_kind)
 }
 
 # One component as a one-element list: list(NULL) is JSON null, and an empty
@@ -111,7 +79,7 @@
   kinds <- .spec_presence(url, recipe$profile)
   if (is.null(kinds)) {
     return(list(outcome = "unsupported",
-                note = "no parser exposes presence for this route"))
+                note = "no parser recorded presence for this row"))
   }
   list(
     outcome = "success",
