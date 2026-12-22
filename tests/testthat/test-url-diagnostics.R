@@ -435,9 +435,10 @@ test_that("get_host_type(): NA now means unclassifiable, and nothing else", {
   # The overload the docs used to warn about: the left side is unclassifiable
   # input under a selector, the right side USED to be the same all-NA answer
   # for well-formed input with no selector. The right side no longer exists.
-  expect_true(all(is.na(
-    get_host_type(c("/relative/path", ""), url_standard = "rfc3986")
-  )))
+  expect_identical(
+    get_host_type(c("/relative/path", ""), url_standard = "rfc3986"),
+    rep("missing", 2L)
+  )
   expect_false(anyNA(
     get_host_type(
       c("http://example.com/", "http://2130706433/", "http://[::1]/"),

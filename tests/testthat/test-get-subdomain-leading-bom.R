@@ -88,7 +88,8 @@ test_that("whatwg: UTS-46 removes the mark before the subdomain trim", {
     expect_identical(safe_parse_url(u, url_standard = "whatwg")$host,
                      "h.example.com")
     expect_identical(arm_sub(u, "whatwg"), "h")
-    expect_identical(arm_sub(paste0(mark, "h.example.com/p"), "whatwg"), "h")
+    bare <- paste0(mark, "h.example.com/p")
+    expect_identical(arm_sub(bare, "whatwg", scheme_policy = "infer"), "h")
     expect_identical(arm_sub(paste0("http://", mark, "www.example.com/"),
                              "whatwg"),
                      NA_character_)
@@ -157,7 +158,11 @@ test_that("the trim helper keeps the mark, in any LC_CTYPE", {
 })
 test_that("NULL reads as whatwg: UTS-46 removes the mark (ADR 0020)", {
   u <- paste0(bom, "h.example.com/p")
-  expect_identical(get_subdomain(u), "h")
-  expect_identical(get_subdomain(u, url_standard = NULL), "h")
-  expect_identical(safe_parse_url(u)$host, "h.example.com")
+  expect_identical(get_subdomain(u), NA_character_)
+  expect_identical(get_subdomain(u, scheme_policy = "infer"), "h")
+  expect_identical(
+    get_subdomain(u, url_standard = NULL, scheme_policy = "infer"), "h"
+  )
+  expect_identical(safe_parse_url(u, scheme_policy = "infer")$host,
+                   "h.example.com")
 })

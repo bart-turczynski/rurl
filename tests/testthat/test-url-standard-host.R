@@ -511,7 +511,7 @@ test_that("clean hosts and unparseable input carry no host diagnostics", {
     character(0)
   )
   expect_identical(
-    get_url_diagnostics("not-a-url", url_standard = "rfc3986"), character(0)
+    get_url_diagnostics("not a url", url_standard = "rfc3986"), character(0)
   )
 })
 

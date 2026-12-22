@@ -42,9 +42,9 @@ test_that("each shipped parse_status value maps to its owning layer", {
   for (case in cases) {
     std <- if (is.null(case$standard)) "whatwg" else case$standard
     v <- get_parse_verdicts(case$url, url_standard = std,
-                            scheme_acceptance = "web")
+                            scheme_acceptance = "web", scheme_policy = "infer")
     status <- get_parse_status(case$url, url_standard = std,
-                            scheme_acceptance = "web")
+                            scheme_acceptance = "web", scheme_policy = "infer")
     expect_identical(status, case$status, info = case$url)
     expect_identical(v$layer1_syntax_verdict, case$l1, info = case$url)
     expect_identical(v$layer2_policy_verdict, case$l2, info = case$url)
@@ -361,7 +361,8 @@ test_that("pi is the projection locus on both engines, not just the vector", {
     "user@example.invalidtld", "user@localhost", "user@example.co.uk"
   )
   scalar <- vapply(urls, scalar_row, character(2))
-  vector <- safe_parse_urls(urls, case_handling = "lower_host")
+  vector <- safe_parse_urls(urls, case_handling = "lower_host",
+                            scheme_policy = "infer")
 
   expect_identical(unname(scalar[1, ]), vector$parse_status)
   expect_identical(unname(scalar[2, ]), vector$clean_url)

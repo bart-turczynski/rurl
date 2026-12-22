@@ -267,9 +267,8 @@
 # `opts` exists ONLY so a second identity surface can reuse this builder under a
 # DIFFERENT parse posture without duplicating it. Surface (b) never passes it
 # and is byte-for-byte unaffected; surface (e), the comparison key, passes its
-# bundle because the FSSS posture (`scheme_policy = "require"`) makes every
-# scheme-less input a parse failure, which would leave the key's missing-scheme
-# truth-table rows unreachable (`contracts/key-join-contracts.md:112-115`).
+# bundle because the key interprets bare hosts under explicit inference
+# (`contracts/key-join-contracts.md:112-115`).
 # Porting the lexical recovery and the general-parse kind merge into a private
 # copy is the alternative, and it is the one that silently narrows.
 .fsss_record_vec <- function(url, standard, engine = NULL, opts = NULL) {
@@ -542,11 +541,10 @@
 #'
 #' Each standard is parsed under its own spec posture -- the `"whatwg"` and
 #' `"rfc-syntax"` profiles (see [url_profile()]). Both accept any scheme, and
-#' both **require** a scheme: neither standard defines a base-URL-free parse of
-#' `example.com/x`, so scheme-less input returns `NA` rather than being silently
-#' upgraded to `https://`. That includes a `//host` network-path reference such
-#' as `//example.com/x`: it is a relative reference (RFC 3986 section 4.2), not
-#' a URI, so it returns `NA` even where the `"rfc-syntax"` parse accepts it.
+#' both require a scheme for serialization. WHATWG without a base rejects
+#' `example.com/x` and `//example.com/x`. RFC 3986 accepts both as relative
+#' references (section 4.2). Both forms return `NA` for these inputs.
+#' Use [resolve_url()] to supply a base.
 #' Input that the standard's parser rejects also returns `NA`.
 #'
 #' @section Standards and forms:
@@ -666,14 +664,9 @@ serialize_url <- function(url,
     .fsss_record_vec(url, standard, engine), standard
   )
   out <- rep(NA_character_, n)
-  # A `//host` network-path reference has no scheme: it is a relative
-  # reference (RFC 3986 section 4.2), not a URI (section 3), and with no base
-  # there is no absolute form to serialize -- the documented NA for scheme-less
-  # input. `whatwg` already rejects it at the parse (`scheme_relative_handling
-  # = "error"`); the `rfc-syntax` posture parses it behind a stand-in `http:`
-  # scheme, which emitted that scheme and, finding no `://` in the source, no
-  # authority (`//h/p` gave `http:/p`) (RURL-xjyrhqin).
-  keep <- which(rec$ok & !rec$scheme_relative)
+  # Only serialize absolute URLs. The RFC parser accepts references
+  # without a scheme, including network paths (RFC 3986 section 4.2).
+  keep <- which(rec$ok & !is.na(rec$scheme))
   if (length(keep) == 0L) {
     return(out)
   }

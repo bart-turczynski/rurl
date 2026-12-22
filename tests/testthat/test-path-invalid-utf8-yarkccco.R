@@ -85,6 +85,7 @@ for (loc in names(ctypes)) {
     in_ctype(loc, ctypes[[loc]], {
       opts <- list(
         list(),
+        list(scheme_policy = "infer"),
         list(index_page_handling = "strip"),
         list(trailing_slash_handling = "strip"),
         list(path_encoding = "encode"),

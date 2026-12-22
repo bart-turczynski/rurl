@@ -53,10 +53,10 @@ test_that("without the browser fixer, rfc3986 does not repair the spelling", {
     c("file:///a/b", "  file:///a/b", "file;///a/b", "file:p", "file;p"),
     url_standard = "rfc3986"
   )
-  # RFC 3986 admits file:p as written, with a rootless path.
-  expect_identical(r$parse_status, c("ok", "error", "error", "ok", "error"))
+  # file:p has a scheme. A semicolon leaves a relative path.
+  expect_identical(r$parse_status, c("ok", "error", "ok", "ok", "ok"))
   expect_identical(r$host, rep(NA_character_, 5L))
-  expect_identical(r$path, c("/a/b", NA, NA, "p", NA))
+  expect_identical(r$path, c("/a/b", NA, "file;///a/b", "p", "file;p"))
 })
 
 test_that("fixed web rows under browser + rfc3986 keep their parse", {

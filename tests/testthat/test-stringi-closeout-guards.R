@@ -198,7 +198,7 @@ test_that("the RFC 3986 grammar reads a U+FEFF-led row as its U+200B twin", {
   }, label = "walk")
 })
 
-test_that("a U+FEFF-led row is never general-routed, as its U+200B twin", {
+test_that("a U+FEFF-led row is routed as its U+200B twin", {
   b <- paste0(bom, sub("{M}", "", scheme_rows, fixed = TRUE))
   Encoding(b) <- "UTF-8"
   for (an in names(arms)) {
@@ -207,7 +207,11 @@ test_that("a U+FEFF-led row is never general-routed, as its U+200B twin", {
         f <- function(u) {
           rurl:::.general_parsed_mask(u, arms[[an]], acc, scheme_policy = pol)
         }
-        expect_identical(f(b), rep(FALSE, length(b)),
+        # RFC general checks even a scheme-less row against section 4.2.
+        # Neither raw mark passes that grammar (RUL-030).
+        ref <- identical(arms[[an]], "rfc3986") && acc == "general" &&
+          pol == "require"
+        expect_identical(f(b), rep(ref, length(b)),
                          label = paste(an, acc, pol))
         expect_twins(scheme_rows, f, label = paste(an, acc, pol))
       }

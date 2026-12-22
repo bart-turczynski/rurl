@@ -4,6 +4,9 @@
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
+- WHATWG parsing and ACE diagnostics use the 16384-octet A-label limit when punycoder offers its extended profile (WHATWG URL, domain to ASCII) (#14).
+- `scheme_policy` now defaults to `"require"`. WHATWG rejects bare hosts without a base. RFC 3986 reads them as paths. Use `"infer"` to prepend HTTP (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
+- Under `"rfc3986"` with inference off, web admission checks the scheme in numeric forms such as `file:1234` and `tel:1234` (RFC 3986 §3.1).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.
 - Under general admission, WebSocket and FTP endpoints keep index pages and trailing slashes. Hostless HTTP(S) URLs now honor `query_handling` under RFC 3986 (§3.4).
@@ -20,6 +23,7 @@
 - `profile = "rfc-syntax"` with `url_standard = "whatwg"` or `NULL` resolves dot segments (`/a/../b` is `/b`), and `url_profile()` no longer lists its case and path exceptions there (WHATWG URL, path state) (`RURL-wvqchweq`).
 - Changing a profile's `url_standard` now checks explicit `case_handling` and `path_normalization` against the new standard (WHATWG URL, host parsing and path state; RFC 3986 §6.2.2) (#12).
 - Under `"whatwg"`, `path` and `get_path()` now percent-encode list paths by default (`/école` becomes `/%C3%A9cole`). `clean_url` stays readable (WHATWG URL, path state) (#4).
+- Under named WHATWG profiles, `case_handling = "upper"` or `"lower"` now changes only `clean_url`, preserving parsed path case and percent escapes (WHATWG URL §4.4) (#23).
 - Under `"rfc3986"`, `path_encoding = "encode"` only adds escapes: `%2F`, empty segments and `pchar` sub-delimiters survive (RFC 3986 §3.3) (`RURL-dbyavcjt`).
 - `path_encoding = "decode"` decodes only unreserved and non-ASCII UTF-8 triplets; reserved ones such as `%2F` and `%3F` stay encoded (RFC 3986 §2.2) (`RURL-eokizmdi`).
 - Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` keep a host whose triplets cannot safely decode (reserved, `%25`, control, invalid UTF-8) as written: `a%2Fb` no longer becomes `a/b` (RFC 3986 §2.2) (`RURL-rhwcrezl`).

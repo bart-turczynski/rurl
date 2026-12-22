@@ -129,16 +129,18 @@ test_that("rfc3986 reads a scheme-shaped host:port as scheme + rootless path", {
   # The carve-out still does its job under WHATWG (the default) with
   # `scheme_policy = "infer"`, which keeps reading these as host:port, so this
   # is a per-selector routing change rather than the removal of a feature.
-  expect_identical(get_host(urls, url_standard = "whatwg"),
+  expect_identical(get_host(urls, url_standard = "whatwg",
+                            scheme_policy = "infer"),
                    c("example.com", "www.php.net"))
   # `:80` comes back NA under whatwg because it IS http's default port and the
   # WHATWG port state nulls it -- the port was read, then elided. The default
   # is whatwg, so it elides too.
-  expect_identical(get_port(urls, url_standard = "whatwg"),
+  expect_identical(get_port(urls, url_standard = "whatwg",
+                            scheme_policy = "infer"),
                    c(8080L, NA_integer_))
-  expect_identical(suppressWarnings(get_host(urls)),
-                   c("example.com", "www.php.net"))
-  expect_identical(suppressWarnings(get_port(urls)), c(8080L, NA_integer_))
+  expect_identical(get_scheme(urls), c("example.com", "www.php.net"))
+  expect_true(all(is.na(get_host(urls))))
+  expect_true(all(is.na(get_port(urls))))
 })
 
 test_that("rfc3986 reads a 2-slash authority with no host per the grammar", {

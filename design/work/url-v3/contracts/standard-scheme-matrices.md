@@ -305,3 +305,17 @@ invented. None reopens a SETTLED default.
   resolution behavior is unspecified and untested against a contract. **Settles
   at:** a dedicated resolution-layer decision (S6 Resolution row; not owned by
   P2.4/P4.1).
+
+## 4.0 amendment — scheme inference and SCHEME-O1
+
+ADR 0010 and ADR 0012 (4.0 amendments, #6, RUL-038) supersede the
+scheme-less admission and resolution rows above and settle SCHEME-O1.
+Direct WHATWG calls and the WHATWG profile both require a scheme by
+default. The browser profile selects inference. Explicit arguments win.
+
+The default `require` disables the HTTP prepend. Without a base, WHATWG
+rejects `example.com/path`. RFC 3986 with general admission takes it as
+a relative path (§4.2). Explicit `infer` supplies HTTP for this input
+before either standard parses it. A scheme token such as `example.com:`
+in `example.com:80/` retains its RFC general reading (§3.1, RUL-014).
+Network paths remain under `scheme_relative_handling`.

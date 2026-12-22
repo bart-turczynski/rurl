@@ -343,9 +343,11 @@ test_that(".derive_parse_status keeps host:port off scheme demotion", {
 test_that("get_parse_status agrees with clean_url for scheme-less host:port", {
   # RURL-aldwnots end-to-end: a present clean_url must not co-occur with an
   # "error" status.
-  expect_equal(get_parse_status("example.com:8080/x"), "ok")
-  expect_equal(get_host("example.com:8080/x"), "example.com")
-  expect_equal(get_clean_url("example.com:8080/x"), "http://example.com/x")
+  u <- "example.com:8080/x"
+  expect_equal(get_parse_status(u, scheme_policy = "infer"), "ok")
+  expect_equal(get_host(u, scheme_policy = "infer"), "example.com")
+  expect_equal(get_clean_url(u, scheme_policy = "infer"),
+               "http://example.com/x")
   # A scheme with an opaque path is rejected only under web admission.
   x <- c("mailto:a@b.com", "user:pass@example.com")
   expect_equal(get_parse_status(x, scheme_acceptance = "web"),

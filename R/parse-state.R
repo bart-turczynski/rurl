@@ -802,7 +802,7 @@
   if (!identical(url_standard, "rfc3986")) {
     return(rep(TRUE, length(url)))
   }
-  ok <- .rfc3986_generic_uri_ok(url)$ok
+  ok <- .rfc3986_uri_reference_ok(url)
   ok[is.na(ok)] <- FALSE
   ok
 }
@@ -1482,8 +1482,7 @@
   # scheme `www.php.net` + opaque path `80/x` -- exactly what the `rfc3986` arm
   # already reports above, because RFC 3986 sec 3.1 has the identical scheme
   # production. The carve-out is the omnibox affordance that `scheme_policy =
-  # "infer"` names (ADR 0010), so it survives there. The default `"infer"` keeps
-  # every caller that does not pass the policy byte-identical.
+  # "infer"` names (ADR 0010), so it survives there.
   if (.is_whatwg(url_standard) && identical(scheme_policy, "require")) {
     host_port <- rep(FALSE, n)
   }
@@ -1528,7 +1527,12 @@
   }
   gp <- has_scheme & !host_port & !(scheme_lc %in% web_route_scheme)
   gp[is.na(gp)] <- FALSE
-  gp | rfc_file | odd_slash | empty_auth
+  # With inference off, RFC 3986 section 4.2 also admits references
+  # without an authority. Network paths have their own policy (ADR 0010).
+  relative <- identical(url_standard, "rfc3986") &
+    identical(scheme_policy, "require") &
+    !is.na(url) & !has_scheme & !startsWith(url, "//")
+  gp | rfc_file | odd_slash | empty_auth | relative
 }
 
 # RURL-ajikcwkh. The companion to `.rfc_odd_slash_run()` below for the one shape
@@ -1698,8 +1702,7 @@
   # it is a parse error, a raw non-ASCII code point included (RUL-030).
   gate_ok <- rep(TRUE, n)
   if (identical(url_standard, "rfc3986")) {
-    g <- .rfc3986_generic_uri_ok(url[gp])
-    gk <- g$ok
+    gk <- .rfc3986_uri_reference_ok(url[gp])
     gk[is.na(gk)] <- FALSE
     gate_ok[gp] <- gk
   }
@@ -1732,7 +1735,20 @@
   # so a string that is not even valid UTF-8 has no decomposition to report.
   decodable <- validUTF8(url)
   decodable[is.na(decodable)] <- FALSE
-  reg <- gp & !is_file & decodable
+  # No scheme and no authority. Split the whole reference without
+  # supplying a host or interpreting the first path segment as one.
+  relative <- gp & is.na(scheme_lc) & gate_ok
+  if (any(relative)) {
+    ref <- .split_query_fragment_vec(url[relative])
+    out$path[relative] <- ref$rest
+    out$rfc_path_form[relative] <- .rfc_path_form(FALSE, ref$rest)
+    out$query[relative] <- ref$query
+    out$query_kind[relative] <- .presence_kind(ref$query)
+    out$fragment[relative] <- ref$fragment
+    out$fragment_kind[relative] <- .presence_kind(ref$fragment)
+    out$ok[relative] <- TRUE
+  }
+  reg <- gp & !is.na(scheme_lc) & !is_file & decodable
 
   opaque_fields <- c(
     "scheme", "host", "port", "path", "query", "fragment", "path_kind",

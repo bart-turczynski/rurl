@@ -107,6 +107,19 @@ safe_parse_url("//example.com/path", scheme_relative_handling = "https")$clean_u
 #> [1] "https://example.com/path"
 ```
 
+Supply a scheme by default. Without a base, WHATWG rejects
+`example.com/path`. RFC 3986 reads it as a relative path with no host.
+To treat bare hosts as HTTP URLs, set `scheme_policy = "infer"`.
+
+```r
+get_parse_status("example.com/path")
+#> [1] "error"
+get_path("example.com/path", url_standard = "rfc3986")
+#> [1] "example.com/path"
+get_host("example.com/path", scheme_policy = "infer")
+#> [1] "example.com"
+```
+
 For vectors, use `safe_parse_urls()`:
 
 ```r
@@ -123,6 +136,7 @@ safe_parse_urls(c("example.com", "https://www.example.com/path"))[, c("original_
 - `trailing_slash_handling`: `none`, `keep`, `strip`
 - `index_page_handling`: `keep`, `strip`
 - `path_normalization`: `none`, `collapse_slashes`, `dot_segments`, `both`
+- `scheme_policy`: `require` (default), `infer`
 - `scheme_acceptance`: `general` (default), `web` (five schemes)
 - `scheme_relative_handling`: `keep`, `http`, `https`, `error`
 - `host_encoding`: `keep`, `idna`, `unicode`

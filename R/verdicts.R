@@ -305,7 +305,7 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
                                scheme_relative_handling = c(
                                  "keep", "http", "https", "error"
                                ),
-                               scheme_policy = c("infer", "require"),
+                               scheme_policy = c("require", "infer"),
                                scheme_acceptance = c("general", "web"),
                                tld_source = c("all", "private", "icann")) {
   if (!is.character(url)) {

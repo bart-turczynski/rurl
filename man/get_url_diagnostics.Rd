@@ -7,7 +7,7 @@
 get_url_diagnostics(
   url,
   url_standard = "whatwg",
-  scheme_policy = c("infer", "require"),
+  scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web")
 )
 }
@@ -20,20 +20,21 @@ get_url_diagnostics(
 name it). The vocabulary is profile-dependent --- several tokens fire
 under one standard only.}
 
-\item{scheme_policy}{Controls whether scheme-less, host-shaped input is
-\emph{accepted} (an input-acceptance axis, distinct from \code{protocol_handling},
-which only controls how the scheme is \emph{presented}, and from \code{url_standard},
-which controls interpretation). Defaults to "infer".
+\item{scheme_policy}{Whether to supply a scheme before parsing.
 \itemize{
-\item{"infer": (Default) Fabricate \verb{http://} for scheme-less host-shaped
-input (e.g. \code{example.com} parses as \verb{http://example.com}), a
-browser-omnibox-style affordance. This is the historical behavior.}
-\item{"require": Reject scheme-less input — a scheme-less host-shaped
-value becomes \code{parse_status = "error"} rather than gaining a fabricated
-scheme. Use this for a strict, pure-parser posture. Note this governs
-only bare host input; scheme-relative \verb{//host} input is governed
-separately by \code{scheme_relative_handling}.}
-}}
+\item{"require": (Default) Leave the input as written. Without a
+base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
+admission accepts it as a relative reference with that path and
+no scheme or host (section 4.2). With the default path settings,
+dot segments stay unresolved and encoded dot segments stay encoded.
+Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
+\item{"infer": Prepend \verb{http://} to host-shaped input such as
+\code{example.com/path} before parsing. This also applies to
+\code{example.com:8080} except under RFC 3986 with general admission,
+where \code{example.com} is already a valid scheme (section 3.1).}
+}
+\code{scheme_relative_handling} separately governs \verb{//host}. The
+\code{"browser"} profile selects inference. Explicit arguments override it.}
 
 \item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
 scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
@@ -47,9 +48,8 @@ selects this policy.}
 receive no www-stripping, domain/TLD derivation or IDNA conversion.
 Under RFC 3986, eligible registered names such as the host in
 \verb{ftps://example.com/} can receive domain and TLD fields.
-With WHATWG and the default \code{scheme_policy = "infer"}, numeric
-inputs such as \code{tel:1234} can be read as a host and port. Use
-\code{scheme_policy = "require"} to parse these as telephone URLs.
+WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
+\code{scheme_policy = "infer"} reads it as a host and port.
 Once recognized, a non-special scheme with no slash has no authority, so
 \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
@@ -101,10 +101,8 @@ host is an ASCII \code{reg-name} (section 3.2.2). Write \code{ä} as
 rurl has no RFC 3987 (IRI) mode. The token fires only where that advice
 holds: the row's twin, each non-ASCII octet written as its \code{\%XX}
 triplet, parses under the same options. A row that also fails for another
-reason (a scheme-less input that is not host-like, \code{scheme_policy =
-"require"}, a scheme the \code{"web"} acceptance refuses, an ASCII grammar
-fault, or a row led by a non-ASCII character, whose twin then has no scheme)
-reports no token. A row that reports this token reports it alone, under
+reason (such as an ASCII grammar fault or a scheme the \code{"web"}
+policy refuses) reports no token. A row reports this token alone, under
 either \code{scheme_acceptance}.
 
 The second is \code{port-out-of-integer-range}. RFC 3986 section 3.2.3

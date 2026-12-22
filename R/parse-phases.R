@@ -1079,10 +1079,7 @@
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
 .whatwg_domain_to_ascii <- function(host) {
-  out <- punycoder::host_normalize(
-    host, check_hyphens = FALSE, use_std3 = FALSE,
-    verify_dns_length = FALSE
-  )
+  out <- .normalize_without_dns_length(host)
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }
@@ -1518,8 +1515,7 @@
   # `/`) so the fixed string flows through the ordinary parse path. A
   # byte-for-byte no-op unless fixup_posture == "browser". The step-4 fallback
   # `http` prepend is NOT here: it is the existing scheme_policy = "infer" seam
-  # at the add_http mask below, shared with the default posture (ADR 0012 D4 --
-  # one prepend impl).
+  # at the add_http mask below (ADR 0012 D4).
   url <- .apply_browser_fixup_vec(
     url, fixup_posture, url_standard, scheme_policy
   )
@@ -1595,7 +1591,8 @@
   }
 
   looks_like_host_port <- rep(FALSE, n)
-  maybe_host_port <- looks_like_protocol &
+  check_numeric <- scheme_policy == "infer" || scheme_acceptance == "web"
+  maybe_host_port <- check_numeric & looks_like_protocol &
     !original_has_allowed_scheme &
     !has_scheme_slashes
   if (any(maybe_host_port)) {
@@ -1622,7 +1619,21 @@
     # back byte by byte hit PCRE's match limit (RURL-atlidhyh).
     lhp <- .bytes_detect(url, "^[^/:]+:[0-9]++(?:\\z|/)")
     lhp[is.na(lhp)] <- FALSE
-    looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
+    if (scheme_policy == "infer") {
+      looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
+    } else {
+      # Without inference, file:1234 and tel:1234 both have a scheme
+      # (RFC 3986 section 3.1). Check the token on these ambiguous rows
+      # without relaxing web admission for other hostless file: paths.
+      at <- which(maybe_host_port & lhp)
+      token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
+      original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
+      # FTPS is on the web allowlist but is not WHATWG special. The
+      # numeric path supplies no authority for the web parser.
+      if (.is_whatwg(url_standard)) {
+        rejected[at[token == "ftps"]] <- TRUE
+      }
+    }
   }
 
   # ADR 0012 D3 (Option B): the unsupported-scheme reject is armed on the
@@ -1630,10 +1641,8 @@
   # scheme-bearing token outside the curated allowlist is an error regardless
   # of how the scheme would be presented (keep/none/strip/http/https). Under
   # "general" this reject is suppressed -- general admits any valid scheme token
-  # and defers shaping to L3/L4 (unimplemented here). The
-  # `!looks_like_host_port` term stays so host:port inputs (`example.com:8080`,
-  # which match the scheme regex) are never demoted -- Phase 1 recognizes and
-  # parses them as host:port.
+  # and defers shaping to L3/L4 (unimplemented here). Only inference
+  # exempts a host:port shape like `example.com:8080` from this check.
   if (scheme_acceptance == "web") {
     unsupported <- looks_like_protocol &
       !original_has_allowed_scheme &
@@ -1683,21 +1692,12 @@
     cls$is_ipv4ish
   rejected <- rejected | (add_http & !host_like)
 
-  # scheme_policy == "require" (RURL-vzgeurae): strict acceptance. Scheme
-  # inference (the `add_http` path -- fabricating "http://" for host-shaped
-  # scheme-less input) is rurl's browser-omnibox-style affordance, NOT a
-  # WHATWG/RFC parser behavior. Under "require" the user opts out of it: any row
-  # that WOULD receive a fabricated scheme is folded into the reject set instead
-  # (a parse_status = "error"), so rurl behaves like a pure parser on this axis.
-  # This is orthogonal to protocol_handling (which governs scheme
-  # *presentation*, not *acceptance*) and url_standard (which governs
-  # *interpretation*).
-  # Scheme-relative //host input is deliberately NOT governed here -- it has its
-  # own dedicated axis (scheme_relative_handling, incl. an "error" mode); this
-  # covers only the add_http inference path. Default "infer" leaves `rejected`
-  # untouched, so the historical behavior is byte-for-byte unchanged.
+  # "require" turns off the HTTP repair. WHATWG without a base and
+  # web-only admission reject these rows. RFC general routes references
+  # through its own grammar, even when the path looks like a host.
   if (scheme_policy == "require") {
     rejected <- rejected | add_http
+    add_http[] <- FALSE
   }
 
   # D5: scheme-less input carrying userinfo (user@example.com). Not rejected --
@@ -1720,11 +1720,8 @@
   # The string the uniform RFC 3986 gate judges (RURL-qrfrvmkg). Snapshotted
   # HERE, between the two kinds of rewrite this function performs:
   #   * BEFORE it, scheme inference (`add_http`) and scheme-relative expansion
-  #     have run. Those are rurl's INPUT-ACCEPTANCE affordances, governed by
-  #     `scheme_policy` / `scheme_relative_handling` (ADR 0010), not by
-  #     `url_standard` -- so the gate must judge the input as accepted, or
-  #     every scheme-less row would fail RFC 3986's mandatory `scheme ":"`
-  #     and the grammar gate would silently re-implement scheme_policy.
+  #     have run. The gate checks the repaired input where a policy
+  #     supplied a scheme, and accepts RFC references as written otherwise.
   #   * AFTER it comes the one PARSER-COMPAT rewrite still standing (WHATWG
   #     userinfo charset acceptance). It exists to get a string past the web
   #     parser; judging its OUTPUT would
@@ -3644,7 +3641,7 @@
   }
   port_scheme <- rep_len(port_scheme, n)
 
-  scheme_prefix <- paste0(scheme, ":")
+  scheme_prefix <- ifelse(is.na(scheme), "", paste0(scheme, ":"))
   # `port_scheme` (RUL-016): the parsed scheme keys the default-port table.
   port_part <- .build_port_part_vec(
     port_scheme, port, port_handling, "rfc3986"
@@ -4011,6 +4008,22 @@
   fragment_suffix[fragment_kind == "empty"] <- "#"
 
   paste0(out, query_suffix, fragment_suffix)
+}
+
+# Normalize unreserved escapes without creating a traversal segment in a
+# reference that has yet to be merged with a base (RFC 3986 section 5.2).
+.rfc_reference_path_normalize <- function(path) {
+  idx <- which(.bytes_detect(path, "%", fixed = TRUE))
+  if (length(idx)) {
+    parts <- .bytes_split_fixed(path[idx], "/", keep_trailing_empty = TRUE)
+    path[idx] <- vapply(parts, function(segments) {
+      normalized <- .rfc_pct_normalize(segments)
+      dots <- normalized %in% c(".", "..")
+      normalized[dots] <- .pct_hex_upper(segments[dots])
+      paste(normalized, collapse = "/")
+    }, character(1), USE.NAMES = FALSE)
+  }
+  path
 }
 
 # RFC 3986 section 6.2.2.1 + 6.2.2.2 percent-encoding normalization, vectorized

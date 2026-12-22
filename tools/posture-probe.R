@@ -26,14 +26,14 @@
 #   default     no arguments              -- the bare default: url_standard =
 #                                            "whatwg" (NULL means the same,
 #                                            ADR 0020) with scheme_policy =
-#                                            "infer" and scheme_acceptance =
+#                                            "require" and scheme_acceptance =
 #                                            "general". No default oracle.
 #
 # SERIALIZATION. The WHATWG and RFC 3986 claims are `serialize_url(x,
 # standard = ...)`; `rfc-syntax` parses under RFC 3986 and is shown with the
 # same serializer. The default posture gets no serialize line: its parse is
-# the WHATWG serializer's anyway, and its acceptance dials are not the
-# recipe's, so `serialize = NA` in `posture_args()` skips the call outright.
+# identical to the WHATWG recipe, so `serialize = NA` in `posture_args()`
+# skips the duplicate call.
 #
 # ORACLES.
 #   WHATWG    inst/bench/wpt-url-cases.json (base = null rows; `href` or
@@ -289,8 +289,8 @@ probe_posture <- function(url, posture, ns, root, base = NULL, oracle_env = NULL
   out <- c(sprintf("== %s", posture))
   if (identical(posture, "default")) {
     out <- c(out, paste0("   note: the bare default (url_standard = \"whatwg\", ",
-                         "scheme_policy = \"infer\", scheme_acceptance = ",
-                         "\"general\") is not the WHATWG recipe"))
+                         "scheme_policy = \"require\", scheme_acceptance = ",
+                         "\"general\") matches the WHATWG recipe"))
   }
   call_args <- fmt_args(spec$args)
   out <- c(out, sprintf(
@@ -437,7 +437,7 @@ self_test <- function(root, ns) {
   }
   r <- probe_posture("http://no-such-row.invalid/zzz", "default", ns, root)
   if (!identical(r$oracle_kind, "none") || !is.null(r$serialized) ||
-        !any(grepl("is not the WHATWG recipe", r$text, fixed = TRUE)) ||
+        !any(grepl("matches the WHATWG recipe", r$text, fixed = TRUE)) ||
         any(grepl("serialize_url", r$text, fixed = TRUE))) {
     fail("the default posture printed an oracle or a serialization")
   }

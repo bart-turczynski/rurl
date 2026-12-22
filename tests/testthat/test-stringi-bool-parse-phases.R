@@ -370,7 +370,7 @@ test_that("a multi-megabyte row is cut, not left whole by PCRE's limit", {
   expect_no_warning(cls <- rurl:::.classify_input_host_vec(x))
   expect_identical(cls$host_token, rep("localhost", 4L))
   expect_identical(cls$has_userinfo, c(FALSE, TRUE, FALSE, TRUE))
-  expect_no_warning(out <- safe_parse_urls(x[1:2]))
+  expect_no_warning(out <- safe_parse_urls(x[1:2], scheme_policy = "infer"))
   expect_identical(out$host, c("localhost", "localhost"))
   expect_identical(out$parse_status, c("warning-no-tld", "warning-userinfo"))
   expect_no_warning(ein <- rurl:::.host_ends_in_number_vec(c(

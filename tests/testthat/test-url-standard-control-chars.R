@@ -242,7 +242,7 @@ test_that("step 1 keeps a leading U+FEFF and what follows it", {
     "a.com"
   )
   expect_true("leading-trailing-stripped" %in%
-    get_url_diagnostics(u, url_standard = "whatwg"))
+    get_url_diagnostics(u, url_standard = "whatwg", scheme_policy = "infer"))
 })
 
 test_that("no WHATWG rewrite reads past a leading U+FEFF", {
@@ -282,7 +282,8 @@ test_that("a host led by U+FEFF keeps the whole path", {
   )
   expect_identical(r$path, "/%7e")
   # The same cut, reached through scheme inference.
-  r <- safe_parse_urls(paste0(BOM, "a.com://x/y"), url_standard = "whatwg")
+  r <- safe_parse_urls(paste0(BOM, "a.com://x/y"), url_standard = "whatwg",
+                       scheme_policy = "infer")
   expect_identical(r$path, "//x/y")
 })
 
@@ -405,7 +406,7 @@ test_that("the default reads no scheme past a leading U+FEFF (whatwg)", {
   expect_true(is.na(r$scheme[[1L]]))
   # ...and takes scheme inference for this one, as its twin does; the WHATWG
   # userinfo percent-encode set writes the mark encoded.
-  r <- safe_parse_urls(paste0(BOM, "mailto:a@b.com"))
+  r <- safe_parse_urls(paste0(BOM, "mailto:a@b.com"), scheme_policy = "infer")
   expect_identical(r$parse_status, "warning-userinfo")
   expect_identical(r$host, "b.com")
   expect_identical(r$user, "%EF%BB%BFmailto")

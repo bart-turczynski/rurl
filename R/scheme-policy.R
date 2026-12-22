@@ -110,7 +110,7 @@
 check_schemes <- function(url,
                           allowed_schemes = NULL,
                           url_standard = "whatwg",
-                          scheme_policy = c("infer", "require"),
+                          scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web")) {
   if (!is.character(url)) {
     stop(

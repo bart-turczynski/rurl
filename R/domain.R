@@ -428,6 +428,26 @@
   do.call(pslr::suffix_extract, args)
 }
 
+# WHATWG domain to ASCII and the diagnostic probe share this profile.
+# Keep the same label ceiling for every probe with VerifyDnsLength off:
+# otherwise a length failure can masquerade as a hyphen or STD3 violation.
+# Detect the option at run time (builds with the same version differ).
+# punycoder still enforces its hard ceiling of 16384 A-label octets.
+.normalize_without_dns_length <- function(host, check_hyphens = FALSE,
+                                          use_std3 = FALSE) {
+  normalize <- punycoder::host_normalize
+  if ("cap_label_length" %in% names(formals(normalize))) {
+    return(normalize(
+      host, check_hyphens = check_hyphens, use_std3 = use_std3,
+      verify_dns_length = FALSE, cap_label_length = FALSE
+    ))
+  }
+  normalize(
+    host, check_hyphens = check_hyphens, use_std3 = use_std3,
+    verify_dns_length = FALSE
+  )
+}
+
 # --- punycoder DNS-length / UTS-46 diagnostic probe --------------------------
 #
 # Delegates the url_standard DNS-length/UTS-46 diagnostic seam (T6,
@@ -575,9 +595,7 @@
 
   # Accepted design (T5): all-relaxed baseline, then one flag enabled at a
   # time. Only rows where the baseline succeeds feed the 3 isolated calls.
-  baseline <- punycoder::host_normalize(
-    h, check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
-  )
+  baseline <- .normalize_without_dns_length(h)
   baseline_ok <- which(!is.na(baseline))
   if (length(baseline_ok) == 0L) {
     return(out)
@@ -586,12 +604,8 @@
   ok_idx <- probe_idx[baseline_ok]
   hb <- h[baseline_ok]
 
-  call_a <- punycoder::host_normalize(
-    hb, check_hyphens = TRUE, use_std3 = FALSE, verify_dns_length = FALSE
-  )
-  call_b <- punycoder::host_normalize(
-    hb, check_hyphens = FALSE, use_std3 = TRUE, verify_dns_length = FALSE
-  )
+  call_a <- .normalize_without_dns_length(hb, check_hyphens = TRUE)
+  call_b <- .normalize_without_dns_length(hb, use_std3 = TRUE)
   call_c <- punycoder::host_normalize(
     hb, check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = TRUE
   )
@@ -740,10 +754,7 @@
   bad <- is.na(decoded) | all_ascii | startsWith(decoded, "xn--")
   check <- which(!bad)
   if (length(check) > 0L) {
-    relaxed <- punycoder::host_normalize(
-      decoded[check],
-      check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
-    )
+    relaxed <- .normalize_without_dns_length(decoded[check])
     same <- !is.na(relaxed) & startsWith(relaxed, "xn--") &
       !grepl(".", relaxed, fixed = TRUE)
     same[same] <- decode(relaxed[same]) == decoded[check][same]

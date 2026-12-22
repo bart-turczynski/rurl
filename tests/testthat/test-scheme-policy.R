@@ -194,7 +194,7 @@ test_that("the parse record's authority facts are pinned (rfc3986)", {
   p <- safe_parse_urls(
     authority_urls, url_standard = "rfc3986", scheme_acceptance = "general"
   )
-  expect_identical(p$parse_status, c(rep("ok", 8L), "error"))
+  expect_identical(p$parse_status, rep("ok", 9L))
   # RFC 3986 section 3: an authority exists only after `//`, special scheme
   # or not.
   expect_identical(
