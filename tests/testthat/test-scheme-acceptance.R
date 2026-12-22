@@ -6,6 +6,42 @@ test_that("WHATWG opaque hosts bypass IPv4 detection (URL §3.5)", {
                    c("ipv4", "ipv4", "ipv6"))
 })
 
+test_that("RFC HTTP query handling includes hostless URLs (ADR 0012 D2)", {
+  x <- c("http:/p?utm_source=x", "https:p?id=1&utm_source=x",
+         "http:/p?", "foo:/p?utm_source=x", "https://example.com/p?id=1")
+  expect_identical(get_clean_url(x, url_standard = "rfc3986"),
+                   c("http:/p", "https:p", "http:/p", x[4],
+                     "https://example.com/p"))
+  p <- safe_parse_urls(x, url_standard = "rfc3986", query_handling = "filter")
+  expect_identical(p$clean_url, c("http:/p", "https:p?id=1", x[3:5]))
+  expect_identical(p$query[1:2], c("utm_source=x", "id=1&utm_source=x"))
+  expect_identical(serialize_url(x, standard = "rfc3986"), x)
+  expect_identical(safe_parse_url("http://?", profile = "rfc-syntax")$clean_url,
+                   "http://")
+  expect_identical(serialize_url("http://?", standard = "rfc3986"), "http://?")
+})
+
+test_that("general admission protects WebSocket endpoints (ADR 0012 D2)", {
+  x <- c("ws://example.com/index.html", "wss://example.com/s/",
+         "ws://example.com/", "https://example.com/index.html")
+  p <- safe_parse_urls(x, index_page_handling = "strip",
+                       trailing_slash_handling = "strip")
+  expect_identical(p$clean_url, c(x[1:3], "https://example.com"))
+  expect_identical(p$path, c("/index.html", "/s/", "/", "/index.html"))
+  expect_identical(get_clean_url("wss://example.com/s",
+                                 trailing_slash_handling = "keep"),
+                   "wss://example.com/s")
+  expect_identical(get_clean_url("ws://example.com/a//index.html",
+                                 path_normalization = "both",
+                                 index_page_handling = "strip"),
+                   "ws://example.com/a/index.html")
+  ftp <- "ftp://example.com/index.html"
+  expect_identical(get_clean_url(ftp, index_page_handling = "strip"), ftp)
+  expect_identical(get_clean_url(ftp, index_page_handling = "strip",
+                                 scheme_acceptance = "web"),
+                   "ftp://example.com/")
+})
+
 # WHATWG URL §4.4 (scheme state) and RFC 3986 §3.1 admit scheme
 # tokens independently of the web allowlist (ADR 0012, 4.0 amendment).
 test_that("general admission is the default across the parse surface", {

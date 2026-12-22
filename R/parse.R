@@ -75,7 +75,8 @@
 #'   trailing slashes in the path of `clean_url`. Defaults to "none". It
 #'   shapes `clean_url` only: the `path` column is the input's path, since
 #'   `/dir` and `/dir/` are different paths (WHATWG URL path state, RFC 3986
-#'   section 6.2.3).
+#'   section 6.2.3). Under general admission, WebSocket and FTP URLs
+#'   keep their index pages and trailing slashes.
 #'   \itemize{
 #'     \item{"none": (Default) No specific handling is applied. Path remains as
 #'     is after initial parsing.}
@@ -298,8 +299,10 @@
 #'     Other schemes give `parse_status = "error"`. The `seo` profile
 #'     selects this policy.}
 #'     \item{"general": (Default) Admit any syntactically valid scheme token.
-#'     `url_standard` decides how to parse the URL. Non-special hosts
+#'     `url_standard` decides how to parse the URL. WHATWG opaque hosts
 #'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
+#'     Under RFC 3986, eligible registered names such as the host in
+#'     `ftps://example.com/` can receive domain and TLD fields.
 #'     A non-special scheme followed by no slash has no authority, so
 #'     `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
@@ -2782,13 +2785,19 @@ safe_parse_urls <- function(url,
       "general", a$raw_scheme, opts$url_standard,
       path_kind = pk, host_kind = hk, is_ip_host = is_ip_host
     )
+    # Special schemes like ws use the web parser but are outside the
+    # HTTP(S) index and trailing-slash policy (ADR 0012 D2).
+    index_slash_eligible <- elig$semantic_transform_eligible
+  } else {
+    index_slash_eligible <- rep(TRUE, length(a$raw_path))
   }
 
   # Phase 3: path normalization.
   path_final <- .normalize_path_vec(
     a$raw_path, opts$path_encoding, opts$path_normalization,
     opts$index_page_handling, opts$trailing_slash_handling,
-    path_identity = opts$path_identity
+    path_identity = opts$path_identity,
+    index_slash_eligible = index_slash_eligible
   )
   # D2 "Hierarchical path transforms": revert ineligible (opaque-path) rows to
   # the pre-normalization baseline (a$raw_path). Presentation via path_encoding
@@ -2912,7 +2921,8 @@ safe_parse_urls <- function(url,
         clean_path[collapse] <- .normalize_path_vec(
           a$raw_path[collapse], opts$path_encoding, opts$path_normalization,
           opts$index_page_handling, opts$trailing_slash_handling,
-          path_identity = opts$path_identity, collapse_after_dots = TRUE
+          path_identity = opts$path_identity, collapse_after_dots = TRUE,
+          index_slash_eligible = index_slash_eligible[collapse]
         )
       }
     }
@@ -3034,7 +3044,8 @@ safe_parse_urls <- function(url,
     url_standard = opts$url_standard,
     # RUL-016: `strip_default` keys the default-port table off the parsed
     # scheme, not the cased/upgraded one the string is rendered with.
-    port_scheme = a$raw_scheme
+    port_scheme = a$raw_scheme,
+    strip_root = index_slash_eligible
   )
   # ADR 0012 Layer 4b-2 (RURL-qbnelzku): serializer dispatch. Under general the
   # posture-serialized clean_url REPLACES the special/host-present builder for
@@ -3110,14 +3121,23 @@ safe_parse_urls <- function(url,
         dotless[names_a_host] <- rfc_path[names_a_host]
         rfc_path <- dotless
       }
+      # Hostless HTTP(S) still follows query_handling. A bare "?" survives
+      # non-drop modes, but filtering out the last parameter removes it.
+      rfc_query <- gen_b$query[gp]
+      rfc_kind <- gen_b$query_kind[gp]
+      apply_query <- elig$semantic_transform_eligible[gp]
+      rfc_query[apply_query] <- clean_query[gp][apply_query]
+      removed <- !nzchar(rfc_query) &
+        (rfc_kind == "present" | opts$query_handling == "drop")
+      rfc_kind[apply_query & removed] <- "absent"
       clean_url[gp] <- .serialize_rfc_generic_vec(
         scheme = gp_scheme, host = gen_b$host[gp],
         host_kind = gen_b$host_kind[gp],
         authority_delimiter_present =
           gen_b$authority_delimiter_present[gp],
         path = rfc_path,
-        rfc_path_form = gen_b$rfc_path_form[gp], query = gen_b$query[gp],
-        query_kind = gen_b$query_kind[gp], port = gen_b$port[gp],
+        rfc_path_form = gen_b$rfc_path_form[gp], query = rfc_query,
+        query_kind = rfc_kind, port = gen_b$port[gp],
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp]
       )

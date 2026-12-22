@@ -63,8 +63,10 @@ scheme-\emph{less} input, and from \code{url_standard}, which governs interpreta
 Other schemes give \code{parse_status = "error"}. The \code{seo} profile
 selects this policy.}
 \item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. Non-special hosts
+\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
 receive no www-stripping, domain/TLD derivation or IDNA conversion.
+Under RFC 3986, eligible registered names such as the host in
+\verb{ftps://example.com/} can receive domain and TLD fields.
 A non-special scheme followed by no slash has no authority, so
 \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are

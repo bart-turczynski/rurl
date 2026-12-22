@@ -1920,7 +1920,8 @@
                                 index_page_handling,
                                 trailing_slash_handling,
                                 path_identity = "none",
-                                collapse_after_dots = FALSE) {
+                                collapse_after_dots = FALSE,
+                                index_slash_eligible = TRUE) {
   path_work <- raw_path
 
   # Two ORTHOGONAL axes (ADR 0011), applied as independent, composing steps:
@@ -2017,7 +2018,7 @@
 
   # Index/default page stripping (only where such a trailing segment appears).
   if (index_page_handling == "strip") {
-    mask <- !is.na(path_work) & nzchar(path_work) &
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
       .bytes_detect(path_work, .INDEX_PAGE_TAIL)
     if (any(mask)) {
       path_work[mask] <- vapply(
@@ -2031,14 +2032,14 @@
   # starts its input while stri_length() counts it (see .starts_with_bom()),
   # so `\ufeff/a/` lost the mark and kept the slash, `/a/` (RURL-zxnxczsw).
   if (trailing_slash_handling == "strip") {
-    mask <- !is.na(path_work) & nzchar(path_work) & path_work != "/" &
-      endsWith(path_work, "/")
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
+      path_work != "/" & endsWith(path_work, "/")
     path_work[mask] <- .bytes_cut(
       path_work[mask], 1L, .byte_length(path_work[mask]) - 1L
     )
   } else if (trailing_slash_handling == "keep") {
-    mask <- !is.na(path_work) & nzchar(path_work) & path_work != "/" &
-      !endsWith(path_work, "/")
+    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
+      path_work != "/" & !endsWith(path_work, "/")
     path_work[mask] <- paste0(path_work[mask], "/")
   }
 
@@ -3358,7 +3359,8 @@
                                  trailing_slash_handling, query = NULL,
                                  port = NULL, port_handling = "exclude",
                                  url_standard = "whatwg",
-                                 port_scheme = scheme_output) {
+                                 port_scheme = scheme_output,
+                                 strip_root = TRUE) {
   n <- length(host_output)
   clean_url <- rep(NA_character_, n)
   has_host <- !is.na(host_output) & host_output != ""
@@ -3382,7 +3384,7 @@
   # and a dots-only host with a non-empty path ("http://./x/") still strips.
   dots_only_host <- has_host & grepl("^\\.+$", host_output)
   if (trailing_slash_handling == "strip") {
-    path_part[path_part == "/" & !dots_only_host] <- ""
+    path_part[strip_root & path_part == "/" & !dots_only_host] <- ""
   }
   host_part <- ifelse(has_host, host_output, "")
 
