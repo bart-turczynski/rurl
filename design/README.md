@@ -36,6 +36,9 @@ via `.Rbuildignore`, so it never affects `R CMD check` or the pkgdown site.
 - [`measurement-traps.md`](measurement-traps.md) — cross-cutting method note on
   how a green test, gate or harness returns a plausible wrong number. Read
   before building or extending any instrument.
+- [`parser-benchmark-baseline.md`](parser-benchmark-baseline.md) — a dated
+  snapshot: what parsing and serializing cost, the noise floor, and the
+  optimization candidates that evidence supports.
 - [`oracle-pinning.md`](oracle-pinning.md) — the standing method behind the
   oracle record's pins: verification precedes the pin string, anchors beat
   section numbers, network checks stay out of the gate list.
