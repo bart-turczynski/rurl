@@ -51,5 +51,17 @@ test_that("WHATWG conversion checks ACE input and respects the hard cap", {
       rurl:::.whatwg_domain_to_ascii(paste0("\u00e9", a)),
       c(paste0("xn--", a[1L], "-9t71l"), NA_character_)
     )
+
+    # U+30000 followed by 10928 "a"s still fits punycoder's 31-bit
+    # Punycode arithmetic. One more "a" overflows the first delta.
+    tail_a <- strrep("a", 10928:10929)
+    encoded <- paste0("xn--", tail_a, c("-pn63046o", "-f169146o"))
+    expect_identical(
+      rurl:::.whatwg_domain_to_ascii(paste0(intToUtf8(0x30000L), tail_a)),
+      c(encoded[1L], NA_character_)
+    )
+    expect_identical(
+      rurl:::.ace_label_table(as.list(encoded))$invalid, encoded[2L]
+    )
   }
 })

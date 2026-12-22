@@ -4,7 +4,7 @@
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
-- With punycoder’s extended profile, WHATWG parsing and ACE diagnostics accept valid A-labels up to 16384 octets (WHATWG URL, domain to ASCII) (#14).
+- WHATWG parsing and ACE diagnostics use punycoder's 16384-octet A-label limit when its extended profile is available (WHATWG URL, domain to ASCII) (#14).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.
 - Under general admission, WebSocket and FTP endpoints keep index pages and trailing slashes. Hostless HTTP(S) URLs now honor `query_handling` under RFC 3986 (§3.4).
