@@ -1907,9 +1907,9 @@
 }
 
 # Phase 3 (vector): path decoding, slash/dot normalization, index stripping,
-# trailing-slash policy, and optional percent-encoding. The genuinely scalar
-# steps (RFC 3986 dot-segment resolution, index stripping, segment encoding) run
-# via vapply only over the rows that can change (a stri_detect mask), so real
+# trailing-slash policy, and optional percent-encoding. Dot-segment resolution,
+# and the genuinely scalar steps (index stripping, decoding), which run via
+# vapply, see only the rows that can change (a `.bytes_detect()` mask), so real
 # data pays for them on ~0 rows.
 .normalize_path_vec <- function(raw_path,
                                 path_encoding,
@@ -1998,9 +1998,7 @@
     mask <- !is.na(path_work) & nzchar(path_work) &
       .bytes_detect(path_work, detect_pattern)
     if (any(mask)) {
-      path_work[mask] <- vapply(
-        path_work[mask], dot_remover, character(1), USE.NAMES = FALSE
-      )
+      path_work[mask] <- dot_remover(path_work[mask])
     }
   }
 
@@ -3924,15 +3922,13 @@
     # the rfc3986 bundle's general-route clean_url (RUL-027) render it. That is
     # generic equivalence only; a scheme may disagree (section 6.1).
     #
-    # Only a path holding a dot segment is handed to the scalar algorithm: on
-    # any other path it is the identity, and it is quadratic in the segment
-    # count, which a large rootless `data:` URI would otherwise pay. A `%2E`
-    # spelling was decoded to "." by the 6.2.2.2 step above.
+    # Only a path holding a dot segment is handed to the remover: on any other
+    # path it is the identity, and it splits the path into segments, which a
+    # large rootless `data:` URI would otherwise pay. A `%2E` spelling was
+    # decoded to "." by the 6.2.2.2 step above.
     seg_norm <- !is.na(path) & grepl("(^|/)\\.\\.?(/|$)", path)
     if (any(seg_norm)) {
-      dotless <- vapply(
-        path[seg_norm], ._remove_dot_segments, character(1), USE.NAMES = FALSE
-      )
+      dotless <- ._remove_dot_segments(path[seg_norm])
       # Section 3.3: "When authority is not present, the path cannot begin
       # with two slash characters". Removing dots can produce one
       # (`foo:/a/..//p` -> "//p"), and RFC 3986 has no escape for it, so

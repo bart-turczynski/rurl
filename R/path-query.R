@@ -8,47 +8,146 @@
   gsub("/+", "/", path, perl = TRUE)
 }
 
-# Internal helper to remove dot segments per RFC 3986 section 5.2.4. The
-# prefix tests and cuts are base R: stri_startswith_fixed() and stri_sub() read
-# past a U+FEFF that starts their input (see .starts_with_bom()), so a first
-# segment such as `\ufeff..` or `\ufeff` followed by `/./` was read as a dot
-# segment and the mark was dropped (RURL-xrjtdnko).
-._remove_dot_segments <- function(path) {
-  if (is.na(path) || !nzchar(path)) {
+# The two dot-segment removers, `._remove_dot_segments()` (RFC 3986 section
+# 5.2.4) and `._remove_dot_segments_whatwg()`, share one walk and differ only
+# in which whole segments are dot atoms: `atom` is the spelling, `kind` is 1
+# for a single dot and 2 for a double dot.
+.RFC_DOT_ATOMS <- list(atom = c(".", ".."), kind = 1:2)
+
+# WHATWG reads "%2e" / "%2E" as "." in a dot atom. Kinds 3 and 4 are the same
+# atoms before one LF, and count only as the last segment: the regexes this
+# table replaced ended in PCRE's `$`, which also matches before a final LF.
+# The WHATWG input step strips every LF, so no parsed URL reaches them.
+.WHATWG_DOT_ATOMS <- local({
+  one <- c(".", "%2e", "%2E")
+  two <- c(outer(one, one, paste0))
+  atom <- c(one, two)
+  kind <- rep(1:2, c(length(one), length(two)))
+  list(atom = c(atom, paste0(atom, "\n")), kind = c(kind, kind + 2L))
+})
+
+# Remove dot segments from each path; `atoms` is one of the tables above.
+# Linear in path length: each path is split on "/" once, the segments are
+# looked up in the table once, and what is kept is pasted once.
+#
+# The split is base R, never stringi: a U+FEFF that starts a path is data and
+# stays on its segment, so `\ufeff..` is no dot segment (RURL-xrjtdnko). The
+# "/" pasted on first makes `strsplit()`, which drops one trailing empty
+# field, keep a path's own.
+#
+# ASCII and valid UTF-8 rows, all that the parser passes, are split together
+# in bytes and declared UTF-8 again (ADR 0019). `Encoding<-` leaves ASCII
+# "unknown", which is how an ASCII row is told apart. Any other row goes one
+# at a time through the split that heeds its mark; an undecodable one stops.
+.drop_dot_segments <- function(path, atoms) {
+  todo <- which(!is.na(path) & nzchar(path))
+  if (length(todo) == 0L) {
     return(path)
   }
+  out <- as.vector(path)
+  x <- out[todo]
+  utf8 <- .bytes_utf8(x)
+  plain <- Encoding(utf8) == "unknown" |
+    (Encoding(x) == "UTF-8" & validUTF8(utf8))
+  if (all(plain)) {
+    segs <- strsplit(paste0(x, "/"), "/", fixed = TRUE, useBytes = TRUE)
+  } else {
+    segs <- vector("list", length(x))
+    segs[plain] <- strsplit(
+      paste0(x[plain], "/"), "/", fixed = TRUE, useBytes = TRUE
+    )
+    segs[!plain] <- lapply(x[!plain], .split_marked_path)
+  }
+  n <- lengths(segs)
+  end <- cumsum(n)
+  start <- end - n + 1L
+  segs <- unlist(segs, use.names = FALSE)
+  kind <- c(0L, atoms$kind)[match(segs, atoms$atom, nomatch = 0L) + 1L]
+  before_lf <- which(kind > 2L)
+  if (length(before_lf) > 0L) {
+    kind[before_lf] <- ifelse(
+      before_lf %in% end, kind[before_lf] - 2L, 0L
+    )
+  }
+  # Unmarked non-ASCII text in a UTF-8 session comes back declared UTF-8 when
+  # a double dot was resolved after it, and unmarked otherwise.
+  native <- !plain & Encoding(x) == "unknown"
+  native[native] <- isTRUE(l10n_info()[["UTF-8"]])
+  res <- character(length(x))
+  for (i in seq_along(x)) {
+    row <- start[i]:end[i]
+    walk <- .walk_dot_segments(kind[row])
+    kept <- c(segs[row], "")[walk$keep]
+    if (native[i]) {
+      resolved <- seq_len(walk$resolved)
+      kept[resolved] <- .bytes_utf8(kept[resolved])
+    }
+    res[i] <- paste(kept, collapse = "/")
+  }
+  res[plain] <- .bytes_utf8(res[plain])
+  out[todo] <- res
+  out
+}
 
-  input <- path
-  output <- ""
+# Split one path that is not plain UTF-8 by its own encoding mark.
+.split_marked_path <- function(x) {
+  segs <- strsplit(paste0(x, "/"), "/", fixed = TRUE)[[1L]]
+  if (anyNA(segs)) {
+    stop("invalid multibyte string in a path", call. = FALSE)
+  }
+  segs
+}
 
-  while (nzchar(input)) {
-    if (startsWith(input, "../")) {
-      input <- substring(input, 4L, .Machine$integer.max)
-    } else if (startsWith(input, "./")) {
-      input <- substring(input, 3L, .Machine$integer.max)
-    } else if (startsWith(input, "/./")) {
-      input <- paste0("/", substring(input, 4L, .Machine$integer.max))
-    } else if (identical(input, "/.")) {
-      input <- "/"
-    } else if (startsWith(input, "/../")) {
-      input <- paste0("/", substring(input, 5L, .Machine$integer.max))
-      output <- sub("/?[^/]*$", "", output)
-    } else if (identical(input, "/..")) {
-      input <- "/"
-      output <- sub("/?[^/]*$", "", output)
-    } else if (identical(input, ".") || identical(input, "..")) {
-      input <- ""
-    } else {
-      match <- regexpr("^(/?[^/]*)", input, perl = TRUE)
-      segment <- regmatches(input, match)
-      output <- paste0(output, segment)
-      input <- substring(
-        input, attr(match, "match.length") + 1, .Machine$integer.max
-      )
+# The walk over one path's segment kinds (0 for data, 1 for a single dot, 2
+# for a double dot). `keep` indexes the segments that remain, to be joined by
+# "/"; `length(kind) + 1L` stands for an empty one. `resolved` counts the
+# entries of `keep` that were there when the last double dot was resolved.
+#
+# A rooted path starts with an empty segment, so its first entry is empty and
+# the join gives it its "/". Dot segments that start a rootless path are
+# dropped with the "/" after them (`../a` is `a`), and a double dot that
+# reaches the first segment empties it but keeps the "/" after it (`a/../b`
+# is `/b`), both as section 5.2.4 does. An empty segment is a segment, and a
+# dot segment at the end leaves an empty one behind.
+.walk_dot_segments <- function(kind) {
+  n <- length(kind)
+  i <- 1L
+  while (i <= n && kind[i] > 0L) {
+    i <- i + 1L
+  }
+  keep <- integer(n + 1L)
+  keep[1L] <- i
+  top <- 1L
+  resolved <- 0L
+  while (i < n) {
+    i <- i + 1L
+    k <- kind[i]
+    if (k == 0L) {
+      top <- top + 1L
+      keep[top] <- i
+      next
+    }
+    if (k == 2L) {
+      if (top > 1L) {
+        top <- top - 1L
+      } else {
+        keep[1L] <- n + 1L
+      }
+      resolved <- top
+    }
+    if (i == n) {
+      top <- top + 1L
+      keep[top] <- n + 1L
     }
   }
+  list(keep = keep[seq_len(top)], resolved = resolved)
+}
 
-  output
+# Internal helper to remove dot segments per RFC 3986 section 5.2.4, where
+# only the literal "." and ".." are dot segments. Vectorized; NA and "" come
+# back as they went in.
+._remove_dot_segments <- function(path) {
+  .drop_dot_segments(path, .RFC_DOT_ATOMS)
 }
 
 # Internal helper: decode ONLY unreserved percent-encoded octets (RFC 3986
@@ -89,82 +188,10 @@
 # "%2E") wherever the RFC 3986 S5.2.4 algorithm matches a literal "." or "..",
 # so "%2e", ".%2e", "%2e.", and "%2e%2e" resolve exactly like their literal
 # counterparts while any percent-triplet that is NOT part of a whole dot
-# segment (e.g. "%2eb") is left untouched as ordinary path data.
-#
-# The cuts are base R `substring()`, in the unit `regexpr()` measured the match
-# in, like `._remove_dot_segments()`, with an explicit `last`: before R 4.6.0
-# `substring()` defaulted to `last = 1000000L` and cut a longer path short.
-# Each cut starts on the `.`, `%` or `/` an anchored pattern matched, so
-# `stri_sub()`, which reads past a U+FEFF that starts its input (see
-# .starts_with_bom()), gave the same answer here; the cut is base R so that a
-# later pattern cannot make it read past one (RURL-zxnxczsw).
+# segment (e.g. "%2eb") is left untouched as ordinary path data. The walk is
+# the one `._remove_dot_segments()` uses, and so is the vectorization.
 ._remove_dot_segments_whatwg <- function(path) {
-  if (is.na(path) || !nzchar(path)) {
-    return(path)
-  }
-
-  dot <- "(?:\\.|%2[eE])"
-  dotdot <- paste0(dot, "{2}")
-  match_len <- function(pattern, x) {
-    m <- regexpr(pattern, x, perl = TRUE)
-    if (m == -1L) NA_integer_ else attr(m, "match.length")
-  }
-
-  input <- path
-  output <- ""
-
-  while (nzchar(input)) {
-    len <- match_len(paste0("^", dotdot, "/"), input)
-    if (!is.na(len)) {
-      input <- substring(input, len + 1L, .Machine$integer.max)
-      next
-    }
-    len <- match_len(paste0("^", dot, "/"), input)
-    if (!is.na(len)) {
-      input <- substring(input, len + 1L, .Machine$integer.max)
-      next
-    }
-    len <- match_len(paste0("^/", dot, "/"), input)
-    if (!is.na(len)) {
-      input <- paste0("/", substring(input, len + 1L, .Machine$integer.max))
-      next
-    }
-    len <- match_len(paste0("^/", dot, "$"), input)
-    if (!is.na(len)) {
-      input <- "/"
-      next
-    }
-    len <- match_len(paste0("^/", dotdot, "/"), input)
-    if (!is.na(len)) {
-      input <- paste0("/", substring(input, len + 1L, .Machine$integer.max))
-      output <- sub("/?[^/]*$", "", output)
-      next
-    }
-    len <- match_len(paste0("^/", dotdot, "$"), input)
-    if (!is.na(len)) {
-      input <- "/"
-      output <- sub("/?[^/]*$", "", output)
-      next
-    }
-    len <- match_len(paste0("^", dot, "$"), input)
-    if (!is.na(len)) {
-      input <- ""
-      next
-    }
-    len <- match_len(paste0("^", dotdot, "$"), input)
-    if (!is.na(len)) {
-      input <- ""
-      next
-    }
-    match <- regexpr("^(/?[^/]*)", input, perl = TRUE)
-    segment <- regmatches(input, match)
-    output <- paste0(output, segment)
-    input <- substring(
-      input, attr(match, "match.length") + 1, .Machine$integer.max
-    )
-  }
-
-  output
+  .drop_dot_segments(path, .WHATWG_DOT_ATOMS)
 }
 
 # Internal helper for the `url_standard = "whatwg"` path profile (RURL-bbmuehsx,

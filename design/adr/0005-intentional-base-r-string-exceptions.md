@@ -90,8 +90,8 @@ a skipping one (a `*_regex()` locator for a `*_fixed()` one):
 | `R/parse-phases.R` | `.encode_userinfo_charset_vec()` | Retired 2026-10-25 by RURL-dddxutjf, the ADR 0019 close-out (guard removal): the capture runs in byte mode and finds no scheme on a mark-led row. Was: mask | RURL-opwjlnla |
 | `R/parse-state.R` | `.rfc3986_first_index()`, `.split_authority()` | Retired 2026-10-25 by RURL-yqmoztoj, !258 (ADR 0019): the locators are fixed byte-mode `regexpr()` and `.last_byte_index()`, and the cuts `.bytes_cut()`, all counting the mark. Was: literal regex locators | RURL-biunpazk |
 | `R/parse-state.R` | `.rfc3986_generic_uri_ok()`, `.general_parsed_mask()` | Retired 2026-10-25 by RURL-dddxutjf, the ADR 0019 close-out (guard removal): the scheme capture (`.scheme_prefix_len()`, `.scheme_prefix()`) runs in byte mode and finds no scheme on a mark-led row. Was: mask | RURL-biunpazk, RURL-vhionecz |
-| `R/path-query.R` | `._remove_dot_segments()` | `startsWith()`, `substring()` with an explicit `last` | RURL-xrjtdnko, RURL-zxnxczsw |
-| `R/path-query.R` | `._remove_dot_segments_whatwg()` | `substring()` with an explicit `last` | RURL-zxnxczsw |
+| `R/path-query.R` | `._remove_dot_segments()` | base-R `strsplit(fixed = TRUE)` in `.drop_dot_segments()`, which keeps the mark on its segment (2026-12-22, #30). Was: `startsWith()`, `substring()` with an explicit `last` | RURL-xrjtdnko, RURL-zxnxczsw |
+| `R/path-query.R` | `._remove_dot_segments_whatwg()` | the same split in `.drop_dot_segments()` (2026-12-22, #30). Was: `substring()` with an explicit `last` | RURL-zxnxczsw |
 | `R/path-query.R` | `._strip_index_page()` | Retired 2026-10-25 by RURL-yqmoztoj, !256 (ADR 0019): the page search runs in byte mode, which reads a leading U+FEFF as data, and the kept directory is cut in bytes. Was: `x` spliced, cut as a byte. Still live: `startsWith()` | RURL-zxnxczsw |
 | `R/path-query.R` | `._encode_path_segments()` | Retired 2026-10-26 by RURL-dbyavcjt: replaced by `.rfc3986_path_percent_encode()`, which maps each octet on its own and never splits or tests the path's ends, so a leading U+FEFF is data. Was: `startsWith()`, `endsWith()` | RURL-zxnxczsw |
 | `R/resolve.R` | `.whatwg_file_remove_dot_segments()` | Retired 2026-10-25 by RURL-yqmoztoj, !260 (ADR 0019): the segments split in byte mode, so a U+FEFF that starts the body stays on its segment. Was: `/` spliced before the split | RURL-dglgcwit |
@@ -141,3 +141,16 @@ and each declares its semantics. This ADR's other rules still apply: the
 alone, the U+FEFF-as-data rule with its U+200B twin, the guard table (in force
 for each helper until a migration slice moves it), and the explicit-`last`
 rule for `substring()`.
+
+## Note: the dot-segment removers no longer cut by regex
+
+*Added for #30, 2026-12-22.*
+
+The Decision keeps `sub("/?[^/]*$", ...)` and the `regexpr()`/`regmatches()`
+pair in `._remove_dot_segments()`. Both are gone: the RFC 3986 and WHATWG
+removers now split each path once on `"/"` with `strsplit(fixed = TRUE)` and
+walk the segments, because re-cutting the rest of the path at every segment
+was quadratic. The operations are still base R. The split contract holds: a
+`"/"` is pasted on first, so the one trailing empty field `strsplit()` drops
+is never the path's own. `tests/testthat/test-dot-segment-parity.R` compares
+the result with the former removers, bytes and encoding marks.
