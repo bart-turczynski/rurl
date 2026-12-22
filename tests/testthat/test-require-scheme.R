@@ -11,19 +11,33 @@ test_that("web policy checks the scheme independently of an RFC authority", {
   # FTPS is not WHATWG special. A single slash starts a path, not a host.
   ftps <- safe_parse_urls("ftps:/example.com/", profile = "seo")
   expect_identical(ftps$parse_status, "error")
+  v <- get_parse_verdicts("ftps:1234", scheme_acceptance = "web")
+  expect_identical(v$layer2_policy_verdict, "admitted")
+  expect_identical(v$layer1_syntax_verdict, "fail")
 })
 
 test_that("a named standard selects the same grammar in either cache order", {
   plain <- "rfc3986"
-  named <- c(std = plain)
+  decorated <- list(c(std = plain), structure(plain, label = "RFC"))
   on.exit(rurl_clear_caches())
-  for (order in list(list(named, plain), list(plain, named))) {
+  for (order in list(c(decorated, plain), c(plain, decorated),
+                     rev(decorated))) {
     rurl_clear_caches()
     for (std in order) {
       expect_identical(get_path(c("../x", ""), url_standard = std),
                        c("../x", ""))
     }
   }
+})
+
+test_that("unresolved RFC paths never enter dot removal", {
+  local_mocked_bindings(
+    ._remove_dot_segments = function(path) stop("unexpected dot removal")
+  )
+  u <- c("../a/../b", "a/%2e%2e/c", "https://example.com/index.html")
+  p <- safe_parse_urls(u, url_standard = "rfc3986",
+                       index_page_handling = "strip")
+  expect_identical(p$path, c("../a/../b", "a/%2E%2E/c", "/index.html"))
 })
 
 test_that("a scheme is never inferred by default", {

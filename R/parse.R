@@ -1446,7 +1446,7 @@ safe_parse_urls <- function(url,
       call. = FALSE
     )
   }
-  unname(url_standard)
+  .url_standard_choices[[match(url_standard, .url_standard_choices)]]
 }
 
 # Validate the optional per-request pslr engine (RURL-mhibnqbd). NULL means the
@@ -2784,9 +2784,18 @@ safe_parse_urls <- function(url,
     index_slash_eligible <- rep(TRUE, length(a$raw_path))
   }
 
+  # RFC 3986 section 5.2 resolves references before removing dots. Keep
+  # unresolved paths out of every dot pass, including the record pass.
+  normal_path <- a$raw_path
+  if (general_acceptance) {
+    unresolved <- gp & is.na(a$raw_scheme)
+    if (any(unresolved)) {
+      normal_path[unresolved] <- NA_character_
+    }
+  }
   # Phase 3: path normalization.
   path_final <- .normalize_path_vec(
-    a$raw_path, opts$path_encoding, opts$path_normalization,
+    normal_path, opts$path_encoding, opts$path_normalization,
     opts$index_page_handling, opts$trailing_slash_handling,
     path_identity = opts$path_identity,
     index_slash_eligible = index_slash_eligible
@@ -2815,14 +2824,11 @@ safe_parse_urls <- function(url,
                       opts$index_page_handling != "keep" ||
                       opts$trailing_slash_handling != "none")) {
       path_final[gp] <- .normalize_path_vec(
-        a$raw_path[gp], opts$path_encoding, general_norm,
+        normal_path[gp], opts$path_encoding, general_norm,
         "keep", "none",
         path_identity = opts$path_identity
       )
     }
-    # Resolve relative references before removing dot segments (RFC
-    # 3986 section 5.2). Otherwise ../x, ./a:b and a/../b change meaning.
-    unresolved <- gp & is.na(a$raw_scheme)
     revert <- !elig$path_eligible
     path_final[revert] <- a$raw_path[revert]
     if (any(unresolved)) {
@@ -2846,7 +2852,7 @@ safe_parse_urls <- function(url,
   path_record <- path_final
   if (path_dialled) {
     path_record <- .normalize_path_vec(
-      a$raw_path, opts$path_encoding, opts$path_normalization,
+      normal_path, opts$path_encoding, opts$path_normalization,
       "keep", "none",
       path_identity = opts$path_identity
     )

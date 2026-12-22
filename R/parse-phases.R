@@ -1591,8 +1591,7 @@
   }
 
   looks_like_host_port <- rep(FALSE, n)
-  check_numeric <- scheme_policy == "infer" ||
-    (identical(url_standard, "rfc3986") && scheme_acceptance == "web")
+  check_numeric <- scheme_policy == "infer" || scheme_acceptance == "web"
   maybe_host_port <- check_numeric & looks_like_protocol &
     !original_has_allowed_scheme &
     !has_scheme_slashes
@@ -1629,6 +1628,11 @@
       at <- which(maybe_host_port & lhp)
       token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
       original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
+      # FTPS is on the web allowlist but is not WHATWG special. The
+      # numeric path supplies no authority for the web parser.
+      if (.is_whatwg(url_standard)) {
+        rejected[at[token == "ftps"]] <- TRUE
+      }
     }
   }
 
