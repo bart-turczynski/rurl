@@ -86,32 +86,43 @@ emit_row <- function(i, parser, fn) {
 
 # Each vector call must retain the full ordered input. Isolate a failing
 # batch by splitting, so diagnostics still contain its neighboring rows.
-run_rurl <- function(p, idx, batch_error = NULL) {
-  batch <- tryCatch({
+run_rurl <- function(p, idx, batch_error = NULL, notes = list()) {
+  record <- function(w) {
+    # A vector warning belongs to the entire batch, not any particular URL.
+    notes[[length(notes) + 1L]] <<- c(condition(w), list(rows = range(idx)))
+    invokeRestart("muffleWarning")
+  }
+  batch <- tryCatch(withCallingHandlers({
+    if (fault && length(idx) == 3L) warning("deliberate vector warning")
+    if (fault && identical(idx, 1L)) warning("deliberate singleton warning")
     if (fault && 2L %in% idx) stop("deliberate row failure")
     d <- do.call(rurl::safe_parse_urls, c(list(urls[idx]), profiles[[p]]))
     s <- do.call(rurl::serialize_url, c(list(urls[idx]), forms[[p]]))
     stopifnot(identical(d$original_url, urls[idx]), length(s) == length(idx))
     d$serialization <- s
     d
-  }, warning = identity, error = identity)
+  }, warning = record), error = identity)
   if (inherits(batch, "condition") && length(idx) > 1L) {
     k <- seq_len(length(idx) %/% 2L)
     # Keep vector-only errors visible even if both halves subsequently work.
     if (inherits(batch, "error")) batch_error <- condition(batch)
-    run_rurl(p, idx[k], batch_error)
-    run_rurl(p, idx[-k], batch_error)
+    run_rurl(p, idx[k], batch_error, notes)
+    run_rurl(p, idx[-k], batch_error, notes)
     return(invisible(NULL))
   }
   fields <- c("scheme", "host", "user", "password", "port", "path", "query",
               "fragment", "serialization")
   for (j in seq_along(idx)) {
     emit_row(idx[j], p, function() {
-      if (inherits(batch, "condition")) stop(conditionMessage(batch))
+      if (inherits(batch, "condition")) {
+        return(list(status = "adapter_failure", error = condition(batch),
+                    batch_notes = notes))
+      }
       state <- batch$parse_status[j]
       row <- list(status = if (state == "error") "reject" else "ok",
                   parse_status = state, raw = lapply(batch[j, fields], scalar))
       row$batch_error <- batch_error
+      if (length(notes)) row$batch_notes <- notes
       row
     })
   }

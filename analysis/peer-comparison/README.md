@@ -78,6 +78,8 @@ normalization. Inputs round-trip through an echo check in each adapter.
   raw ordered query pairs including duplicate names. Map no serialization
   to unavailable. Build/getter errors and invalid byte strings (hex)
   remain separate. R warnings retain their parse_status or notes.
+  Vector warnings appear in batch_notes with the 1-based inclusive
+  case range. They apply to the call as a whole.
 - `review.jsonl.gz` routes every current rurl–peer difference and
   incomparable observation to clause review. Unique key (id, posture,
   peer, field) joins to the two observations using posture and peer as

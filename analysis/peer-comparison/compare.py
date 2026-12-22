@@ -26,6 +26,11 @@ def check_manifest(actual, expected):
         require(k in actual and k in expected and actual[k] == expected[k], f"drift: {k}")
 
 
+def scripts():
+    return {f.name: digest(f.read_bytes()) for f in HERE.iterdir()
+            if f.suffix in (".py", ".mjs", ".R")}
+
+
 def run(out):
     require(out.is_absolute() and not out.resolve().is_relative_to(HERE), "use scratch")
     pins = json.loads((HERE / "versions.json").read_bytes())
@@ -62,8 +67,7 @@ def run(out):
     manifest = dict(schema=1, pins=pins, loaded=str(ROOT), base=None,
                     programs=dict(python=sys.executable, node=shutil.which("node"),
                                   Rscript=shutil.which("Rscript")),
-                    scripts={f.name: digest(f.read_bytes()) for f in HERE.iterdir()
-                             if f.suffix in (".py", ".mjs", ".R")},
+                    scripts=scripts(),
                     files={f.name: digest(f.read_bytes()) for f in out.iterdir()},
                     unavailable=["urlparse::url_parse", "urlparse::url_parse_v2",
                                  "adaR::ada_url_parse", "urltools::url_parse"],

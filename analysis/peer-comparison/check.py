@@ -5,8 +5,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from compare import check_manifest
-from corpus import digest, require
+from compare import check_manifest, scripts
+from corpus import HERE, digest, require
 from observe import FIELDS, PEERS, RURL, external, index, python_rows, split
 
 
@@ -47,6 +47,10 @@ def controls():
     require([r["status"] for r in isolated] == ["ok", "adapter_failure", "ok"],
             "R exception recovery")
     require([r["raw"]["host"] for r in isolated[::2]] == ["a", "c"], "R neighbors changed")
+    require([n["rows"] for n in isolated[0]["batch_notes"]] == [[1, 3], [1, 1]],
+            "R warning scope")
+    require(isolated[2]["batch_notes"][0]["text"] == "deliberate vector warning",
+            "R batch warning lost")
     fails(lambda: index(isolated, isolated, ("default",)), "batch failure")
     print("Detected missing/duplicate IDs, changed %2F, drift and throwing row. Neighbors intact.")
 
@@ -58,6 +62,8 @@ def read(out, name):
 
 def verify(out):
     manifest = json.loads((out / "manifest.json").read_bytes())
+    check_manifest(manifest["pins"], json.loads((HERE / "versions.json").read_bytes()))
+    check_manifest(manifest["scripts"], scripts())
     for name, sha in manifest["files"].items():
         require(digest((out / name).read_bytes()) == sha, name)
     cases = json.loads((out / "cases.json").read_bytes())
@@ -114,5 +120,7 @@ if __name__ == "__main__":
     controls()
     if len(sys.argv) != 1:
         require(len(sys.argv) == 3, "pass two replay directories")
-        check_manifest(verify(Path(sys.argv[1])), verify(Path(sys.argv[2])))
+        first, second = map(Path, sys.argv[1:])
+        require(not first.samefile(second), "need distinct runs")
+        check_manifest(verify(first), verify(second))
         print("Identical manifests, IDs, observations, differences and totals.")
