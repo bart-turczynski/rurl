@@ -1,18 +1,18 @@
 # Which reading does each parser result support?
 
 This is a no-base study of rurl 3.1.0.9000 at
-`6ecc01357e881a14309970adf2574a565fc7a630` (2026-12-22). It covers the first
-frozen comparison and timing qualification subsets. Missing interfaces
-and unresolved evidence keep the investigation open. The unit is a
-**field difference**. Counts repeat inputs across calls, fields, cache
+`6ecc01357e881a14309970adf2574a565fc7a630` (2026-12-22). The expanded
+comparison covers 392 inputs, 4,312 observations, 13,852 differences
+and 4,166 incomparable entries. The unit is a **review row**.
+Counts repeat inputs across calls, fields, cache
 states and profiles. They do not measure error rates.
 
 ## Results
 
 | Study | rurl | Peer | Neither | Presentation | Unspecified | Incomparable | Dependent | Unresolved | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Comparison | 7139 | 4 | 3 | 4356 | 140 | 664 | 0 | 90 | 12396 |
-| Qualification | 448 | 0 | 0 | 0 | 0 | 0 | 256 | 0 | 704 |
+| Comparison | 7801 | 4 | 7 | 5908 | 140 | 4158 | 0 | 0 | 18018 |
+| Qualification | 512 | 0 | 0 | 0 | 0 | 0 | 256 | 0 | 768 |
 
 Support refers to the **exact selected field or serialization**. A peer can
 legitimately offer a different form. In particular, a source path can
@@ -25,24 +25,30 @@ both equal it. Read the reason column before attributing a defect.
   across the four rurl postures, including the 392 inputs under each.
   RFC relative references have no absolute serialization. The study
   compares only their admission and parse facts.
-- **Syntax host** has two deviations across seven comparisons, tracked
+- **Syntax host** has two deviations across eight comparisons, tracked
   in [#28](https://gitlab.com/bart-turczynski/rurl/-/issues/28). For
   `https://%43%7C/` and `https://n.pr%2ee.gg` the host column gives
   `C%7C` and `n.pr.e.gg`. The two source serializers retain the input.
-  Python and httr preserve each host. httr2 and both curl modes give
-  `C|` on the first input, outside the reg-name production. RFC 3986
+  Python and httr preserve each host. httr2, both curl modes and xml2 give
+  `C|` on the first input, outside the reg-name production. On the second
+  input xml2 shares the deviation and generates no difference. RFC 3986
   §§2.3 and 6.2.2.2 allow decoding C or dot as **normalization**.
   The selected syntax profile disclaims that step (ADR 0012 D1,
   ADR 0020 D5). The change preserves URI equivalence.
 - **Normalized file hosts** on `file://%43%7C/`, `file://%43%3A` and
   `file://%43%7C` retain the escaped C in the parse column. The normalized
   serializers give `file://c%7C/`, `file://c%3A/` and `file://c%7C/`.
-  This arose in the full replay, outside the host disagreement rows.
+  Three new xml2 rows show `C|` or `C:`. Neither spelling on either
+  side matches the exact normalized target. The literal pipe and colon
+  cannot occur in reg-name (§3.2.2).
   The column keeps a valid equivalent reg-name. Only the serializer
   promises the full normalized form. No defect established.
 - **Qualification** uses occurrence IDs. In each cache state, 32 long
-  paths preserve every `%2F` under the path state. The httr2 adapter
-  shows literal slashes. For 32 Unicode inputs the domain becomes
+  paths preserve every `%2F` under the path state. Both httr2 and xml2
+  show literal slashes. For xml2 the checker verifies all 80 replacements
+  per path on `pt-escaped-0001` through `pt-escaped-0032` in both states.
+  The path state treats the three ASCII characters as data and splits
+  only at actual separators. For 32 Unicode inputs the domain becomes
   `hN.xn--bcher-kva.de` and the last segment becomes `caf%C3%A9`.
   httr and httr2 return Unicode for both, curl for the host. For 32
   ports of 70000 the port state fails. httr returns a split. The four
@@ -53,7 +59,7 @@ both equal it. Read the reason column before attributing a defect.
 ### Reading the remaining rows
 
 - **Presentation** preserves blank versus NA where the target is empty
-  or a Node or Python getter conflates absence and emptiness. ADR 0012
+  or a Node, Python or xml2 getter conflates absence and emptiness. ADR 0012
   D2 maps empty hosts, queries and fragments to NA. WHATWG credentials
   start empty and a default port becomes null. Check the separately
   derived serialization, including `?#`, for the retained delimiters.
@@ -68,15 +74,12 @@ both equal it. Read the reason column before attributing a defect.
 - **Unspecified** covers split credentials where RFC §3.2.1 gives a
   single userinfo component. Without userinfo a nonempty credential has
   no basis. The serializer checks the complete authority either way.
-- **Incomparable** covers 632 ordered query lists versus text and 32
+- **Incomparable** includes 632 ordered query lists versus text and 32
   unavailable absolute serializations of references. Neither a parameter
   list nor a split's reconstructed relative string answers that question.
-- **Unresolved** covers 48 admission comparisons on four hosts ending
-  in `%80` or `%A0` (both curl modes and httr2). Did parsing fail or
-  only the R encoding step? Obtain a typed result before scoring.
-  For 34 httr2 build exceptions recover a serialization or document
-  unsupported construction. For eight httr2/curl fragment observations
-  recover the encoded bytes before decoding `%EF`. The 13 Python port
+- **Coverage** remains open for both urlparse interfaces, adaR,
+  urltools, XML and nanonext. All measured differences have a derivation
+  or an explicit limit on what the operation establishes. The 13 Python port
   getter exceptions are distinct from split admission and remain in
   the raw records. No failed getter counts as a rejection.
 - **History and holds**. The October audit's defaults (findings 1–3)
@@ -88,19 +91,82 @@ both equal it. Read the reason column before attributing a defect.
   punycoder. That does not establish release availability or lift the
   empty-label hold. No private inputs, live probes or fixture changes.
 
+### xml2 evidence
+
+The 392 scalar `xml2::url_parse` calls use xml2 1.6.0 with libxml2
+2.14.4. The archive pins the binary. Only 263 calls have a nonblank
+text witness. The other 129 have no safe port observation and no
+decision on admission. Both the empty string and a malformed bracket
+control give all blanks. Replay checks these before reading any integer
+and tests a port expression that throws if forced.
+
+- Of the 2,210 new differences, 662 support rurl, four match neither
+  exact target (the hosts above), and 1,544 are blank projections.
+  For instance `http://x/` and `http://x/?#` have identical xml2
+  text. The W serializer and RFC §5.3 preserve the distinction.
+  A blank in place of a required **nonempty** component still differs.
+  All 324 admission differences have a positive xml2 witness and a
+  derived failure. In both RFC postures all 18 examples fail IP-literal,
+  including `[:1]` (no compression and too few pieces).
+- The 3,412 additional incomparable entries comprise 516 indeterminate
+  admissions, 1,456 unsupported separate credentials (only combined
+  `user`), 728 absent serializer interfaces, 700 sentinel or NA ports
+  (even explicit zero returns NA here), eight host and four fragment
+  byte sequences. The last twelve contain non-UTF-8 octets. Preserve
+  their hex. No xml2 pre-decoding getter was measured. Qualification
+  excluded xml2 on invalid, query and Unicode batches.
+
+### The original 90 open entries
+
+[probe.R](probe.R) checks the exact same public calls in a fresh process.
+Join its `records` by `(id, peer, field)` across postures. Controls
+have no ID. The original `kind`, `states`, `right` and raw exceptions
+remain intact. Eight incomparable inputs now have a presentation
+explanation. The other 82 remain incomparable for established reasons.
+
+- On the four FTP/HTTPS hosts ending in `%80` or `%A0`, both curl
+  modes and httr2 raise during uppercasing of the URL in R. The active
+  curl frame already contains the invalid octet in host and URL.
+  Malformed IPv6 fails before that result exists. A valid UTF-8
+  `%C2%A0` control returns. No public admission follows from these
+  48 exceptions. Independently W domain decoding yields disallowed
+  U+FFFD. RFC reg-name admits the triplets syntactically even though
+  §3.2.2 restricts producers to UTF-8.
+- For 34 httr2 serialization entries, 15 unchanged parsed objects
+  fail in `curl_modify_url` before an output exists. Replacing only
+  the hostname succeeds in every case. This establishes unsupported
+  construction on this build. No substitute URL enters the comparison.
+- For eight curl and httr2 fragment entries, the input to
+  `normalize_field` is hex `254546` (`%EF`), the spelling preserved by
+  W fragment state and RFC §§2.1, 3.5. The public field is byte `ef`.
+  The lowercase control starts as `256566` and gives the same byte.
+  Tracing and untraced calls must agree. Neither the builder nor the
+  other curl mode establishes this intermediate value.
+
 ## Reproduce offline
 
 Use CPython 3.15.3 and the recorded R 4.6.2 environment. Run from the
 checkout root with fresh output paths in an existing scratch directory.
+Use the study scripts from this checkout even after #28 lands. Export
+the historical parser separately from the local object database. The
+source digest guard intentionally rejects changed parser code. Do not
+re-pin the measured exceptions to make a later parser pass.
 
 ```sh
-Rscript --vanilla analysis/peer-standards/replay.R "$PWD" "$scratch/facts.jsonl"
-python3 -B analysis/peer-standards/ledger.py write "$scratch/facts.jsonl" "$scratch/ledger.jsonl.gz"
-python3 -B analysis/peer-standards/ledger.py check "$scratch/facts.jsonl" "$scratch/ledger.jsonl.gz"
+mkdir "$scratch/base"
+git archive --format=tar --output="$scratch/base.tar" 6ecc01357e881a14309970adf2574a565fc7a630 -- DESCRIPTION NAMESPACE R inst tests/testthat/helper-rfc3986-abnf.R
+tar -xf "$scratch/base.tar" -C "$scratch/base"
+study="$PWD/analysis/peer-standards"
+Rscript --vanilla "$study/replay.R" "$scratch/base" "$scratch/facts.jsonl"
+python3 -B "$study/ledger.py" plan "$scratch/plan.json"
+Rscript --vanilla "$study/probe.R" "$scratch/plan.json" "$scratch/proof.json"
+python3 -B "$study/ledger.py" write "$scratch/facts.jsonl" "$scratch/proof.json" "$scratch/ledger.jsonl.gz"
+python3 -B "$study/ledger.py" check "$scratch/facts.jsonl" "$scratch/proof.json" "$scratch/ledger.jsonl.gz"
 ```
 
 [replay.R](replay.R) verifies the loaded checkout, locale and relevant
-versions. It calls `safe_parse_urls` and `serialize_url` separately.
+versions, using digest 0.6.39 for SHA-256. It calls `safe_parse_urls`
+and `serialize_url` separately and checks xml2 against the raw records.
 The archive header's `pins.R.parse` and `pins.R.serialize` give arguments
 for default, explicit WHATWG, RFC syntax/source and RFC normalized.
 Warnings about public suffixes are still successful parses.
@@ -113,18 +179,22 @@ and unsupported verdict controls must each fail for the right reason.
 
 [Compressed evidence](evidence.jsonl.xz) retains public data only. Read
 as UTF-8 JSON Lines with Python `lzma.open`. The header carries calls,
-versions, script hashes, comparison cases with source IDs, and the 96
+versions, script hashes, comparison cases with source IDs, corrected
+`external-json` references and literal spellings for yal-003 and
+wptcf-030, qualification exclusions, and the 96
 qualification inputs. One record per header case follows in order with
-all ten observations and review rows. The last line holds qualification
+all eleven observations and review rows. The last line holds qualification
 mismatches. To verify provenance with the original directories, run
 
 ```sh
-python3 -B analysis/peer-standards/ledger.py pack "$first" "$second" "$check" "$scratch/copy.xz"
+python3 -B "$study/ledger.py" pack "$first" "$second" "$check" "$measured" "$scratch/copy.xz"
 ```
 
 The two comparison manifests and every listed file must match their
-SHA-256 pins. The timing manifest, mismatches and build record have
-separate pins. Compare the printed decompressed SHA-256 with `PIN` in
+SHA-256 pins. Supply the roster and measurement qualification directories
+as `check` and `measured`. Their manifests, mismatches, dispositions
+and build records must match separate pins. Compare the printed
+decompressed SHA-256 with `PIN` in
 ledger.py. No local paths from the run manifests are needed.
 
 The output key is `(study, id, posture, peer, state, field)`. Study 25
@@ -139,10 +209,10 @@ pre-adapter peer records for those calls. Never pool the two curl labels.
   `geturl()`, Node 26.15.1 `new URL(input)`, getters and href,
   httr 1.4.9 `parse_url` and `build_url`, httr2 1.3.0 `url_parse` and
   `url_build`, curl 8.3.0 `curl_parse_url` and returned url, at defaults
-  and with `decode=FALSE, params=FALSE` (`curl_encoded`).
+  and with `decode=FALSE, params=FALSE` (`curl_encoded`), and xml2 above.
 - Qualification uses the same R versions and parse functions. Its
   `curl` uses both options false. The repeated states qualify the task,
-  without timing or re-running a peer here.
+  without timing or re-running the qualification adapters here.
 
 ## Derivation key
 
