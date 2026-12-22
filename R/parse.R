@@ -35,7 +35,9 @@
 #'   }
 #' @param www_handling A character string specifying how to handle "www"
 #'   and `www[number]` prefixes in `clean_url` only. Defaults to "none".
-#'   The parsed host, domain, TLD and status always describe the input.
+#'   With `scheme_acceptance = "general"`, only HTTP(S) hosts receive
+#'   www and subdomain cleaning. The parsed host, domain, TLD and status
+#'   always describe the input.
 #'   `get_host()`, `get_domain()` and `get_subdomain()` error if the requested
 #'   cleaning would change the component they return for any input.
 #'   \itemize{
@@ -2848,7 +2850,9 @@ safe_parse_urls <- function(url,
   if (host_dialled) {
     eligible <- web_ok
     if (general_acceptance) {
-      eligible <- eligible & !gp & elig$host_transform_eligible
+      # ADR 0012 D2 separates host rendering from HTTP(S) cleaning.
+      eligible <- eligible & !gp & elig$host_transform_eligible &
+        elig$semantic_transform_eligible
     }
     final_host[eligible] <- .clean_host_vec(
       a$final_host[eligible], domain[eligible], is_ip_host[eligible],

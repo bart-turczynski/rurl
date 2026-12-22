@@ -45,7 +45,9 @@ kept.}
 
 \item{www_handling}{A character string specifying how to handle "www"
 and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
-The parsed host, domain, TLD and status always describe the input.
+With \code{scheme_acceptance = "general"}, only HTTP(S) hosts receive
+www and subdomain cleaning. The parsed host, domain, TLD and status
+always describe the input.
 \code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
 cleaning would change the component they return for any input.
 \itemize{

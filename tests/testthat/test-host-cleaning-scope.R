@@ -1,5 +1,19 @@
 # WHATWG host parser and RFC 3986 section 3.2.2. Host cleaning may
 # change the resource, so only clean_url takes it (#5, ADR 0003).
+test_that("general acceptance skips host cleaning outside HTTP(S)", {
+  x <- c("wss://www.example.com/", "ftp://blog.example.com/")
+  for (std in c("whatwg", "rfc3986")) {
+    opts <- list(url_standard = std, scheme_acceptance = "general",
+                 www_handling = "strip", subdomain_levels_to_keep = 0)
+    mixed <- c(x, "https://example.com/")
+    expect_identical(do.call(get_host, c(list(mixed), opts)),
+                     c("www.example.com", "blog.example.com", "example.com"))
+    expect_identical(do.call(get_clean_url, c(list(x), opts)), x)
+    expect_error(do.call(get_host, c(list(c(x, "http://www.example.com/")),
+                                     opts)), "get_clean_url")
+  }
+})
+
 test_that("host policies preserve all parsed fields and the input verdict", {
   x <- c("http://www./", "http://www.com/", "http://www.blog.example.com/",
          "http://example.com/", "http://127.0.0.1/", NA_character_)

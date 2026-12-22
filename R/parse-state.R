@@ -266,13 +266,13 @@
 #     path transforms": never applied to a WHATWG opaque path; TRUE for list
 #     paths.
 #   - host_transform_eligible: host presentation (host_encoding IDNA/unicode),
-#     subdomain trimming, and the host case fold. D2 rows "Host presentation
+#     and the host case fold. D2 rows "Host presentation
 #     (host_encoding)" + "DNS/PSL derivation": a WHATWG *domain* host only. A
 #     domain host arises only under a special scheme; opaque hosts (non-special
 #     scheme), IP literals, and empty/absent hosts are NOT domain hosts.
 #   - semantic_transform_eligible: automatic semantic transforms beyond the
-#     standard (query filter/sort here; www/subdomain/scheme-force are Stage A
-#     or covered by the host mask). D2 row "Automatic semantic transforms":
+#     standard (query filter/sort and www/subdomain cleaning, which also
+#     requires an eligible host). D2 row "Automatic semantic transforms":
 #     HTTP(S) only (ftp/file are special but not HTTP(S)). This FALSE case is
 #     the `transform-skipped-ineligible-scheme` signal L5 will surface.
 .stage_b_eligibility <- function(scheme_acceptance, scheme, url_standard,

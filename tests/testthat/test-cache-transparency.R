@@ -168,9 +168,19 @@ test_that("scalar, vectorized, and chunked parses recombine identically", {
 })
 
 # ---------------------------------------------------------------------------
-# Axis 6: www_handling now shares the Stage-A entry (#5). A warm hit must
-# still recompute the Stage-B projection for the requested www policy.
+# Axis 6: distinguish keyed changes (PSL section) from www_handling, which
+# now shares the Stage-A entry (#5) and recomputes the Stage-B projection.
 # ---------------------------------------------------------------------------
+
+test_that("a keyed PSL section change never produces a stale hit", {
+  x <- "https://blog.github.io/"
+  all <- tx_oracle(x, tld_source = "all")
+  icann <- tx_oracle(x, tld_source = "icann")
+  expect_false(identical(all, icann))
+  expect_identical(safe_parse_urls(x, tld_source = "all"), all)
+  expect_identical(safe_parse_urls(x, tld_source = "icann"), icann)
+  tx_restore_defaults()
+})
 
 test_that("a cached parse never returns a stale www projection", {
   none_oracle <- tx_oracle(tx_inputs, www_handling = "none")
