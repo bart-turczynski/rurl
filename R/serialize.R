@@ -660,16 +660,32 @@ serialize_url <- function(url,
     )
   }
 
+  # Serialize each distinct input once and gather by row. Prepared first: a
+  # prepared element is NA, ASCII or marked UTF-8, so two that compare equal
+  # are the same bytes under the same mark. Raw input has no such guarantee:
+  # R compares an unmarked string as the session locale reads it, so under
+  # `LC_ALL=C` the octet 0xE9 can equal the text "<e9>". The record prepares
+  # `url` again, which is a no-op. Attributes go because `anyDuplicated()`
+  # compares a matrix by row and dispatches on a class.
+  url <- .prepare_url_input(url)$url
+  attributes(url) <- NULL
+  rows <- NULL
+  if (anyDuplicated(url) > 0L) {
+    distinct <- unique(url)
+    rows <- match(url, distinct)
+    url <- distinct
+  }
+
   rec <- .fsss_encode_record_vec(
     .fsss_record_vec(url, standard, engine), standard
   )
-  out <- rep(NA_character_, n)
   # Only serialize absolute URLs. The RFC parser accepts references
   # without a scheme, including network paths (RFC 3986 section 4.2).
   keep <- which(rec$ok & !is.na(rec$scheme))
   if (length(keep) == 0L) {
-    return(out)
+    return(rep(NA_character_, n))
   }
+  out <- rep(NA_character_, length(url))
 
   slice <- function(x) x[keep]
   out[keep] <- if (identical(standard, "whatwg")) {
@@ -702,7 +718,7 @@ serialize_url <- function(url,
       form = form
     )
   }
-  out
+  if (is.null(rows)) out else out[rows]
 }
 
 #' @rdname serialize_url

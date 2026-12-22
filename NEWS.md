@@ -113,6 +113,7 @@
 - Under `"rfc3986"`, a port above 2147483647 is a parse error on every scheme, reported as `port-out-of-integer-range`; the `port` column is an integer (RFC 3986 §3.2.3; RUL-036) (`RURL-halyfkxf`).
 - URLs with `.` or `..` path segments, `%2e` included, parse and serialize faster, most of all when the path has very many segments (#30).
 - `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
+- `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).
 
 ### Deprecated
 
