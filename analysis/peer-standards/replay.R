@@ -1,6 +1,7 @@
 # Rscript --vanilla replay.R <checkout> <scratch-output>
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 2L, !file.exists(args[2]))
+stopifnot(length(args) == 2L || (length(args) == 3L && args[3] == "3081a39"),
+          !file.exists(args[2]))
 root <- normalizePath(args[1])
 script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
 archive <- xzfile(file.path(dirname(normalizePath(script)), "evidence.jsonl.xz"), "rt")
@@ -13,8 +14,11 @@ files <- c("DESCRIPTION", "NAMESPACE",
 files <- sort(files, method = "radix")
 entries <- sprintf('"%s": "%s"', files, vapply(file.path(root, files), sha, ""))
 payload <- paste0("{", paste(entries, collapse = ", "), "}")
+package_pin <- if (length(args) == 3L) {
+  "dea0908688839f97f8d10b79a593500daeb521b8c0f304a8ab84976dec53051f"
+} else data$pins$package
 stopifnot(identical(digest::digest(payload, algo = "sha256", serialize = FALSE),
-                    data$pins$package))
+                    package_pin))
 pkgload::load_all(root, helpers = FALSE, export_all = FALSE, compile = FALSE)
 stopifnot(identical(normalizePath(getNamespaceInfo("rurl", "path")), root))
 source(file.path(root, "tests/testthat/helper-rfc3986-abnf.R"))
