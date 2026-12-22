@@ -11,7 +11,7 @@ states and profiles. They do not measure error rates.
 
 | Study | rurl | Peer | Neither | Presentation | Unspecified | Incomparable | Dependent | Unresolved | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Comparison | 7113 | 4 | 3 | 4382 | 140 | 664 | 0 | 90 | 12396 |
+| Comparison | 7139 | 4 | 3 | 4356 | 140 | 664 | 0 | 90 | 12396 |
 | Qualification | 448 | 0 | 0 | 0 | 0 | 0 | 256 | 0 | 704 |
 
 Support refers to the **exact selected field or serialization**. A peer can
@@ -52,13 +52,19 @@ both equal it. Read the reason column before attributing a defect.
 
 ### Reading the remaining rows
 
-- **Presentation** preserves a blank versus NA. The getters do not
-  independently distinguish absence from an empty string. ADR 0012
+- **Presentation** preserves blank versus NA where the target is empty
+  or a Node or Python getter conflates absence and emptiness. ADR 0012
   D2 maps empty hosts, queries and fragments to NA. WHATWG credentials
   start empty and a default port becomes null. Check the separately
   derived serialization, including `?#`, for the retained delimiters.
   No slash was prepended to httr paths, no IPv6 brackets added to Python
   hostnames and no percent escapes rewritten to raise parity.
+  Two distinct empty-field cases support rurl. In eight comparisons
+  httr splits a bracketed IPv6 host at a colon, yielding hostname
+  `[`, an empty port and a broken builder result. In 18 more, httr2
+  and both curl modes supply empty credentials on RFC paths such as
+  `http:/@www.example.com` without `//`. Their absent fields on
+  `https://example.com/` are null, so these blanks carry information.
 - **Unspecified** covers split credentials where RFC §3.2.1 gives a
   single userinfo component. Without userinfo a nonempty credential has
   no basis. The serializer checks the complete authority either way.
@@ -187,7 +193,8 @@ policy, implicit base or cleaning transform participates.
   steps 1–14 allow one to four parts, 0x hex, leading-zero octal and
   decimal otherwise. The trace lists parsed integers. Nonfinal parts
   fit one octet each, the final part fills the remaining octets.
-  Hence `0x7f.256` becomes `127.0.1.0`.
+  Hence `0x7f.256` becomes `127.0.1.0`. Step 3 reports
+  `IPv4-too-few-parts` even for decimal `127.1` and continues parsing.
 - [Path start and path](https://url.spec.whatwg.org/#path-state) give
   special URLs at least a slash. Skip single dots and pop for double
   dots, including escaped dots, retaining final empty segments.

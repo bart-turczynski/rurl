@@ -17,6 +17,14 @@ for (pkg in c("rurl", "pslr", "punycoder", "raddr", "stringi", "jsonlite")) {
   version <- as.character(getNamespaceVersion(loadNamespace(pkg)))
   stopifnot(identical(pins$packages[[pkg]], version))
 }
+profile <- punycoder::normalization_profile_info(FALSE, FALSE, FALSE)
+active <- jsonlite::fromJSON(jsonlite::toJSON(profile, auto_unbox = TRUE),
+                             simplifyVector = FALSE)
+stopifnot(length(active) == 1L, setequal(names(active[[1]]), names(pins$punycoder[[1]])),
+          identical(active[[1]][names(pins$punycoder[[1]])], pins$punycoder[[1]]),
+          identical("cap_label_length" %in% names(formals(punycoder::host_normalize)),
+                    pins$cap_label_length))
+cat("IDNA", active[[1]]$backend, active[[1]]$unicode_version, active[[1]]$profile, "\n")
 cat("Loaded", root, R.version.string, Sys.getlocale(), "\n")
 out <- file(args[2], "wt", encoding = "UTF-8")
 emit <- function(ids, urls, posture) {

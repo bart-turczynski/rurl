@@ -126,8 +126,14 @@ def crosscheck(inputs):
             require(fields.get("serialization") == x.get("href"), x)
         # Match only general admission in the frozen standard-parity study.
         path = ROOT / f"analysis/parity/whatwg-{group}-scored-general.csv"
-        require(Counter(x["input"] for x in table(path) if x["input"] in values)
-                == Counter(x["input"] for x in selected), path)
+        parity = [x for x in table(path) if x["input"] in values]
+        require(Counter(x["input"] for x in parity) == Counter(x["input"] for x in selected), path)
+        for row in parity:
+            accepted = derive(row["input"], "whatwg")[0]["status"] == "ok"
+            column = "accepted" if group == "success" else "conformant"
+            require(row["posture"] == "general" and row[column] == "TRUE"
+                    and accepted == (group == "success")
+                    and accepted == (row["rurl_status"] not in ("error", "reject")), row)
     probes = [x for x in table(ROOT / "analysis/parity/rfc-probes-scored.csv")
               if x["input"] in values]
     require(len(probes) == 17, "RFC parity overlap")
@@ -222,7 +228,13 @@ def verdict(row, fields, value):
             fields["user"] is not None):
         return "unspecified", "RFC 3.2.1 defines userinfo, no separate credential fields"
     if left is None and right == "":
-        return "presentation", "blank and NA cannot independently establish delimiter presence"
+        if target == "" or row["peer"] in ("python", "node"):
+            return "presentation", "empty projection or getter conflating empty with absent"
+        if row["peer"] == "httr" and key == "port" and fields["host"].startswith("["):
+            return "rurl", "httr splits IPv6 at a colon and reports an empty port"
+        require(row["peer"] in ("httr2", "curl", "curl_encoded")
+                and key in ("user", "password") and fields["host"] is None, row)
+        return "rurl", "empty credential reported on RFC path without authority"
     if key == "host" and posture == "syntax" and (posture, value) in HOSTS:
         return ("peer" if right == target else "neither",
                 "unreserved host escape normalized in syntax column, source serializer intact")
