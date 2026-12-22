@@ -20,6 +20,7 @@
 - A `mailto:` URL has no host or user: the host, user, domain, TLD and subdomain accessors give `NA`; `get_host_type()`, `check_hosts()`, `is_valid_host()` see none (WHATWG URL, opaque path state; RFC 3986 §3) (`RURL-ezzhzoyf`).
 - `get_mailto_recipients()` gains a `mailto_domain_raw` column, where a recipient's domain is now read, after `mailto_local_part_form`, moving every later column one place right (`RURL-ezzhzoyf`).
 - Under `"rfc3986"`, an IPvFuture host such as `http://[v1.x]/` parses as an IP literal, and `get_host_type()` reports it as `"ipvfuture"` (RFC 3986 §3.2.2) (`RURL-zniwbsdh`).
+- Under `"rfc3986"`, IPvFuture hosts now accept an uppercase `V` as in `http://[V1.x]/` (RFC 3986 §3.2.2, RFC 5234 §2.3).
 - rurl now requires pslr 1.2.2 or later, which fixes every parse failing under a Turkish or Azerbaijani locale (`RURL-tnsrcqwi`).
 - `get_mailto_recipients()` gains a `mailto_local_part_raw` column before `mailto_local_part_form`, moving every later column one place right (`RURL-xwsyfkwh`).
 - `get_mailto_recipients()` reports a backslash-escaped null octet in a quoted local part as `"quoted-string"`, and a quoted U+007F projects as `"unavailable"`, not `"ascii"` (RFC 5322 §4.1) (`RURL-mxsyzrho`).

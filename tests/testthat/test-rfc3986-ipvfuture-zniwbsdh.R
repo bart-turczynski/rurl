@@ -14,6 +14,33 @@ ipvf_hosts <- c("[v1.x]", "[v7.aBc]", "[v1.fe80::1]")
 ipvf_lower <- c("[v1.x]", "[v7.abc]", "[v1.fe80::1]")
 ipvf_by_route <- list(general = ipvf_hosts, web = ipvf_lower)
 
+test_that("both RFC routes accept either case of the IPvFuture version flag", {
+  # Quoted ABNF strings are case-insensitive (RFC 5234 sec 2.3).
+  hosts <- c("[v1.x]", "[V1.x]")
+  for (acc in c("web", "general")) {
+    prefix <- if (acc == "web") "http://" else "foo://"
+    urls <- paste0(prefix, hosts, "/")
+    r <- safe_parse_urls(urls, url_standard = "rfc3986",
+                         scheme_acceptance = acc)
+    expect_identical(r$parse_status, c("ok", "ok"))
+    expect_identical(r$host, if (acc == "web") rep("[v1.x]", 2L) else hosts)
+    expect_identical(r$is_ip_host, c(TRUE, TRUE))
+    expect_identical(
+      get_host_type(urls, url_standard = "rfc3986", scheme_acceptance = acc),
+      c("ipvfuture", "ipvfuture")
+    )
+    expect_identical(
+      serialize_url(urls, standard = "rfc3986", form = "source"), urls
+    )
+    expect_identical(
+      safe_parse_urls(urls, url_standard = "whatwg",
+                      scheme_acceptance = acc)$parse_status,
+      c("error", "error")
+    )
+    expect_true(all(rfc3986_abnf_accepts(urls)))
+  }
+})
+
 test_that("rfc3986 parses an IPvFuture host on the web route, as written", {
   for (acc in c("general", "web")) {
     r <- safe_parse_urls(ipvf_urls, url_standard = "rfc3986",

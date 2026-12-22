@@ -64,7 +64,7 @@ rep_n <- function(x, n) grp(x) %+% "{" %+% n %+% "}"
     opt(grp(h16 %+% ":") %+% "{0,6}" %+% h16) %+% "::",
     sep = "|"
   ))
-  ipvfuture <- "v" %+% hexdig %+% "+\\." %+%
+  ipvfuture <- "[vV]" %+% hexdig %+% "+\\." %+%
     grp(unreserved %+% "|" %+% sub_delims %+% "|:") %+% "+"
   ip_literal <- "\\[" %+% grp(ipv6 %+% "|" %+% ipvfuture) %+% "\\]"
 
