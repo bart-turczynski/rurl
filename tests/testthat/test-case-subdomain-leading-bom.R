@@ -47,9 +47,8 @@ unmoved_cols <- function(p, also = character(0)) {
   p[setdiff(names(p), c("host", "clean_url", also))]
 }
 
-# `case_handling` is governed by both selectors, so a named arm reaches
-# `"upper"` or `"lower"` only through a profile with an explicit override
-# (ADR 0012 D6): `profile = "rfc-syntax"` is the rfc3986 arm.
+# Exercise explicit folds on each named profile. Under WHATWG these
+# shape only clean_url (ADR 0020 D4a).
 case_parse <- function(url, arm, case_handling) {
   switch(arm,
     whatwg = safe_parse_urls(url, profile = "whatwg",
@@ -137,20 +136,18 @@ test_that("case policy negative controls: no mark, or a mark not first", {
 test_that("whatwg: no cased string starts with the mark", {
   # The host presentation runs UTS-46 domain to ASCII before the case policy,
   # and UTS-46 maps U+FEFF (and U+200B) to nothing; the file state roots the
-  # path first. So this arm was already right, and the fix does not move it.
+  # path first. Only the cleaned URL folds the text after the mark.
   for (mark in c(bom, zwsp)) {
     p <- case_parse(paste0("http://", mark, "ab.example/x"), "whatwg", "upper")
-    expect_identical(p$host, "AB.EXAMPLE")
+    expect_identical(p$host, "ab.example")
     expect_identical(p$clean_url, "HTTP://AB.EXAMPLE/X")
   }
-  expect_identical(
-    case_parse(paste0("file:", bom, "aB"), "whatwg", "upper")$path,
-    "/%EF%BB%BFAB"
-  )
-  expect_identical(
-    case_parse(paste0("file:", bom, "aB"), "whatwg", "lower")$path,
-    "/%EF%BB%BFab"
-  )
+  upper <- case_parse(paste0("file:", bom, "aB"), "whatwg", "upper")
+  lower <- case_parse(paste0("file:", bom, "aB"), "whatwg", "lower")
+  expect_identical(upper$path, "/%EF%BB%BFaB")
+  expect_identical(lower$path, "/%EF%BB%BFaB")
+  expect_identical(upper$clean_url, paste0("FILE:///", bom, "AB"))
+  expect_identical(lower$clean_url, paste0("file:///", bom, "ab"))
 })
 
 # --- Case policy: the defect --------------------------------------------------
