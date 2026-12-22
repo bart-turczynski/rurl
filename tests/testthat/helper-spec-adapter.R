@@ -8,7 +8,7 @@
 # WHERE EACH FACT IS READ:
 #   outcome           the public parse_status, or an NA serialization
 #   query, fragment   whether each is null, empty or nonempty is what the
-#                     parser that owned the row recorded in Stage A's cached
+#                     parser that owned the row recorded in Stage A's
 #                     `parse_state`. A nonempty value is the public column.
 #                     The serializer's lexer (`.fsss_source_lex()`) reads the
 #                     source again, so it is no evidence of what the parser

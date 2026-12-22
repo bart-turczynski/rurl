@@ -289,8 +289,8 @@
   lex <- .fsss_source_lex(url, opts$url_standard)
 
   # The general-routed rows' true state kinds. Stage A already installed their
-  # COMPONENTS, but not the kinds (they are not cached Stage-A fields), so the
-  # pure parser is re-run here, on the string Stage A gave it:
+  # COMPONENTS. It records the kinds too (`parse_state`), but they are not read
+  # here yet: the pure parser is re-run, on the string Stage A gave it:
   # .general_route_input_vec(), the browser fixer, then the WHATWG strip
   # (RURL-vmsmlflr), then the `http:` or `https:` prefix for a `//` row under
   # rfc3986 with "keep", "http" or "https" (RURL-ozpxupgq, RURL-vubwgoxo).

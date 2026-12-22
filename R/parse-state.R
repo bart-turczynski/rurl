@@ -1863,14 +1863,20 @@
 # The facts back as columns, one element per element of `state`. A row that
 # did not parse is not general-routed and its other facts are NA. `port` is the
 # general parser's port string (NA where absent), and NA on every other row,
-# whose port is `raw_port`.
+# whose port is `raw_port`: the web route does not record how it was spelled,
+# so a reader that needs `:`, `:80` and `:080` apart there takes the port from
+# the source.
 .unpack_parse_state <- function(state, raw_port) {
   states <- unique(state)
   at <- match(state, states)
   code <- as.integer(substr(states, 1L, 6L))
   digit <- function(unit) (code %/% unit) %% 10L
+  # A place outside the vocabulary reads as NA, never as a shorter column.
+  kind <- function(vocabulary, unit) {
+    vocabulary[match(digit(unit), seq_along(vocabulary))]
+  }
   general_routed <- (!is.na(code) & digit(100000L) == 1L)[at]
-  path_state <- .PATH_STATE[digit(100L)]
+  path_state <- kind(.PATH_STATE, 100L)
   is_kind <- path_state %in% .PATH_KIND
   port <- rep(NA_character_, length(state))
   plain <- general_routed & !is.na(raw_port)
@@ -1879,11 +1885,11 @@
   port[spelled] <- substring(state[spelled], 8L, .Machine$integer.max)
   list(
     general_routed = general_routed,
-    query_kind = .PRESENCE_KIND[digit(10000L)][at],
-    fragment_kind = .PRESENCE_KIND[digit(1000L)][at],
+    query_kind = kind(.PRESENCE_KIND, 10000L)[at],
+    fragment_kind = kind(.PRESENCE_KIND, 1000L)[at],
     path_kind = ifelse(is_kind, path_state, NA_character_)[at],
     rfc_path_form = ifelse(is_kind, NA_character_, path_state)[at],
-    host_kind = .HOST_KIND[digit(10L)][at],
+    host_kind = kind(.HOST_KIND, 10L)[at],
     authority_delimiter_present = (digit(1L) == 1L)[at],
     port = port
   )

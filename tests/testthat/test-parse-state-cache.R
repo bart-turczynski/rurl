@@ -273,3 +273,13 @@ test_that("a warm row keeps the encoding marks of a cold one", {
   expect_identical(marks(warm), marks(cold))
   expect_identical(ps_seen(urls)$query_kind, c("empty", NA, "present", "empty"))
 })
+
+test_that("a place outside a vocabulary reads as NA in its own row", {
+  got <- .unpack_parse_state(c("000001", "011111", NA), c(NA, 80L, NA))
+  expect_identical(got$query_kind, c(NA, .PRESENCE_KIND[1L], NA))
+  expect_identical(got$fragment_kind, c(NA, .PRESENCE_KIND[1L], NA))
+  expect_identical(got$path_kind, c(NA, .PATH_KIND[1L], NA))
+  expect_identical(got$rfc_path_form, rep(NA_character_, 3L))
+  expect_identical(got$host_kind, c(NA, .HOST_KIND[1L], NA))
+  expect_identical(got$general_routed, c(FALSE, FALSE, FALSE))
+})
