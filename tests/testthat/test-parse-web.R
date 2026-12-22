@@ -5,14 +5,14 @@
 # `curl::curl_parse_url()`. That is a hard requirement, not a preference:
 # `RURL-cunfohwy`'s curl-zero-reference gate forbids any curl call or load
 # in `tests/`, and an oracle that outlives the dependency is the only kind
-# worth having. The literals were PRODUCED by differential sweeps against
+# worth having. The original literals came from differential sweeps against
 # libcurl (106,898 inputs across a structural grid, a per-octet sweep of every
 # position, an IPv6/IPv4/percent-escape fuzz corpus and the WPT + in-repo URL
-# corpora, all at zero differences) and then frozen here by hand. The sweep is
-# how they were found; this file is what holds them.
+# corpora, all at zero differences). The policy tests below also cover
+# subsequent changes to follow the selected standards.
 
 p <- function(url, last = FALSE, pct = "decode", pqf = "reject",
-              charset = "narrow", ipv4 = "narrow") {
+              charset = "whatwg", ipv4 = "narrow") {
   rurl:::.parse_web_url_one(url,
     last_at_userinfo = last, host_pct = pct, pqf_bytes = pqf,
     host_charset = charset, host_ipv4 = ipv4
@@ -21,7 +21,7 @@ p <- function(url, last = FALSE, pct = "decode", pqf = "reject",
 
 # Compact fingerprint of one parse, so a whole rule reads as one table.
 fp <- function(url, last = FALSE, pct = "decode", pqf = "reject",
-               charset = "narrow", ipv4 = "narrow") {
+               charset = "whatwg", ipv4 = "narrow") {
   r <- p(url, last, pct, pqf, charset, ipv4)
   if (is.null(r)) {
     return("REJECT")
@@ -309,11 +309,10 @@ test_that("last_at_userinfo splits at the last '@' and encodes the earlier", {
   )
 })
 
-test_that("userinfo is percent-uppercased but never percent-decoded", {
-  expect_identical(p("http://a%2eb@example.com/")$user, "a%2Eb")
+test_that("userinfo preserves percent escapes on both sides of the colon", {
+  expect_identical(p("http://a%2eb@example.com/")$user, "a%2eb")
   expect_identical(p("http://a%41b@example.com/")$user, "a%41b")
-  # Uppercasing is applied to each side of the ":" independently.
-  expect_identical(p("http://a%2eb:c%3fd@example.com/")$password, "c%3Fd")
+  expect_identical(p("http://a%2eb:c%3fd@example.com/")$password, "c%3fd")
 })
 
 test_that("the host is percent-decoded, then validated", {
@@ -357,9 +356,6 @@ test_that("host_charset = 'whatwg' admits the 15, both spellings", {
   expect_identical(p("http://ex.com!x/", charset = "whatwg")$host, "ex.com!x")
   expect_identical(p("http://ex.com%7Bx/", charset = "whatwg")$host, "ex.com{x")
   expect_identical(p("http://ex.com{x/", charset = "whatwg")$host, "ex.com{x")
-  # ...and "narrow" refuses both, so the widening is the dial's alone.
-  expect_null(p("http://ex.com%60x/"))
-  expect_null(p("http://ex.com`x/"))
   # Only the 15. A forbidden domain code point rejects however it is written.
   expect_null(p("http://a%2Fb/", charset = "whatwg")) # "/"
   expect_null(p("http://a%25b/", charset = "whatwg")) # "%"
@@ -423,7 +419,7 @@ test_that("the host dials change the host alone, never the other components", {
   )
   expect_identical(p(u, charset = "whatwg")$host, "ex.com`x")
   expect_identical(p(u, pct = "keep", charset = "rfc3986")$host, "ex.com%60x")
-  expect_null(p(u))
+  expect_identical(rurl:::.parse_web_url_one(u)$host, "ex.com`x")
 })
 
 # The gate the shim used was a REGEX, and a regex-shaped eligibility gate
@@ -518,13 +514,18 @@ test_that("pqf_bytes leaves everything else about a parse alone", {
   expect_null(p("http://h.com/a b", pqf = "encode")$fragment)
 })
 
-test_that("host code points outside libcurl's set are rejected", {
-  # The full measured allowed set is [A-Za-z0-9._~|-]. Note "|" is IN it,
-  # although WHATWG forbids it in a host.
+test_that("the default host charset admits the 15 extra literal bytes", {
+  # The later forbidden-domain check handles "|" under WHATWG.
   expect_identical(p("http://a|b/")$host, "a|b")
   expect_identical(p("http://a_b~c-d.e/")$host, "a_b~c-d.e")
-  for (ch in c("!", "\"", "$", "%", "&", "'", "(", ")", "*", "+", ",",
-               ";", "<", "=", ">", "^", "`", "{", "}")) {
+  for (ch in c("!", "\"", "$", "&", "'", "(", ")", "*", "+", ",",
+               ";", "=", "`", "{", "}")) {
+    host <- paste0("a", ch, "b")
+    expect_identical(rurl:::.web_parse_host(host), host)
+    parsed <- rurl:::.parse_web_url_one(paste0("http://", host))
+    expect_identical(parsed$host, host)
+  }
+  for (ch in c("%", "<", ">", "^")) {
     expect_null(p(paste0("http://a", ch, "b/")), info = ch)
   }
   # C0 controls, space and DEL, written literally.
@@ -815,18 +816,22 @@ test_that("path, query and fragment reject C0, SP and DEL and encode >= 0x80", {
   expect_identical(p("http://example.com/#a\u00e9b")$fragment, "a%C3%A9b")
 })
 
-test_that("percent pairs are uppercased by a sequential three-byte scan", {
-  expect_identical(p("http://example.com/a%2fb")$path, "/a%2Fb")
-  expect_identical(p("http://example.com/?a%2fb")$query, "a%2Fb")
-  expect_identical(p("http://example.com/#a%2fb")$fragment, "a%2Fb")
-  # Not just valid hex: the PAIR is uppercased.
-  expect_identical(p("http://example.com/?a%zzb")$query, "a%ZZb")
-  # A "%" with fewer than two bytes after it is left alone.
+test_that("query and fragment preserve percent pairs by default", {
+  expect_identical(p("http://example.com/?a%2fb")$query, "a%2fb")
+  expect_identical(p("http://example.com/#a%2fb")$fragment, "a%2fb")
+  expect_identical(p("http://example.com/?a%zzb")$query, "a%zzb")
   expect_identical(p("http://example.com/?a%b")$query, "a%b")
+})
+
+test_that("path percent pairs are uppercased by a sequential three-byte scan", {
+  expect_identical(p("http://example.com/a%2fb")$path, "/a%2Fb")
+  # Not just valid hex: the PAIR is uppercased.
+  expect_identical(p("http://example.com/a%zzb")$path, "/a%ZZb")
+  # A "%" with fewer than two bytes after it is left alone.
   expect_identical(p("http://example.com/a%b")$path, "/a%b")
   # The scan consumes three bytes per "%", so in "%%2e" the first "%" claims
   # the pair "%2" and the "e" is never a pair member.
-  expect_identical(p("http://example.com/?%%2e")$query, "%%2e")
+  expect_identical(p("http://example.com/%%2e")$path, "/%%2e")
   # ...and a freshly encoded high byte can be swallowed the same way, which is
   # why the encoder emits lowercase and the scan decides the final case.
   high <- paste0("http://example.com/foo%2", rawToChar(as.raw(0xC3L)),

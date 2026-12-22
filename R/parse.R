@@ -421,13 +421,13 @@
 #'     applied, so a literal space reports as "%20"); under
 #'     `url_standard = "rfc3986"` it is the raw source spelling,
 #'     preserved byte-for-byte exactly as written in the URL (a bare key such
-#'     as "flag" stays "flag", not "flag="). A present-but-empty query (e.g.
-#'     from a trailing "?") is reported as NA.
+#'     as "flag" stays "flag", not "flag="). An absent or empty query gives
+#'     `NA`. Use [get_query()] to distinguish them.
 #'     \item `fragment`: The fragment identifier (e.g., "section"); never
 #'     percent-decoded, with the same two-branch contract as `query` (the
 #'     fragment percent-encode set is applied under `url_standard = "whatwg"`,
-#'     so a double-quote inside the fragment reports as "%22"). Empty is
-#'     reported as NA.
+#'     so a double-quote inside the fragment reports as "%22"). An absent or
+#'     empty fragment gives `NA`. Use [get_fragment()] to distinguish them.
 #'     \item `user`: The user name for authentication; never percent-decoded.
 #'     Under `url_standard = "whatwg"` it carries the standard's percent-encoded
 #'     spelling (the userinfo percent-encode set is applied, so
@@ -629,10 +629,8 @@ safe_parse_url <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # On the profile path the conflict matrix is SKIPPED: a profile authorizes its
-  # own combination (e.g. `rfc-syntax` = rfc3986 + no normalization), and the
-  # iron rule lets explicit args override. Direct (profile = NULL) calls keep
-  # ADR 0007's conflict behavior unchanged.
+  # .resolve_profile() checks conflicts if the caller changes the bundle's
+  # standard. Only the original standard permits the profile's exceptions.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -745,7 +743,10 @@ safe_parse_url <- function(url,
 #'   \code{parse_status = "error"}. Names on \code{url} are not carried into the
 #'   result: the frame always has ordinary sequential row names, matching the
 #'   accessors (\code{\link{get_host}} and friends), which return unnamed
-#'   vectors.
+#'   vectors. On successfully parsed rows, `is.na(query)` and
+#'   `is.na(fragment)` each mean the component is absent or empty.
+#'   [get_query()] and [get_fragment()] return `NA` for an absent component
+#'   and `""` for an empty one.
 #' @export
 #' @examples
 #' safe_parse_urls(c("example.com", "https://www.example.com/path"))
@@ -806,7 +807,7 @@ safe_parse_urls <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # The conflict matrix is skipped on the profile path (see safe_parse_url()).
+  # .resolve_profile() handles conflicts on the profile path.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -1341,13 +1342,23 @@ safe_parse_urls <- function(url,
   }
   bundle <- .URL_PROFILES[[name]]
   supplied <- supplied[!vapply(supplied, is.null, logical(1))]
+  # A name on a character scalar does not select a different standard.
+  if (!is.null(supplied$url_standard)) {
+    supplied$url_standard <- unname(supplied$url_standard)
+  }
   # The bundle's governed knobs are exceptions authorized for the bundle's
   # OWN standard (ADR 0012 D6). Under a caller's different `url_standard`
   # they would rewrite that standard's record (`rfc-syntax` + "whatwg" kept
   # `/a/../b`, RURL-wvqchweq), so drop the ones the caller did not supply.
-  # A same-standard override keeps them.
+  # An explicit knob still overrides the bundle (ADR 0017), but must pass
+  # the new standard's direct-call check (ADR 0020 D4a, RUL-033).
+  confined <- NULL
   if (!is.null(bundle$url_standard) && !is.null(supplied$url_standard) &&
         !identical(supplied$url_standard, bundle$url_standard)) {
+    knobs <- intersect(names(supplied), names(.url_standard_governed_choices))
+    confined <- .check_url_standard_conflicts(
+      supplied$url_standard, supplied[knobs]
+    )
     governed <- setdiff(
       names(.URL_STANDARD_PROFILES[[bundle$url_standard]]),
       names(supplied)
@@ -1361,6 +1372,7 @@ safe_parse_urls <- function(url,
   list(
     profile = name,
     opts = bundle,
+    confined = confined,
     # The knobs the caller EXPLICITLY supplied, whether or not the bundle also
     # carries them, already match.arg()-resolved by the calling wrapper.
     # `overrides` above can only see bundle knobs; .merge_profile_args() needs
@@ -1384,6 +1396,11 @@ safe_parse_urls <- function(url,
   }
   if (!is.null(res$opts$fixup_posture)) {
     args$fixup_posture <- res$opts$fixup_posture
+  }
+  # A different standard has already checked the caller's knobs. Even an
+  # empty list means no path exception can bypass that standard's expansion.
+  if (!is.null(res$confined)) {
+    return(.apply_clean_only(args, res$confined))
   }
   auth <- res$opts[intersect(
     names(res$opts), c("path_normalization", "path_identity")
@@ -1622,11 +1639,12 @@ safe_parse_urls <- function(url,
   args
 }
 
-# Conflict check across a `...` seam (canonical_join()), where missing() cannot
-# tell which knobs the caller supplied. Reads the governed knob names straight
-# from the captured dots list, validates url_standard, and applies the same
-# conflict rule.
-.check_url_standard_conflicts_dots <- function(dots) {
+# Check forwarded options before resolve_url() can return an empty result
+# or canonical_join() can warn. Return the standard for resolution as well.
+.check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
+  if (!is.null(profile) && !"url_standard" %in% names(dots)) {
+    return(.resolve_profile(profile)$opts$url_standard)
+  }
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {
     dots$path_normalization <- .resolve_path_normalisation_alias(
@@ -1636,7 +1654,12 @@ safe_parse_urls <- function(url,
   url_standard <- .validate_url_standard(dots$url_standard)
   governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
   supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
-  invisible(.check_url_standard_conflicts(url_standard, supplied))
+  if (!is.null(profile)) {
+    supplied$url_standard <- url_standard
+    return(.resolve_profile(profile, supplied)$opts$url_standard)
+  }
+  .check_url_standard_conflicts(url_standard, supplied)
+  url_standard
 }
 
 # Validate a params_keep / params_drop argument: NULL or a character vector of
@@ -2305,12 +2328,6 @@ safe_parse_urls <- function(url,
   # (RURL-gkmwqpos, RUL-007). See `pqf_source` in R/parse-web.R: under
   # `rfc3986` sec 6.2.2.1's hex-case fold is the `normalized` serializer's job.
   pqf_source <- .web_pqf_source_policy(opts$url_standard)
-  # Whether an existing userinfo "%xx" keeps its hex case (RURL-jzwshyqb,
-  # RURL-bxrbpzet). See `userinfo_source` in R/parse-web.R: the WHATWG
-  # authority state copies "%" unchanged, and under `rfc3986` sec 6.2.2.1's
-  # hex-case fold is the `normalized` serializer's job, so both store the
-  # userinfo as written.
-  userinfo_source <- .web_userinfo_source_policy(opts$url_standard)
   # Which host tokens read as an IPv4 address (RURL-ezhzpkhg deletion 4). The
   # last of the compensations: a Phase-1 rewrite canonicalized WHATWG-valid IPv4
   # hosts in the URL STRING so the old engine could read the rest of it. See
@@ -2338,7 +2355,7 @@ safe_parse_urls <- function(url,
       host_charset = host_charset, host_ipv4 = host_ipv4,
       empty_path = empty_path, host_pct_octets = host_pct_octets,
       port_range = port_range, pqf_source = pqf_source,
-      userinfo_source = userinfo_source, ip_future = ip_future
+      ip_future = ip_future
     )
   }
   web_ok <- web_parseable & !vapply(parsed_list, is.null, logical(1))
@@ -2417,8 +2434,8 @@ safe_parse_urls <- function(url,
   # written, so an existing "%xx" keeps its hex case and a raw byte >= 0x80
   # stays raw, exactly as the re-derived path does; under `whatwg` an existing
   # "%xx" keeps its hex case too but a byte >= 0x80 is encoded (RURL-djvqopjk).
-  # The userinfo's hex case is `userinfo_source`'s question (RURL-jzwshyqb,
-  # RURL-bxrbpzet): kept as written under `whatwg` and `rfc3986`.
+  # Both standards keep userinfo hex case as written (RURL-jzwshyqb,
+  # RURL-bxrbpzet).
   # .blank_to_na() maps a present-but-empty "" component to NA, which is where
   # the long-shipped "empty component == absent" behavior is enforced (see
   # .blank_to_na in utils.R).
@@ -3282,7 +3299,6 @@ safe_parse_urls <- function(url,
     host_pct_octets = .web_host_pct_octets_policy(url_standard),
     port_range = .web_port_range_policy(url_standard),
     pqf_source = .web_pqf_source_policy(url_standard),
-    userinfo_source = .web_userinfo_source_policy(url_standard),
     ip_future = .web_ipvfuture_policy(url_standard)
   )
   if (is.null(parsed_web)) {

@@ -830,9 +830,8 @@
 #' @param ... Additional arguments forwarded to \code{\link{safe_parse_urls}}
 #'   (e.g. \code{port_handling}, \code{query_handling}, \code{host_encoding}).
 #'   Passing a governed low-level knob that conflicts with \code{url_standard}
-#'   errors, exactly as it does for \code{\link{safe_parse_url}}; with a
-#'   \code{profile}, as there, the check is skipped and the knob overrides
-#'   the profile's. A
+#'   errors as in \code{\link{safe_parse_url}}. A profile skips this check
+#'   only while its own standard applies. A
 #'   \code{profile} passed here selects the standard it bundles (see
 #'   \code{\link{url_profile}}) for the resolution as well as for the parse:
 #'   \code{profile = "rfc-syntax"} resolves as \code{url_standard = "rfc3986"}
@@ -929,24 +928,16 @@ resolve_url <- function(relative_or_absolute, base_url,
   profile <- .validate_profile(
     if (length(profile_at) == 1L) dots[[profile_at]] else NULL
   )
-  # url_standard conflict check across the `...` seam (same contract as
-  # canonical_join(): missing() cannot see through `...`, so read the governed
-  # knobs straight from the captured dots). On the profile path it is skipped,
-  # as in safe_parse_url() and canonical_join(): a profile authorizes its own
-  # knob combination, and an explicit knob overrides it (RURL-frwyfdhp). Under
-  # output = "serialized" the dots are empty, so the check has nothing to read.
-  if (is.null(profile)) {
-    .check_url_standard_conflicts_dots(
-      c(list(url_standard = url_standard), dots)
-    )
+  # Check forwarded options before the empty-input return. Omission keeps
+  # the profile's standard, whereas an explicit NULL selected WHATWG above.
+  parse_dots <- dots
+  if (!is.null(profile)) {
+    names(parse_dots) <- dot_formals
   }
-  resolution_standard <- if (is.null(profile)) {
-    url_standard
-  } else {
-    .resolve_profile(
-      profile, list(url_standard = if (url_standard_supplied) url_standard)
-    )$opts$url_standard
+  if (is.null(profile) || url_standard_supplied) {
+    parse_dots$url_standard <- url_standard
   }
+  resolution_standard <- .check_url_standard_conflicts_dots(parse_dots, profile)
 
   # Both operands pass the input boundary before anything reads them
   # (RURL-cwzickqy). .resolve_one_raw() splits, merges and recomposes them as

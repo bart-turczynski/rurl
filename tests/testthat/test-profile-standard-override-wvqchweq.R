@@ -86,7 +86,6 @@ test_that("url_profile() prints no governed knobs under override", {
     expect_true(res$customized)
   }
   # A governed knob the caller passes by name is kept; the others still drop.
-  # (Values WHATWG would refuse beside an override: RURL-ghdkisxb.)
   named <- url_profile(
     "rfc-syntax",
     url_standard = "whatwg", path_normalization = "dot_segments"
@@ -94,6 +93,91 @@ test_that("url_profile() prints no governed knobs under override", {
   expect_identical(named$path_normalization, "dot_segments")
   expect_null(named$case_handling)
   expect_null(named$path_identity)
+})
+
+test_that("a different standard checks explicit profile overrides", {
+  x <- "http://EX.com/a/../b"
+  for (std in list("whatwg", NULL)) {
+    for (fn in list(safe_parse_url, safe_parse_urls, get_clean_url)) {
+      expect_error(
+        fn(x, profile = "rfc-syntax", url_standard = std,
+           path_normalization = "none"),
+        'url_standard = "whatwg" governs `path_normalization`'
+      )
+      expect_error(
+        fn(x, profile = "rfc-syntax", url_standard = std,
+           case_handling = "keep"),
+        'url_standard = "whatwg" governs `case_handling`'
+      )
+    }
+    expect_error(
+      url_profile("rfc-syntax", url_standard = std, path_normalisation = "col"),
+      "governs `path_normalization`"
+    )
+  }
+  # In the other direction RFC 3986 has no clean-only exceptions.
+  expect_error(
+    safe_parse_url(x, profile = "whatwg", url_standard = "rfc3986",
+                   path_normalization = "both"),
+    'url_standard = "rfc3986" governs `path_normalization`'
+  )
+})
+
+test_that("WHATWG overrides confine case and slash changes to clean_url", {
+  x <- "http://EX.com/A//B/../C"
+  args <- list(
+    profile = "rfc-syntax", url_standard = "whatwg",
+    path_normalization = "both", case_handling = "lower"
+  )
+  inspected <- do.call(url_profile, args)
+  expect_identical(inspected$path_normalization, "both")
+  expect_identical(inspected$case_handling, "lower")
+  for (fn in list(safe_parse_url, safe_parse_urls)) {
+    parsed <- do.call(fn, c(list(x), args))
+    expect_identical(parsed$path, "/A//C")
+    expect_identical(parsed$clean_url, "http://ex.com/a/c")
+  }
+  expect_identical(
+    do.call(get_clean_url, c(list(x), args)), "http://ex.com/a/c"
+  )
+})
+
+test_that("names on a standard do not change profile resolution", {
+  x <- "http://EX.com/a/../B"
+  same <- c(std = "rfc3986")
+  expect_identical(
+    safe_parse_url(x, profile = "rfc-syntax", url_standard = same,
+                   path_normalization = "none")$path,
+    "/a/../B"
+  )
+  expect_identical(
+    url_profile("rfc-syntax", url_standard = same,
+                path_normalization = "none")$path_normalization,
+    "none"
+  )
+  expect_identical(
+    get_clean_url(x, profile = "rfc-syntax", url_standard = c(std = "whatwg"),
+                  case_handling = "lower"),
+    "http://ex.com/b"
+  )
+})
+
+test_that("profile conflicts precede empty results and legacy dial warnings", {
+  expect_error(
+    resolve_url(character(), "https://ex.com/", prof = "rfc-syntax",
+                url_standard = "whatwg", path_normalisation = "none"),
+    "governs `path_normalization`"
+  )
+  a <- data.frame(URL = "https://ex.com/")
+  expect_no_warning(
+    expect_error(
+      cj_deprecated(canonical_join(
+        a, a, profile = "rfc-syntax", url_standard = NULL,
+        case_handling = "keep"
+      )),
+      "governs `case_handling`"
+    )
+  )
 })
 
 test_that("controls: the bundle's own standard keeps the exceptions", {

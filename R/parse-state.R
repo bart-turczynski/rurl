@@ -481,8 +481,9 @@
 })
 
 # IPvFuture = "v" 1*HEXDIG "." 1*( unreserved / sub-delims / ":" )     (S3.2.2)
+# The quoted "v" matches either ASCII case (RFC 5234 sec 2.3).
 .RFC3986_IPVFUTURE_RE <- paste0(
-  "\\Av[0-9A-Fa-f]+\\.[", .RFC3986_UNRESERVED, .RFC3986_SUBDELIMS, ":]+\\z"
+  "\\A[vV][0-9A-Fa-f]+\\.[", .RFC3986_UNRESERVED, .RFC3986_SUBDELIMS, ":]+\\z"
 )
 
 # Bracketed IPvFuture IP-literal `"[" IPvFuture "]"` (RURL-yutinyhb). Used by
@@ -490,7 +491,7 @@
 # `reg-name` once L4b resolves a present non-IP RFC host (the bracket is part of
 # the stored host value then). Same inner grammar as `.RFC3986_IPVFUTURE_RE`.
 .RFC3986_BRACKET_IPVFUTURE_RE <- paste0(
-  "\\A\\[v[0-9A-Fa-f]+\\.[", .RFC3986_UNRESERVED, .RFC3986_SUBDELIMS,
+  "\\A\\[[vV][0-9A-Fa-f]+\\.[", .RFC3986_UNRESERVED, .RFC3986_SUBDELIMS,
   ":]+\\]\\z"
 )
 

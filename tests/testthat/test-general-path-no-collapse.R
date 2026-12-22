@@ -12,7 +12,7 @@
 # too and "both" collapses slashes in clean_url only (D4a) -- and not on a
 # general-routed row, whose clean_url keeps its slashes. The other route to a
 # general-routed row with a collapsing dial is a named profile plus an
-# explicit override (ADR 0012 D6).
+# explicit override that keeps the profile's standard (ADR 0012 D6).
 
 dials <- c("both", "collapse_slashes")
 
@@ -126,8 +126,16 @@ test_that("both: the general path column keeps the slashes clean_url keeps", {
     expect_identical(r$path, "/a//b/c", label = prof)
     expect_identical(r$clean_url, paste0("foo://h", r$path), label = prof)
   }
-  r <- safe_parse_urls(url, profile = "browser", url_standard = "rfc3986",
-                       path_normalization = "both")
+})
+
+test_that("switching browser to RFC 3986 checks the collapsing dial", {
+  url <- "foo://h/a//b/./c"
+  expect_error(
+    safe_parse_urls(url, profile = "browser", url_standard = "rfc3986",
+                    path_normalization = "both"),
+    'url_standard = "rfc3986" governs `path_normalization`'
+  )
+  r <- safe_parse_urls(url, profile = "browser", url_standard = "rfc3986")
   expect_identical(r$path, "/a//b/c")
   expect_identical(r$clean_url, "foo://h/a//b/c")
 })

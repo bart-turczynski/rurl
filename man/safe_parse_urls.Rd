@@ -462,7 +462,10 @@ A data.frame with one row per URL and the same fields returned by
 \code{parse_status = "error"}. Names on \code{url} are not carried into the
 result: the frame always has ordinary sequential row names, matching the
 accessors (\code{\link{get_host}} and friends), which return unnamed
-vectors.
+vectors. On successfully parsed rows, \code{is.na(query)} and
+\code{is.na(fragment)} each mean the component is absent or empty.
+\code{\link[=get_query]{get_query()}} and \code{\link[=get_fragment]{get_fragment()}} return \code{NA} for an absent component
+and \code{""} for an empty one.
 }
 \description{
 Vectorized wrapper around \code{\link{safe_parse_url}} that returns a

@@ -115,7 +115,10 @@ govern \code{path_encoding} (an orthogonal path-presentation knob that layers
 on any profile), IDNA rendering, or query handling.}
 }
 \value{
-A character vector of fragments.
+A character vector of fragments. An empty fragment
+(\verb{https://example.com/#}) gives \code{""}. An absent fragment
+(\verb{https://example.com/}) or a parse failure gives \code{NA}.
+The \code{fragment} column of \code{\link[=safe_parse_urls]{safe_parse_urls()}} gives \code{NA} in all three cases.
 }
 \description{
 Extracts the fragment component of a URL. The value is never
@@ -127,5 +130,6 @@ written in the URL.
 }
 \examples{
 get_fragment("http://example.com/path#section")
+get_fragment(c("https://example.com/#", "https://example.com/"))
 get_fragment("http://example.com/p#a\"b", url_standard = "whatwg")
 }

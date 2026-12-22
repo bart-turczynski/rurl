@@ -12,14 +12,18 @@
 - `profile = "rfc-syntax"` paths keep a percent-triplet's hex case (`/%7e` stays `/%7e`), so `get_clean_url()` no longer equates `%2f` and `%2F` there.
 - An explicit `url_standard = NULL` beside a `profile` overrides the bundle's standard as `"whatwg"` does.
 - `profile = "rfc-syntax"` with `url_standard = "whatwg"` or `NULL` resolves dot segments (`/a/../b` is `/b`), and `url_profile()` no longer lists its case and path exceptions there (WHATWG URL, path state) (`RURL-wvqchweq`).
+- Changing a profile's `url_standard` now checks explicit `case_handling` and `path_normalization` against the new standard (WHATWG URL, host parsing and path state; RFC 3986 §6.2.2) (#12).
 - Under `"rfc3986"`, `path_encoding = "encode"` only adds escapes: `%2F`, empty segments and `pchar` sub-delimiters survive (RFC 3986 §3.3) (`RURL-dbyavcjt`).
 - `path_encoding = "decode"` decodes only unreserved and non-ASCII UTF-8 triplets; reserved ones such as `%2F` and `%3F` stay encoded (RFC 3986 §2.2) (`RURL-eokizmdi`).
 - Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` keep a host whose triplets cannot safely decode (reserved, `%25`, control, invalid UTF-8) as written: `a%2Fb` no longer becomes `a/b` (RFC 3986 §2.2) (`RURL-rhwcrezl`).
 - `get_query()` keeps every ASCII percent-triplet outside the unreserved set (`%26`, `%20`, `%7C`) encoded in the string form, so `a=%26b&c=1` no longer reads as three parameters (RFC 3986 §2.2) (`RURL-utkkuuaz`).
 - `get_query()` returns `""` for a present but empty query (`https://example.com/?`) and keeps `NA` for an absent one; the `query` column of `safe_parse_urls()` stays `NA` (WHATWG URL, query state; RFC 3986 §3.4) (`RURL-qvbkrrbm`).
+- `get_fragment()` returns `""` for an empty fragment (`https://example.com/#`) and `NA` for an absent one (WHATWG URL §4.4, RFC 3986 §3.5) (#13).
 - A `mailto:` URL has no host or user: the host, user, domain, TLD and subdomain accessors give `NA`; `get_host_type()`, `check_hosts()`, `is_valid_host()` see none (WHATWG URL, opaque path state; RFC 3986 §3) (`RURL-ezzhzoyf`).
 - `get_mailto_recipients()` gains a `mailto_domain_raw` column, where a recipient's domain is now read, after `mailto_local_part_form`, moving every later column one place right (`RURL-ezzhzoyf`).
+- In quoted local parts, `get_mailto_recipients()` rejects spaces and tabs even when escaped (RFC 6068 §2 item 3). SMTP accepts bare and escaped spaces and rejects tabs (RFC 5321 §4.1.2).
 - Under `"rfc3986"`, an IPvFuture host such as `http://[v1.x]/` parses as an IP literal, and `get_host_type()` reports it as `"ipvfuture"` (RFC 3986 §3.2.2) (`RURL-zniwbsdh`).
+- Under `"rfc3986"`, IPvFuture hosts now accept an uppercase `V` as in `http://[V1.x]/` (RFC 3986 §3.2.2, RFC 5234 §2.3).
 - rurl now requires pslr 1.2.2 or later, which fixes every parse failing under a Turkish or Azerbaijani locale (`RURL-tnsrcqwi`).
 - `get_mailto_recipients()` gains a `mailto_local_part_raw` column before `mailto_local_part_form`, moving every later column one place right (`RURL-xwsyfkwh`).
 - `get_mailto_recipients()` reports a backslash-escaped null octet in a quoted local part as `"quoted-string"`, and a quoted U+007F projects as `"unavailable"`, not `"ascii"` (RFC 5322 §4.1) (`RURL-mxsyzrho`).

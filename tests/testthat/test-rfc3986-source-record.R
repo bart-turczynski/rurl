@@ -151,7 +151,8 @@ test_that("the parser dial follows the selector", {
   )
   expect_identical(one$query, "q=%7ca")
   expect_identical(one$fragment, "f%7ca")
-  two <- rurl:::.parse_web_url_one("http://h/p?q=%7ca#f%7ca")
-  expect_identical(two$query, "q=%7Ca")
-  expect_identical(two$fragment, "f%7Ca")
+  # The default also keeps triplet case, but escapes raw high bytes.
+  two <- rurl:::.parse_web_url_one("http://h/p?q=%7ca\u00fc#f%7ca")
+  expect_identical(two$query, "q=%7ca%C3%BC")
+  expect_identical(two$fragment, "f%7ca")
 })

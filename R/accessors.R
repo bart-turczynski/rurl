@@ -384,7 +384,7 @@ get_clean_url <- function(url,
   # get_clean_url()'s governed formals default to scalars, so match.arg() needs
   # the explicit choice sets to resolve/validate a supplied value.
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # The conflict matrix is skipped on the profile path (see safe_parse_url()).
+  # .resolve_profile() handles conflicts on the profile path.
   # ADR 0020 D4a: under "whatwg" a governed value that can be confined to
   # clean_url comes back as `confined` and is applied below.
   if (is.null(profile)) {
@@ -905,7 +905,7 @@ get_query <- function(url,
                                  scheme_policy, scheme_acceptance,
                                  url_standard) {
   if (identical(format, "string")) {
-    raw <- .query_with_empty_presence(url,
+    raw <- .component_with_empty_presence(url, "query",
       protocol_handling = protocol_handling,
       scheme_policy = scheme_policy,
       scheme_acceptance = scheme_acceptance,
@@ -927,32 +927,31 @@ get_query <- function(url,
   lapply(raw, ._parse_query_string, decode = decode)
 }
 
-# The `query` column with a present but empty query read back as "" (the
-# WHATWG URL query state sets the query to "" on `?`; RFC 3986 sections 3.4
-# and 5.3 define the component whenever `?` is present). Stage A collapses ""
-# to NA through .blank_to_na(), so the column cannot tell `http://h/?` from
-# `http://h/`. The delimiter is recovered lexically, the way serialize_url()
-# recovers it (.fsss_source_lex(), which applies the WHATWG strips under
-# "whatwg" and reads a `?` after `#` as fragment), and only on the rows that
-# parsed and carry no query, so a row that failed to parse stays NA. The
-# record's own `query` column keeps NA for both (ADR 0012 D2).
-.query_with_empty_presence <- function(url, url_standard, ...) {
+# Stage A maps absent and empty queries and fragments to NA (ADR 0012 D2).
+# The string accessors recover empty components on parsed rows using the
+# serializer's lexer, which applies WHATWG preprocessing and treats a `?`
+# after `#` as fragment data (WHATWG URL §4.4, RFC 3986 §§3.4, 3.5 and 5.3).
+.component_with_empty_presence <- function(url, field, url_standard, ...) {
   .extract_from_urls(url, NULL,
     transform = function(cols) {
-      query <- cols[["query"]]
+      value <- cols[[field]]
       null_row <- attr(cols, "null_row")
-      query[null_row] <- NA_character_
-      probe <- which(is.na(query) & !null_row)
+      value[null_row] <- NA_character_
+      probe <- which(is.na(value) & !null_row)
+      if (field == "fragment" && length(probe) > 0L) {
+        # Neither standard introduces a #. Check the cache's UTF-8 input.
+        source <- cols[["original_url"]][probe]
+        probe <- probe[.bytes_detect(source, "#", fixed = TRUE)]
+      }
       if (length(probe) > 0L) {
         # Lex each distinct input once, as the parse cache parses it once.
         probed <- url[probe]
         distinct <- unique(probed)
-        kind <- .fsss_source_lex(
-          .prepare_url_input(distinct)$url, url_standard
-        )$query_kind[match(probed, distinct)]
-        query[probe[kind == "empty"]] <- ""
+        lex <- .fsss_source_lex(.prepare_url_input(distinct)$url, url_standard)
+        kind <- lex[[paste0(field, "_kind")]][match(probed, distinct)]
+        value[probe[kind == "empty"]] <- ""
       }
-      query
+      value
     },
     url_standard = url_standard,
     ...
@@ -985,11 +984,11 @@ get_query <- function(url,
   # A bare `?` reads as "" in the string form, as any present query does
   # under "drop". The list form gives list() either way.
   extract <- if (identical(format, "string")) {
-    .query_with_empty_presence
+    .component_with_empty_presence
   } else {
-    function(url, ...) .extract_from_urls(url, "query", ...)
+    .extract_from_urls
   }
-  raw <- extract(url,
+  raw <- extract(url, "query",
     protocol_handling = protocol_handling,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
@@ -1121,17 +1120,21 @@ get_query <- function(url,
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
-#' @return A character vector of fragments.
+#' @return A character vector of fragments. An empty fragment
+#'   (`https://example.com/#`) gives `""`. An absent fragment
+#'   (`https://example.com/`) or a parse failure gives `NA`.
+#'   The `fragment` column of [safe_parse_urls()] gives `NA` in all three cases.
 #' @export
 #' @examples
 #' get_fragment("http://example.com/path#section")
+#' get_fragment(c("https://example.com/#", "https://example.com/"))
 #' get_fragment("http://example.com/p#a\"b", url_standard = "whatwg")
 get_fragment <- function(url, protocol_handling = "keep",
                          scheme_policy = c("infer", "require"),
                          scheme_acceptance = c("web", "general"),
                          url_standard = "whatwg") {
   url_standard <- .validate_url_standard(url_standard)
-  .extract_from_urls(url, "fragment",
+  .component_with_empty_presence(url, "fragment",
     protocol_handling = protocol_handling,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
