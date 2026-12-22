@@ -116,6 +116,7 @@
 ### Deprecated
 
 - `canonical_join()` is deprecated and will be removed in rurl 4.0.0; it warns with class `rurl_canonical_join_deprecated`. Use the `url_*_join()` family instead (`RURL-atrvocqe`).
+- `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
 
 ## rurl 3.1.0
 
