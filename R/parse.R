@@ -2305,12 +2305,6 @@ safe_parse_urls <- function(url,
   # (RURL-gkmwqpos, RUL-007). See `pqf_source` in R/parse-web.R: under
   # `rfc3986` sec 6.2.2.1's hex-case fold is the `normalized` serializer's job.
   pqf_source <- .web_pqf_source_policy(opts$url_standard)
-  # Whether an existing userinfo "%xx" keeps its hex case (RURL-jzwshyqb,
-  # RURL-bxrbpzet). See `userinfo_source` in R/parse-web.R: the WHATWG
-  # authority state copies "%" unchanged, and under `rfc3986` sec 6.2.2.1's
-  # hex-case fold is the `normalized` serializer's job, so both store the
-  # userinfo as written.
-  userinfo_source <- .web_userinfo_source_policy(opts$url_standard)
   # Which host tokens read as an IPv4 address (RURL-ezhzpkhg deletion 4). The
   # last of the compensations: a Phase-1 rewrite canonicalized WHATWG-valid IPv4
   # hosts in the URL STRING so the old engine could read the rest of it. See
@@ -2338,7 +2332,7 @@ safe_parse_urls <- function(url,
       host_charset = host_charset, host_ipv4 = host_ipv4,
       empty_path = empty_path, host_pct_octets = host_pct_octets,
       port_range = port_range, pqf_source = pqf_source,
-      userinfo_source = userinfo_source, ip_future = ip_future
+      ip_future = ip_future
     )
   }
   web_ok <- web_parseable & !vapply(parsed_list, is.null, logical(1))
@@ -2417,8 +2411,8 @@ safe_parse_urls <- function(url,
   # written, so an existing "%xx" keeps its hex case and a raw byte >= 0x80
   # stays raw, exactly as the re-derived path does; under `whatwg` an existing
   # "%xx" keeps its hex case too but a byte >= 0x80 is encoded (RURL-djvqopjk).
-  # The userinfo's hex case is `userinfo_source`'s question (RURL-jzwshyqb,
-  # RURL-bxrbpzet): kept as written under `whatwg` and `rfc3986`.
+  # Both standards keep userinfo hex case as written (RURL-jzwshyqb,
+  # RURL-bxrbpzet).
   # .blank_to_na() maps a present-but-empty "" component to NA, which is where
   # the long-shipped "empty component == absent" behavior is enforced (see
   # .blank_to_na in utils.R).
@@ -3282,7 +3276,6 @@ safe_parse_urls <- function(url,
     host_pct_octets = .web_host_pct_octets_policy(url_standard),
     port_range = .web_port_range_policy(url_standard),
     pqf_source = .web_pqf_source_policy(url_standard),
-    userinfo_source = .web_userinfo_source_policy(url_standard),
     ip_future = .web_ipvfuture_policy(url_standard)
   )
   if (is.null(parsed_web)) {

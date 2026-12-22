@@ -82,12 +82,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   is the drop-in replacement for the `curl::curl_parse_url()` call Phase 2 used
   to make: it takes ONE already-prepared URL and returns either `NULL` (parse
   error) or the nine components libcurl returned, so every downstream
-  `.if_null(x, NA_character_)` keeps working. Eight of the nine reproduce
-  libcurl's spelling
-  and were verified to; `$url` deliberately does not (it is the prepared input
-  verbatim, not a re-serialization) and nothing in rurl reads it — the file
-  header carries the measured table. This is also where the five ex-compensation
-  dials live as arguments (`host_charset`, `host_pct`, `last_at_userinfo`,
+  `.if_null(x, NA_character_)` keeps working. The selected standard governs
+  component spelling. `$url` is the prepared input verbatim, unused by rurl.
+  The file header carries the original comparison with libcurl. The parser
+  takes five arguments that replaced pre-parse workarounds
+  (`host_charset`, `host_pct`, `last_at_userinfo`,
   `pqf_bytes`, `host_ipv4`), each fed by its `.web_*_policy()` mapper, plus the
   host parser (`.web_parse_host()`) and the IPv4/IPv6 canonicalizers. The
   narrow (libcurl-style) IPv4 reading for `rfc3986` is in tree; the
@@ -455,9 +454,6 @@ only under `port_handling != "exclude"`.
   undecodable-path-octet escape (RUL-029), and the `NULL` arms of the
   `.web_*_policy()` mappers. `.validate_url_standard()` reads `NULL` as
   `"whatwg"`, so no code below a public entry point sees a `NULL` selector.
-  The web parser still carries the modes only that profile selected
-  (`host_charset = "narrow"`, `pqf_source`/`userinfo_source = "normalize"`);
-  no mapper asks for them.
 
 - **`rfc3986` means the generic syntax, scheme-agnostic.** Scheme-specific RFC
   constraints — RFC 9110 §4.2.1's empty-host MUST-reject, RFC 8089's file
