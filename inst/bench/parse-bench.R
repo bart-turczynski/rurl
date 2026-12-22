@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Repeatable parsing and serialization benchmark for rurl. Manual: not a test,
-# not run on CRAN, and it sets no speed threshold. Base R only.
+# not run on CRAN, and it sets no speed threshold. Base R 4.5 or later only.
 #
 # Install the build to measure into its own library, then run each session in
 # a clean R process, one at a time, on an otherwise idle machine:
@@ -77,6 +77,22 @@ mixed_urls <- function(n) {
   sprintf(rep_len(shapes, n), (i - 1L) %% 250L + 1L, i)
 }
 
+# Two costs that `mixed_1000` blends, each alone: paths with dot segments, and
+# schemes outside the WHATWG special set.
+dot_urls <- function(n) {
+  i <- seq_len(n)
+  sprintf("https://www.site%d.example.co.uk/shop/./old/../item-%d", i, i)
+}
+
+general_urls <- function(n) {
+  i <- seq_len(n)
+  shapes <- c(
+    "foo://host%d/p/%d?#", "foo:///x%d?%d", "mailto:user%d@example%d.org",
+    "urn:isbn:%d-%d"
+  )
+  sprintf(rep_len(shapes, n), i, i)
+}
+
 corpus_urls <- function(root) {
   path <- file.path(root, "tests", "testthat", "fixtures", "parse-corpus.csv")
   if (!file.exists(path)) {
@@ -104,6 +120,8 @@ make_batches <- function(root) {
     unicode_500 = unicode_urls(500L),
     malformed_500 = malformed_urls(500L),
     long_100 = long_urls(100L),
+    dots_500 = dot_urls(500L),
+    general_500 = general_urls(500L),
     mixed_1000 = mixed_urls(1000L),
     corpus = corpus_urls(root)
   )
@@ -128,15 +146,18 @@ cacheable_count <- function(x) {
 }
 
 # Version 2 writes values, attributes and string encoding marks, and expands
-# ALTREP vectors, so equal digests mean equal results, marks included.
+# ALTREP vectors, so equal digests mean equal results, marks included. The
+# 14-byte header is dropped, because it names the R version that wrote it.
 object_md5 <- function(x) {
-  unname(tools::md5sum(bytes = serialize(x, NULL, version = 2L)))
+  unname(tools::md5sum(bytes = serialize(x, NULL, version = 2L)[-(1:14)]))
 }
 
 # --- Operations -------------------------------------------------------------
 
 # Each names its standard, so a changed default cannot change the workload.
 # `accessors` reads five components of one vector, as an analysis script does.
+# `profiles` asks for five presentations of it: they share one cached parse per
+# URL, so an option that leaks into the cache key shows as a slower cold call.
 operations <- function(ns) {
   f <- function(name) getExportedValue(ns, name)
   parse <- f("safe_parse_urls")
@@ -144,6 +165,18 @@ operations <- function(ns) {
   getters <- list(
     f("get_scheme"), f("get_host"), f("get_path"), f("get_query"),
     f("get_domain")
+  )
+  whatwg <- function(name, ...) {
+    getter <- f(name)
+    function(x) getter(x, ..., url_standard = "whatwg")
+  }
+  profiles <- list(
+    whatwg("get_host", host_encoding = "unicode"),
+    whatwg("get_domain", host_encoding = "idna"),
+    whatwg("get_tld"),
+    whatwg("get_clean_url", case_handling = "upper",
+           trailing_slash_handling = "strip"),
+    whatwg("get_subdomain")
   )
   list(
     parse = function(x) parse(x, profile = "whatwg"),
@@ -153,7 +186,9 @@ operations <- function(ns) {
     },
     accessors = function(x) {
       lapply(getters, function(g) g(x, url_standard = "whatwg"))
-    }
+    },
+    query = whatwg("get_query"),
+    profiles = function(x) lapply(profiles, function(g) g(x))
   )
 }
 
@@ -170,7 +205,8 @@ dedup_probe <- function(op) {
 # `only` names the batches an operation runs on; NULL means all of them. The
 # limits keep a session under two minutes, so that several clean ones are cheap.
 call_plan <- function(ops, batches) {
-  small <- setdiff(batches, "unique_4000")
+  pair <- c("unique_1000", "repeat_1000")
+  small <- setdiff(batches, c("unique_4000", "dots_500", "general_500"))
   list(
     parse = list(run = ops$parse, only = NULL),
     serialize = list(run = ops$serialize, only = NULL),
@@ -179,8 +215,10 @@ call_plan <- function(ops, batches) {
       run = ops$serialize_rfc, only = c("unique_1000", "unicode_500", "corpus")
     ),
     serialize_dedup = list(
-      run = dedup_probe(ops$serialize), only = c("unique_1000", "repeat_1000")
-    )
+      run = dedup_probe(ops$serialize), only = pair
+    ),
+    query = list(run = ops$query, only = pair),
+    profiles = list(run = ops$profiles, only = "unique_1000")
   )
 }
 
@@ -190,6 +228,9 @@ quiet_call <- function(run, x, scalar) {
 
 # --- Measurement ------------------------------------------------------------
 
+# Operations that fill the parse cache with one entry per distinct URL.
+cached_ops <- c("parse", "accessors", "query", "profiles")
+
 cache_entries <- function(cache) {
   info <- cache$info()
   stats::setNames(info$entries, info$cache)
@@ -198,6 +239,8 @@ cache_entries <- function(cache) {
 # One cold call and, straight after it, the same call warm. Every sample
 # proves its own cache state: a reset that did not reset, or a warm pass that
 # was never primed, stops the run instead of printing a plausible number.
+# The collection before each sample gives every one the same start, and keeps
+# some of the garbage-collection cost outside the clock.
 measure_pair <- function(run, x, op, scalar, cache, expected) {
   cache$clear()
   out <- vector("list", 2L)
@@ -208,8 +251,8 @@ measure_pair <- function(run, x, op, scalar, cache, expected) {
       stop("Cache reset failed before a cold ", op, " sample.")
     }
     full <- entries[["full_parse"]]
-    if (state == "warm" && op == "parse" && full != expected$cacheable) {
-      stop("Warm parse sample holds ", full, " entries, not ",
+    if (state == "warm" && op %in% cached_ops && full != expected$cacheable) {
+      stop("Warm ", op, " sample holds ", full, " entries, not ",
            expected$cacheable, ".")
     }
     gc_before <- gc.time()[[3L]]
@@ -334,6 +377,7 @@ describe_environment <- function(ns) {
     ),
     idna_backend = punycoder::normalization_profile_info()$backend,
     code_md5 = object_md5(unname(tools::md5sum(sort(code)))),
+    script_md5 = unname(tools::md5sum(script_path())),
     seed = seed, iterations = iterations
   )
 }
@@ -417,6 +461,20 @@ run_session <- function(ns, root, out, session) {
 
 # --- Reports ----------------------------------------------------------------
 
+# What must match before two timings can be read against each other. Power
+# source and load are recorded too, but they vary within a run.
+setting_fields <- c(
+  "R", "platform", "os", "cpu", "locale", "jit", "versions", "idna_backend",
+  "script_md5", "seed", "iterations"
+)
+
+changed_settings <- function(a, b) {
+  same <- vapply(
+    setting_fields, function(f) identical(a[[f]], b[[f]]), NA
+  )
+  setting_fields[!same]
+}
+
 read_sessions <- function(out) {
   files <- sort(list.files(out, "^session-[0-9]+[.]rds$", full.names = TRUE))
   if (!length(files)) {
@@ -427,8 +485,8 @@ read_sessions <- function(out) {
     length(unique(vapply(runs, function(r) object_md5(get(r)), ""))) == 1L
   }
   if (!same(function(r) r$inventory) || !same(function(r) r$outputs) ||
-        !same(function(r) r$env[c("code_md5", "versions", "R")])) {
-    stop("Sessions in ", out, " differ in inputs, outputs or build.")
+        !same(function(r) r$env[c("code_md5", setting_fields)])) {
+    stop("Sessions in ", out, " differ in inputs, outputs, build or setting.")
   }
   list(
     env = runs[[1L]]$env, inventory = runs[[1L]]$inventory,
@@ -514,6 +572,9 @@ headline_ratios <- function(samples) {
     list(
       c("unique_1000", "accessors", "warm"), c("unique_1000", "parse", "warm")
     ),
+    list(
+      c("unique_1000", "profiles", "cold"), c("unique_1000", "parse", "cold")
+    ),
     list(c("unique_4000", "parse", "cold"), c("unique_1000", "parse", "cold")),
     list(c("unique_1000", "parse", "cold"), c("unique_250", "parse", "cold")),
     list(
@@ -547,6 +608,18 @@ report_run <- function(out) {
   print_wide(headline_ratios(run$samples))
 }
 
+# Time ratios are paired by sample; memory ratios divide session medians.
+memory_ratios <- function(a, b) {
+  key <- function(run) factor(cell_key(run$memory), unique(cell_key(a$memory)))
+  mid <- function(run, column) {
+    as.vector(tapply(run$memory[[column]], key(run), stats::median))
+  }
+  data.frame(
+    alloc = mid(b, "alloc_mb") / mid(a, "alloc_mb"),
+    peak = mid(b, "peak_mb") / mid(a, "peak_mb")
+  )
+}
+
 compare_samples <- function(a, b) {
   id <- function(d) paste(cell_key(d), d$session, d$iteration)
   if (!setequal(id(a), id(b))) {
@@ -573,11 +646,24 @@ compare_runs <- function(out_a, out_b) {
   if (!identical(a$inventory, b$inventory)) {
     stop("The two runs used different inputs.")
   }
+  for (field in changed_settings(a$env, b$env)) {
+    cat("WARNING: ", field, " differs, so the ratios mix in its effect.\n",
+        "  A: ", toString(a$env[[field]]), "\n",
+        "  B: ", toString(b$env[[field]]), "\n", sep = "")
+  }
+  cat("Code: A ", a$env$code_md5, ", B ", b$env$code_md5,
+      if (a$env$code_md5 == b$env$code_md5) " (the same build)", "\n",
+      sep = "")
   moved <- changed_outputs(a$outputs, b$outputs)
   cat("Outputs that differ:", if (length(moved)) moved else "none", "\n",
       sep = " ")
-  cat("B time over A time, paired by session and iteration (<1: B faster):\n")
-  print_wide(compare_samples(a$samples, b$samples))
+  cat("B over A: time paired by session and iteration, then allocation and",
+      "heap rise. Below 1, B is cheaper.\n")
+  times <- compare_samples(a$samples, b$samples)
+  memory <- memory_ratios(a, b)
+  at <- match(times$top, paste("B", unique(cell_key(a$memory))))
+  stopifnot(!anyNA(at))
+  print_wide(cbind(times[names(times) != "bottom"], memory[at, ]))
 }
 
 # --- Controls ---------------------------------------------------------------
@@ -612,8 +698,8 @@ self_check <- function(ns, root) {
   expected <- list(
     cacheable = 250L, output_md5 = reference_output(parse, x, FALSE, cache)
   )
-  pair <- function(run = parse, cache_ = cache, expected_ = expected) {
-    measure_pair(run, x, "parse", FALSE, cache_, expected_)
+  pair <- function(run = parse, cache_ = cache, op = "parse") {
+    measure_pair(run, x, op, FALSE, cache_, expected)
   }
   good <- pair()
   stopifnot(identical(good$entries, c(0L, 250L)))
@@ -627,6 +713,9 @@ self_check <- function(ns, root) {
     out
   }
   must_fail(pair(run = unprimed), "Warm parse sample holds 0")
+  must_fail(
+    pair(run = unprimed, op = "accessors"), "Warm accessors sample holds 0"
+  )
   wrong <- function(x) {
     out <- parse(x)
     out$fragment[[7L]] <- NA_character_
@@ -677,6 +766,13 @@ self_check <- function(ns, root) {
     identical(changed_outputs(one, two), "b parse"),
     !length(changed_outputs(one, one))
   )
+  here <- describe_environment(ns)
+  other <- here
+  other$idna_backend <- "another"
+  stopifnot(
+    identical(changed_settings(here, other), "idna_backend"),
+    !length(changed_settings(here, here))
+  )
   print_wide(inv)
   cat("\nAll controls passed; a doubled cold parse read as ",
       signif(cold, 3L), "x.\n", sep = "")
@@ -684,9 +780,17 @@ self_check <- function(ns, root) {
 
 # --- Entry point ------------------------------------------------------------
 
-main <- function(args) {
+# Rscript spells a space in the script's path as "~+~".
+script_path <- function() {
   file <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
-  root <- dirname(dirname(dirname(normalizePath(file, mustWork = TRUE))))
+  normalizePath(gsub("~+~", " ", file, fixed = TRUE), mustWork = TRUE)
+}
+
+main <- function(args) {
+  if (getRversion() < "4.5.0") {
+    stop("This script needs R 4.5 or later, for tools::md5sum(bytes = ).")
+  }
+  root <- dirname(dirname(dirname(script_path())))
   mode <- if (length(args)) args[[1L]] else ""
   want <- c(check = 2L, run = 4L, report = 2L, compare = 3L)
   if (!mode %in% names(want) || length(args) != want[[mode]]) {
