@@ -83,8 +83,8 @@ is an error, exactly as in \code{\link{safe_parse_url}}; the orthogonal
 freely on any profile. A \code{profile} (e.g. \code{"seo"},
 \code{"whatwg"}) may also be forwarded: like \code{\link{safe_parse_url}},
 it bundles several knobs, expands only into knobs you did not supply, and
-an explicit knob always overrides it (so the url_standard conflict check is
-skipped on the profile path). Inspect a bundle with
+an explicit knob overrides it. Changing the profile's standard subjects
+explicit knobs to the new standard's checks. Inspect a bundle with
 \code{\link{url_profile}}. See "Legacy presentation dials" below for the
 arguments that warn.}
 }

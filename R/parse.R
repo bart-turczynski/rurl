@@ -629,10 +629,8 @@ safe_parse_url <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # On the profile path the conflict matrix is SKIPPED: a profile authorizes its
-  # own combination (e.g. `rfc-syntax` = rfc3986 + no normalization), and the
-  # iron rule lets explicit args override. Direct (profile = NULL) calls keep
-  # ADR 0007's conflict behavior unchanged.
+  # .resolve_profile() checks conflicts if the caller changes the bundle's
+  # standard. Only the original standard permits the profile's exceptions.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -809,7 +807,7 @@ safe_parse_urls <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # The conflict matrix is skipped on the profile path (see safe_parse_url()).
+  # .resolve_profile() handles conflicts on the profile path.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -1348,9 +1346,15 @@ safe_parse_urls <- function(url,
   # OWN standard (ADR 0012 D6). Under a caller's different `url_standard`
   # they would rewrite that standard's record (`rfc-syntax` + "whatwg" kept
   # `/a/../b`, RURL-wvqchweq), so drop the ones the caller did not supply.
-  # A same-standard override keeps them.
+  # An explicit knob still overrides the bundle (ADR 0017), but must pass
+  # the new standard's direct-call check (ADR 0020 D4a, RUL-033).
+  confined <- NULL
   if (!is.null(bundle$url_standard) && !is.null(supplied$url_standard) &&
         !identical(supplied$url_standard, bundle$url_standard)) {
+    knobs <- intersect(names(supplied), names(.url_standard_governed_choices))
+    confined <- .check_url_standard_conflicts(
+      supplied$url_standard, supplied[knobs]
+    )
     governed <- setdiff(
       names(.URL_STANDARD_PROFILES[[bundle$url_standard]]),
       names(supplied)
@@ -1364,6 +1368,7 @@ safe_parse_urls <- function(url,
   list(
     profile = name,
     opts = bundle,
+    confined = confined,
     # The knobs the caller EXPLICITLY supplied, whether or not the bundle also
     # carries them, already match.arg()-resolved by the calling wrapper.
     # `overrides` above can only see bundle knobs; .merge_profile_args() needs
@@ -1387,6 +1392,11 @@ safe_parse_urls <- function(url,
   }
   if (!is.null(res$opts$fixup_posture)) {
     args$fixup_posture <- res$opts$fixup_posture
+  }
+  # A different standard has already checked the caller's knobs. Even an
+  # empty list means no path exception can bypass that standard's expansion.
+  if (!is.null(res$confined)) {
+    return(.apply_clean_only(args, res$confined))
   }
   auth <- res$opts[intersect(
     names(res$opts), c("path_normalization", "path_identity")

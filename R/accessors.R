@@ -384,7 +384,7 @@ get_clean_url <- function(url,
   # get_clean_url()'s governed formals default to scalars, so match.arg() needs
   # the explicit choice sets to resolve/validate a supplied value.
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # The conflict matrix is skipped on the profile path (see safe_parse_url()).
+  # .resolve_profile() handles conflicts on the profile path.
   # ADR 0020 D4a: under "whatwg" a governed value that can be confined to
   # clean_url comes back as `confined` and is applied below.
   if (is.null(profile)) {

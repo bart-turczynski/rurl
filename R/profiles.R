@@ -73,8 +73,8 @@
 #'   \code{customized}. A \code{url_standard} other than the bundle's own also
 #'   drops the bundle's case and path exceptions (\code{path_normalization},
 #'   \code{case_handling}, \code{path_identity}) that you did not pass, since
-#'   they hold under its own standard only; a governed knob you pass by name
-#'   is kept.
+#'   they hold under its own standard only. Explicit case and path settings
+#'   must pass the new standard's checks as in \code{\link{safe_parse_url}}.
 #' @return A named list of the resolved knob \eqn{\rightarrow} value pairs the
 #'   profile sets (the same shape as an internal profile bundle), plus a
 #'   trailing logical \code{customized} element.
