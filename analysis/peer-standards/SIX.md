@@ -100,9 +100,10 @@ hashes and the measured manifest SHA-256
 `4eed58db6df6d1a533d7a46cc786087cae9b09e5f2f78366968645d12349925a`.
 The remaining lines retain the six observations and review cells per
 input. To verify both complete #25 exports and reconstruct this archive,
-run the following with their directories. Only the private library path
+use the WORK directory from the [schema 3 replay](../peer-comparison/six/README.md#offline-replay).
+Only the private library path
 may relocate between reproductions. Both runs must match each other.
 
 ```sh
-python3 -B "$study/six.py" pack "$FIRST" "$SECOND" "$scratch/copy.xz"
+python3 -B "$study/six.py" pack "$WORK/a" "$WORK/b" "$scratch/six-copy.xz"
 ```
