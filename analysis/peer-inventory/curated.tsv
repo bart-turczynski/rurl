@@ -1,0 +1,30 @@
+source	package	version	symbol	role	engine	claim	interface	fields	errors	offline	decision	reason	evidence
+local-export	curl	8.3.0	curl_parse_url	full	libcurl	normalizing	scalar	url scheme host port path query fragment user password params	missing scheme or host documented error	yes	scalar	Historical. Default params can replace query and decode defaults on	curl-R_parser.R
+local-export	httr2	1.3.0	url_parse	full	libcurl	RFC 3986	scalar	scheme hostname username password port path query list fragment	string checks and curl errors	yes	wrapper	Calls curl_parse_url with defaults and maps params to query	httr2-R_url.R
+local-export	httr	1.4.9	parse_url	full	httr regex	RFC 3986	scalar	scheme hostname port path params fragment query list username password	length assertion and partial pieces	yes	scalar	Independent pattern split	httr-R_url.r
+tag	urlparse	0.2.1	url_parse	full	URLParser C++	component split	scalar	scheme user password host port path raw_path query list raw_query fragment	no status field, malformed unknown	yes	scalar	Decodes path and rebuilds raw_query	urlparse-src_url_parse.cpp
+tag	urlparse	0.2.1	url_parse_v2	full	URLParser C++	component split	vector	href scheme user password host port path raw_path raw_query fragment	no status field, malformed unknown	yes	vector	Same core per element, frame without query list	urlparse-src_url_parse.cpp
+tag	adaR	0.4.0	ada_url_parse	full	Ada	ada-url	vector	href protocol username password host hostname port pathname search hash	invalid components NA	yes	vector	Historical decode FALSE, use hostname	adaR-src_adaR.cpp
+tag	urltools	1.7.3.1	url_parse	full	urltools C++	RFC 3986 parts	vector	scheme domain port path query fragment	docs say empty for unidentified, no explicit verdict	yes	vector	Historical. Omits userinfo	urltools-R_RcppExports.R
+local-export	xml2	1.6.0	url_parse	full	libxml	URI split	vector	scheme server port user path query fragment	NULL skips row writes including integer port	yes	vector	xmlParseURI. On success port zero maps to NA	xml2-src_xml2_url.cpp
+tag	XML	3.99-0.25	parseURI	full	libxml	URI split	scalar	scheme authority server user path query fragment port	unknown	yes	scalar	Documented URI list, same library family as xml2	XML-man_parseURI.Rd
+tag	nanonext	1.10.4	parse_url	full	NNG	RFC 3986 per NNG	scalar	scheme userinfo hostname port path query fragment	unknown values empty, invalid URL unknown	yes	scalar	Documented named vector, port may default	nanonext-man_parse_url.Rd
+base-export	tools	4.6.2	parse_URI_reference	component	R tools	RFC 3986 references	vector	scheme authority path query fragment	unknown	yes	partial	Shared fields only, leaves authority whole	https://stat.ethz.ch/R-manual/R-devel/library/tools/html/check_package_urls.html
+worktree	rurl	3.1.0.9000	safe_parse_url	full	rurl	WHATWG or RFC 3986	scalar	scheme host port path query fragment and status	NULL on parse failure	yes	subject	Select posture explicitly	R/parse.R#L1902
+worktree	rurl	3.1.0.9000	safe_parse_urls	full	rurl	WHATWG or RFC 3986	vector	scheme host port path query fragment and status	parse_status	yes	subject	Historical subject, preserve both profiles	R/parse.R#L740
+worktree	rurl	3.1.0.9000	serialise_url	builder	rurl	selected standard	vector	serialized URL	unknown	yes	exclude	Direct alias of serialize_url	R/serialize.R#L712
+local-export	httr	1.4.9	handle_find	consumer	httr regex	pool by origin	scalar	handle	inherits parse errors	stateful	exclude	Uses handle_name to key mutable pool	httr-R_handle-pool.r
+local-export	httr	1.4.9	handle_reset	consumer	httr regex	pool by origin	scalar	side effect	inherits parse errors	stateful	exclude	Uses handle_name to remove pool entry	httr-R_handle-pool.r
+internal	httr	1.4.9	handle_name	component	httr regex	pool key	scalar	rebuilt scheme hostname port	inherits parse errors	yes	exclude	Unexported parse_url then build_url	httr-R_handle-pool.r
+local-export	httr	1.4.9	build_url	builder	httr	RFC 3986	scalar	URL	password without username stops	yes	exclude	Builds from parts	httr-R_url.r
+local-export	httr	1.4.9	modify_url	consumer	httr regex	edit	scalar	URL	inherits parse errors	yes	exclude	Parses before rebuilding	httr-R_url.r
+local-export	httr2	1.3.0	url_modify_relative	consumer	libcurl	resolve	scalar	URL	inherits parse errors	yes	exclude	Calls url_parse with base	httr2-R_url.R
+local-export	httr2	1.3.0	url_modify_query	consumer	libcurl	edit query	scalar	URL	can reject multiple values	yes	exclude	String input goes through url_parse	httr2-R_url.R
+local-export	httr2	1.3.0	url_query_parse	component	httr2 and curl	query split	scalar	named list	unknown	yes	exclude	Query only	httr2-R_url.R
+local-export	xml2	1.6.0	url_absolute	component	libxml	resolve	vector	absolute URL	base length check	yes	exclude	xmlBuildURI returns strings	xml2-src_xml2_url.cpp
+tag	rvest	1.1.0	url_absolute	component	libxml	resolve	vector	absolute URL	base length check in xml2 1.6.0	yes	exclude	Imports and re-exports xml2 function	rvest-NAMESPACE
+local-export	xml2	1.6.0	url_escape	codec	libxml	escape	vector	escaped text	reserved length check	yes	exclude	Encoding only	xml2-src_xml2_url.cpp
+local-export	curl	8.3.0	parse_headers	false-positive	R split	headers	raw or character	header lines	empty returns NULL	yes	exclude	Splits response lines, never interprets URL components	curl-R_parse_headers.R
+local-export	curl	8.3.0	parse_headers_list	false-positive	R split	headers	raw or character	named list	unknown	yes	exclude	Delegates to parse_headers	curl-R_parse_headers.R
+base-export	utils	4.6.2	download.file	io	method dependent	transfer	method dependent	file and status	method dependent	no	exclude	Network side effects	https://stat.ethz.ch/R-manual/R-devel/library/utils/html/download.file.html
+base-export	utils	4.6.2	URLencode	codec	R utils	percent escape	vector	text	unknown	yes	exclude	Encoding only	https://stat.ethz.ch/R-manual/R-devel/library/utils/html/URLencode.html
