@@ -152,29 +152,22 @@
 #'   3.2.2). Use `"idna"` or `"keep"` for a host that parses again. A
 #'   `path_encoding = "decode"` path is a display form in the same way: under
 #'   `"rfc3986"`, `http://h.de/%C3%A4` presents as `http://h.de/ä`.
-#' @param path_encoding How to present the path percent-encoding in `clean_url`
-#' — the readable-vs-browser rendering choice (the path analog of
-#' `host_encoding`). Defaults to "keep". This is an orthogonal presentation
-#' knob: it is independent of `url_standard` and layers on top of any profile
-#' (e.g. `url_standard = "whatwg", path_encoding = "encode"` emits the
-#' WHATWG-parsed path in browser form), exactly like `host_encoding`. Only
-#' "keep" preserves a profile's canonical identity path verbatim. "encode"
-#' only adds escapes, so every existing triplet, `/` and empty segment stays;
-#' "decode" is a display form that decodes only unreserved triplets (which
-#' RFC 3986 §6.2.2.2 makes equivalent) and well-formed UTF-8, so a reserved
-#' octet such as `%2F` stays encoded and never becomes a path-separating
-#' `/`, under every `url_standard`.
+#' @param path_encoding How to present the path. All three values work
+#' with either standard. Under WHATWG, the default "keep" gives the
+#' percent-encoded path in `path` and `get_path()` while `clean_url` can
+#' keep readable text. For example, `/école` becomes `/%C3%A9cole` in
+#' the record and stays `/école` in a cleaned HTTP URL. Opaque paths
+#' such as the payload of `mailto:` keep their opaque path encoding.
 #'   \itemize{
-#'     \item{"keep": Leave the path percent-encoding untouched (the path is
-#'     preserved as written in the URL, so `%2F` stays `%2F` rather than
-#'     decoding into a path-separating `/`). Under `url_standard = "rfc3986"`,
+#'     \item{"keep": Preserve the standard's path spelling.
+#'     Under `url_standard = "rfc3986"`,
 #'     the profile's RFC 3986
 #'     §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 #'     decoded, every other triplet stays encoded with uppercased hex, so
 #'     `%7E` becomes `~` while `%2F` stays `%2F`. Under
 #'     `url_standard = "whatwg"`, existing percent-triplet
-#'     spelling is preserved byte-for-byte. Use "encode" to additionally
-#'     normalize which bytes are encoded.}
+#'     spelling is preserved byte-for-byte. Use "encode" to escape
+#'     readable text in the cleaned HTTP path too.}
 #'     \item{"encode": The browser/percent-encoded rendering. Percent-encodes
 #'     every octet the selected standard does not allow in a path and decodes
 #'     nothing, so a readable non-ASCII path is emitted in its percent-encoded
@@ -407,7 +400,9 @@
 #'     `url_standard = "rfc3986"` it makes the URL a parse error whatever
 #'     its scheme, a representation limit that [get_url_diagnostics()]
 #'     names `port-out-of-integer-range` (RUL-036).
-#'     \item `path`: The path component (e.g., "/path/to/resource").
+#'     \item `path`: The path component. By default WHATWG percent-encodes
+#'     list paths with the path percent-encode set (`/a<b` becomes
+#'     `/a%3Cb`). Use `path_encoding = "decode"` for a readable rendering.
 #'     \item `query`: The query string (e.g., "name=value"); never
 #'     percent-decoded. Under `url_standard = "whatwg"` it carries the
 #'     standard's percent-encoded spelling (the query percent-encode set is
@@ -3013,6 +3008,16 @@ safe_parse_urls <- function(url,
     a$raw_scheme, a$raw_port, opts$url_standard
   )
   if (.is_whatwg(opts$url_standard)) {
+    # WHATWG path state (#4). Only the record needs this pass: clean_cased
+    # keeps the readable spelling, "encode" already ran in Phase 3 and
+    # "decode" explicitly requests display. Opaque paths already took the
+    # distinct C0-control set in the general parser.
+    if (opts$path_encoding == "keep") {
+      list_path <- if (general_acceptance) pk == "list" else TRUE
+      cased$path[list_path] <- .whatwg_path_percent_encode(
+        cased$path[list_path]
+      )
+    }
     query_output <- .whatwg_query_percent_encode(
       query_output, a$raw_scheme
     )

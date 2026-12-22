@@ -71,7 +71,7 @@ test_that("rfc3986 general: the authority and ?/# cuts after multibyte text", {
 test_that("whatwg general: the last `@` splits userinfo after multibyte text", {
   expect_row(
     "foo://\u00e9\u65e5:p@a@h\u00e9:81/p\u00e9?q\u00e9#f\u00e9", "whatwg",
-    row("foo", "%C3%A9%E6%97%A5", "p%40a", "h%C3%A9", 81L, "/p\u00e9",
+    row("foo", "%C3%A9%E6%97%A5", "p%40a", "h%C3%A9", 81L, "/p%C3%A9",
         "q%C3%A9", "f%C3%A9", parse_status = "ok")
   )
   expect_row(
@@ -165,7 +165,7 @@ test_that("the rfc3986 grammar walk on invalid UTF-8, NA and a latin1 row", {
                        scheme_acceptance = "general")
   expect_identical(p$parse_status, c("ok", "ok", "error", "error"))
   expect_identical(p$user, c("a%EF%BF%BD", NA, NA, NA))
-  expect_identical(p$path, c("/", "/\ufffd", NA, NA))
+  expect_identical(p$path, c("/", "/%EF%BF%BD", NA, NA))
 })
 
 test_that("bracketed IPv6 literals: the `::` and embedded-IPv4 cuts", {

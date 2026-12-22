@@ -207,29 +207,22 @@ writes a non-ASCII host only percent-encoded as UTF-8 (sections 2.5,
 \code{path_encoding = "decode"} path is a display form in the same way: under
 \code{"rfc3986"}, \verb{http://h.de/\%C3\%A4} presents as \verb{http://h.de/ä}.}
 
-\item{path_encoding}{How to present the path percent-encoding in \code{clean_url}
-— the readable-vs-browser rendering choice (the path analog of
-\code{host_encoding}). Defaults to "keep". This is an orthogonal presentation
-knob: it is independent of \code{url_standard} and layers on top of any profile
-(e.g. \verb{url_standard = "whatwg", path_encoding = "encode"} emits the
-WHATWG-parsed path in browser form), exactly like \code{host_encoding}. Only
-"keep" preserves a profile's canonical identity path verbatim. "encode"
-only adds escapes, so every existing triplet, \code{/} and empty segment stays;
-"decode" is a display form that decodes only unreserved triplets (which
-RFC 3986 §6.2.2.2 makes equivalent) and well-formed UTF-8, so a reserved
-octet such as \verb{\%2F} stays encoded and never becomes a path-separating
-\code{/}, under every \code{url_standard}.
+\item{path_encoding}{How to present the path. All three values work
+with either standard. Under WHATWG, the default "keep" gives the
+percent-encoded path in \code{path} and \code{get_path()} while \code{clean_url} can
+keep readable text. For example, \verb{/école} becomes \verb{/\%C3\%A9cole} in
+the record and stays \verb{/école} in a cleaned HTTP URL. Opaque paths
+such as the payload of \verb{mailto:} keep their opaque path encoding.
 \itemize{
-\item{"keep": Leave the path percent-encoding untouched (the path is
-preserved as written in the URL, so \verb{\%2F} stays \verb{\%2F} rather than
-decoding into a path-separating \code{/}). Under \code{url_standard = "rfc3986"},
+\item{"keep": Preserve the standard's path spelling.
+Under \code{url_standard = "rfc3986"},
 the profile's RFC 3986
 §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
 decoded, every other triplet stays encoded with uppercased hex, so
 \verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. Under
 \code{url_standard = "whatwg"}, existing percent-triplet
-spelling is preserved byte-for-byte. Use "encode" to additionally
-normalize which bytes are encoded.}
+spelling is preserved byte-for-byte. Use "encode" to escape
+readable text in the cleaned HTTP path too.}
 \item{"encode": The browser/percent-encoded rendering. Percent-encodes
 every octet the selected standard does not allow in a path and decodes
 nothing, so a readable non-ASCII path is emitted in its percent-encoded

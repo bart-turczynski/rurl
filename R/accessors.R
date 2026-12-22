@@ -698,10 +698,14 @@ get_host <- function(url,
 #' RFC 3986 section 6.2.3): `get_path("https://example.com/dir/",
 #' trailing_slash_handling = "strip")` is `"/dir/"`. Use `get_clean_url()` for
 #' the path with a trailing slash or index page removed.
-#' @return A character vector of URL paths.
+#' @return A character vector of URL paths. The default WHATWG path
+#' is percent-encoded. Existing escapes such as `%2f` keep their spelling.
 #' @export
 #' @examples
 #' get_path("http://example.com/some/path?query=1")
+#' school <- "https://example.com/\u00e9cole"
+#' get_path(school)
+#' get_clean_url(school)
 get_path <- function(
   url,
   protocol_handling = "keep",

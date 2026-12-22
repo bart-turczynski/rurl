@@ -395,7 +395,7 @@ test_that("path_encoding = 'keep' does not depend on a sibling component", {
   # and rewrote all three components at once, whether the "<" in this PATH was
   # kept or escaped was decided by what the QUERY happened to hold.
   #
-  # Same path, two queries. "keep" must give the same answer to both.
+  # Same path, two queries. The path state escapes "<" for both (#4).
   expect_identical(
     get_path("http://h.com/a<b?k= v", url_standard = "whatwg",
       path_encoding = "keep"),
@@ -405,7 +405,7 @@ test_that("path_encoding = 'keep' does not depend on a sibling component", {
   expect_identical(
     get_path("http://h.com/a<b?k= v", url_standard = "whatwg",
       path_encoding = "keep"),
-    "/a<b"
+    "/a%3Cb"
   )
   # The other two settings were already conjunction-free and must not move.
   expect_identical(

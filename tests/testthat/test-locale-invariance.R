@@ -34,7 +34,8 @@ ascii_url <- "http://example.com/p"
 # construction (percent-encoded or a fixed vocabulary). The host, domain and
 # tld carry non-ASCII under host_encoding = "unicode"; the default "keep" is
 # the ASCII host the WHATWG host parser records (RUL-034), so the tests that
-# need them non-ASCII ask for "unicode".
+# need them non-ASCII ask for "unicode". Likewise the WHATWG path state
+# escapes UTF-8 (#4), so exercise non-ASCII paths with explicit "decode".
 utf8_components <- c(
   "original_url", "host", "path", "domain", "tld", "domain_unicode",
   "tld_unicode", "clean_url"
@@ -45,7 +46,8 @@ ascii_components <- c("scheme", "domain_ascii", "tld_ascii", "parse_status")
 # --- 1. Encoding() marks on the scalar parser --------------------------------
 
 test_that("an IDN URL's non-ASCII components are declared UTF-8", {
-  res <- safe_parse_url(idn_url, host_encoding = "unicode")
+  res <- safe_parse_url(idn_url, host_encoding = "unicode",
+                        path_encoding = "decode")
   for (nm in utf8_components) {
     expect_identical(Encoding(res[[nm]]), "UTF-8", label = nm)
   }
@@ -57,7 +59,7 @@ test_that("ASCII-by-construction components are correctly unmarked", {
   # deliberate no-op on them. Do not "fix" this into an expectation of "UTF-8"
   # -- it is unreachable.
   res <- safe_parse_url(idn_url)
-  for (nm in ascii_components) {
+  for (nm in c(ascii_components, "path")) {
     expect_identical(Encoding(res[[nm]]), "unknown", label = nm)
   }
 
@@ -75,7 +77,8 @@ test_that("ASCII-by-construction components are correctly unmarked", {
 test_that("safe_parse_urls() marks columns the same as safe_parse_url()", {
   # The Stage-B assembly chokepoint (c6a0457) is a different code path from the
   # scalar one; both must land on the same contract.
-  df <- safe_parse_urls(c(idn_url, ascii_url), host_encoding = "unicode")
+  df <- safe_parse_urls(c(idn_url, ascii_url), host_encoding = "unicode",
+                        path_encoding = "decode")
   for (nm in utf8_components) {
     expect_identical(Encoding(df[[nm]][1]), "UTF-8", label = nm)
     expect_identical(Encoding(df[[nm]][2]), "unknown", label = nm)
@@ -112,10 +115,7 @@ test_that("non-ASCII output is byte-identical to its UTF-8 encoding", {
     charToRaw(res$host),
     as.raw(c(0x6d, 0xc3, 0xbc, 0x6e, 0x63, 0x68, 0x65, 0x6e, 0x2e, 0x64, 0x65))
   )
-  expect_identical(
-    charToRaw(res$path),
-    as.raw(c(0x2f, 0xc3, 0xa9, 0x63, 0x6f, 0x6c, 0x65))
-  )
+  expect_identical(charToRaw(res$path), charToRaw("/%C3%A9cole"))
   # domain / domain_unicode carry the same octets as the host they came from,
   # even though they are round-tripped through pslr and punycoder.
   expect_identical(charToRaw(res$domain), charToRaw(res$host))
@@ -125,7 +125,9 @@ test_that("non-ASCII output is byte-identical to its UTF-8 encoding", {
   idn <- safe_parse_url(idn_url, host_encoding = "unicode")
   expect_identical(charToRaw(idn$tld), as.raw(c(0xd1, 0x80, 0xd1, 0x84)))
   expect_identical(charToRaw(idn$tld_unicode), charToRaw(idn$tld))
-  expect_identical(charToRaw(idn$path), as.raw(c(0x2f, 0xd0, 0xbf)))
+  expect_identical(charToRaw(idn$path), charToRaw("/%D0%BF"))
+  expect_identical(charToRaw(get_path(idn_url, path_encoding = "decode")),
+                   as.raw(c(0x2f, 0xd0, 0xbf)))
 })
 
 

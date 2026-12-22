@@ -299,8 +299,8 @@ test_that("the public API keeps its values over the moved chains", {
   # The default is whatwg (ADR 0020).
   expect_identical(safe_parse_urls(url), w)
   expect_same_bytes(w$path, c(
-    "/p/q", "/p\u3002q", "/p", "/\u00e9", "/C:/x", "/", "/", "/p\u00e9", NA,
-    NA, "/caf\ufffd", NA
+    "/p/q", "/p%E3%80%82q", "/p", "/%C3%A9", "/C:/x", "/", "/", "/p%C3%A9",
+    NA, NA, "/caf%EF%BF%BD", NA
   ))
   r <- safe_parse_urls(off_u(c(
     "http:example.com/\u00e9?q#f", "https:a.example.com", "http:example.com/p"

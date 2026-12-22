@@ -51,15 +51,14 @@ expect_bytes <- function(actual, expected, label) {
   expect_identical(as_bytes(actual), as_bytes(expected), label = label)
 }
 
-# The UTF-8 twin's value under each arm. `scheme_acceptance = "general"` is an
-# error under url_standard = NULL.
+# Both WHATWG routes percent-encode the UTF-8 twin's path (#4).
 # The whatwg host is the ASCII host the host parser records (`h\u00fc.com` is
 # `xn--h-eha.com`) under the default host_encoding = "keep" (RUL-034).
 twin <- list(
   "NULL web" = list(
     args = list(url_standard = NULL),
     host = c("h", "h", "xn--h-eha.com", NA),
-    path = c("/", "/\u00fc", "/", NA),
+    path = c("/", "/%C3%BC", "/", NA),
     query = c("%C3%BC", "q=%C3%BC", NA, NA),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "error")
@@ -88,7 +87,7 @@ twin <- list(
   "whatwg web" = list(
     args = list(url_standard = "whatwg"),
     host = c("h", "h", "xn--h-eha.com", NA),
-    path = c("/", "/\u00fc", "/", NA),
+    path = c("/", "/%C3%BC", "/", NA),
     query = c("%C3%BC", "q=%C3%BC", NA, NA),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "error")
@@ -96,7 +95,7 @@ twin <- list(
   "whatwg general" = list(
     args = list(url_standard = "whatwg", scheme_acceptance = "general"),
     host = c("h", "h", "xn--h-eha.com", "h"),
-    path = c("/", "/\u00fc", "/", "/\u00fc"),
+    path = c("/", "/%C3%BC", "/", "/%C3%BC"),
     query = c("%C3%BC", "q=%C3%BC", NA, "%C3%BC"),
     fragment = c(NA, "%C3%BC", NA, NA),
     parse_status = c("warning-no-tld", "warning-no-tld", "ok", "ok")

@@ -506,7 +506,7 @@ test_that("the WHATWG full-stop map keeps a U+FEFF that starts the userinfo", {
   )
   expect_identical(r$user, "%EF%BB%BFu%E3%80%82x%40y")
   expect_identical(r$host, "a.com")
-  expect_identical(r$path, paste0("/p", stop3002))
+  expect_identical(r$path, "/p%E3%80%82")
   # Supply the scheme so the reference reaches the WHATWG authority state.
   r <- safe_parse_urls(paste0("//", BOM, "u@a", stop3002, "com/"),
     url_standard = "whatwg", scheme_relative_handling = "http"
