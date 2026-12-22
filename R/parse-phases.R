@@ -1079,10 +1079,7 @@
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
 .whatwg_domain_to_ascii <- function(host) {
-  out <- punycoder::host_normalize(
-    host, check_hyphens = FALSE, use_std3 = FALSE,
-    verify_dns_length = FALSE
-  )
+  out <- .normalize_without_dns_length(host)
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }
