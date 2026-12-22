@@ -13,7 +13,7 @@
 #'   presented in \code{clean_url}. Defaults to "keep". It changes nothing
 #'   else: the \code{scheme} column, \code{get_scheme()}, the other components
 #'   and \code{parse_status} always report the parse of the input (ADR 0010).
-#'   `scheme_acceptance` controls admission. For example, `mailto:`, `tel:`
+#'   `scheme_acceptance` controls admission. For example, `mailto:`
 #'   and `ws:` are admitted by default and rejected under `"web"`.
 #'   See `scheme_policy` for scheme-less inputs.
 #'   \itemize{
@@ -301,7 +301,10 @@
 #'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
 #'     Under RFC 3986, eligible registered names such as the host in
 #'     `ftps://example.com/` can receive domain and TLD fields.
-#'     A non-special scheme followed by no slash has no authority, so
+#'     With WHATWG and the default `scheme_policy = "infer"`, numeric
+#'     inputs such as `tel:1234` can be read as a host and port. Use
+#'     `scheme_policy = "require"` to parse these as telephone URLs.
+#'     Once recognized, a non-special scheme with no slash has no authority, so
 #'     `host`, `user`, `port` and the `domain`/`tld` columns are
 #'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
 #'     still split off). This includes `mailto:` — the recipient's `@` never
@@ -3073,6 +3076,19 @@ safe_parse_urls <- function(url,
     port_scheme = a$raw_scheme,
     strip_root = index_slash_eligible
   )
+  # Stage A maps empty and absent queries to NA. For a skipped query
+  # transform on the web route, recover an empty delimiter from the source.
+  # The general serializers below already have the query presence state.
+  if (general_acceptance) {
+    candidates <- which(!gp & skip & !is.na(clean_url) &
+                          is.na(a$raw_query) &
+                          .bytes_detect(original_url, "?", fixed = TRUE))
+    if (length(candidates)) {
+      lex <- .fsss_source_lex(original_url[candidates], opts$url_standard)
+      empty <- candidates[lex$query_kind == "empty"]
+      clean_url[empty] <- paste0(clean_url[empty], "?")
+    }
+  }
   # ADR 0012 Layer 4b-2 (RURL-qbnelzku): serializer dispatch. Under general the
   # posture-serialized clean_url REPLACES the special/host-present builder for
   # the general-routed rows -- WHATWG (opaque/list, null-vs-empty host, `/.`
@@ -3117,7 +3133,8 @@ safe_parse_urls <- function(url,
         query_kind = gen_b$query_kind[gp], port = gen_b$port[gp],
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp],
-        trailing_slash_handling = opts$trailing_slash_handling
+        # WHATWG routes only non-special schemes here (ADR 0012 D2).
+        trailing_slash_handling = "none"
       )
     } else {
       # `path_normalization` governs this path too (RURL-rwlrcvnh, owner

@@ -267,9 +267,8 @@
 #     paths.
 #   - host_transform_eligible: host presentation (host_encoding IDNA/unicode),
 #     and the host case fold. D2 rows "Host presentation
-#     (host_encoding)" + "DNS/PSL derivation": a WHATWG *domain* host only. A
-#     domain host arises only under a special scheme; opaque hosts (non-special
-#     scheme), IP literals, and empty/absent hosts are NOT domain hosts.
+#     (host_encoding)" + "DNS/PSL derivation": a WHATWG domain host or
+#     an RFC registered name under a built-in web scheme.
 #   - semantic_transform_eligible: automatic semantic transforms beyond the
 #     standard (query filter/sort and www/subdomain cleaning, which also
 #     requires an eligible host). D2 row "Automatic semantic transforms":
@@ -295,14 +294,12 @@
     ))
   }
 
-  # url_standard is part of the classifier signature (D2 keys eligibility off
-  # the selected posture); the D2 rows implemented below are posture-agnostic in
-  # `general` today, so it is accepted for forward-compatibility and to keep
-  # the signature stable for L4b/L5. `force` documents the deliberate non-use.
-  force(url_standard)
-
   scheme_lc <- .ascii_tolower(scheme)
-  is_special <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
+  dns_schemes <- if (.is_whatwg(url_standard)) {
+    .WHATWG_SPECIAL_SCHEMES
+  } else {
+    .SUPPORTED_SCHEMES
+  }
   ip <- !is.na(is_ip_host) & is_ip_host
 
   # D2 "Hierarchical path transforms": eligible for list paths, never for a
@@ -310,10 +307,9 @@
   path_eligible <- path_kind != "opaque"
   # D2 "Automatic semantic transforms": HTTP(S) only.
   semantic_transform_eligible <- .query_transform_eligible(scheme_lc)
-  # D2 "Host presentation" + "DNS/PSL derivation": a WHATWG domain host only --
-  # present, non-IP host under a special scheme. Opaque hosts, IP literals, and
-  # empty/absent hosts are ineligible.
-  host_transform_eligible <- is_special & host_kind == "present" & !ip
+  # RFC FTPS has a DNS host, whereas WHATWG treats it as opaque.
+  host_transform_eligible <- scheme_lc %in% dns_schemes &
+    host_kind == "present" & !ip
 
   list(
     path_eligible = path_eligible,

@@ -25,7 +25,7 @@ get_parse_verdicts(
 presented in \code{clean_url}. Defaults to "keep". It changes nothing
 else: the \code{scheme} column, \code{get_scheme()}, the other components
 and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}, \verb{tel:}
+\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
 and \verb{ws:} are admitted by default and rejected under \code{"web"}.
 See \code{scheme_policy} for scheme-less inputs.
 \itemize{
@@ -83,7 +83,10 @@ selects this policy.}
 receive no www-stripping, domain/TLD derivation or IDNA conversion.
 Under RFC 3986, eligible registered names such as the host in
 \verb{ftps://example.com/} can receive domain and TLD fields.
-A non-special scheme followed by no slash has no authority, so
+With WHATWG and the default \code{scheme_policy = "infer"}, numeric
+inputs such as \code{tel:1234} can be read as a host and port. Use
+\code{scheme_policy = "require"} to parse these as telephone URLs.
+Once recognized, a non-special scheme with no slash has no authority, so
 \code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
 all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
 still split off). This includes \verb{mailto:} — the recipient's \code{@} never

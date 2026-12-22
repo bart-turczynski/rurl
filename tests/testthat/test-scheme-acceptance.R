@@ -1,3 +1,37 @@
+test_that("RFC DNS host display and host cleaning have separate masks", {
+  x <- "ftps://blog.xn--bcher-kva.de/"
+  p <- safe_parse_urls(x, url_standard = "rfc3986", host_encoding = "unicode",
+                       subdomain_levels_to_keep = 0)
+  expect_identical(p$host, "blog.b\u00fccher.de")
+  expect_identical(p$domain, "b\u00fccher.de")
+  expect_identical(p$clean_url, "ftps://blog.b\u00fccher.de/")
+  expect_identical(get_subdomain(x, url_standard = "rfc3986",
+                                 host_encoding = "unicode"), "blog")
+  expect_identical(get_host(x, host_encoding = "unicode"),
+                   "blog.xn--bcher-kva.de")
+})
+
+test_that("general WHATWG cleaning keeps non-HTTP root paths", {
+  x <- c("foo:/", "foo://host/", "foo:/a/..", "https://example.com/")
+  expect_identical(get_clean_url(x, trailing_slash_handling = "strip"),
+                   c(x[1:2], "foo:/", "https://example.com"))
+})
+
+test_that("skipping query cleaning retains an empty query delimiter", {
+  x <- c("wss://example.com/socket?", "ftp://example.com/p?#f",
+         "file:///p?", "ws://example.com/p#?", "https://example.com/p?",
+         "foo:/p?", NA_character_)
+  expected <- c(x[1], "ftp://example.com/p?", x[3], "ws://example.com/p",
+                "https://example.com/p", x[6:7])
+  for (std in c("whatwg", "rfc3986")) {
+    p <- safe_parse_urls(x, url_standard = std)
+    expect_identical(p$clean_url, expected)
+    expect_true(all(is.na(p$query)))
+  }
+  expect_identical(get_clean_url(x[2], scheme_acceptance = "web"),
+                   "ftp://example.com/p")
+})
+
 test_that("WHATWG opaque hosts bypass IPv4 detection (URL §3.5)", {
   x <- c("ssh://127.0.0.1/", "ws://127.0.0.1/", "ssh://[::1]/")
   expect_identical(safe_parse_urls(x)$is_ip_host, c(FALSE, TRUE, TRUE))
