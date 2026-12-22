@@ -56,13 +56,13 @@ def probes():
 def corpus():
     sources, excluded, by_input = [], [], {}
 
-    def add(source, key, value, ref="", axis=None):
+    def add(source, key, value, ref="", axis=None, **extra):
         require("\0" not in value, "NUL cannot enter R")
         case = by_input.setdefault(value, dict(id=digest(value.encode()), input=value,
                                                base=None, sources=[]))
         code = f"{source}:{key}"
         case["sources"].append(code)
-        sources.append(dict(source=code, id=case["id"], input=value, ref=ref, axis=axis))
+        sources.append(dict(source=code, id=case["id"], input=value, ref=ref, axis=axis, **extra))
 
     matrix = read(JULY / "disagreement-matrix.csv")
     require(len(matrix) == len({x["input"] for x in matrix}) == 336
@@ -82,10 +82,11 @@ def corpus():
             continue
         key, value = row["id"], row["input"]
         require(value != "NA", key)
-        add("external", key, value, row["source_reference"], "ext-" + row["source"])
+        ref, axis = row["source_reference"], "ext-" + row["source"]
+        add("external", key, value, ref, axis)
         literal = json.loads(row["input_json"])
         if value != literal:
-            add("external-json", key, literal, row["input_json"])
+            add("external-json", key, literal, ref, axis, input_json=row["input_json"])
     for key, value in CONTROLS.items():
         add("control", key, value)
     cases = sorted(by_input.values(), key=lambda c: c["id"])

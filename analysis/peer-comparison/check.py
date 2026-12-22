@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import check_manifest, scripts
-from corpus import HERE, digest, require
+from corpus import EXTERNAL, HERE, digest, read as fixture_rows, require
 from observe import (FIELDS, PEERS, RURL, UNAVAILABLE, external, index, inventory,
                      python_rows, split, state)
 
@@ -89,6 +89,21 @@ def check_pins(saved, live):
     check_manifest(live, pins)
 
 
+def check_variants(sources):
+    variants = {r["source"]: r for r in sources if r["source"].startswith("external-json:")}
+    expected = {}
+    for row in fixture_rows(EXTERNAL):
+        if row["runnable"] != "yes":
+            continue
+        value = json.loads(row["input_json"])
+        if value != row["input"]:
+            source = "external-json:" + row["id"]
+            expected[source] = dict(source=source, id=digest(value.encode()), input=value,
+                                    input_json=row["input_json"], ref=row["source_reference"],
+                                    axis="ext-" + row["source"])
+    require(variants == expected, "JSON fixture provenance")
+
+
 def verify(out):
     manifest = json.loads((out / "manifest.json").read_bytes())
     check_pins(manifest["pins"], inventory())
@@ -105,8 +120,11 @@ def verify(out):
     cases = json.loads((out / "cases.json").read_bytes())
     totals = json.loads((out / "totals.json").read_bytes())
     require(len(cases) == totals["cases"] == 392, "case population")
-    mapping = {(r["id"], r["source"], r["input"]) for r in read(out, "sources")}
-    require(mapping == {(c["id"], s, c["input"]) for c in cases for s in c["sources"]},
+    sources = read(out, "sources")
+    check_variants(sources)
+    mapping = {(r["id"], r["source"], r["input"]) for r in sources}
+    require(len(mapping) == len(sources) and
+            mapping == {(c["id"], s, c["input"]) for c in cases for s in c["sources"]},
             "source join")
     raw = read(out, "raw")
     table = index(cases, raw)

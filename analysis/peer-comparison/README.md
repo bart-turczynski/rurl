@@ -80,7 +80,9 @@ normalization. Inputs round-trip through an echo check in each adapter.
   probes, 75 conformance rows and 325 runnable external rows. These add
   43 unique inputs. All 336 collisions retain their aliases. The 12
   controls add 11. Two more inputs preserve the distinct input_json line
-  endings for yal-003 and wptcf-030 alongside the CSV forms. Total 392.
+  endings for yal-003 and wptcf-030 alongside the CSV forms. Their
+  external-json rows retain the fixture axis and citation alongside
+  the original input_json spelling. Total 392.
   `exclusions.jsonl.gz` lists all 71 external exclusions with fixture
   reasons (62 relative-resolution, 3 NUL, 6 marked no).
 - `raw.jsonl.gz` contains adapter returns keyed by (id, parser).
