@@ -1,0 +1,21 @@
+{
+  "wire_version": 1,
+  "sources": {
+    "whatwg": {
+      "title": "WHATWG URL Standard",
+      "url": "https://url.spec.whatwg.org/",
+      "revision": "9dc3827fc722ac4af3f11061aa3e9adb44a17c8b",
+      "revision_date": "2026-07-06",
+      "revision_url": "https://github.com/whatwg/url/blob/9dc3827fc722ac4af3f11061aa3e9adb44a17c8b/url.bs",
+      "clauses_read_on": "2026-12-22"
+    },
+    "rfc3986": {
+      "title": "RFC 3986",
+      "url": "https://www.rfc-editor.org/rfc/rfc3986.html",
+      "revision": "RFC 3986",
+      "revision_date": "2005-01",
+      "revision_url": "https://www.rfc-editor.org/rfc/rfc3986.txt",
+      "clauses_read_on": "2026-12-22"
+    }
+  }
+}

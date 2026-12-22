@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Conformance case (one JSON object per line)",
+  "type": "object",
+  "required": [
+    "id",
+    "rule",
+    "profile",
+    "input",
+    "expect",
+    "why"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
+    },
+    "rule": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
+    },
+    "profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input": {
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "The input as Unicode scalar values. Control characters are JSON-escaped and arrive as themselves: \"\\u0000\" is U+0000, never the six characters. Raw bytes that are not Unicode text have no representation in wire version 1."
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "required": [
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "success",
+            "failure"
+          ]
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "Exact values. A field left out asserts nothing; null asserts an observed null."
+        }
+      }
+    },
+    "reparse": {
+      "type": "object",
+      "required": [
+        "outcome"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "success",
+            "failure"
+          ]
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "Exact values. A field left out asserts nothing; null asserts an observed null."
+        }
+      },
+      "description": "Expectation for the observed serialization, sent back through the profile's reparse profile."
+    },
+    "why": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -35,7 +35,7 @@ Start with query and fragment presence. Use a hierarchical special URL and a gen
 | foo:///x?# | "" | "" | foo:///x?# |
 | foo:///x?q#f | "q" | "f" | foo:///x?q#f |
 
-Illustrative case, subject to schema design
+Illustrative case, subject to schema design (the shipped format is in [`spec/README.md`](../../spec/README.md))
 
     {"id":"query.presence.empty","rule":"query.presence","profile":"whatwg.parse","input":{"url":"foo:///x?"},"expect":{"success":true,"query":"","fragment":null},"why":"The question mark starts a zero-length query."}
 
@@ -89,6 +89,61 @@ Before closing the pilot, record the results below, revise the candidate boundar
 - Record who checks expected answers, the time required and the evidence they need. Check whether an agent can deliver one family from a ticket with review alone. Document any intervention before scaling up.
 - Confirm that adding families does not require competing edits to shared schemas or registries. Assign a single owner to any necessary shared change before consumers start.
 - Separately, review benchmark repeatability and variance before scheduling optimization. For each parser change, identify and verify the affected rule families before dispatch. A narrow optimization need not wait for unrelated coverage.
+
+## Presence pilot: results and recommendation
+
+Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.md): 21 presence cases and 7 encoded-dot cases, their schemas, a Python verifier and one generated page per family. The R adapter is `tests/testthat/helper-spec-adapter.R` and the gate is `tools/spec-gate.R`.
+
+**Recommendation: revise, then expand one family at a time.** This is an agent's recommendation. The maintainer decides. Until then every candidate below is on hold: none is approved, filed or started.
+
+### Against the criteria above
+
+| Criterion | State | Evidence |
+|---|---|---|
+| Cases run through R to a reproducible page in the project gate | Met | `tools/spec-gate.R` is a manifest gate. A clean export of the commit gives the same pages. |
+| A separate non-R tool validates the interchange | Met | `spec/runner/verify.py`, standard library only, also a host gate in `.fleet-ci.yml` |
+| A small contrasting family, with schema changes recorded | Met | Encoded dots, below |
+| Who checks the expected answers, the time and the evidence needed | **Not met** | No person has reviewed the expectations, so there is no review time to report |
+| An agent can deliver one family from a ticket with review alone | **Not shown** | One agent built the format and both families, from a brief far longer than a ticket |
+| Adding a family needs no competing edit to a shared file | Partly met | True of a family that uses existing fields; see the shared files below |
+| Benchmark repeatability | Outside this pilot | [Parser benchmark baseline](../parser-benchmark-baseline.md) |
+
+### What was found
+
+- All 28 cases agree with rurl except one that R cannot hold: U+0000 in the input. It is reported as a gap and never as a pass. The expectations were written from the clauses before rurl ran on them, and none was changed afterwards.
+- A parser that collapses empty to absent fails both verifiers while every serialized string is still right. This was run on a copy of `R/parse-web.R` with the observation moved past the collapse, and is kept as a test with mocked parsers.
+- The special route reports presence through a private argument of `.parse_web_url_one()`. No package code passes it, the ordinary return value is unchanged, and neither Stage A nor the cache carries the facts. That is still B3's.
+- The built package holds the case data as ordinary files, byte for byte, through the link `tests/testthat/spec`. `spec/` itself, the runner and the pages are not shipped. `R CMD check --as-cran` raised no note about them.
+
+### What the second family changed
+
+Encoded dots needed a `path` field on two profiles and the new profile `rfc3986.normalized`, all in `spec/profiles.json`. The three JSON Schemas and the wire version did not change. The adapter from before the change still passed every presence check and failed only the new cases, so the addition is compatible. The trial did force two changes to the renderer. A single reference page made each family rewrite a shared file, so there is now one page per family. Rows had also begun to list the other family's fields as "not asserted".
+
+### Shared files
+
+A family owns its directory under `spec/families/`. Two files are shared: `spec/profiles.json`, and the adapter's recipe table when a family needs a new field or profile. One owner should land those before any family that needs them starts.
+
+### Review and cost
+
+- Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it.
+- What a reviewer needs: the family's page, and the cited clauses at the revisions in `spec/suite.json`. There are 28 expectations and 4 reparse expectations, under 8 rules.
+- Interventions by a person during the build: none. The agent reworked the page layout and the renderer, as above.
+- One review round of the finished branch, before any merge, found one major, seven minor and two smaller faults. The major one: the R verifier passed an observed `[]` or `{}` against any expectation. Others: the R verifier was laxer than the Python one it claimed to match, most checks had no test that failed without them, and one encoded-dot rule covered single-dot segments without citing their clause or testing one. No expected value was wrong. The fixes added one case and `spec/faults.json`. A second round, over those fixes only, found three more minor gaps between the verifiers' claims and what they refused. A format written by one agent needed a second reader.
+
+### Assumptions that remain
+
+- Observed values are strings or null. Ports, host kinds and structured paths may need more, which would change the schemas.
+- A request has no base URL. An adapter that ignored one would give a wrong answer silently, so A4 needs a new wire version.
+- Input that is not Unicode text has no form yet.
+- The adapter repeats Stage A's routing for one row, and stops if the parser and the public column disagree. `file:` URLs under WHATWG have no observable presence and are answered `unsupported`.
+- The R and Python verifiers state the same protocol rules twice. Both run every entry of `spec/faults.json` and must give its listed result, so their agreement is tested for those entries and no further. The header of the R verifier lists the differences known beyond them.
+- `tests/testthat/spec` is a symbolic link, so a Windows checkout needs symbolic links turned on in git. The built package does not.
+
+### Before anything expands
+
+1. The maintainer reviews the 28 expectations, and records the time it took.
+2. If they stand, one further family goes to a fresh agent from an ordinary ticket. That tests the two open criteria.
+3. The candidates' boundaries change as follows. A2 loses its encoded-dot half. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
 
 ## Eleven candidate outcomes
 

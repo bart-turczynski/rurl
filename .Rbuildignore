@@ -84,3 +84,12 @@
 ^\.fleet-ci\.yml$
 ^tools/check-locale-tests\.R$
 ^tools/check-source-tests\.R$
+# The portable URL cases, a non-R tree. Its data reaches the built package
+# through the link tests/testthat/spec, which R CMD build replaces with the
+# files; the runner and the pages stay out there too.
+^spec$
+^tests/testthat/spec/runner$
+^tests/testthat/spec/README\.md$
+^tests/testthat/spec/families/.*/REFERENCE\.md$
+^tools/spec-adapter\.R$
+^tools/spec-gate\.R$

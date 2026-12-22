@@ -70,6 +70,10 @@ via `.Rbuildignore`, so it never affects `R CMD check` or the pkgdown site.
 deleted on the next site build. Source design documents therefore live
 top-level and under `design/`, both `.Rbuildignore`d.
 
+The portable URL cases that [`prd/portable-url-spec.md`](prd/portable-url-spec.md)
+describes are in [`../spec/`](../spec/README.md), not here: they are data that
+another implementation can run.
+
 See also [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the structural overview
 (load order, file map, data flow, seams, caches).
 
