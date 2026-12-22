@@ -51,7 +51,7 @@ schedule <- function(batches, failures, session, pilot) {
       for (i in seq_len(reps)) {
         order <- if ((i + session) %% 2L) rev(ok) else ok
         lane <- if (task == "equal") "equal" else ifelse(
-          order == "rurl" | n == 1L, "native", "loop")
+          order == "rurl" | n == 1L, "native_adapter", "loop_adapter")
         rows[[length(rows) + 1L]] <- data.frame(
           session, batch = b, n, state, lane, iteration = i,
           position = seq_along(order), api = order)

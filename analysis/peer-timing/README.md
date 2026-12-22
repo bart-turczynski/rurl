@@ -104,10 +104,13 @@ We record the full-parse entry count just before timing. The PSL, peer,
 OS and runtime caches remain in their session state. Startup and first
 ever calls are outside the comparison. Each block reverses API order on
 alternate repetitions and the second session reverses the first. The
-equal lane includes loops, mapping and element materialization. The API
-diagnostics separate direct calls (native, including a list wrapper for a
-single scalar result) and scalar lapply loops. Those outputs differ in
-scope and have no ratios.
+equal lane includes loops, mapping and element materialization. Both
+diagnostic lanes measure adapters. `native_adapter` makes one API call
+and wraps a scalar peer result in a list. `loop_adapter` uses lapply over
+the scalar peer. Both include a tryCatch handler on each peer call,
+including successful calls, and curl's option wrapper. The rurl adapter
+calls the vector API without a handler. These timings include different
+overheads and outputs, so we compute no ratios for them.
 
 Raw samples.csv has one elapsed wall observation per call or batch
 (Sys.time), four repetitions per equal task and two per diagnostic in each
