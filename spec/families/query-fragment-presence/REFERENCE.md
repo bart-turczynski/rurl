@@ -1,33 +1,11 @@
-<!-- GENERATED from the cases in spec/families/. Do not edit. -->
+<!-- GENERATED from family.json and cases.jsonl. Do not edit. -->
 <!-- Rewrite it with: Rscript tools/spec-gate.R --write -->
 
-# URL behavior reference
-
-Generated from the conformance cases beside this file. Each row is a case that an implementation can run; none of it was read from an implementation. `null` is a component that is absent, `""` one that is present and empty.
-
-Sources:
-
-- [WHATWG URL Standard](https://url.spec.whatwg.org/), read at [9dc3827fc722](https://github.com/whatwg/url/blob/9dc3827fc722ac4af3f11061aa3e9adb44a17c8b/url.bs) (2026-07-06).
-- [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986.html), read at [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986.txt) (2005-01).
-
-Run one case, from this directory:
-
-```sh
-python3 runner/verify.py --case CASE --adapter COMMAND
-```
-
-## Profiles
-
-| Profile | Operation | Meaning | Fields |
-|---|---|---|---|
-| `whatwg.parse` | parse | The basic URL parser with no base URL. | `query`, `fragment` |
-| `whatwg.serialize` | serialize | Parse with no base URL, then the URL serializer with the fragment included. | `serialized` |
-| `rfc3986.syntax` | parse | Split a URI by the generic syntax. Nothing is normalized or resolved. | `query`, `fragment` |
-| `rfc3986.source` | serialize | Split, then recompose the components as written. | `serialized` |
-
-## Query and fragment presence
+# Query and fragment presence
 
 Whether a query and a fragment are absent, present but empty, or nonempty, after a parse and through serialization.
+
+Each row is a case that an implementation can run; none of it was read from an implementation. `null` is a component that is absent, `""` one that is present and empty. The format is in [the suite's README](../../README.md).
 
 Not covered:
 
@@ -37,7 +15,27 @@ Not covered:
 
 Evidence: normative derivation, revision 1, 2026-12-22, by agent, from the clause text at the pinned revisions; no person has reviewed these expectations yet.
 
-### `query.presence`
+Run one case, from the suite's root:
+
+```sh
+python3 runner/verify.py --case CASE --adapter COMMAND
+```
+
+Sources:
+
+- [WHATWG URL Standard](https://url.spec.whatwg.org/), read at [9dc3827fc722](https://github.com/whatwg/url/blob/9dc3827fc722ac4af3f11061aa3e9adb44a17c8b/url.bs) (2026-07-06).
+- [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986.html), read at [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986.txt) (2005-01).
+
+## Profiles
+
+| Profile | Operation | Meaning |
+|---|---|---|
+| `whatwg.parse` | parse | The basic URL parser with no base URL. |
+| `rfc3986.syntax` | parse | Split a URI by the generic syntax. Nothing is normalized or resolved. |
+| `whatwg.serialize` | serialize | Parse with no base URL, then the URL serializer with the fragment included. |
+| `rfc3986.source` | serialize | Split, then recompose the components as written. |
+
+## `query.presence`
 
 The first "?" before any "#" starts a query. With no such delimiter the query is null; with nothing after it the query is the empty string.
 
@@ -53,7 +51,7 @@ Clauses: [WHATWG URL Standard concept-url-query](https://url.spec.whatwg.org/#co
 | `"foo:///x?#"` | `rfc3986.syntax` | query `""`, fragment `""` | Both separators are present, so both components are defined and empty. | `presence.rfc3986.general.both-empty` |
 | `"https://example.com/x?"` | `rfc3986.syntax` | query `""`, fragment `null` | The separator is present, so the query is defined and empty; the fragment is undefined. | `presence.rfc3986.http.empty-query` |
 
-### `fragment.presence`
+## `fragment.presence`
 
 The first "#" starts a fragment. With no such delimiter the fragment is null; with nothing after it the fragment is the empty string.
 
@@ -66,7 +64,7 @@ Clauses: [WHATWG URL Standard concept-url-fragment](https://url.spec.whatwg.org/
 | `"https://example.com/x#"` | `whatwg.parse` | query `null`, fragment `""` | A special scheme does not turn an empty fragment into an absent one. | `presence.whatwg.special.empty-fragment` |
 | `"https://example.com/x?#"` | `whatwg.parse` | query `""`, fragment `""` | Both components are written and both are empty. | `presence.whatwg.special.both-empty` |
 
-### `delimiters.data`
+## `delimiters.data`
 
 A "?" inside a query or fragment is data. A "#" inside a fragment is data to WHATWG and outside the RFC 3986 fragment grammar.
 
@@ -79,7 +77,7 @@ Clauses: [WHATWG URL Standard query-state](https://url.spec.whatwg.org/#query-st
 | `"https://example.com/x?a?b#c?d"` | `rfc3986.syntax` | query `"a?b"`, fragment `"c?d"` | The query and fragment grammars both admit a question mark. | `presence.rfc3986.http.question-marks-as-data` |
 | `"https://example.com/x?a#b#c"` | `rfc3986.syntax` | parse failure | The fragment grammar has no number sign, so this is not a URI. WHATWG accepts the same shape. | `presence.rfc3986.http.number-sign-in-fragment` |
 
-### `delimiters.failure`
+## `delimiters.failure`
 
 An input that does not parse has no query and no fragment, whatever delimiters it holds. RFC 3986 allows the empty host that WHATWG refuses for a special scheme.
 
@@ -90,7 +88,7 @@ Clauses: [WHATWG URL Standard host-state](https://url.spec.whatwg.org/#host-stat
 | `"https://?#"` | `whatwg.parse` | parse failure | A special URL with an empty host is a parse failure, so its delimiters set nothing. | `presence.whatwg.special.no-host` |
 | `"https://?#"` | `rfc3986.syntax` | query `""`, fragment `""` | The generic syntax admits an empty registered name, so this parses where WHATWG fails. What the http scheme itself requires is out of scope. | `presence.rfc3986.http.no-host` |
 
-### `delimiters.serialize`
+## `delimiters.serialize`
 
 A serializer writes a delimiter exactly when its component is not null, so an empty component keeps its delimiter and reparses to the same state.
 
@@ -103,7 +101,7 @@ Clauses: [WHATWG URL Standard concept-url-serializer](https://url.spec.whatwg.or
 | `"https://example.com"` | `whatwg.serialize` | serialized `"https://example.com/"`; reparsed: query `null`, fragment `null` | No delimiter is invented for a null component. | `presence.whatwg.serialize.special.absent` |
 | `"https://example.com?#"` | `rfc3986.source` | serialized `"https://example.com?#"`; reparsed: query `""`, fragment `""` | Recomposition keeps both separators and, unlike WHATWG, the empty path. | `presence.rfc3986.source.both-empty` |
 
-### The same input under both standards
+## The same input under both standards
 
 | Input | Expected |
 |---|---|

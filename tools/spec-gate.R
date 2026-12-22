@@ -1,16 +1,17 @@
 #!/usr/bin/env Rscript
 
-# The portable-spec gate: cases -> R adapter -> generated reference page.
+# The portable-spec gate: cases -> R adapter -> generated reference pages.
 #
-#   Rscript tools/spec-gate.R              # run the cases, check the page
-#   Rscript tools/spec-gate.R --write      # run the cases, rewrite the page
+#   Rscript tools/spec-gate.R              # run the cases, check the pages
+#   Rscript tools/spec-gate.R --write      # run the cases, rewrite the pages
 #   Rscript tools/spec-gate.R --self-test  # prove both halves can fail
 #
 # It runs every case in spec/families/ through the R adapter
-# (tests/testthat/helper-spec-adapter.R) and then compares spec/REFERENCE.md
-# with a fresh rendering. The page is rendered from the cases alone, so it
-# states what the standards require, never what rurl returned, and it is
-# neither checked nor written while a case fails.
+# (tests/testthat/helper-spec-adapter.R) and then compares each family's
+# REFERENCE.md with a fresh rendering. A page is rendered from the cases
+# alone, so it states what the standards require, never what rurl returned,
+# and no page is checked or written while a case fails. There is one page per
+# family, so two families never edit the same one.
 #
 # What it does not do: validate the data against spec/schema/, or check the
 # expectations against the standards. The first is spec/runner/verify.py
@@ -25,7 +26,9 @@ if (length(setdiff(args, c("--write", "--self-test"))) || length(args) > 1L) {
 if (!file.exists("spec/suite.json")) {
   stop("run this from the package root", call. = FALSE)
 }
-PAGE <- "spec/REFERENCE.md"
+page_path <- function(family) {
+  file.path("spec", "families", family$family, "REFERENCE.md")
+}
 source("tests/testthat/helper-spec-suite.R")
 source("tests/testthat/helper-spec-adapter.R")
 
@@ -43,14 +46,17 @@ code <- function(x) {
   paste0("`", gsub("|", "\\|", text, fixed = TRUE), "`")
 }
 
-expectation <- function(want, profile) {
+# ASSERTED is every field the family's cases assert: a field the family never
+# asserts belongs to another one, and is not worth a word in each row.
+expectation <- function(want, profile, asserted) {
   if (want$outcome == "failure") {
     return("parse failure")
   }
   shown <- vapply(names(want$fields), function(f) {
     paste(f, code(want$fields[[f]]))
   }, "")
-  left <- setdiff(names(profile$fields), names(want$fields))
+  left <- setdiff(intersect(names(profile$fields), asserted),
+                  names(want$fields))
   if (length(left)) {
     shown <- c(shown, paste(left, "not asserted"))
   }
@@ -73,7 +79,14 @@ clause_links <- function(suite, rule) {
   })), collapse = "; ")
 }
 
-render_family <- function(suite, family) {
+asserted_fields <- function(family) {
+  unique(unlist(lapply(family$cases, function(x) {
+    c(names(x$expect$fields), names(x$reparse$fields))
+  })))
+}
+
+render <- function(suite, family) {
+  asserted <- asserted_fields(family)
   ev <- family$evidence
   review <- if (is.null(ev$reviewed_by)) {
     "no person has reviewed these expectations yet"
@@ -81,25 +94,35 @@ render_family <- function(suite, family) {
     paste("reviewed by", ev$reviewed_by)
   }
   out <- c(
-    paste("##", family$title), "", family$scope, "",
-    "Not covered:", "", paste("-", unlist(family$exclusions)), "",
+    "<!-- GENERATED from family.json and cases.jsonl. Do not edit. -->",
+    "<!-- Rewrite it with: Rscript tools/spec-gate.R --write -->", "",
+    paste("#", family$title), "", family$scope, "",
+    paste("Each row is a case that an implementation can run; none of it was",
+          "read from an implementation. `null` is a component that is absent,",
+          "`\"\"` one that is present and empty. The format is in",
+          "[the suite's README](../../README.md)."),
+    "", "Not covered:", "", paste("-", unlist(family$exclusions)), "",
     sprintf("Evidence: %s, revision %d, %s, by %s; %s.", ev$basis,
-            ev$revision, ev$derived_on, ev$derived_by, review), ""
+            ev$revision, ev$derived_on, ev$derived_by, review), "",
+    "Run one case, from the suite's root:", "", "```sh",
+    "python3 runner/verify.py --case CASE --adapter COMMAND", "```", "",
+    render_sources(suite), "", render_profiles(suite, family)
   )
   for (rule in family$rules) {
     mine <- Filter(function(x) x$rule == rule$id, family$cases)
     out <- c(
-      out, sprintf("### `%s`", rule$id), "", rule$obligation, "",
+      out, sprintf("## `%s`", rule$id), "", rule$obligation, "",
       paste("Clauses:", clause_links(suite, rule)), "",
       table_rows(
         c("Input", "Profile", "Expected", "Why", "Case"),
         lapply(mine, function(x) {
           prof <- suite$profiles[[x$profile]]
-          want <- expectation(x$expect, prof)
+          want <- expectation(x$expect, prof, asserted)
           if (!is.null(x$reparse)) {
             want <- paste0(want, "; reparsed: ",
                            expectation(x$reparse,
-                                       suite$profiles[[prof$reparse]]))
+                                       suite$profiles[[prof$reparse]],
+                                       asserted))
           }
           c(code(x$input$url), paste0("`", x$profile, "`"), want, x$why,
             paste0("`", x$id, "`"))
@@ -107,11 +130,12 @@ render_family <- function(suite, family) {
       )
     )
   }
-  c(out, render_contrasts(suite, family))
+  drop_last_blank(c(out, render_contrasts(suite, family)))
 }
 
 # Inputs that two standards answer under the same operation.
 render_contrasts <- function(suite, family) {
+  asserted <- asserted_fields(family)
   key <- vapply(family$cases, function(x) {
     paste(suite$profiles[[x$profile]]$operation, x$input$url)
   }, "")
@@ -122,7 +146,7 @@ render_contrasts <- function(suite, family) {
       return(NULL)
     }
     answers <- Map(function(x, prof) {
-      sprintf("`%s`: %s", x$profile, expectation(x$expect, prof))
+      sprintf("`%s`: %s", x$profile, expectation(x$expect, prof, asserted))
     }, same, profs)
     c(code(same[[1L]]$input$url), paste(answers, collapse = "<br>"))
   })
@@ -130,39 +154,32 @@ render_contrasts <- function(suite, family) {
   if (!length(rows)) {
     return(character(0))
   }
-  c("### The same input under both standards", "",
+  c("## The same input under both standards", "",
     table_rows(c("Input", "Expected"), rows))
 }
 
-render <- function(suite) {
-  sources <- unlist(lapply(suite$sources, function(s) {
+render_sources <- function(suite) {
+  c("Sources:", "", unlist(lapply(suite$sources, function(s) {
     sprintf("- [%s](%s), read at [%s](%s) (%s).", s$title, s$url,
             substr(s$revision, 1L, 12L), s$revision_url, s$revision_date)
-  }), use.names = FALSE)
-  profiles <- lapply(names(suite$profiles), function(p) {
-    prof <- suite$profiles[[p]]
-    c(paste0("`", p, "`"), prof$operation, prof$summary,
-      paste0("`", names(prof$fields), "`", collapse = ", "))
-  })
-  c(
-    "<!-- GENERATED from the cases in spec/families/. Do not edit. -->",
-    "<!-- Rewrite it with: Rscript tools/spec-gate.R --write -->", "",
-    "# URL behavior reference", "",
-    paste("Generated from the conformance cases beside this file. Each row is",
-          "a case that an implementation can run; none of it was read from an",
-          "implementation. `null` is a component that is absent, `\"\"` one",
-          "that is present and empty."),
-    "", "Sources:", "", sources, "",
-    "Run one case, from this directory:", "", "```sh",
-    "python3 runner/verify.py --case CASE --adapter COMMAND", "```", "",
-    "## Profiles", "",
-    table_rows(c("Profile", "Operation", "Meaning", "Fields"), profiles),
-    head_blank(unlist(lapply(suite$families, render_family, suite = suite)))
-  )
+  }), use.names = FALSE))
 }
 
-# The page ends with one newline: drop the last table's blank line.
-head_blank <- function(lines) {
+# The profiles this family uses, so that a profile another family adds does
+# not make this page stale.
+render_profiles <- function(suite, family) {
+  used <- unique(unlist(lapply(family$cases, function(x) {
+    c(x$profile, if (!is.null(x$reparse)) suite$profiles[[x$profile]]$reparse)
+  })))
+  c("## Profiles", "",
+    table_rows(c("Profile", "Operation", "Meaning"), lapply(used, function(p) {
+      prof <- suite$profiles[[p]]
+      c(paste0("`", p, "`"), prof$operation, prof$summary)
+    })))
+}
+
+# A page ends with one newline.
+drop_last_blank <- function(lines) {
   if (identical(lines[length(lines)], "")) lines[-length(lines)] else lines
 }
 
@@ -223,24 +240,24 @@ if (identical(args, "--self-test")) {
                any(grepl("query: expected \"\", observed null",
                          run_problems(suite, collapse, character(0)),
                          fixed = TRUE)))
-  page <- render(suite)
+  id <- "presence.whatwg.special.empty-query"
+  owner <- Filter(function(family) {
+    any(vapply(family$cases, `[[`, "", "id") == id)
+  }, suite$families)[[1L]]
+  page <- render(suite, owner)
   file <- tempfile(fileext = ".md")
   bad <- check(bad, "a missing page fails", length(page_problem(page, file)))
   writeBin(page_bytes(page), file)
   bad <- check(bad, "a fresh page passes", is.null(page_problem(page, file)))
   bad <- check(bad, "two renderings are identical",
-               identical(page, render(suite)))
-  id <- "presence.whatwg.special.empty-query"
-  changed <- suite
-  changed$families <- lapply(suite$families, function(family) {
-    family$cases <- lapply(family$cases, function(x) {
-      if (x$id == id) x$expect$fields["query"] <- list(NULL)
-      x
-    })
-    family
+               identical(page, render(suite, owner)))
+  changed <- owner
+  changed$cases <- lapply(owner$cases, function(x) {
+    if (x$id == id) x$expect$fields["query"] <- list(NULL)
+    x
   })
   bad <- check(bad, "a page that predates a changed expectation is stale",
-               length(page_problem(render(changed), file)))
+               length(page_problem(render(suite, changed), file)))
   cat("edited by hand\n", file = file, append = TRUE)
   bad <- check(bad, "a hand-edited page is stale",
                length(page_problem(page, file)))
@@ -252,13 +269,16 @@ problems <- run_problems(suite, spec_r_adapter, SPEC_R_KNOWN_GAPS)
 if (length(problems)) {
   finish(problems)
 }
-page <- render(suite)
-if (identical(args, "--write")) {
-  writeBin(page_bytes(page), PAGE)
-  cat("spec-gate: wrote ", PAGE, "\n", sep = "")
-  finish(NULL)
+stale <- character(0)
+for (family in suite$families) {
+  page <- render(suite, family)
+  path <- page_path(family)
+  if (identical(args, "--write")) {
+    writeBin(page_bytes(page), path)
+    cat("spec-gate: wrote ", path, "\n", sep = "")
+  }
+  stale <- c(stale, page_problem(page, path))
 }
-stale <- page_problem(page, PAGE)
 if (length(stale)) {
   stale <- paste0(stale, "; run Rscript tools/spec-gate.R --write")
 }

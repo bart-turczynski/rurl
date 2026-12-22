@@ -20,7 +20,7 @@ cannot carry comments.
 | Mirror freshness, refresh, the frozen `refs/remotes/origin/*` | `design/backup-mirror.md`, `tools/mirror-freshness.sh`, `tools/mirror-refresh.sh` |
 | A red gate on an untouched tree | `scripts/check-toolchain.R` |
 | Generated-docs drift (`man/`, `NAMESPACE` against roxygen), and why it runs on an export of the pushed commit | `scripts/check-docs-drift.R` header; the gate makes the export |
-| The portable URL cases: the format, the independent verifier, the R adapter, and the generated page | `spec/README.md`, `tools/spec-gate.R` and `tests/testthat/helper-spec-adapter.R` headers |
+| The portable URL cases: the format, the independent verifier, the R adapter, and the generated pages | `spec/README.md`, `tools/spec-gate.R` and `tests/testthat/helper-spec-adapter.R` headers |
 | Lint deviations | [The linter set](#the-linter-set), below (`.lintr` cannot carry a header) |
 
 Facts that no header records:

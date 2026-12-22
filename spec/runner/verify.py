@@ -467,7 +467,10 @@ def main(argv):
     parser.add_argument("--adapter", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     try:
-        suite = load_suite()
+        try:
+            suite = load_suite()
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise SpecError("a suite file lacks a member: %r" % exc)
         if args.self_test:
             return self_test()
         if args.check_data:

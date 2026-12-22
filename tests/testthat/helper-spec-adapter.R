@@ -14,6 +14,7 @@
 #                     column. The serializer's lexer (`.fsss_source_lex()`)
 #                     reads the source again, so it is no evidence of what the
 #                     parser kept, and it is not used.
+#   path              the public column, left out where that is NA
 #   serialized        serialize_url()
 #
 # Lives with the tests so that a built package's own suite can run it;
@@ -28,7 +29,9 @@
                           form = "source"),
   rfc3986.syntax = list(op = "parse", profile = "rfc-syntax"),
   rfc3986.source = list(op = "serialize", standard = "rfc3986",
-                        form = "source")
+                        form = "source"),
+  rfc3986.normalized = list(op = "serialize", standard = "rfc3986",
+                            form = "normalized")
 )
 
 # An R string cannot hold U+0000, and jsonlite cuts the text there without a
@@ -113,7 +116,8 @@
   list(
     outcome = "success",
     observed = c(.spec_component(kinds$query, row$query, "query"),
-                 .spec_component(kinds$fragment, row$fragment, "fragment")),
+                 .spec_component(kinds$fragment, row$fragment, "fragment"),
+                 if (!is.na(row$path)) list(path = row$path)),
     note = paste("route:", kinds$route)
   )
 }

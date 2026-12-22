@@ -3,8 +3,8 @@
 What the URL standards require, as data that any implementation can run. This
 is a pilot: one family on query and fragment presence, and whatever small
 families have tested the format since. Nothing here needs R or the rurl
-package. [REFERENCE.md](REFERENCE.md) is the readable form, generated from the
-cases.
+package. To read the cases, open the `REFERENCE.md` in a directory under
+[families/](families/); it is generated from them.
 
 ## Layout
 
@@ -15,10 +15,13 @@ cases.
 | `schema/` | JSON Schemas for a request, a response and a case |
 | `families/NAME/family.json` | A family's rules, clauses, exclusions, evidence revision and reviewer |
 | `families/NAME/cases.jsonl` | Its cases, one JSON object per line |
+| `families/NAME/REFERENCE.md` | The generated page: rules, clauses, examples, contrasts |
 | `runner/verify.py` | The independent verifier (Python 3, standard library only) |
 | `runner/canned_adapter.py` | An adapter that answers from the cases, or badly on request |
 
-A family is found by its directory. There is no list to add it to.
+A family is found by its directory. No runner or gate keeps a list to add it
+to. `profiles.json` is shared: a family that needs a new profile, or a new field
+in one, changes it first and alone.
 
 ## Running
 

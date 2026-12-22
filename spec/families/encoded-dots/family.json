@@ -1,0 +1,53 @@
+{
+  "family": "encoded-dots",
+  "title": "Encoded dot segments",
+  "scope": "Whether a path segment spelled with %2e is a dot segment, and what each profile does with it.",
+  "exclusions": [
+    "Literal dot segments, and the merge with a base path.",
+    "Encoded slashes.",
+    "The file scheme's drive letter rules."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-22",
+    "derived_by": "agent, from the clause text at the pinned revisions",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "dots.encoded-segment",
+      "obligation": "To the WHATWG parser a whole segment spelled with %2e, in either case and mixed with literal dots, is a dot segment and is resolved. The RFC 3986 syntax keeps it as written, and only normalization decodes and then removes it.",
+      "clauses": {
+        "whatwg": [
+          "double-dot-path-segment",
+          "path-state"
+        ],
+        "rfc3986": [
+          "section-3.3",
+          "section-6.2.2.2",
+          "section-6.2.2.3"
+        ]
+      }
+    },
+    {
+      "id": "dots.encoded-data",
+      "obligation": "Encoded dots that are only part of a segment are data, and stay encoded in the path.",
+      "clauses": {
+        "whatwg": [
+          "double-dot-path-segment",
+          "path-state"
+        ]
+      }
+    },
+    {
+      "id": "dots.opaque-path",
+      "obligation": "An opaque path has no segments, so nothing in it is a dot segment.",
+      "clauses": {
+        "whatwg": [
+          "cannot-be-a-base-url-path-state"
+        ]
+      }
+    }
+  ]
+}

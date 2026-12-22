@@ -5,7 +5,8 @@
     "summary": "The basic URL parser with no base URL.",
     "fields": {
       "query": "The URL record's query: null, or a string that may be empty.",
-      "fragment": "The URL record's fragment: null, or a string that may be empty."
+      "fragment": "The URL record's fragment: null, or a string that may be empty.",
+      "path": "The path as the URL path serializer writes it."
     }
   },
   "whatwg.serialize": {
@@ -23,13 +24,23 @@
     "summary": "Split a URI by the generic syntax. Nothing is normalized or resolved.",
     "fields": {
       "query": "null when undefined (no \"?\" delimiter), otherwise the characters written.",
-      "fragment": "null when undefined (no \"#\" delimiter), otherwise the characters written."
+      "fragment": "null when undefined (no \"#\" delimiter), otherwise the characters written.",
+      "path": "The path characters written; it may be empty and is never null."
     }
   },
   "rfc3986.source": {
     "standard": "rfc3986",
     "operation": "serialize",
     "summary": "Split, then recompose the components as written.",
+    "fields": {
+      "serialized": "The recomposed URI."
+    },
+    "reparse": "rfc3986.syntax"
+  },
+  "rfc3986.normalized": {
+    "standard": "rfc3986",
+    "operation": "serialize",
+    "summary": "Syntax-based normalization (section 6.2.2) of a URI, then recomposition.",
     "fields": {
       "serialized": "The recomposed URI."
     },
