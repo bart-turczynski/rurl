@@ -7,7 +7,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import check_manifest, scripts
 from corpus import HERE, digest, require
-from observe import FIELDS, PEERS, RURL, UNAVAILABLE, external, index, python_rows, split, state
+from observe import (FIELDS, PEERS, RURL, UNAVAILABLE, external, index, inventory,
+                     python_rows, split, state)
 
 
 def fails(fn, message):
@@ -31,6 +32,9 @@ def controls():
     altered = [rows[0], dict(rows[1], input="http://ex.com/a/b"), rows[2]]
     fails(lambda: validate(altered), "input changed")
     fails(lambda: check_manifest({"R": 1}, {"R": 2}), "drift")
+    pins = json.loads((HERE / "versions.json").read_bytes())
+    fails(lambda: check_pins(pins, dict(pins, package="changed")), "drift: package")
+    fails(lambda: check_pins(pins, dict(pins, inputs={})), "drift: inputs")
 
     def throwing(u):
         if "%2F" in u:
@@ -79,9 +83,15 @@ def read(out, name):
         return list(map(json.loads, src))
 
 
+def check_pins(saved, live):
+    pins = json.loads((HERE / "versions.json").read_bytes())
+    check_manifest(saved, pins)
+    check_manifest(live, pins)
+
+
 def verify(out):
     manifest = json.loads((out / "manifest.json").read_bytes())
-    check_manifest(manifest["pins"], json.loads((HERE / "versions.json").read_bytes()))
+    check_pins(manifest["pins"], inventory())
     check_manifest(manifest["scripts"], scripts())
     require(manifest["schema"] == 2 and manifest["peers"] == list(PEERS)
             and manifest["rurl"] == list(RURL) and manifest["unavailable"] == UNAVAILABLE

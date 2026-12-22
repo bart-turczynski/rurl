@@ -24,7 +24,8 @@ and the R sources, allowing the study commit on top of the measured
 revision. Rscript --vanilla loads the tree with pkgload, checks its
 namespace path and development status, and reports the path in the run
 manifest. No installs. A directory without a final manifest is unusable.
-The check compares file digests, joins, denominators and reserved escapes.
+The check recomputes the live inventory, then compares file digests,
+joins, denominators and reserved escapes.
 Running it without arguments exercises only the fault controls.
 
 ## Scope and calls
