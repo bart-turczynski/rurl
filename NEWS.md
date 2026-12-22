@@ -6,7 +6,7 @@
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
 - WHATWG parsing and ACE diagnostics use punycoder's 16384-octet A-label limit when its extended profile is available (WHATWG URL, domain to ASCII) (#14).
 - `scheme_policy` now defaults to `"require"`. WHATWG rejects bare hosts without a base. RFC 3986 reads them as paths. Use `"infer"` to prepend HTTP (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
-- With inference off, web admission recognizes allowed schemes without `//`, including `file:1234` (RFC 3986 §3.1).
+- Under `"rfc3986"` with inference off, web admission recognizes allowed schemes without `//`, including `file:1234` (RFC 3986 §3.1).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.
 - Under general admission, WebSocket and FTP endpoints keep index pages and trailing slashes. Hostless HTTP(S) URLs now honor `query_handling` under RFC 3986 (§3.4).

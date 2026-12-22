@@ -1558,10 +1558,12 @@
     .bytes_detect(whatwg_file_input, "^[Ff][Ii][Ll][Ee]:")
   is_whatwg_file[is.na(is_whatwg_file)] <- FALSE
 
-  # Without inference, the colon ends the scheme even without an authority
-  # (RFC 3986 section 3.1). Inference still distinguishes host:port below.
-  infer <- scheme_policy == "infer"
-  allowed_prefixes <- paste0(.SUPPORTED_SCHEMES, if (infer) "://" else ":")
+  # RFC 3986 section 3.1: without inference the colon ends the scheme even
+  # without an authority. Preserve the WHATWG special-scheme routing.
+  rfc_explicit <- identical(url_standard, "rfc3986") &&
+    scheme_policy == "require"
+  suffix <- if (rfc_explicit) ":" else "://"
+  allowed_prefixes <- paste0(.SUPPORTED_SCHEMES, suffix)
   original_has_allowed_scheme <- Reduce(
     `|`, lapply(allowed_prefixes, function(p) startsWith(url_lower, p))
   )
@@ -1572,7 +1574,7 @@
   looks_like_protocol <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*:")
   looks_like_protocol[is.na(looks_like_protocol)] <- FALSE
   rfc_rootless <- .rfc3986_path_rootless_vec(url, url_standard)
-  if (infer) {
+  if (!rfc_explicit) {
     original_has_allowed_scheme <-
       original_has_allowed_scheme | rfc_rootless$is_path_rootless
   }
@@ -1594,7 +1596,7 @@
   }
 
   looks_like_host_port <- rep(FALSE, n)
-  maybe_host_port <- infer & looks_like_protocol &
+  maybe_host_port <- scheme_policy == "infer" & looks_like_protocol &
     !original_has_allowed_scheme &
     !has_scheme_slashes
   if (any(maybe_host_port)) {

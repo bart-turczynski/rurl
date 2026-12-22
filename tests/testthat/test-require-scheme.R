@@ -8,6 +8,9 @@ test_that("web policy checks the scheme independently of an RFC authority", {
   expect_identical(p$parse_status, c("ok", "error", "error", "error"))
   expect_identical(p$path[1:2], c("1234", "8080"))
   expect_true(all(is.na(p$host)))
+  # FTPS is not WHATWG special. A single slash starts a path, not a host.
+  ftps <- safe_parse_urls("ftps:/example.com/", profile = "seo")
+  expect_identical(ftps$parse_status, "error")
 })
 
 test_that("a named standard selects the same grammar in either cache order", {
