@@ -11,6 +11,7 @@
 - Under the new default, WHATWG percent-encode sets apply to query, fragment and userinfo, a default port is `NA`, edge C0 controls and spaces are stripped, and tabs and newlines anywhere.
 - Under the new default, `file:` URLs follow the WHATWG `file:` states and `resolve_url()` the WHATWG reference rules; `resolve_url(output = "serialized")` no longer needs `url_standard`.
 - Under `"whatwg"`, explicit `case_handling` or `path_normalization = "both"` shapes only `clean_url`; `case_handling = "keep"`, `path_normalization = "none"` and `"collapse_slashes"` are errors (ADR 0020).
+- `www_handling` and `subdomain_levels_to_keep` affect only `clean_url`. `get_host()`, `get_domain()` and `get_subdomain()` error if cleaning would change their result (WHATWG URL host parser, RFC 3986 §3.2.2) (#5).
 - `get_host()` and `get_path()` error on a `case_handling` value that would change the returned component, under both standards.
 - `profile = "rfc-syntax"` paths keep a percent-triplet's hex case (`/%7e` stays `/%7e`), so `get_clean_url()` no longer equates `%2f` and `%2F` there.
 - An explicit `url_standard = NULL` beside a `profile` overrides the bundle's standard as `"whatwg"` does.

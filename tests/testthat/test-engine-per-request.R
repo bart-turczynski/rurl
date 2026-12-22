@@ -72,7 +72,12 @@ test_that("a custom-list engine changes domain / TLD / subdomain extraction", {
   expect_equal(get_domain(u, engine = e), "a.example.com")
   expect_equal(get_tld(u, engine = e), "example.com")
   expect_true(is.na(get_subdomain(u, engine = e)))
-  # The engine also drives safe_parse_urls() and the subdomain-trimmed host.
+  # This trim is a no-op only with the custom list. A real trim belongs
+  # to clean_url and conflicts with get_host() (#5).
+  expect_error(get_host(u, subdomain_levels_to_keep = 0), "get_clean_url")
+  expect_equal(get_clean_url(u, subdomain_levels_to_keep = 0),
+               "https://example.com/p")
+  expect_equal(get_clean_url(u, subdomain_levels_to_keep = 0, engine = e), u)
   expect_equal(safe_parse_url(u, engine = e)$domain, "a.example.com")
   expect_equal(
     get_host(u, subdomain_levels_to_keep = 0, engine = e),

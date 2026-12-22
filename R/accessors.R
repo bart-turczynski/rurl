@@ -55,7 +55,8 @@
                                engine = NULL,
                                profile_authorized = NULL,
                                credential_handling = "strip",
-                               clean_only = NULL) {
+                               clean_only = NULL,
+                               include_www = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -96,6 +97,12 @@
     credential_handling = credential_handling,
     clean_only = clean_only
   )
+  if (!is.null(field) && field %in% c("host", "domain")) {
+    opts$host_component <- field
+  } else if (!is.null(include_www)) {
+    opts$host_component <- "subdomain"
+    opts$include_www <- include_www
+  }
   cols <- ._parse_urls_cached(url, opts)
 
   if (is.null(field)) {
@@ -501,10 +508,48 @@ get_clean_url <- function(url,
   do.call(.extract_from_urls, extract_args)
 }
 
+# A changed host need not change its registered domain or the labels
+# get_subdomain() returns. Compare only the requested component (RUL-033).
+.check_host_component <- function(host, domain, clean_host, policy_host,
+                                  is_ip_host, opts) {
+  component <- opts$host_component
+  if (component == "host") {
+    changed <- !identical(host, clean_host)
+  } else {
+    encoding <- opts$host_encoding
+    if (encoding == "keep" && .is_whatwg(opts$url_standard)) {
+      encoding <- "idna"
+    }
+    clean_domain <- .derive_domain_tld_vec(
+      policy_host, is_ip_host, opts$tld_source, encoding, opts$engine
+    )$domain
+    if (component == "domain") {
+      changed <- !identical(domain, clean_domain)
+    } else {
+      changed <- !identical(
+        .subdomain_labels_vec(host, domain, is_ip_host, opts$include_www),
+        .subdomain_labels_vec(clean_host, clean_domain, is_ip_host,
+                              opts$include_www)
+      )
+    }
+  }
+  if (changed) {
+    options <- c(
+      if (opts$www_handling != "none") "www_handling",
+      if (!is.null(opts$subdomain_levels_to_keep)) "subdomain_levels_to_keep"
+    )
+    stop(paste(options, collapse = " and "), " would change the ", component,
+         " returned by get_", component, "(). Use get_clean_url() instead.",
+         call. = FALSE)
+  }
+}
+
 #' Get domain names
 #'
 #' Extracts the registered domain name from a URL (e.g., "example.com").
-#' Relies on the Public Suffix List.
+#' Relies on the Public Suffix List. Stripping `www.` usually leaves the
+#' domain unchanged, but `www.com` would lose its registered domain, so
+#' `get_domain("https://www.com/", www_handling = "strip")` would error.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -610,28 +655,10 @@ get_scheme <- function(url, protocol_handling = "keep",
 #' @export
 #' @examples
 #' get_host("http://sub.example.com:8080")
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "www.one.example.com"
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   www_handling = "strip",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "one.example.com"
-#' get_host(
-#'   "http://www.two.one.example.com",
-#'   www_handling = "keep",
-#'   subdomain_levels_to_keep = 1
-#' ) # Result: "www.one.example.com"
-#' get_host(
-#'   "http://three.two.one.example.com",
-#'   subdomain_levels_to_keep = 0
-#' ) # Result: "example.com"
-#' get_host(
-#'   "http://www.three.two.one.example.com",
-#'   subdomain_levels_to_keep = 0
-#' ) # Result: "www.example.com"
+#' u <- "http://www.two.one.example.com/"
+#' get_host(u) # "www.two.one.example.com"
+#' get_clean_url(u, www_handling = "strip", subdomain_levels_to_keep = 1)
+#' # "http://one.example.com/"
 get_host <- function(url,
                      protocol_handling = "keep",
                      www_handling = "none",
@@ -1351,7 +1378,9 @@ get_userinfo <- function(url, protocol_handling = "keep",
 
 #' Get URL subdomains
 #'
-#' Extracts the subdomain component of a URL.
+#' Extracts the subdomain component of a URL. The check for a change from
+#' `www_handling` accounts for `include_www`. Stripping a lone `www` is a
+#' no-op by default and an error when `include_www = TRUE`.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -1387,6 +1416,7 @@ get_subdomain <- function(url,
   # then vectorized label derivation. field = NULL hands the column list to the
   # transform, which returns the per-row label list.
   results <- .extract_from_urls(url, NULL,
+    include_www = include_www,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     transform = function(cols) {

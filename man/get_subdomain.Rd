@@ -47,7 +47,10 @@ kept.}
 }}
 
 \item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in the host. Defaults to "none".
+and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
+The parsed host, domain, TLD and status always describe the input.
+\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
+cleaning would change the component they return for any input.
 \itemize{
 \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 untouched.}
@@ -173,14 +176,16 @@ load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
 serialize across R sessions or parallel workers — build it in the process
 that uses it; never cache it to disk or send it to a worker (rebuild one
 per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the subdomain-trimmed host / \code{clean_url}) depend on it.}
+and the host in \code{clean_url}) depend on it.}
 }
 \value{
 A character vector (format="string") or list of label vectors
 (format="labels").
 }
 \description{
-Extracts the subdomain component of a URL.
+Extracts the subdomain component of a URL. The check for a change from
+\code{www_handling} accounts for \code{include_www}. Stripping a lone \code{www} is a
+no-op by default and an error when \code{include_www = TRUE}.
 }
 \examples{
 get_subdomain("http://www.blog.example.co.uk")

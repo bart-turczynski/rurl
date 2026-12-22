@@ -38,7 +38,7 @@ to_common <- function(host) {
 }
 
 parse_host <- function(host, ...) {
-  safe_parse_url(paste0("http://", host), ...)$host
+  clean_url_host(safe_parse_url(paste0("http://", host), ...))
 }
 
 # ---------------------------------------------------------------------------

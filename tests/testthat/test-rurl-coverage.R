@@ -236,19 +236,19 @@ test_that("safe_parse_url www_handling if_no_subdomain branches", {
     "http://www2.example.com",
     www_handling = "if_no_subdomain"
   )
-  expect_equal(res_www$host, "www.example.com")
+  expect_equal(res_www$clean_url, "http://www.example.com/")
 
   res_sub <- safe_parse_url(
     "http://blog.example.com",
     www_handling = "if_no_subdomain"
   )
-  expect_equal(res_sub$host, "blog.example.com")
+  expect_equal(res_sub$clean_url, "http://blog.example.com/")
 
   res_unknown <- safe_parse_url(
     "http://example.invalidtld",
     www_handling = "if_no_subdomain"
   )
-  expect_equal(res_unknown$host, "example.invalidtld")
+  expect_equal(res_unknown$clean_url, "http://example.invalidtld/")
 })
 
 test_that(
@@ -274,7 +274,7 @@ test_that(
       "http://example.com",
       www_handling = "if_no_subdomain"
     )
-    expect_equal(res$host, "example.com")
+    expect_equal(res$clean_url, "http://example.com/")
   }
 )
 

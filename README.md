@@ -142,13 +142,17 @@ safe_parse_urls(c("example.com", "https://www.example.com/path"))[, c("original_
 - `query_handling`: `drop` (default), `filter`, `allow`, `keep` (see
   [Query handling](#query-handling))
 
-Subdomain retention is applied after `www_handling`:
+Host cleaning affects only `clean_url`. It applies `www_handling` first,
+then keeps the requested number of labels closest to the registered domain.
+`get_host()`, `get_domain()` and `get_subdomain()` error if cleaning would
+change their result.
 
 ``` r
-get_host("http://www.three.two.one.example.com", www_handling = "strip", subdomain_levels_to_keep = 1)
-#> [1] "one.example.com"
-get_clean_url("http://www.deep.sub.example.com/path", subdomain_levels_to_keep = 0)
-#> [1] "http://www.example.com/path"
+u <- "http://www.three.two.one.example.com/path"
+get_host(u)
+#> [1] "www.three.two.one.example.com"
+get_clean_url(u, www_handling = "strip", subdomain_levels_to_keep = 1)
+#> [1] "http://one.example.com/path"
 ```
 
 Host and path encoding controls:

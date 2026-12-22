@@ -2668,6 +2668,26 @@
   rest
 }
 
+# Both engines apply www first. Trimming tests for a registrable domain
+# on that intermediate host, which may have lost or gained one (www.com).
+# Keep that lookup local to the projection and off the default path.
+.clean_host_vec <- function(host, domain, is_ip_host, www_handling,
+                            subdomain_levels_to_keep, tld_source, engine,
+                            url_standard) {
+  clean <- .apply_www_policy_vec(
+    host, www_handling, is_ip_host, engine, url_standard
+  )
+  if (!is.null(subdomain_levels_to_keep) && www_handling != "none") {
+    changed <- which(clean != host)
+    domain[changed] <- .derive_domain_tld_vec(
+      clean[changed], is_ip_host[changed], tld_source, "idna", engine
+    )$domain
+  }
+  .apply_subdomain_policy_vec(
+    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard
+  )
+}
+
 # Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts.
 # Under `whatwg` every policy but "none" reads the UTS-46-mapped host
 # (`.policy_host_vec()`, RURL-fobwctml).

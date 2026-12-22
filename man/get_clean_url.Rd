@@ -63,7 +63,10 @@ kept.}
 }}
 
 \item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in the host. Defaults to "none".
+and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
+The parsed host, domain, TLD and status always describe the input.
+\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
+cleaning would change the component they return for any input.
 \itemize{
 \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 untouched.}
@@ -166,7 +169,7 @@ under either standard, or \code{"http"} or \code{"https"} to supply a scheme
 before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
 
 \item{subdomain_levels_to_keep}{An integer or NULL. Determines how many
-levels of subdomains are kept,
+levels of subdomains are kept in \code{clean_url} only,
 in addition to any 'www.' prefix handled by \code{www_handling}.
 \itemize{
 \item{\code{NULL}: (Default) No specific subdomain stripping is performed
@@ -394,7 +397,7 @@ load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
 serialize across R sessions or parallel workers — build it in the process
 that uses it; never cache it to disk or send it to a worker (rebuild one
 per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the subdomain-trimmed host / \code{clean_url}) depend on it.}
+and the host in \code{clean_url}) depend on it.}
 
 \item{profile}{Optional named profile bundling several knobs at once: \code{NULL}
 (default; behaves exactly as the individual arguments select, fully

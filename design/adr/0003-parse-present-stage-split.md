@@ -1,6 +1,6 @@
 # ADR 0003: Split parsing into a cacheable Stage A and a presentation Stage B
 
-- **Status:** Accepted
+- **Status:** Accepted, amended for host cleaning (#5)
 - **Date:** 2026 (rurl performance refactor)
 - **Tracking:** RURL-dkwrebdt, epic RURL-gvlqokul
 
@@ -36,3 +36,17 @@ Split the pipeline in two:
   blindly.
 - The libcurl-drift snapshot lives behind `.blank_to_na` so a curl version bump
   that changes empty-vs-NULL component behavior is normalized at the seam.
+
+## Amendment for host cleaning (#5, owner decision 2026-11-19)
+
+Stage A derives the registered domain and suffix from the parsed host.
+Stage B applies `www_handling` and then `subdomain_levels_to_keep` only to
+`clean_url` (ADR 0017 D2 row 4). Neither belongs in the cache key. This
+supersedes any reading that lets either option rewrite a component or
+change the parse verdict (WHATWG URL host parser, RFC 3986 §3.2.2).
+
+Following RUL-033, a component accessor errors if the combined cleaning
+would change its result for any row. Compare the returned component,
+including the effect of `include_www` for `get_subdomain()`. Stripping
+`www.` changes the host of `www.example.com` but leaves its registered
+domain intact. On `www.com` it changes both.

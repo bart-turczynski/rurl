@@ -44,7 +44,10 @@ kept.}
 }}
 
 \item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in the host. Defaults to "none".
+and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
+The parsed host, domain, TLD and status always describe the input.
+\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
+cleaning would change the component they return for any input.
 \itemize{
 \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 untouched.}
@@ -62,7 +65,7 @@ not further altered. An empty input host remains empty.}
 }}
 
 \item{subdomain_levels_to_keep}{An integer or NULL. Determines how many
-levels of subdomains are kept,
+levels of subdomains are kept in \code{clean_url} only,
 in addition to any 'www.' prefix handled by \code{www_handling}.
 \itemize{
 \item{\code{NULL}: (Default) No specific subdomain stripping is performed

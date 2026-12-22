@@ -120,7 +120,7 @@ load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
 serialize across R sessions or parallel workers — build it in the process
 that uses it; never cache it to disk or send it to a worker (rebuild one
 per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the subdomain-trimmed host / \code{clean_url}) depend on it.}
+and the host in \code{clean_url}) depend on it.}
 }
 \value{
 A character vector of TLDs.

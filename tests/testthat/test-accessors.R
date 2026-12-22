@@ -894,35 +894,35 @@ test_that(".normalize_and_punycode handles NA and empty input", {
 test_that("safe_parse_url handles www_handling options correctly", {
   # www_handling strip mode
   expect_equal(
-    safe_parse_url("http://www.example.com", www_handling = "strip")$host,
-    "example.com"
+    safe_parse_url("http://www.example.com", www_handling = "strip")$clean_url,
+    "http://example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www123.example.com", www_handling = "strip")$host,
-    "example.com"
+    get_clean_url("http://www123.example.com", www_handling = "strip"),
+    "http://example.com/"
   )
   expect_equal(
-    safe_parse_url("http://example.com", www_handling = "strip")$host,
-    "example.com"
+    safe_parse_url("http://example.com", www_handling = "strip")$clean_url,
+    "http://example.com/"
   ) # No www to strip
   # Test with IP, strip should not apply
   expect_equal(
-    safe_parse_url("http://1.2.3.4", www_handling = "strip")$host,
-    "1.2.3.4"
+    safe_parse_url("http://1.2.3.4", www_handling = "strip")$clean_url,
+    "http://1.2.3.4/"
   )
 
   # www_handling keep mode
   expect_equal(
-    safe_parse_url("http://example.com", www_handling = "keep")$host,
-    "www.example.com"
+    safe_parse_url("http://example.com", www_handling = "keep")$clean_url,
+    "http://www.example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www123.example.com", www_handling = "keep")$host,
-    "www.example.com"
+    get_clean_url("http://www123.example.com", www_handling = "keep"),
+    "http://www.example.com/"
   )
   expect_equal(
-    safe_parse_url("http://www.example.com", www_handling = "keep")$host,
-    "www.example.com"
+    safe_parse_url("http://www.example.com", www_handling = "keep")$clean_url,
+    "http://www.example.com/"
   )
   # Test with empty raw_host for keep - should remain empty or NA
   # safe_parse_url with an effectively empty host after protocol strip might be
@@ -934,8 +934,8 @@ test_that("safe_parse_url handles www_handling options correctly", {
   expect_null(safe_parse_url("http://", www_handling = "keep")$host)
   # Test with IP, keep should not apply
   expect_equal(
-    safe_parse_url("http://1.2.3.4", www_handling = "keep")$host,
-    "1.2.3.4"
+    safe_parse_url("http://1.2.3.4", www_handling = "keep")$clean_url,
+    "http://1.2.3.4/"
   )
 
   # www_handling = "none" (default, for completeness)
@@ -1202,7 +1202,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 0
   )
-  expect_equal(res_strip$host, "example.com")
+  expect_equal(res_strip$clean_url, "http://example.com/")
   expect_equal(res_strip$domain, "example.com")
 
   # Functional behavior: keep N rightmost subdomain labels (counted from the
@@ -1211,21 +1211,21 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 1
   )
-  expect_equal(res_keep1$host, "domain.example.com")
+  expect_equal(res_keep1$clean_url, "http://domain.example.com/")
   expect_equal(res_keep1$domain, "example.com")
 
   res_keep2 <- safe_parse_url(
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 2
   )
-  expect_equal(res_keep2$host, "sub.domain.example.com")
+  expect_equal(res_keep2$clean_url, "http://sub.domain.example.com/")
 
   # Requesting more levels than available keeps all subdomains (capped).
   res_keep_over <- safe_parse_url(
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 9
   )
-  expect_equal(res_keep_over$host, "deep.sub.domain.example.com")
+  expect_equal(res_keep_over$clean_url, "http://deep.sub.domain.example.com/")
 
   # www is preserved by www_handling = "keep" and is orthogonal to the
   # subdomain level count.
@@ -1234,7 +1234,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     www_handling = "keep",
     subdomain_levels_to_keep = 1
   )
-  expect_equal(res_www_keep1$host, "www.domain.example.com")
+  expect_equal(res_www_keep1$clean_url, "http://www.domain.example.com/")
 
   # Interaction with www_handling = keep
   res_www <- safe_parse_url(
@@ -1242,7 +1242,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
     www_handling = "keep",
     subdomain_levels_to_keep = 0
   )
-  expect_equal(res_www$host, "www.example.com")
+  expect_equal(res_www$clean_url, "http://www.example.com/")
 
   # Cache hit path: second call should return cached result
   res_first <- safe_parse_url("example.com", subdomain_levels_to_keep = 1)

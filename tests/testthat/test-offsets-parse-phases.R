@@ -316,17 +316,18 @@ test_that("the public API keeps its values over the moved chains", {
   # Under the default whatwg, UTS-46 maps the leading U+FEFF away first, and
   # the default host_encoding = "keep" gives the ASCII host the host parser
   # records (RUL-034).
-  expect_same_bytes(safe_parse_urls(hosts, www_handling = "keep")$host, c(
+  projected <- function(...) clean_url_host(safe_parse_urls(hosts, ...))
+  expect_same_bytes(projected(www_handling = "keep"), c(
     "www.example.com", "www.xn--9ca4731b.com", "www.a.b.example.com",
     "www.example.com"
   ))
   expect_same_bytes(
-    safe_parse_urls(hosts, www_handling = "if_no_subdomain")$host,
+    projected(www_handling = "if_no_subdomain"),
     c("www.example.com", "www.xn--9ca4731b.com", "a.b.example.com",
       "www.example.com")
   )
   expect_same_bytes(
-    safe_parse_urls(hosts, subdomain_levels_to_keep = 0)$host,
+    projected(subdomain_levels_to_keep = 0),
     c("example.com", "www.xn--9ca4731b.com", "example.com",
       "www.example.com")
   )

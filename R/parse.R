@@ -34,7 +34,10 @@
 #'     "https"; any other scheme is kept.}
 #'   }
 #' @param www_handling A character string specifying how to handle "www"
-#'   and `www[number]` prefixes in the host. Defaults to "none".
+#'   and `www[number]` prefixes in `clean_url` only. Defaults to "none".
+#'   The parsed host, domain, TLD and status always describe the input.
+#'   `get_host()`, `get_domain()` and `get_subdomain()` error if the requested
+#'   cleaning would change the component they return for any input.
 #'   \itemize{
 #'     \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 #'     untouched.}
@@ -190,7 +193,7 @@
 #'     as its uppercase triplet.}
 #'   }
 #' @param subdomain_levels_to_keep An integer or NULL. Determines how many
-#' levels of subdomains are kept,
+#'   levels of subdomains are kept in `clean_url` only,
 #'   in addition to any 'www.' prefix handled by `www_handling`.
 #'   \itemize{
 #'     \item{`NULL`: (Default) No specific subdomain stripping is performed
@@ -343,7 +346,7 @@
 #'   serialize across R sessions or parallel workers — build it in the process
 #'   that uses it; never cache it to disk or send it to a worker (rebuild one
 #'   per process instead). Only the domain-derived outputs (`domain`, `tld`,
-#'   and the subdomain-trimmed host / `clean_url`) depend on it.
+#'   and the host in `clean_url`) depend on it.
 #' @param profile Optional named profile bundling several knobs at once: `NULL`
 #'   (default; behaves exactly as the individual arguments select, fully
 #'   backward compatible), `"browser"`, `"whatwg"`, `"rfc-syntax"`, `"seo"`, or
@@ -393,8 +396,8 @@
 #'   \itemize{
 #'     \item `original_url`: The original URL string provided.
 #'     \item `scheme`: The scheme (e.g., "http", "https").
-#'     \item `host`: The host (e.g., "www.example.com"). NA if the host becomes
-#'     empty after processing.
+#'     \item `host`: The parsed host (e.g., "www.example.com") before
+#'     cleaning. NA if the host is empty.
 #'     \item `port`: The port number, an R integer. RFC 3986 §3.2.3 allows
 #'     any digit run, but a port above 2147483647 does not fit: under
 #'     `url_standard = "rfc3986"` it makes the URL a parse error whatever
@@ -485,22 +488,9 @@
 #'   case_handling = "upper",
 #'   trailing_slash_handling = "keep"
 #' )
-#' safe_parse_url(
-#'   "example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.example.com
-#' safe_parse_url(
-#'   "sub.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> sub.example.com
-#' safe_parse_url(
-#'   "www1.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.example.com
-#' safe_parse_url(
-#'   "www1.sub.example.com",
-#'   www_handling = "if_no_subdomain"
-#' ) # -> www.sub.example.com
+#' p <- safe_parse_url("http://www1.example.com/", www_handling = "strip")
+#' p$host      # "www1.example.com"
+#' p$clean_url # "http://example.com/"
 #' safe_parse_url(
 #'   "http://www.example.com/path/",
 #'   trailing_slash_handling = "strip"
@@ -1812,10 +1802,9 @@ safe_parse_urls <- function(url,
 # options. Stage A is the option-INDEPENDENT parse core (RURL-dkwrebdt), so the
 # key covers ONLY the options that actually change that core: the two scheme
 # policies that decide what the web parser is handed (protocol_handling,
-# scheme_relative_handling), the www policy that shapes the post-www host fed to
-# the PSL decomposition (www_handling), and the PSL section (tld_source). Every
+# scheme_relative_handling), and the PSL section (tld_source). Every
 # other option (case, trailing slash, index page, path normalization, path/host
-# encoding, subdomain levels, and ALL seven query options) is a pure Stage-B
+# encoding, www, subdomain levels, and all query options) is a pure Stage-B
 # presentation transform and is deliberately EXCLUDED, so profiles differing
 # only in presentation share one cache entry. In particular the query engine
 # (query_handling / params_keep / params_drop / sort_params /
@@ -1883,7 +1872,7 @@ safe_parse_urls <- function(url,
   # decomposition against a specific list, so it MUST enter the key or a second
   # call under a different engine would reuse a stale cached domain/TLD. NULL ->
   # "" keeps the no-engine key byte-identical (see .engine_cache_token()).
-  cache_key <- paste(urls, opts$protocol_handling, opts$www_handling,
+  cache_key <- paste(urls, opts$protocol_handling,
     opts$tld_source, opts$scheme_relative_handling,
     opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
     opts$fixup_posture, .engine_cache_token(opts$engine),
@@ -1934,9 +1923,8 @@ safe_parse_urls <- function(url,
 # attribute -- the rows the scalar pipeline would have returned NULL for.
 #
 # Parse/present split (RURL-dkwrebdt): the full_parse cache stores STAGE A --
-# the option-independent parse core (raw components, IP detection, post-www
-# host, and the PSL decomposition in both spellings) -- keyed by
-# url x protocol x www x tld_source x scheme_relative only. STAGE B
+# the option-independent parse core (raw components, IP detection, parsed
+# host, and the PSL decomposition in both spellings). STAGE B
 # (._parse_stage_b_vec) then derives the 14 presented columns from the cached
 # Stage A plus the presentation options and is NEVER cached. So two accessor
 # profiles that differ only in presentation (case, path handling, host_encoding
@@ -2230,13 +2218,12 @@ safe_parse_urls <- function(url,
 # Stage A (vector): the option-INDEPENDENT parse core (RURL-dkwrebdt). Runs the
 # expensive, presentation-independent phases -- scheme detection + parser input
 # prep (1), the parse and raw-component extraction (2), final-scheme policy
-# (4), IP detection (5), the www-prefix policy that shapes the host (6), and the
+# (4), IP detection (5), the standard host model (5b), and the
 # registered-domain / TLD derivation (7) computed in BOTH the ascii and unicode
 # spellings so host_encoding stays a Stage-B choice. Returns the Stage A columns
 # named by .spu_stage_a_fields plus a `null_row` attribute (invalid input,
 # phase-1 rejection, or parse failure). Its output for a given URL depends only
-# on opts$protocol_handling / www_handling / tld_source /
-# scheme_relative_handling (the full_parse cache key), so it is memoized once
+# on the options in .parse_cache_keys(), so it is memoized once
 # and reused across every presentation profile.
 ._parse_stage_a_vec <- function(urls, opts) {
   n <- length(urls)
@@ -2634,18 +2621,8 @@ safe_parse_urls <- function(url,
     null_row <- null_row | model$fatal
   }
 
-  # Phase 6: www-prefix policy shapes the host fed to the PSL decomposition.
-  final_host <- .apply_www_policy_vec(
-    model_host, opts$www_handling, is_ip_host, opts$engine,
-    url_standard = opts$url_standard
-  )
-  # ADR 0012 D2 (the one edit inside the cached Stage-A path): a general
-  # non-special / opaque / reg-name / empty host does NOT get www-stripping.
-  # Empty mask under "web", so a strict no-op for every web/special row.
-  if (general_acceptance && any(general_route)) {
-    final_host[general_route] <- model_host[general_route]
-  }
-
+  # PSL facts describe the parsed host. Even a leading www may be part
+  # of the registered domain (www.com), so Phase 6 runs in Stage B only.
   # Phase 7: registered-domain and TLD derivation (batched pslr calls), computed
   # in BOTH spellings. "idna" forces ascii A-labels and "unicode" forces
   # decoded Unicode for every eligible host, so Stage B can reproduce every
@@ -2659,7 +2636,7 @@ safe_parse_urls <- function(url,
   # to NA and the host never enters the pslr / punycode helpers (ADR 0002).
   # `psl_host` masks ONLY the general-routed rows; `final_host` (the public host
   # column) keeps the opaque host verbatim. Empty mask under "web".
-  psl_host <- final_host
+  psl_host <- model_host
   if (general_acceptance && any(general_route)) {
     psl_host[general_route] <- NA_character_
   }
@@ -2675,7 +2652,7 @@ safe_parse_urls <- function(url,
     final_scheme = final_scheme,
     source_scheme = source_scheme,
     raw_scheme = raw_scheme,
-    final_host = final_host,
+    final_host = model_host,
     is_ip_host = is_ip_host,
     raw_path = raw_path,
     raw_query = raw_query,
@@ -2732,7 +2709,7 @@ safe_parse_urls <- function(url,
 # never-cached function of the cached Stage A columns (`a`), the per-row
 # original URL, `web_ok` (the complement of Stage A's null rows), and the
 # validated presentation options. Runs the option-dependent phases -- path
-# normalization (3), subdomain-level trimming (8), host encoding (9), case
+# normalization (3), www (6), subdomain trimming (8), host encoding (9), case
 # policy (10), clean-URL assembly (11), parse-status (12), and result assembly
 # (13) -- selecting the domain/TLD spelling from Stage A's two spellings.
 # Returns the 14 columns named by .spu_result_fields (null-row error defaults
@@ -2762,10 +2739,6 @@ safe_parse_urls <- function(url,
 
   # ADR 0012 D2 / Layer 3c (RURL-jqlnnaiw): per-row Stage-B eligibility masks.
   # Under "web" all masks are TRUE. Only "general" needs the classifier.
-  #
-  # DEFERRAL: www_handling (Stage A, Phase 6) and PSL domain/TLD derivation
-  # (Stage A) are NOT gated here -- Stage-A host handling for `general` is L4b's
-  # slice. This block gates only Stage-B path/host/query transforms.
   general_acceptance <- identical(opts$scheme_acceptance, "general")
   if (general_acceptance) {
     # Eligibility is a fact about the PARSED scheme (RURL-uxkksgtu): the
@@ -2868,16 +2841,20 @@ safe_parse_urls <- function(url,
     }
   }
 
-  # Phase 8: subdomain-level policy (may trim labels from the host).
-  final_host <- .apply_subdomain_policy_vec(
-    a$final_host, domain, opts$subdomain_levels_to_keep, is_ip_host,
-    opts$engine, url_standard = opts$url_standard
-  )
-  # D2 "Host presentation" / "DNS/PSL derivation": revert host-transform for
-  # ineligible (opaque/IP/empty/non-domain) hosts to the pre-trim host.
-  if (general_acceptance) {
-    revert <- !elig$host_transform_eligible
-    final_host[revert] <- a$final_host[revert]
+  # Phases 6 and 8 change clean_url only (ADR 0003, ADR 0017 D2).
+  final_host <- a$final_host
+  host_dialled <- opts$www_handling != "none" ||
+    !is.null(opts$subdomain_levels_to_keep)
+  if (host_dialled) {
+    eligible <- web_ok
+    if (general_acceptance) {
+      eligible <- eligible & !gp & elig$host_transform_eligible
+    }
+    final_host[eligible] <- .clean_host_vec(
+      a$final_host[eligible], domain[eligible], is_ip_host[eligible],
+      opts$www_handling, opts$subdomain_levels_to_keep, opts$tld_source,
+      opts$engine, opts$url_standard
+    )
   }
 
   # Phase 9: host encoding (idna / unicode).
@@ -2959,6 +2936,26 @@ safe_parse_urls <- function(url,
         clean_cased$host[keep_host] <- host_for_clean[keep_host]
         keep_path <- !elig$path_eligible | gp
         clean_cased$path[keep_path] <- path_final[keep_path]
+      }
+    }
+  }
+  # Restore the record from the parsed host on just the rows that moved.
+  # Compare the accessor's own output after both policies and presentation.
+  if (host_dialled) {
+    moved <- which(!is.na(a$final_host) & a$final_host != final_host)
+    if (length(moved)) {
+      encoded <- .apply_host_encoding_vec(
+        a$final_host[moved], opts$host_encoding, is_ip_host[moved],
+        opts$url_standard
+      )
+      cased$host[moved] <- .apply_case_policy_vec(
+        encoded, NA_character_, NA_character_, opts$case_handling
+      )$host
+      if (!is.null(opts$host_component)) {
+        .check_host_component(
+          cased$host[moved], domain[moved], clean_cased$host[moved],
+          final_host[moved], is_ip_host[moved], opts
+        )
       }
     }
   }
@@ -3185,14 +3182,14 @@ safe_parse_urls <- function(url,
   }
 
   # Phase 12: the three independent verdict layers (R/verdicts.R), then the
-  # legacy `parse_status` as their projection pi. Uses the post-subdomain-trim
-  # host, exactly as the previous single-stage engine did. The layers are
+  # legacy parse_status as their projection pi. Use the parsed host even
+  # when cleaning strips it to an empty string. The layers are
   # carried out of Stage B on an attribute so `get_parse_verdicts()` reads the
   # SAME derivation the status came from; the public parse frame is untouched
   # (ADR 0006 -- companion helpers never widen it).
   verdicts <- .derive_verdict_layers_vec(
     web_ok = web_ok,
-    final_host = final_host,
+    final_host = a$final_host,
     is_ip_host = is_ip_host,
     tld = tld,
     domain = domain,
@@ -3351,11 +3348,6 @@ safe_parse_urls <- function(url,
   # Phase 5: IP host detection
   is_ip_host <- .detect_ip_host(raw_host)
 
-  # Phase 6: www prefix policy
-  final_host <- .apply_www_policy(
-    raw_host, www_handling, is_ip_host, engine, url_standard
-  )
-
   # Phase 7: registered-domain and TLD derivation. `domain`/`tld` follow
   # host_encoding (a rendering choice); the two fixed spellings (idna/unicode)
   # are also derived so the encoding-independent identity columns
@@ -3369,21 +3361,21 @@ safe_parse_urls <- function(url,
     host_encoding
   }
   domain_tld <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, domain_encoding, engine
+    raw_host, is_ip_host, tld_source, domain_encoding, engine
   )
   domain <- domain_tld$domain
   tld <- domain_tld$tld
   dt_ascii <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, "idna", engine
+    raw_host, is_ip_host, tld_source, "idna", engine
   )
   dt_unicode <- .derive_domain_tld(
-    final_host, is_ip_host, tld_source, "unicode", engine
+    raw_host, is_ip_host, tld_source, "unicode", engine
   )
 
-  # Phase 8: subdomain-level policy
-  final_host <- .apply_subdomain_policy(
-    final_host, domain, subdomain_levels_to_keep, is_ip_host, engine,
-    url_standard
+  # Phases 6 and 8 affect only the host used for clean_url.
+  final_host <- .clean_host_vec(
+    raw_host, domain, is_ip_host, www_handling, subdomain_levels_to_keep,
+    tld_source, engine, url_standard
   )
 
   # Phase 9: host encoding (idna / unicode)
@@ -3396,7 +3388,10 @@ safe_parse_urls <- function(url,
   cased <- .apply_case_policy(
     host_for_clean, path_final, raw$scheme, case_handling
   )
-  host_output <- cased$host
+  host_output <- .apply_case_policy(
+    .apply_host_encoding(raw_host, host_encoding, is_ip_host, url_standard),
+    NA_character_, NA_character_, case_handling
+  )$host
   scheme_output <- cased$scheme
   presented_scheme <- .apply_case_policy(
     NA_character_, NA_character_, final_scheme, case_handling
@@ -3417,13 +3412,13 @@ safe_parse_urls <- function(url,
 
   # Phase 11: clean URL reconstruction
   clean_url <- .build_clean_url(
-    presented_scheme, host_output, cased$path, trailing_slash_handling
+    presented_scheme, cased$host, cased$path, trailing_slash_handling
   )
 
   # Phase 12: parse-status assignment
   parse_status <- .derive_parse_status(
     parsed_web = parsed_web,
-    final_host = final_host,
+    final_host = raw_host,
     is_ip_host = is_ip_host,
     tld = tld,
     domain = domain,

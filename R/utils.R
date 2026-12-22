@@ -347,10 +347,9 @@
 # cache stores (RURL-dkwrebdt). One entry per cached column, in the order the
 # unnamed per-row cache value packs them, with the vapply type template used to
 # gather cache hits (mirrors .spu_result_fields). Stage A holds the expensive,
-# presentation-independent work -- raw components, IP detection, the post-www
+# presentation-independent work -- raw components, IP detection, the parsed
 # host, and the PSL decomposition in BOTH spellings (so host_encoding stays a
-# Stage-B choice) -- keyed only by url x protocol x www x tld_source x
-# scheme_relative. Stage B (._parse_stage_b_vec) derives every remaining column
+# Stage-B choice). Stage B (._parse_stage_b_vec) derives every remaining column
 # from these plus the presentation options and is never cached.
 .spu_stage_a_fields <- list(
   # The scheme clean_url PRESENTS under `protocol_handling` (ADR 0010). It

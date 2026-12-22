@@ -64,7 +64,10 @@ kept.}
 }}
 
 \item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in the host. Defaults to "none".
+and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
+The parsed host, domain, TLD and status always describe the input.
+\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
+cleaning would change the component they return for any input.
 \itemize{
 \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
 untouched.}
@@ -166,7 +169,7 @@ under either standard, or \code{"http"} or \code{"https"} to supply a scheme
 before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
 
 \item{subdomain_levels_to_keep}{An integer or NULL. Determines how many
-levels of subdomains are kept,
+levels of subdomains are kept in \code{clean_url} only,
 in addition to any 'www.' prefix handled by \code{www_handling}.
 \itemize{
 \item{\code{NULL}: (Default) No specific subdomain stripping is performed
@@ -394,7 +397,7 @@ load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
 serialize across R sessions or parallel workers — build it in the process
 that uses it; never cache it to disk or send it to a worker (rebuild one
 per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the subdomain-trimmed host / \code{clean_url}) depend on it.}
+and the host in \code{clean_url}) depend on it.}
 
 \item{profile}{Optional named profile bundling several knobs at once: \code{NULL}
 (default; behaves exactly as the individual arguments select, fully
@@ -448,8 +451,8 @@ A named list with the following components:
 \itemize{
 \item \code{original_url}: The original URL string provided.
 \item \code{scheme}: The scheme (e.g., "http", "https").
-\item \code{host}: The host (e.g., "www.example.com"). NA if the host becomes
-empty after processing.
+\item \code{host}: The parsed host (e.g., "www.example.com") before
+cleaning. NA if the host is empty.
 \item \code{port}: The port number, an R integer. RFC 3986 §3.2.3 allows
 any digit run, but a port above 2147483647 does not fit: under
 \code{url_standard = "rfc3986"} it makes the URL a parse error whatever
@@ -543,22 +546,9 @@ safe_parse_url(
   case_handling = "upper",
   trailing_slash_handling = "keep"
 )
-safe_parse_url(
-  "example.com",
-  www_handling = "if_no_subdomain"
-) # -> www.example.com
-safe_parse_url(
-  "sub.example.com",
-  www_handling = "if_no_subdomain"
-) # -> sub.example.com
-safe_parse_url(
-  "www1.example.com",
-  www_handling = "if_no_subdomain"
-) # -> www.example.com
-safe_parse_url(
-  "www1.sub.example.com",
-  www_handling = "if_no_subdomain"
-) # -> www.sub.example.com
+p <- safe_parse_url("http://www1.example.com/", www_handling = "strip")
+p$host      # "www1.example.com"
+p$clean_url # "http://example.com/"
 safe_parse_url(
   "http://www.example.com/path/",
   trailing_slash_handling = "strip"
