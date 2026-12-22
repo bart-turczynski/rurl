@@ -1,8 +1,9 @@
 main_sha <- "6ecc01357e881a14309970adf2574a565fc7a630"
 pins <- c(pkgload = "1.5.3", stringi = "1.8.9", pslr = "1.2.2.9000",
           punycoder = "1.3.0.9000", raddr = "0.1.2.9000",
-          httr = "1.4.9", httr2 = "1.3.0", curl = "8.3.0")
-apis <- c("rurl", "httr", "httr2", "curl")
+          httr = "1.4.9", httr2 = "1.3.0", curl = "8.3.0", xml2 = "1.6.0")
+vector_apis <- c("rurl", "xml2")
+apis <- c(vector_apis, "httr", "httr2", "curl")
 
 load_build <- function(root) {
   files <- c(file.path(root, c("DESCRIPTION", "NAMESPACE")),
@@ -15,8 +16,10 @@ load_build <- function(root) {
     stopifnot(as.character(getNamespaceVersion(loadNamespace(p))) == pins[[p]])
   }
   pkgload::load_all(root, export_all = FALSE, helpers = FALSE, quiet = TRUE)
+  libxml2 <- as.character(getFromNamespace("libxml2_version", "xml2")())
   path <- function(p) normalizePath(getNamespaceInfo(asNamespace(p), "path"))
   stopifnot(path("rurl") == normalizePath(root),
+            identical(libxml2, "2.14.4"),
             pslr::psl_version()$commit == "46ae48ceff01716409d78d38c2bbb36489cce68e",
             punycoder::normalization_profile_info()$backend == "fallback",
             curl::curl_version()$version == "8.14.1-DEV")
@@ -32,7 +35,8 @@ load_build <- function(root) {
   list(main = main_sha, seed = seed, cpu = cpu, os = Sys.info()[1:3],
        R = R.version.string, locale = Sys.getlocale(), builds = builds,
        paths = vapply(packages, path, ""), rurl = getNamespaceVersion("rurl"),
-       libcurl = curl::curl_version(), idna = punycoder::normalization_profile_info(),
+       libxml2 = libxml2, libcurl = curl::curl_version(),
+       idna = punycoder::normalization_profile_info(),
        psl = pslr::psl_version(), icu = stringi::stri_info(), native = extSoftVersion(),
        cache = rurl::rurl_cache_info(),
        scripts = tools::md5sum(list.files(file.path(root, "analysis", "peer-timing"),
@@ -43,7 +47,7 @@ load_build <- function(root) {
 schedule <- function(batches, failures, session, pilot) {
   rows <- list()
   for (b in names(batches)) {
-    ok <- eligible(b, apis, failures)
+    ok <- eligible(batches[[b]], apis, failures)
     if (!length(ok)) next
     n <- nrow(batches[[b]])
     for (state in c("reset", "warm")) for (task in c("equal", "api")) {
@@ -51,7 +55,7 @@ schedule <- function(batches, failures, session, pilot) {
       for (i in seq_len(reps)) {
         order <- if ((i + session) %% 2L) rev(ok) else ok
         lane <- if (task == "equal") "equal" else ifelse(
-          order == "rurl" | n == 1L, "native_adapter", "loop_adapter")
+          order %in% vector_apis | n == 1L, "native_adapter", "loop_adapter")
         rows[[length(rows) + 1L]] <- data.frame(
           session, batch = b, n, state, lane, iteration = i,
           position = seq_along(order), api = order)
@@ -126,6 +130,8 @@ run_study <- function(mode, outdir, root) {
   f <- qualify(batches, apis)
   stopifnot(identical(inventory(x), inventory(do.call(rbind, unname(batches)))))
   write.csv(f, file.path(outdir, "mismatches.csv"), row.names = FALSE)
+  write.csv(dispositions(batches, apis, f), file.path(outdir, "dispositions.csv"),
+            row.names = FALSE)
   print(unique(f[c("batch", "api", "field")]))
   saveRDS(build, file.path(outdir, "build.rds"))
   writeLines(capture.output(print(build), sessionInfo()), file.path(outdir, "build.txt"))

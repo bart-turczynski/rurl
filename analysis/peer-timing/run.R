@@ -18,10 +18,24 @@ self_test <- function() {
   bad <- differences(d, out)
   stopifnot(identical(bad$id, d$id[4]))
   f <- data.frame(batch = "small", api = "curl", bad)
-  stopifnot(!length(eligible("small", c("rurl", "curl"), f)),
-            !("curl" %in% eligible("small", apis, f)))
+  stopifnot(!length(eligible(d, c("rurl", "curl"), f)),
+            !("curl" %in% eligible(d, apis, f)))
+  # A partially written vector must stop projection before port conversion.
+  raw <- data.frame(scheme = d$scheme, server = d$host, path = d$path,
+                    port = as.integer(d$port))
+  stopifnot(!nrow(differences(d, project("xml2", raw))))
+  raw$server[2] <- ""
+  stopifnot(inherits(try(project("xml2", raw), silent = TRUE), "try-error"))
+  raw$server[2] <- NA_character_
+  stopifnot(inherits(try(project("xml2", raw), silent = TRUE), "try-error"))
+  f$api <- "xml2"
+  plan <- schedule(batches, f, 1L, FALSE)
+  xml <- plan[plan$api == "xml2", ]
+  stopifnot(setequal(xml$batch, c("scalar", "escaped", "unique", "repeat")),
+            setequal(xml$lane, c("native_adapter", "equal")),
+            all(xml$batch != "small"))
   f$api <- "rurl"
-  stopifnot(!length(eligible("small", apis, f)))
+  stopifnot(!length(eligible(d, apis, f)))
 
   # Synthetic elapsed data exercise pairing, order and incomplete-run rejection.
   fake <- function(i) {
@@ -39,7 +53,7 @@ self_test <- function() {
             identical(tables, summaries(a, b)))
   b$samples <- b$samples[-1, ]
   stopifnot(inherits(try(summaries(a, b), silent = TRUE), "try-error"))
-  cat("Manifest, bad path, eligibility, paired ratios and missing sample checks passed.\n")
+  cat("Manifest, bad path, xml2 guards, eligibility, paired ratios and missing sample checks passed.\n")
 }
 
 args <- commandArgs(trailingOnly = TRUE)

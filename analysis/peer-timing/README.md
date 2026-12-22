@@ -35,11 +35,13 @@ character columns in input order. They are status (ok or reject), scheme,
 ASCII host, decimal port (NA if absent), and escaped path with initial
 slash. A rejected row has four NA components. We construct expected values
 before parsing, including literal A-label and UTF-8 escape mappings and the
-out-of-range port rule. Every batch runs after a reset and again warmed.
+out-of-range port rule. Each supported batch runs after a reset and again warmed.
 One differing component removes that entire API/batch from both states
 and every lane. Losing rurl or all peers removes the batch. Unexpected
 errors, warnings and shape changes stop the run. Timed outputs and
-allocation probes are checked again outside the timer.
+allocation probes are checked again outside the timer. Each run writes
+dispositions.csv for every loaded API and batch. Join mismatches.csv to
+manifest.csv on occurrence ID for #26. Skipped calls supply no evidence.
 
 ## Interfaces and qualification
 
@@ -64,11 +66,23 @@ inputs. They make no general conformance claim.
   escaped slashes. Only the pinned libcurl port error counts as rejection.
   The international host batch has no eligible peer. Unicode query
   processing is extra work outside the five fields.
+- xml2 1.6.0 `url_parse` uses libxml2's `xmlParseURI` on a vector and
+  also returns user, query and fragment. A failed parse can leave fields
+  unwritten, including port. We skip the malformed and both raw Unicode
+  batches before calling it. On generated ASCII successes we require
+  nonempty scheme, server and path on every row before reading port or
+  assigning ok. Server maps to host. Port zero maps to NA in this API,
+  so the inputs use only absent ports and 8080 here. The four ordinary
+  batches qualify. Decoding %2F excludes the escaped batch.
 - Missing locally are urlparse 0.2.1 `url_parse` (scalar) and
   `url_parse_v2` (vector, same engine), urltools 1.7.3.1 `url_parse`
-  (vector splitter), and adaR 0.4.0 `ada_url_parse` (vector Ada). Their
-  outputs and rejection behavior remain unmeasured. Adding them needs new
-  adapters and fresh qualification. No installs or cross-language timing.
+  (vector splitter), adaR 0.4.0 `ada_url_parse` (vector Ada), XML
+  3.99-0.25 `parseURI` (scalar, also libxml) and nanonext 1.10.4
+  `parse_url` (scalar NNG with default ports). Their outputs and rejection
+  behavior remain unmeasured. Adding them needs new adapters and fresh
+  qualification. The urlparse development snapshot in #24 duplicates
+  the release parser. R's `tools::parse_URI_reference` omits separate
+  host and port fields. No installs or cross-language timing.
 
 ## Replay
 
@@ -89,7 +103,8 @@ Rscript --vanilla analysis/peer-timing/run.R report "$OUT"
 [measure.R](measure.R) checks the source fingerprint of main
 `6ecc01357e881a14309970adf2574a565fc7a630`, loads this checkout via
 pkgload, and checks R 4.6.2, UTF-8, package versions, bundled PSL, fallback
-punycoder and libcurl 8.14.1-DEV. The comparison includes source loading
+punycoder, libcurl 8.14.1-DEV and libxml2 2.14.4 as reported by xml2's
+internal version helper. The comparison includes source loading
 effects on compiled code quality. Startup and loading are outside timing.
 See each run's build.txt for paths, native dependencies, CPU, OS, locale
 and cache settings. Run only on trusted local dependencies. Keep output
@@ -105,11 +120,12 @@ OS and runtime caches remain in their session state. Startup and first
 ever calls are outside the comparison. Each block reverses API order on
 alternate repetitions and the second session reverses the first. The
 equal lane includes loops, mapping and element materialization. Both
-diagnostic lanes measure adapters. `native_adapter` makes one API call
-and wraps a scalar peer result in a list. `loop_adapter` uses lapply over
-the scalar peer. Both include a tryCatch handler on each peer call,
-including successful calls, and curl's option wrapper. The rurl adapter
-calls the vector API without a handler. These timings include different
+diagnostic lanes measure adapters. `native_adapter` makes one API call.
+rurl and xml2 take vectors directly without a handler. For one URL the
+scalar adapters wrap the result in a list. For longer inputs they run
+in `loop_adapter` using lapply. Both lanes include a tryCatch handler on
+each scalar call, including successful calls, and curl's option wrapper
+when timing curl. These timings include different
 overheads and outputs, so we compute no ratios for them.
 
 Raw samples.csv has one elapsed wall observation per call or batch
