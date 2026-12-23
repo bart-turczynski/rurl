@@ -7,7 +7,6 @@
 - Git follows the house `agent-workflow` skill.
 - Issues: [rurl GitLab Issues](https://gitlab.com/bart-turczynski/rurl/-/work_items); cross-repository work: seor's tracker. New issue: `confidential=true`; one status label, `status-todo` or `status-in-progress`. fp: read-only archive; moved issues carry their fp ID.
 - Frozen by ADR; read the ADR before editing: punycode helpers (0002) and the PSL seam (0001) in `R/domain.R`, retained base-R string operations (0005), `safe_parse_url()` columns (0006).
-- `backup` is a local mirror, which fleet-ci's gate skips (a path URL), so neither the owner nor an agent passes `--no-verify` to push it; `tools/mirror-refresh.sh` refreshes it after a merge. Under pre-commit's migration mode the pre-commit pre-push stage still runs (design/backup-mirror.md).
 
 ## Verification
 
@@ -20,6 +19,6 @@ Branch pushes, merge requests and pushes to `main` create no pipeline. CI runs f
 Before changing parse behavior or a conformance test, read design/posture-card.md; rulings no gate derives are in design/work/url-v3/registers/rulings.md.
 For parser internals, see ARCHITECTURE.md.
 For workflow, see design/workflow.md; validation policy, design/validation.md; the CRAN release deltas, design/release-deltas.md.
-For gates, lint deviations, the backup mirror and a red gate on an untouched tree, see design/verification.md.
+For gates, lint deviations and a red gate on an untouched tree, see design/verification.md.
 For hook setup, reading a gate run, sibling-package tests and known false alarms, see design/agent-workflow.md.
 For the design tree, instrument traps, oracle pins and fixtures, and the release order, see design/README.md.

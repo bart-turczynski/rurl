@@ -8,7 +8,7 @@ settings, and `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's
 
 | Tier | Where | What runs |
 | --- | --- | --- |
-| hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the citation, BugReports, NEWS and toolchain checks, the `check-news.py` and `bestpractices-url.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed). After a merge: the `backup` mirror refresh |
+| hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the citation, BugReports, NEWS and toolchain checks, the `check-news.py` and `bestpractices-url.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r-idn2`): spelling and `pkgdown::check_pkgdown()` |
 | T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then punycoder rebuilt from source with libidn2 and asserted (`scripts/punycoder-backend.R`), the manifest gates and their self-tests (`tools/verify.R --gates`), docs drift, lintr, the NEWS heading, the URL check, the test suite under `LC_ALL=C` (`tools/check-locale-tests.R`), the tests that need the source tree, from it (`tools/check-source-tests.R`), and one `R CMD check --as-cran` (incoming checks off) against the rebuilt punycoder |
 | T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-locale` (`R CMD check` under `LC_ALL=C`; its tests run under `en_US.UTF-8`, see the gaps), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`, and rurl's `x-check-idn2` (punycoder rebuilt from source with libidn2, asserted) and `x-fossa` (`fossa analyze`, allowed to fail) |
@@ -40,17 +40,6 @@ either. Without `-f`, `pre-commit install` (with or without
 `.fleet-ci/gate auto` runs the gate by hand on `HEAD`. A pass is stamped by
 tree, tier, classifier version, image and (full tier) resolved dependency
 lock, and a stamped commit is skipped.
-
-The gate skips a push to a local mirror: when the push URL is local by
-git's rule (a path such as `backup`'s, or `file:///` with an empty host) it
-prints `gate: skipped, <remote> is a local mirror` and exits 0. So
-`tools/mirror-refresh.sh`, the post-merge refresh of the `backup` mirror,
-pushes without `--no-verify`, and neither the owner nor an agent needs it
-there. Every other remote is gated, where the gate refuses a push to `main`
-that adds more than one merge and every ref from before the fleet-ci
-migration. Under pre-commit's migration mode the skip ends only the gate's
-hook, and `.pre-commit-config.yaml`'s pre-push stage still runs
-([backup-mirror.md](backup-mirror.md)).
 
 NOTEs from `R CMD check` don't fail the gate, as before: `.fleet-ci.yml`
 sets no `allowed_notes`.

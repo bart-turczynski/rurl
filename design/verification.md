@@ -17,7 +17,6 @@ cannot carry comments.
 | The pinned template, the package's switches and its `x-*` jobs (the libidn2 cells, FOSSA) | `.gitlab-ci.yml` header |
 | Whether released dependencies can serve `DESCRIPTION` (needs the network; not in the gate) | `tools/dependency-resolvability-gate.R` header |
 | `cran-comments.md`: offline half in the gate, `--online` half at release | `tools/cran-comments-gate.R` header |
-| Mirror freshness, refresh, the frozen `refs/remotes/origin/*` | `design/backup-mirror.md`, `tools/mirror-freshness.sh`, `tools/mirror-refresh.sh` |
 | A red gate on an untouched tree | `scripts/check-toolchain.R` |
 | Generated-docs drift (`man/`, `NAMESPACE` against roxygen), and why it runs on an export of the pushed commit | `scripts/check-docs-drift.R` header; the gate makes the export |
 | The portable URL cases: the format, the independent verifier, the R adapter, and the generated pages | `spec/README.md`, `tools/spec-gate.R` and `tests/testthat/helper-spec-adapter.R` headers |
