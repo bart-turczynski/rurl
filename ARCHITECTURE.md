@@ -217,7 +217,13 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   serializer-input record the two spec-exact serializers
   (`.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`, in
   `parse-phases.R`) consume. The record is deliberately not the 18-field public
-  projection, which `.blank_to_na()` has already collapsed.
+  projection, which `.blank_to_na()` has already collapsed. It is built from
+  Stage A's cached rows (`._stage_a_rows_cached()`) and never parses a URL whose
+  row is cached. A general-routed row's kinds come from `parse_state`.
+  `.fsss_source_lex()` reads from the source what no field records: the
+  userinfo, and the host and port as spelled. The other rows' path kinds and `//` stay the record's own readings,
+  because the URL key frames them and the recorded ones differ (WHATWG
+  `file:\p` records no authority, and its key frames one).
 - **R/format.R** — output surface **(d)**, safe human display: `format_url()`
   and its escape engine. The escaped code-point set is enumerated as static
   range matrices (`.FORMAT_IMMUTABLE_BLOCKS` / `.FORMAT_HAZARD_BLOCKS` /
@@ -335,6 +341,11 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   fragment, the path and host kinds, whether a `//` introduces the authority,
   and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
   `.unpack_parse_state()` is its only reader; it is `NA` for a null row.
+  `._stage_a_rows_cached()` is the one door to the cached rows. The parse
+  surface and the serializer record (`serialize_url()`, `format_url()`,
+  `get_url_key()`) both use it, so either one warms the cache for the other
+  where their Stage A options agree, as the default parse and the default
+  `serialize_url()` do.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
   host encoding, www/subdomain policy, path normalization/encoding, query
   filtering, port rendering, and the final `clean_url` assembly. It never
@@ -349,7 +360,7 @@ only under `port_handling != "exclude"`.
 
 ## Caches
 
-- **Memoization**: `safe_parse_url()` (Stage A) and the Punycode encode/decode
+- **Memoization**: Stage A and the Punycode encode/decode
   round-trips are cached in rurl; `pslr` caches its own PSL query results.
 - **Registry**: caches are registered in `.CACHE_REGISTRY` (R/zzz.R) and
   initialized in `.onLoad`; they persist for the R session.
