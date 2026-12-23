@@ -58,7 +58,9 @@
   do.call(.parse_options, args)
 }
 
-# Lexical recovery of the facts Stage A cannot carry.
+# Lexical recovery of source facts the Stage A component columns do not carry.
+# (`parse_state` also records the query and fragment kinds; the record reads
+# them here for every row.)
 #
 # Two of the record's fields are DELIMITER facts, not value facts, and Stage A
 # reports both through `.blank_to_na()`-collapsed values: `http://h/?` and

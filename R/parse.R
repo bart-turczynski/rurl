@@ -2185,7 +2185,7 @@ safe_parse_urls <- function(url,
 #     under whatwg and as NA under rfc3986.
 #
 # Ownership. The function that READS a URL string calls this, not its caller:
-# the parse funnel (._parse_urls_cached()) and the scalar and vector parse
+# the parse funnel (._stage_a_rows_cached()) and the scalar and vector parse
 # entries, the serializer record (.fsss_record_vec(), behind serialize_url(),
 # format_url() and the key), the metadata engine (._url_metadata_vec(), behind
 # the companion helpers and the host policy), the key state, and every export

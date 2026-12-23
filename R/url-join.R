@@ -150,8 +150,8 @@
 # hide a warning from the `warnings` axis.)
 #
 # Deliberately NOT called by the join path -- it is the companion diagnostic
-# surface (`:164`), and computing it per join would buy nothing but a third
-# parse of the same input.
+# surface (`:164`), and computing it per join would buy nothing: at best a
+# second read of the cached rows, and another parse with the cache off.
 .url_join_eligibility_vec <- function(url, policy = .url_key_policy_spec(),
                                       engine = NULL) {
   url <- if (is.factor(url)) as.character(url) else url

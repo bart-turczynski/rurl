@@ -228,7 +228,9 @@ quiet_call <- function(run, x, scalar) {
 
 # --- Measurement ------------------------------------------------------------
 
-# Operations that fill the parse cache with one entry per distinct URL.
+# Operations that fill the parse cache with one entry per distinct URL in every
+# build this script compares. The serialize operations fill it only since #33,
+# so an older build would fail this check on them.
 cached_ops <- c("parse", "accessors", "query", "profiles")
 
 cache_entries <- function(cache) {

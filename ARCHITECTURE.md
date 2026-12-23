@@ -220,10 +220,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   projection, which `.blank_to_na()` has already collapsed. It is built from
   Stage A's cached rows (`._stage_a_rows_cached()`) and never parses a URL whose
   row is cached. A general-routed row's kinds come from `parse_state`.
-  `.fsss_source_lex()` reads from the source what no field records: the
-  userinfo, and the host and port as spelled. The other rows' path kinds and `//` stay the record's own readings,
-  because the URL key frames them and the recorded ones differ (WHATWG
-  `file:\p` records no authority, and its key frames one).
+  `.fsss_source_lex()` reads the source for what no field records (the
+  userinfo, and the host and port as spelled) and for every row's query and
+  fragment kinds. The other rows' path kinds and `//` stay the record's own
+  readings, because the URL key frames them and the recorded ones differ
+  (WHATWG `file:\p` records no authority, and its key frames one).
 - **R/format.R** — output surface **(d)**, safe human display: `format_url()`
   and its escape engine. The escaped code-point set is enumerated as static
   range matrices (`.FORMAT_IMMUTABLE_BLOCKS` / `.FORMAT_HAZARD_BLOCKS` /
