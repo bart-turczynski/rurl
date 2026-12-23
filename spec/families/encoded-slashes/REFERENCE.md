@@ -12,6 +12,7 @@ Not covered:
 - Encoded dots, and literal dot segments.
 - Encoded slashes in a host, a query or a fragment.
 - Backslashes, literal or encoded.
+- RFC 3986 profiles under a scheme other than https. The foo: inputs run only under the WHATWG profile.
 - How many segments a parser recorded. The path is observed as one string, so a parser that splits at %2F and writes the triplet back is not caught.
 
 Evidence: normative derivation, revision 1, 2026-12-23, by agent, from the clause text at the pinned revisions; no person has reviewed these expectations yet.
@@ -39,7 +40,7 @@ Sources:
 
 To the WHATWG parser %2F in a path is data: it does not end a segment and is never decoded to a slash. The RFC 3986 syntax reads it as part of a segment too, and RFC 3986 normalization leaves it encoded, because the slash is a reserved character.
 
-Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.2); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2)
+Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.2); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
@@ -52,11 +53,11 @@ Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-stat
 
 The WHATWG parser keeps the triplet's hex digits in the case they were written in, and so does the RFC 3986 syntax. Only RFC 3986 normalization changes them, to uppercase.
 
-Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.1)
+Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.1); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.1); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
-| `"https://example.com/a%2fb/c"` | `whatwg.parse` | path `"/a%2fb/c"` | The hex digits are copied like any other character, so the lowercase f stays. | `slashes.whatwg.special.lower` |
+| `"https://example.com/a%2fb/c"` | `whatwg.parse` | path `"/a%2fb/c"` | Neither the percent sign nor a hex digit is in the path percent-encode set, so both are copied and the lowercase f stays. | `slashes.whatwg.special.lower` |
 | `"https://example.com/a%2fb/c"` | `rfc3986.syntax` | path `"/a%2fb/c"` | The two hex cases are equivalent, but splitting a URI normalizes neither. | `slashes.rfc3986.syntax.lower` |
 | `"https://example.com/a%2fb/c"` | `rfc3986.normalized` | serialized `"https://example.com/a%2Fb/c"` | Case normalization makes the hex digits of a triplet uppercase. The triplet is still not decoded. | `slashes.rfc3986.normalized.lower` |
 

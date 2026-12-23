@@ -125,7 +125,7 @@ Encoded slashes (issue #36), built 2026-12-23 by an agent that had no part in th
 
 - No shared file changed: not `spec/profiles.json`, the schemas, the adapter or a runner. The family is its own directory, plus this record.
 - The expected values were committed before rurl ran on them. rurl agrees with all 8, so there was no disagreement to file.
-- A parser that decodes `%2F` in a path fails all 8. One that decodes only in opaque paths, only under a non-special scheme, or only one hex case still fails at least one. The same fault put into each of rurl's two path routes fails 6 cases and 2 cases, which together are all 8. No case in the other two families would have caught it.
+- A parser that decodes `%2F` in a path fails all 8. One that decodes only in opaque paths, only under a non-special scheme in the WHATWG profile, or only one hex case still fails at least one. The same fault put into each of rurl's two path routes fails 6 cases and 2 cases, which together are all 8. No case in the other two families would have caught it.
 - What it cannot catch: a parser that splits at `%2F` and writes the triplet back. The path is observed as one string. A literal `..` after the encoded slash would show it, but literal dot segments were out of scope, and a list of segments is a non-string value, which A3 must settle first. The page lists this under "Not covered".
 - Interventions by a person during the build: none. The agent was started with a brief of working limits (what to run, where to commit), which added nothing about the cases.
 - The maintainer's review, its time and any wrong expectation it finds: not yet recorded.
@@ -156,7 +156,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 
 1. Done 2026-12-23: the maintainer reviewed the 28 expectations. They stand, and three cases were added.
 2. Built 2026-12-23, waiting for the maintainer's review: one further family, encoded slashes, by a fresh agent from an ordinary ticket (issue #36). It needed no edit to a shared file. Whether review alone is enough is known once that review is done. The maintainer decides on any later family from its result.
-3. The candidates' boundaries change as follows. A2 loses its encoded-dot half. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
+3. The candidates' boundaries change as follows. A2 has both halves built, so nothing of it is left once the maintainer has reviewed the second. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
 
 ## Eleven candidate outcomes
 
