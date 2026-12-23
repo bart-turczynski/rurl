@@ -104,8 +104,8 @@ Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.m
 | A separate non-R tool validates the interchange | Met | `spec/runner/verify.py`, standard library only, also a host gate in `.fleet-ci.yml` |
 | A small contrasting family, with schema changes recorded | Met | Encoded dots, below |
 | Who checks the expected answers, the time and the evidence needed | Met | The maintainer, on 2026-12-23, in about 30 minutes; see the review below |
-| An agent can deliver one family from a ticket with review alone | **Not shown** | One agent built the format and both families, from a brief far longer than a ticket |
-| Adding a family needs no competing edit to a shared file | Partly met | True of a family that uses existing fields; see the shared files below |
+| An agent can deliver one family from a ticket with review alone | **Open until the review** | One agent built the format and the first two families, from a brief far longer than a ticket. A fresh agent has since built encoded slashes from an ordinary ticket; its review is still to come. See the third family below |
+| Adding a family needs no competing edit to a shared file | Partly met | True of a family that uses existing fields, as the third one did; see the shared files below |
 | Benchmark repeatability | Outside this pilot | [Parser benchmark baseline](../parser-benchmark-baseline.md) |
 
 ### What was found
@@ -119,13 +119,24 @@ Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.m
 
 Encoded dots needed a `path` field on two profiles and the new profile `rfc3986.normalized`, all in `spec/profiles.json`. The three JSON Schemas and the wire version did not change. The adapter from before the change still passed every presence check and failed only the new cases, so the addition is compatible. The trial did force two changes to the renderer. A single reference page made each family rewrite a shared file, so there is now one page per family. Rows had also begun to list the other family's fields as "not asserted".
 
+### The third family, from a ticket
+
+Encoded slashes (issue #36), built 2026-12-23 by an agent that had no part in the pilot. It holds 8 cases under 3 rules.
+
+- No shared file changed: not `spec/profiles.json`, the schemas, the adapter or a runner. The family is its own directory, plus this record.
+- The expected values were committed before rurl ran on them. rurl agrees with all 8, so there was no disagreement to file.
+- A parser that decodes `%2F` in a path fails all 8. One that decodes only in opaque paths, only under a non-special scheme, or only one hex case still fails at least one. The same fault put into each of rurl's two path routes fails 6 cases and 2 cases, which together are all 8. No case in the other two families would have caught it.
+- What it cannot catch: a parser that splits at `%2F` and writes the triplet back. The path is observed as one string. A literal `..` after the encoded slash would show it, but literal dot segments were out of scope, and a list of segments is a non-string value, which A3 must settle first. The page lists this under "Not covered".
+- Interventions by a person during the build: none. The agent was started with a brief of working limits (what to run, where to commit), which added nothing about the cases.
+- The maintainer's review, its time and any wrong expectation it finds: not yet recorded.
+
 ### Shared files
 
 A family owns its directory under `spec/families/`. Two files are shared: `spec/profiles.json`, and the adapter's recipe table when a family needs a new field or profile. One owner should land those before any family that needs them starts.
 
 ### Review and cost
 
-- Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it; both families are signed.
+- Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it; the first two families are signed.
 - What a reviewer needs: the family's page, and the cited clauses at the revisions in `spec/suite.json`. There were 28 expectations and 4 reparse expectations, under 8 rules.
 - Interventions by a person during the build: none. The agent reworked the page layout and the renderer, as above.
 - One review round of the finished branch, before any merge, found one major, seven minor and two smaller faults. The major one: the R verifier passed an observed `[]` or `{}` against any expectation. Others: the R verifier was laxer than the Python one it claimed to match, most checks had no test that failed without them, and one encoded-dot rule covered single-dot segments without citing their clause or testing one. No expected value was wrong. The fixes added one case and `spec/faults.json`. A second round, over those fixes only, found three more minor gaps between the verifiers' claims and what they refused. A format written by one agent needed a second reader.
@@ -144,7 +155,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 ### Before anything expands
 
 1. Done 2026-12-23: the maintainer reviewed the 28 expectations. They stand, and three cases were added.
-2. Approved and filed, not started: one further family, encoded slashes, goes to a fresh agent from an ordinary ticket (issue #36). That tests whether an agent can deliver a family with review alone, and whether adding one needs no competing edit to a shared file. The maintainer decides on any later family from its result.
+2. Built 2026-12-23, waiting for the maintainer's review: one further family, encoded slashes, by a fresh agent from an ordinary ticket (issue #36). It needed no edit to a shared file. Whether review alone is enough is known once that review is done. The maintainer decides on any later family from its result.
 3. The candidates' boundaries change as follows. A2 loses its encoded-dot half. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
 
 ## Eleven candidate outcomes
@@ -153,7 +164,7 @@ These are design options and provisional prerequisites, not active instructions 
 
 ### A2 · Encoded dots and reserved slashes have contrasting examples
 
-Status: the encoded-dot half exists. The encoded-slash half is approved and filed as issue #36, whose narrower scope replaces the one below.
+Status: both halves exist. The encoded-slash half was built under issue #36, whose narrower scope replaces the one below, and waits for the maintainer's review.
 
 Why — distinguish traversal from data and separate parsing from normalization. Own path family rules, examples, witnesses and local tests only. No path-column fix. Verify literal and encoded dots, mixed case, reserved slash and opaque exclusions across applicable profiles. Show a wrong decode order fails. Depends on A1. Coordinate RURL-gapugljr.
 
