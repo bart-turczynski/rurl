@@ -634,7 +634,7 @@
 # Stage-A general route and `.has_explicit_authority()`: putting step 1 here
 # (never at a call site) is what keeps every stage's strip byte-identical by
 # construction. It is not the whole general-route input, though: prep and
-# Stage A run the browser fixer first, Stage A and `.fsss_record_vec()` through
+# Stage A run the browser fixer first, Stage A through
 # .general_route_input_vec() (RURL-vmsmlflr). A caller that runs this alone
 # sees that input only where the fixer is a no-op or cannot change its answer:
 # the url-key, resolve and scheme-policy surfaces never run under

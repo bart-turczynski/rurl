@@ -174,7 +174,8 @@ rurl_cache_config(puny_encode = FALSE)     # disable a cache entirely
 `puny_decode`. The `full_parse` cache is bounded at 100000 entries by default: a
 hard reset-watermark that caps peak memory (once the bound is hit the cache
 empties completely and rebuilds, rather than evicting per entry). Set
-`max_full_parse = Inf` to opt into the historical unbounded behavior. The
+`max_full_parse = Inf` to opt into the historical unbounded behavior. Parsing
+fills it, and so do `serialize_url()`, `format_url()` and `get_url_key()`. The
 `puny_encode` and `puny_decode` caches are unbounded by design and can be
 disabled for workloads with very many unique hosts.
 

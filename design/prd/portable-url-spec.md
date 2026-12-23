@@ -67,7 +67,7 @@ Exercise fixed points where representable, component isolation under valid trans
 
 Input preparation → unique prepared inputs and gather index → standards-specific interpretation → typed columnar record → independent consumers. Keep original input per row. Separate standards, acceptance, presentation and cleaning options. Cache only facts whose determining inputs are represented in the key. Retain syntax, policy and annotation separation in R/verdicts.R.
 
-Carry parser-known facts through Stage A and cache hits. Preserve source spelling where required, delimiter presence, authority, path and host kinds, and intervention facts. Avoid a list allocation per URL. R/serialize.R currently re-runs general parsing to recover kinds. Remove reconstruction only when direct state is proved equivalent or a standards correction is explained. Preserve R/domain.R delegation and the frozen ADR seams. Compute optional domain and display enrichment for the consumers that require it, retaining multi-profile reuse.
+Carry parser-known facts through Stage A and cache hits. Preserve source spelling where required, delimiter presence, authority, path and host kinds, and intervention facts. Avoid a list allocation per URL. R/serialize.R re-ran general parsing to recover kinds until issue #33. Remove reconstruction only when direct state is proved equivalent or a standards correction is explained. Preserve R/domain.R delegation and the frozen ADR seams. Compute optional domain and display enrichment for the consumers that require it, retaining multi-profile reuse.
 
 Move standard-specific sequencing into separately readable paths. Share demonstrably identical scanning and encoding primitives. Retire obsolete curl-shaped interfaces and duplicate scalar logic only after checking callers and moving unique tests. Maintain DESCRIPTION Collate and ARCHITECTURE.md together. Favor named responsibilities over arbitrary file sizes. No new public object, parser flags, native backend or speculative fast path in the first delivery.
 
@@ -184,6 +184,8 @@ Why — consumers cannot recover every fact from public columns. Own R/parse.R, 
 ### B4 · Serialization consumes recorded state directly
 
 Why — R/serialize.R re-runs general parsing and reconstructs authority. Own record consumption, formatting and key compatibility tests. Eliminate redundant classification while preserving necessary source spelling. Verify no second general parse, source and normalized forms, backslash and scheme-relative cases, plus key parity and benchmarks. Depends on B2, B3, A2 and A3.
+
+Status — delivered by issue #33, without A2 and A3: its own tests cover the encoded-dot, reserved-slash, authority and host families it touches. The serializer record reads Stage A's cached rows, so a warm call runs neither Stage A nor the general parser. The key's path kinds and `//` stay the record's own readings outside the general route, because the recorded values differ there and would change keys.
 
 ### B5 · Consumers pay only for required domain enrichment
 

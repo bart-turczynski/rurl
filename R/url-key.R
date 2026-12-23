@@ -318,12 +318,11 @@
     .fsss_record_vec(url, policy$standard, engine, opts = opts),
     policy$standard
   )
-  # Stage A under the SAME options object `.fsss_record_vec()` just used, so
-  # this is a cache hit rather than a second parse, and the flag cannot come
-  # from a posture the record did not see.
+  # The flag comes off the record, so it cannot come from a posture the record
+  # did not see.
   presence <- .url_key_scheme_presence(
     url, opts$url_standard,
-    looks_like_host_port = ._parse_stage_a_vec(url, opts)$looks_like_host_port
+    looks_like_host_port = rec$looks_like_host_port
   )
   # Order is load-bearing, see `.url_key_scheme_collapse()`: the port rule reads
   # the row's OWN scheme off the record, and only then is the framed scheme
