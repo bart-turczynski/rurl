@@ -114,6 +114,7 @@
 - URLs with `.` or `..` path segments, `%2e` included, parse and serialize faster, most of all when the path has very many segments (#30).
 - `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
 - `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).
+- Parsing URLs with schemes such as `mailto:` or `ssh:` again in one session is faster: rurl no longer repeats their parse when the cached result is used (#32).
 
 ### Deprecated
 

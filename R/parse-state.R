@@ -1404,11 +1404,10 @@
 # posture routes OFF the web route to the posture opaque/RFC/file parser;
 # `.general_parse_vec` performs that parse and reports the components, the parse
 # `ok` verdict (including D1's RFC generic-grammar gate), and the internal state
-# kinds. BOTH Stage A and Stage B call `.general_parse_vec` on the same URL
-# string, so the routing mask and state kinds are guaranteed consistent between
-# the two stages WITHOUT threading every state kind through the Stage-A cache
-# (the cache stores only `.spu_stage_a_fields`; these functions are pure and
-# re-run cheaply in Stage B for the routed rows only).
+# kinds. Stage A calls `.general_parse_vec` once per batch of cache misses and
+# records the routing and the state kinds in its cached `parse_state`
+# (`.pack_parse_state()`, at the end of this file). Stage B reads them back
+# from there and never parses, so the two stages cannot disagree.
 #
 # General admission enables the additional scheme routes. The web policy
 # retains its own restrictions on supported schemes.
@@ -1816,4 +1815,82 @@
   over[ten] <- as.numeric(run[ten]) > .Machine$integer.max
   out[digits] <- over
   out
+}
+
+# --- The recorded parse state (#32) ------------------------------------------
+#
+# What the parser that owned a row knew about it and the other Stage A columns
+# cannot say, as one short ASCII string per row, cached as the Stage A field
+# `parse_state`. `.pack_parse_state()` writes it and `.unpack_parse_state()`
+# is its only reader. One string, because every cached field costs a gather
+# per warm batch and a cell per entry, and because the string holds a handful
+# of distinct values, so a batch of cache entries shares its cells.
+#
+# Six digits, then the port as spelled where `raw_port` cannot give it back:
+#
+#   1  general_routed: 1 where the general parser owned the row
+#   2  query_kind, 3 fragment_kind: place in `.PRESENCE_KIND`
+#   4  the path, place in c(.PATH_KIND, .RFC_PATH_FORM). Each standard has its
+#      own path model (ADR 0012 D2), so a row has a `path_kind` under
+#      `whatwg` or an `rfc_path_form` under `rfc3986`, and the other is NA.
+#   5  host_kind: place in `.HOST_KIND`
+#   6  authority_delimiter_present: 1 where a `//` introduced the authority
+#   7- the general parser's port where it is not the plain decimal `raw_port`
+#      holds: `:` and its digits (`:080`, or `:` alone for an empty port)
+#
+# NA marks a row that did not parse: it has no state to record.
+.PATH_STATE <- c(.PATH_KIND, .RFC_PATH_FORM)
+
+.pack_parse_state <- function(parsed, general_routed, query_kind,
+                              fragment_kind, path_state, host_kind,
+                              authority_delimiter_present, port, raw_port) {
+  code <- 100000L * general_routed +
+    10000L * match(query_kind, .PRESENCE_KIND) +
+    1000L * match(fragment_kind, .PRESENCE_KIND) +
+    100L * match(path_state, .PATH_STATE) +
+    10L * match(host_kind, .HOST_KIND) +
+    authority_delimiter_present
+  codes <- unique(code)
+  out <- sprintf("%06d", codes)[match(code, codes)]
+  spelled <- which(!is.na(port))
+  spelled <- spelled[is.na(raw_port[spelled]) |
+                       port[spelled] != sprintf("%d", raw_port[spelled])]
+  out[spelled] <- paste0(out[spelled], ":", port[spelled])
+  out[!parsed] <- NA_character_
+  out
+}
+
+# The facts back as columns, one element per element of `state`. A row that
+# did not parse is not general-routed and its other facts are NA. `port` is the
+# general parser's port string (NA where absent), and NA on every other row,
+# whose port is `raw_port`: the web route does not record how it was spelled,
+# so a reader that needs `:`, `:80` and `:080` apart there takes the port from
+# the source.
+.unpack_parse_state <- function(state, raw_port) {
+  states <- unique(state)
+  at <- match(state, states)
+  code <- as.integer(substr(states, 1L, 6L))
+  digit <- function(unit) (code %/% unit) %% 10L
+  # A place outside the vocabulary reads as NA, never as a shorter column.
+  kind <- function(vocabulary, unit) {
+    vocabulary[match(digit(unit), seq_along(vocabulary))]
+  }
+  general_routed <- (!is.na(code) & digit(100000L) == 1L)[at]
+  path_state <- kind(.PATH_STATE, 100L)
+  is_kind <- path_state %in% .PATH_KIND
+  port <- rep(NA_character_, length(state))
+  plain <- general_routed & !is.na(raw_port)
+  port[plain] <- sprintf("%d", raw_port[plain])
+  spelled <- (!is.na(states) & nchar(states, type = "bytes") > 6L)[at]
+  port[spelled] <- substring(state[spelled], 8L, .Machine$integer.max)
+  list(
+    general_routed = general_routed,
+    query_kind = kind(.PRESENCE_KIND, 10000L)[at],
+    fragment_kind = kind(.PRESENCE_KIND, 1000L)[at],
+    path_kind = ifelse(is_kind, path_state, NA_character_)[at],
+    rfc_path_form = ifelse(is_kind, NA_character_, path_state)[at],
+    host_kind = kind(.HOST_KIND, 10L)[at],
+    authority_delimiter_present = (digit(1L) == 1L)[at],
+    port = port
+  )
 }

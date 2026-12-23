@@ -2011,8 +2011,11 @@ safe_parse_urls <- function(url,
     # classifier flags the layered verdicts need. NA / "" are never cached.
     store_idx <- need_idx[cacheable[need_idx]]
     if (length(store_idx) > 0L) {
-      store_vals <- lapply(store_idx, function(i) {
-        unname(lapply(a_uniq, `[[`, i))
+      cells <- lapply(a_fields, function(nm) {
+        .shared_cells(a_uniq[[nm]][store_idx], ascii = nm == "parse_state")
+      })
+      store_vals <- lapply(seq_along(store_idx), function(i) {
+        lapply(cells, `[[`, i)
       })
       .cache_set_many("full_parse", keys[store_idx], store_vals)
     }
@@ -2049,6 +2052,23 @@ safe_parse_urls <- function(url,
   attr(cols, "null_row") <- null_uniq[pos]
   attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
   cols
+}
+
+# A column as a list of length-1 cells, for the cache to store. A `[[` per value
+# would allocate a vector for each (56 bytes), and most cells of a batch are NA,
+# TRUE or FALSE; those are one shared vector each here. So is each distinct
+# value of a column declared `ascii`. Any other value keeps a cell of its own:
+# `match()` reads two strings that differ only in their encoding mark as
+# equal, so sharing them by value could swap marks between rows.
+.shared_cells <- function(col, ascii = FALSE) {
+  if (ascii || is.logical(col)) {
+    values <- unique(col)
+    return(as.list(values)[match(col, values)])
+  }
+  cells <- as.list(col)
+  na <- which(is.na(col))
+  cells[na] <- cells[na[1L]]
+  cells
 }
 
 # Neutralize bytes-marked input to NA before it can reach any string operation.
@@ -2343,7 +2363,7 @@ safe_parse_urls <- function(url,
       host_charset = host_charset, host_ipv4 = host_ipv4,
       empty_path = empty_path, host_pct_octets = host_pct_octets,
       port_range = port_range, pqf_source = pqf_source,
-      ip_future = ip_future
+      ip_future = ip_future, observe_presence = TRUE
     )
   }
   web_ok <- web_parseable & !vapply(parsed_list, is.null, logical(1))
@@ -2499,8 +2519,8 @@ safe_parse_urls <- function(url,
   # ADR 0012 Layer 4b-2: install the general-routed components. host is the
   # posture host verbatim (opaque UTF-8 %-encoded / RFC source-preserving,
   # never punycode -- ADR 0002); query/fragment go through .blank_to_na so the
-  # public columns keep the empty->NA contract (the empty-vs-absent distinction
-  # is recovered in Stage B via `.general_parse_vec` for serialization).
+  # public columns keep the empty->NA contract (`parse_state`, below, keeps the
+  # empty-vs-absent distinction for Stage B's serializers).
   if (any(general_ok)) {
     raw_scheme[general_ok] <- gen$scheme[general_ok]
     raw_host[general_ok] <- gen$host[general_ok]
@@ -2661,6 +2681,55 @@ safe_parse_urls <- function(url,
   )
   host_is_ace <- .host_is_ace_vec(psl_host)
 
+  # The state the owning parser knew (`.pack_parse_state()`), each route
+  # writing its own rows in the order the components above were installed. The
+  # web and `file:` routes know no opaque path: a special scheme's path is a
+  # list (WHATWG), and an authority admits only path-abempty (RFC 3986
+  # section 3.3).
+  query_kind <- rep("absent", n)
+  fragment_kind <- rep("absent", n)
+  query_kind[web_ok] <- vapply(
+    parsed_list[web_ok], `[[`, character(1), "query_kind"
+  )
+  fragment_kind[web_ok] <- vapply(
+    parsed_list[web_ok], `[[`, character(1), "fragment_kind"
+  )
+  path_state <- rep(
+    if (.is_whatwg(opts$url_standard)) "list" else "abempty", n
+  )
+  host_kind <- .host_kind(model_host)
+  authority_delimiter_present <- prep$authority_delimiter_present
+  if (any(whatwg_file)) {
+    query_kind[whatwg_file] <- file_parse$query_kind
+    fragment_kind[whatwg_file] <- file_parse$fragment_kind
+    authority_delimiter_present[whatwg_file] <-
+      file_parse$authority_delimiter_present
+  }
+  if (any(rfc3986_path_rootless)) {
+    query_kind[rfc3986_path_rootless] <-
+      prep$rfc3986_path_rootless_query_kind[rfc3986_path_rootless]
+    fragment_kind[rfc3986_path_rootless] <-
+      prep$rfc3986_path_rootless_fragment_kind[rfc3986_path_rootless]
+    path_state[rfc3986_path_rootless] <- "rootless"
+  }
+  if (any(general_route)) {
+    query_kind[general_route] <- gen$query_kind[general_route]
+    fragment_kind[general_route] <- gen$fragment_kind[general_route]
+    path_state[general_route] <- if (.is_whatwg(opts$url_standard)) {
+      gen$path_kind[general_route]
+    } else {
+      gen$rfc_path_form[general_route]
+    }
+    host_kind[general_route] <- gen$host_kind[general_route]
+    authority_delimiter_present[general_route] <-
+      gen$authority_delimiter_present[general_route]
+  }
+  parse_state <- .pack_parse_state(
+    !null_row, general_route, query_kind, fragment_kind, path_state,
+    host_kind, authority_delimiter_present,
+    port = ifelse(general_route, gen$port, NA_character_), raw_port = raw_port
+  )
+
   cols <- list(
     final_scheme = final_scheme,
     source_scheme = source_scheme,
@@ -2675,6 +2744,7 @@ safe_parse_urls <- function(url,
     raw_password = raw_password,
     general_userinfo_split = general_userinfo_split,
     authority_userinfo = authority_userinfo,
+    parse_state = parse_state,
     raw_port = raw_port,
     domain_ascii = dt_ascii$domain,
     domain_unicode = dt_unicode$domain,
@@ -2759,29 +2829,20 @@ safe_parse_urls <- function(url,
     # scheme `protocol_handling` presents only reaches clean_url.
     scheme_lc <- .ascii_tolower(a$raw_scheme)
     is_special_row <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
-    # ADR 0012 Layer 4b-2 (RURL-qbnelzku): re-run the pure general parser on the
-    # original URL to recover the state kinds Stage A did not thread through the
-    # cache (the cache stores only .spu_stage_a_fields). `gp` = the rows Stage A
-    # routed to the posture parser AND that parsed ok (web_ok is the complement
-    # of Stage A's null rows). Cheap and deterministic; only the general posture
-    # pays for it.
-    # Stage A feeds the general parser its fixed, WHATWG step-1 stripped input
-    # (RURL-lsgdeisl, RURL-vmsmlflr), so this re-parse MUST read the same string
-    # -- otherwise the two stages disagree about which rows are general-routed
-    # and the recovered state kinds land on the wrong rows.
-    gen_b <- .general_parse_vec(
-      .general_route_input_vec(original_url, opts),
-      opts$url_standard, opts$scheme_acceptance, opts$scheme_policy
-    )
-    gp <- gen_b$general_parsed & web_ok
+    # ADR 0012 Layer 4b-2 (RURL-qbnelzku): the state the owning parser knew,
+    # as Stage A recorded it (#32). `gp` = the rows Stage A routed to the
+    # posture parser AND that parsed ok (web_ok is the complement of Stage A's
+    # null rows). Nothing is parsed again here.
+    state <- .unpack_parse_state(a$parse_state, a$raw_port)
+    gp <- state$general_routed & web_ok
     # path_kind / host_kind for eligibility: the L3a classifier proxy for the
     # web (special) rows, the TRUE parser kinds for the general-routed rows.
     pk <- .whatwg_path_kind(is_special_row, a$raw_path)
     hk <- .host_kind(a$final_host)
     if (any(gp)) {
-      pk[gp] <- gen_b$path_kind[gp]
+      pk[gp] <- state$path_kind[gp]
       pk[gp & is.na(pk)] <- "list" # rfc posture: NA path_kind -> non-opaque
-      hk[gp] <- gen_b$host_kind[gp]
+      hk[gp] <- state$host_kind[gp]
     }
     elig <- .stage_b_eligibility(
       "general", a$raw_scheme, opts$url_standard,
@@ -3103,18 +3164,13 @@ safe_parse_urls <- function(url,
     port_scheme = a$raw_scheme,
     strip_root = index_slash_eligible
   )
-  # Stage A maps empty and absent queries to NA. For a skipped query
-  # transform on the web route, recover an empty delimiter from the source.
-  # The general serializers below already have the query presence state.
+  # Stage A maps empty and absent queries to NA. A skipped query transform on
+  # the web route keeps the empty delimiter the parser recorded.
+  # The general serializers below read the same query presence state.
   if (general_acceptance) {
-    candidates <- which(!gp & skip & !is.na(clean_url) &
-                          is.na(a$raw_query) &
-                          .bytes_detect(original_url, "?", fixed = TRUE))
-    if (length(candidates)) {
-      lex <- .fsss_source_lex(original_url[candidates], opts$url_standard)
-      empty <- candidates[lex$query_kind == "empty"]
-      clean_url[empty] <- paste0(clean_url[empty], "?")
-    }
+    empty <- which(!gp & skip & !is.na(clean_url) &
+                     state$query_kind == "empty")
+    clean_url[empty] <- paste0(clean_url[empty], "?")
   }
   # ADR 0012 Layer 4b-2 (RURL-qbnelzku): serializer dispatch. Under general the
   # posture-serialized clean_url REPLACES the special/host-present builder for
@@ -3131,19 +3187,27 @@ safe_parse_urls <- function(url,
     gp_scheme <- clean_cased$scheme[gp]
     scheme_dropped <- is.na(gp_scheme) & !is.na(cased$scheme[gp])
     gp_scheme[scheme_dropped] <- cased$scheme[gp][scheme_dropped]
+    # The general parser's own components. `raw_query` is NA for an empty query
+    # too, and the serializers take the port as spelled.
+    gp_host <- a$final_host[gp]
+    gp_path <- a$raw_path[gp]
+    gp_query <- a$raw_query[gp]
+    gp_query_kind <- state$query_kind[gp]
+    gp_query[gp_query_kind == "empty"] <- ""
+    gp_port <- state$port[gp]
     if (.is_whatwg(opts$url_standard)) {
       # The WHATWG path state removes `.` and `..` segments (and their `%2e`
       # spellings) from every list path while parsing; an opaque path is
-      # exempt. `gen_b$path` is the source path, so the serializer was handed
+      # exempt. `gp_path` is the source path, so the serializer was handed
       # the dots the `path` column had already dropped: `foo:/a/../b` cleaned
       # to itself beside path `/b` (RURL-lzsjlxgu). Run the WHATWG dot step,
       # and only that step, whatever `path_normalization` a caller passed over
       # a profile, as serialize_url() does: slash collapsing and the other
       # Stage-B path dials are hierarchical transforms ADR 0012 D2 keeps off a
       # non-special path.
-      whatwg_path <- gen_b$path[gp]
-      list_path <- !is.na(gen_b$path_kind[gp]) &
-        gen_b$path_kind[gp] != "opaque"
+      whatwg_path <- gp_path
+      list_path <- !is.na(state$path_kind[gp]) &
+        state$path_kind[gp] != "opaque"
       if (any(list_path)) {
         whatwg_path[list_path] <- .normalize_path_vec(
           whatwg_path[list_path], "keep", "dot_segments", "keep", "none",
@@ -3151,13 +3215,13 @@ safe_parse_urls <- function(url,
         )
       }
       clean_url[gp] <- .serialize_whatwg_vec(
-        scheme = gp_scheme, host = gen_b$host[gp],
-        host_kind = gen_b$host_kind[gp],
+        scheme = gp_scheme, host = gp_host,
+        host_kind = state$host_kind[gp],
         authority_delimiter_present =
-          gen_b$authority_delimiter_present[gp],
+          state$authority_delimiter_present[gp],
         path = whatwg_path,
-        path_kind = gen_b$path_kind[gp], query = gen_b$query[gp],
-        query_kind = gen_b$query_kind[gp], port = gen_b$port[gp],
+        path_kind = state$path_kind[gp], query = gp_query,
+        query_kind = gp_query_kind, port = gp_port,
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp],
         # WHATWG routes only non-special schemes here (ADR 0012 D2).
@@ -3175,7 +3239,7 @@ safe_parse_urls <- function(url,
       # "//" on a row with no authority, the source path stays: section 3.3
       # forbids that path, RFC 3986 has no `/.` escape, and `foo://p` would
       # name a host.
-      rfc_path <- gen_b$path[gp]
+      rfc_path <- gp_path
       if (any(unresolved)) {
         rfc_path[unresolved[gp]] <- ref_path
       }
@@ -3188,7 +3252,7 @@ safe_parse_urls <- function(url,
           rfc_path[has_path], "keep", "dot_segments", "keep", "none",
           path_identity = opts$path_identity
         )
-        adp <- gen_b$authority_delimiter_present[gp]
+        adp <- state$authority_delimiter_present[gp]
         hostless <- is.na(adp) | !adp
         names_a_host <- hostless & has_path & startsWith(dotless, "//")
         dotless[names_a_host] <- rfc_path[names_a_host]
@@ -3196,21 +3260,21 @@ safe_parse_urls <- function(url,
       }
       # Hostless HTTP(S) still follows query_handling. A bare "?" survives
       # non-drop modes, but filtering out the last parameter removes it.
-      rfc_query <- gen_b$query[gp]
-      rfc_kind <- gen_b$query_kind[gp]
+      rfc_query <- gp_query
+      rfc_kind <- gp_query_kind
       apply_query <- elig$semantic_transform_eligible[gp]
       rfc_query[apply_query] <- clean_query[gp][apply_query]
       removed <- !nzchar(rfc_query) &
         (rfc_kind == "present" | opts$query_handling == "drop")
       rfc_kind[apply_query & removed] <- "absent"
       clean_url[gp] <- .serialize_rfc_generic_vec(
-        scheme = gp_scheme, host = gen_b$host[gp],
-        host_kind = gen_b$host_kind[gp],
+        scheme = gp_scheme, host = gp_host,
+        host_kind = state$host_kind[gp],
         authority_delimiter_present =
-          gen_b$authority_delimiter_present[gp],
+          state$authority_delimiter_present[gp],
         path = rfc_path,
-        rfc_path_form = gen_b$rfc_path_form[gp], query = rfc_query,
-        query_kind = rfc_kind, port = gen_b$port[gp],
+        rfc_path_form = state$rfc_path_form[gp], query = rfc_query,
+        query_kind = rfc_kind, port = gp_port,
         port_handling = opts$port_handling,
         port_scheme = a$raw_scheme[gp]
       )

@@ -112,7 +112,7 @@ Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.m
 
 - All 28 cases agree with rurl except one that R cannot hold: U+0000 in the input. It is reported as a gap and never as a pass. The expectations were written from the clauses before rurl ran on them, and none was changed afterwards.
 - A parser that collapses empty to absent fails both verifiers while every serialized string is still right. This was run on a copy of `R/parse-web.R` with the observation moved past the collapse, and is kept as a test with mocked parsers.
-- The special route reports presence through a private argument of `.parse_web_url_one()`. No package code passes it, the ordinary return value is unchanged, and neither Stage A nor the cache carries the facts. That is still B3's.
+- The special route reports presence through a private argument of `.parse_web_url_one()`. No package code passed it when the pilot was recorded. Since issue #32 Stage A passes it and caches both facts for every route, in the field `parse_state`.
 - The built package holds the case data as ordinary files, byte for byte, through the link `tests/testthat/spec`. `spec/` itself, the runner and the pages are not shipped. `R CMD check --as-cran` raised no note about them.
 
 ### What the second family changed
@@ -135,7 +135,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 - Observed values are strings or null. Ports, host kinds and structured paths may need more, which would change the schemas.
 - A request has no base URL. An adapter that ignored one would give a wrong answer silently, so A4 needs a new wire version.
 - Input that is not Unicode text has no form yet.
-- The adapter repeats Stage A's routing for one row, and stops if the parser and the public column disagree. `file:` URLs under WHATWG have no observable presence and are answered `unsupported`.
+- The adapter reads presence from Stage A's `parse_state` (since issue #32; the pilot's adapter repeated the routing), and stops if it and the public column disagree. `file:` URLs under WHATWG are now observable, but no case covers them yet.
 - The R and Python verifiers state the same protocol rules twice. Both run every entry of `spec/faults.json` and must give its listed result, so their agreement is tested for those entries and no further. The header of the R verifier lists the differences known beyond them.
 - `tests/testthat/spec` is a symbolic link, so a Windows checkout needs symbolic links turned on in git. The built package does not.
 

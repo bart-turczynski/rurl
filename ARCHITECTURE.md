@@ -93,14 +93,15 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   WHATWG IPv4 reading is `raddr::addr_whatwg()` behind `.whatwg_ipv4_read()`
   (ADR 0018, amended 2026-10-09).
 - **R/parse-state.R** — the non-web parse routes and the state model they share
-  (ADR 0012 Layers 3a/3c/4a/4b). Five sections: the internal enum vocabularies
+  (ADR 0012 Layers 3a/3c/4a/4b). Six sections: the internal enum vocabularies
   (`.PATH_KIND`, `.HOST_KIND`, `.AUTHORITY_KIND`, `.WHATWG_HOST_FORM`,
   `.RFC_HOST_FORM`, …) and their pure classifiers; the Stage-B eligibility
   matrix (`.stage_b_eligibility()`); the RFC 3986 generic-URI grammar gate
   (`.RFC3986_*` regex constants, `.rfc3986_generic_uri_ok()`,
   `.rfc3986_uniform_gate_ok()`); the posture host/opaque parsers
   (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); and the
-  general-acceptance router (`.general_parse_vec()`). Why the vocabulary is
+  general-acceptance router (`.general_parse_vec()`); and the recorded parse
+  state (`.pack_parse_state()`, `.unpack_parse_state()`). Why the vocabulary is
   richer than one `opaque` flag: ADR 0012 D2 shows a single boolean cannot
   round-trip `foo:bar` / `foo:/bar` / `foo:///bar` / `foo://[::1]/bar`, so
   `authority_delimiter_present`, `authority_payload_kind` and `host_kind` are
@@ -329,9 +330,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   admission routes them through `.rfc3986_uri_reference_ok()` and splits
   the path, query and fragment without inventing an authority. The separate
   `scheme_relative_handling` policy still governs `//host`.
+  One field, `parse_state`, records what the parser that owned the row knew
+  and the other columns cannot say: the route, empty against absent query and
+  fragment, the path and host kinds, whether a `//` introduces the authority,
+  and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
+  `.unpack_parse_state()` is its only reader; it is `NA` for a null row.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
   host encoding, www/subdomain policy, path normalization/encoding, query
-  filtering, port rendering, and the final `clean_url` assembly. Stage B is
+  filtering, port rendering, and the final `clean_url` assembly. It never
+  parses: the kinds it dispatches on come from `parse_state`. Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.

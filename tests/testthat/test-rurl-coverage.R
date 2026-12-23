@@ -217,7 +217,8 @@ test_that("safe_parse_url handles an empty host from the parse engine", {
 
   assign(".parse_web_url_one", function(url, ...) {
     if (identical(url, "http://empty-host")) {
-      return(list(scheme = "http", host = "", path = ""))
+      return(list(scheme = "http", host = "", path = "",
+                  query_kind = "absent", fragment_kind = "absent"))
     }
     orig(url, ...)
   }, envir = ns)
