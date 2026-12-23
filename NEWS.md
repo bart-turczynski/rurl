@@ -115,7 +115,7 @@
 - `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
 - `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).
 - Parsing URLs with schemes such as `mailto:` or `ssh:` again in one session is faster: rurl no longer repeats their parse when the cached result is used (#32).
-- `serialize_url()`, `format_url()` and `get_url_key()` are faster on URLs already parsed in the session: they now read the parse cache, and add their own URLs to it (#33).
+- `serialize_url()`, `format_url()` and `get_url_key()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#33).
 
 ### Deprecated
 
