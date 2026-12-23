@@ -1,6 +1,6 @@
 # Executable URL behavior and a faster R parser
 
-Graduated from the portable URL specification and delivery drafts in `_scratch/` on 2026-12-14 under ADR 0008. The maintainer approved staged planning and, on 2026-12-22, released both first deliverables. The candidates below remain unapproved.
+Graduated from the portable URL specification and delivery drafts in `_scratch/` on 2026-12-14 under ADR 0008. The maintainer approved staged planning and, on 2026-12-22, released both first deliverables. Except where a candidate says otherwise, the candidates below remain unapproved.
 
 | Outcome | Epic | First deliverable |
 |---|---|---|
@@ -94,7 +94,7 @@ Before closing the pilot, record the results below, revise the candidate boundar
 
 Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.md): 21 presence cases and 7 encoded-dot cases when recorded, 23 and 8 since the maintainer's review, their schemas, a Python verifier and one generated page per family. The R adapter is `tests/testthat/helper-spec-adapter.R` and the gate is `tools/spec-gate.R`.
 
-**Recommendation: revise, then expand one family at a time.** This was an agent's recommendation. The maintainer accepted it on 2026-12-23, reviewed the expectations the same day, and approved one further family: encoded slashes, the rest of A2 (issue #36). Every other candidate below stays on hold: none is approved, filed or started.
+**Recommendation: revise, then expand one family at a time.** This was an agent's recommendation. The maintainer accepted it on 2026-12-23, reviewed the expectations the same day, and approved one further family: encoded slashes, the rest of A2 (issue #36). The other candidates for this suite, A3 to A7, stay on hold: none is approved, filed or started. The B candidates are tracked in their own issues.
 
 ### Against the criteria above
 
@@ -130,7 +130,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 - Interventions by a person during the build: none. The agent reworked the page layout and the renderer, as above.
 - One review round of the finished branch, before any merge, found one major, seven minor and two smaller faults. The major one: the R verifier passed an observed `[]` or `{}` against any expectation. Others: the R verifier was laxer than the Python one it claimed to match, most checks had no test that failed without them, and one encoded-dot rule covered single-dot segments without citing their clause or testing one. No expected value was wrong. The fixes added one case and `spec/faults.json`. A second round, over those fixes only, found three more minor gaps between the verifiers' claims and what they refused. A format written by one agent needed a second reader.
 - The maintainer's review took about 30 minutes, from 11:43 to 12:12 on 2026-12-23, the agent's checking and writing between rounds included. An agent checked each case against the pinned clause text first, then presented the rules in six rounds in plain language. All 28 expectations and 4 reparse expectations were accepted unchanged.
-- That review found gaps around the answers. No RFC 3986 case expected an absent query or an unadorned recomposition, so an implementation that invented an empty component would have passed; a third new case covers normalization inside a segment. Two encoded-dot rules stated WHATWG behavior as if it were general. Some clauses were not cited, and `success` could be read as "a usable URL", as with `https://?#`.
+- That review found gaps around the answers. No `rfc3986.syntax` case expected an absent query, and no `rfc3986.source` case a recomposition without delimiters, so an implementation that invented an empty query would have passed both. Those two cases were added, with a third on normalization inside a segment, and the maintainer accepted all three and the added reparse expectation. Two encoded-dot rules stated WHATWG behavior as if it were general. Some clauses were not cited, and `success` could be read as "a usable URL", as with `https://?#`.
 
 ### Assumptions that remain
 
@@ -152,6 +152,8 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 These are design options and provisional prerequisites, not active instructions or filed tickets. A1 refers to the presence pilot and B1 to the benchmark baseline. Recheck paths and assumptions on main before turning a candidate into an issue. The local keys below express relationships only.
 
 ### A2 · Encoded dots and reserved slashes have contrasting examples
+
+Status: the encoded-dot half exists. The encoded-slash half is approved and filed as issue #36, whose narrower scope replaces the one below.
 
 Why — distinguish traversal from data and separate parsing from normalization. Own path family rules, examples, witnesses and local tests only. No path-column fix. Verify literal and encoded dots, mixed case, reserved slash and opaque exclusions across applicable profiles. Show a wrong decode order fails. Depends on A1. Coordinate RURL-gapugljr.
 

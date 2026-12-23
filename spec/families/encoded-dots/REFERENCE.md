@@ -50,7 +50,7 @@ Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.o
 
 ## `dots.encoded-data`
 
-To the WHATWG parser, encoded dots that are only part of a segment are data, and stay encoded in the path. RFC 3986 normalization decodes them too, but the segment is still not a dot segment and is kept.
+To the WHATWG parser, encoded dots that are only part of a segment are data, and stay encoded in the path. RFC 3986 normalization does decode them, but the segment is still not a dot segment and is kept.
 
 Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
 
