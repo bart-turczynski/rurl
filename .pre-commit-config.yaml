@@ -1,6 +1,5 @@
-# The hygiene hooks, at commit and at push, and the archival-mirror refresh
-# after a merge. Install with `pre-commit install` (all three hook types, from
-# default_install_hook_types below), then `.fleet-ci/pre-push --install`,
+# The hygiene hooks, at commit and at push. Install with `pre-commit install`
+# (both hook types, from default_install_hook_types below), then `.fleet-ci/pre-push --install`,
 # which replaces pre-commit's pre-push hook with fleet-ci's: that hook runs
 # the fleet-ci local gate (.fleet-ci/gate, settings in .fleet-ci.yml) on each
 # pushed ref, then this file's pre-push stage. The gate itself (the manifest
@@ -13,10 +12,9 @@
 # hooks/pre-push.legacy (pre-commit's migration mode), which still runs the
 # gate first. `pre-commit install -f` (every type, from
 # default_install_hook_types) and `pre-commit install -f --hook-type pre-push`
-# delete it and drop the gate; `-f --hook-type pre-commit` and
-# `-f --hook-type post-merge` leave it alone. Re-run
-# `.fleet-ci/pre-push --install` after either of the two.
-default_install_hook_types: [pre-commit, pre-push, post-merge]
+# delete it and drop the gate; `-f --hook-type pre-commit` leaves it alone.
+# Re-run `.fleet-ci/pre-push --install` after either of the first two.
+default_install_hook_types: [pre-commit, pre-push]
 #
 # air (the R formatter) is intentionally NOT wired up here: this package has not
 # adopted air (no air.toml), so enabling it would reformat the whole source tree
@@ -205,35 +203,3 @@ repos:
         pass_filenames: false
         files: ^scripts/bestpractices-url\.py$
         stages: [pre-push]
-
-      # Keeps the local archival mirror from going stale in silence
-      # (RURL-eqgqbeti). The `backup` remote was wired once by RURL-ivsyshdj
-      # and pushed once; six weeks later it was six commits behind and nothing
-      # anywhere said so, on a repository whose only other gate is the hook
-      # above (GitLab CI paused, GitHub account suspended).
-      #
-      # post-merge, because history arrives here exactly one way: merges happen
-      # on the forge and reach this machine through `git pull`/`git merge`.
-      # post-commit would fire on local commits that are not yet worth
-      # archiving. Read tools/mirror-refresh.sh's header for the full rationale
-      # and -- more importantly -- for what this does NOT guarantee: it is
-      # installed per clone like every other hook here, it does not fire for
-      # `git pull --rebase`, and git ignores a post-merge hook's exit status,
-      # so a failure is loud but not blocking. The non-optional half is
-      # tools/mirror-freshness.sh, which exits non-zero on drift.
-      #
-      # The script pushes with a plain `git push`: fleet-ci's gate skips a
-      # push to a local mirror (a path URL, as backup's is), so it never sees
-      # what an archival push carries (branches from before the fleet-ci
-      # migration, a push to main adding more than one merge). Under
-      # pre-commit's migration mode this file's pre-push stage still runs for
-      # it. Nothing is ever force-pushed or pruned -- the mirror holds refs
-      # found nowhere else (design/backup-mirror.md).
-      - id: mirror-refresh
-        name: refresh the local archival mirror
-        entry: tools/mirror-refresh.sh
-        language: system
-        pass_filenames: false
-        always_run: true
-        stages: [post-merge]
-        verbose: true
