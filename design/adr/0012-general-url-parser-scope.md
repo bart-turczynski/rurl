@@ -1106,3 +1106,12 @@ The SEO profile inherits it. The browser profile still selects `"infer"`.
 The RFC syntax profile and direct RFC general calls both admit relative
 references without adding a scheme (RFC 3986 §4.2). See the 4.0 inference
 amendment to ADR 0010 for precedence and RUL-038 for the host:port case.
+
+## Amendment (2026-12-23): web acceptance applies each scheme's host rule (#37)
+
+Under `url_standard = "rfc3986"`, explicit `"web"` acceptance now judges a URL
+without a host by its scheme's own standard, whatever its path looks like.
+RUL-039 records the rule and its clauses. This supersedes two statements about
+the web route: that `http:example.com` parses `ok` with no `clean_url` (the
+second hostless precedent above), and that an allowlisted scheme also needs
+`://` to be admitted. `"general"` acceptance and `whatwg` are unchanged.

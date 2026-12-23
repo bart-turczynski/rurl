@@ -155,12 +155,17 @@ test_that("a row that did not parse has no state, on any route", {
   expect_true(all(vapply(state[facts], function(x) all(is.na(x[1:6])), NA)))
 })
 
-test_that("the path-rootless slice reports its own presence", {
-  # Only the web policy leaves this route a row: `ws:` with no `//`.
-  got <- ps_seen(c("ws:h.com/a?", "ws:h.com#", "wss:h.com?q#"),
-                 url_standard = "rfc3986", scheme_acceptance = "web")
+test_that("a rootless ws: path has a state only where its scheme is admitted", {
+  # Web acceptance refuses `ws:` whatever its path looks like (ADR 0012 D3,
+  # #37), so there is no parse to record.
+  urls <- c("ws:h.com/a?", "ws:h.com#", "wss:h.com?q#")
+  web <- ps_seen(urls, url_standard = "rfc3986", scheme_acceptance = "web")
+  expect_true(all(is.na(web$rfc_path_form)))
+  expect_false(any(web$general_routed))
+  got <- ps_seen(urls, url_standard = "rfc3986")
   expect_identical(got$rfc_path_form, rep("rootless", 3L))
-  expect_false(any(got$general_routed | got$authority_delimiter_present))
+  expect_true(all(got$general_routed))
+  expect_false(any(got$authority_delimiter_present))
   expect_identical(got$query_kind, c("empty", "absent", "present"))
   expect_identical(got$fragment_kind, c("absent", "empty", "empty"))
 })

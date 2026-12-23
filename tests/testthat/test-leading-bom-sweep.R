@@ -93,43 +93,25 @@ test_that("the U+200B twins already keep the code point in every arm", {
 })
 
 test_that("negative controls: paths with no mark, or a mark not first", {
-  # Under rfc3986 a hostless `file:/` row has no clean_url (NA), so the
-  # dials' output is not observable there.
-  no_clean <- function(an, value) {
-    if (identical(an, "rfc3986")) NA_character_ else value
-  }
+  # Web acceptance takes a `file:/` row under both standards (RFC 8089 section
+  # 2, `local-path`; #37), so each arm shows the dials' output.
   for (an in names(arms)) {
     arm <- arms[[an]]
     expect_identical(
       arm_path("file:/index.html", arm, index_page_handling = "strip"),
-      no_clean(an, "/"), label = an
+      "/", label = an
     )
     expect_identical(
       arm_path("file:/a/index.html", arm, index_page_handling = "strip"),
-      no_clean(an, "/a"), label = an
+      "/a", label = an
     )
     expect_identical(
       arm_path("file:/a", arm, path_encoding = "encode"), "/a", label = an
     )
     expect_identical(
       arm_path("file:/a/", arm, trailing_slash_handling = "strip"),
-      no_clean(an, "/a"), label = an
+      "/a", label = an
     )
-    if (identical(an, "rfc3986")) {
-      # clean_url is NA there whatever the dials do, so the record carries
-      # the check: each dialled row keeps its undialled path column.
-      controls <- list(
-        list("file:/index.html", list(index_page_handling = "strip")),
-        list("file:/a/index.html", list(index_page_handling = "strip")),
-        list("file:/a/", list(trailing_slash_handling = "strip"))
-      )
-      for (ctl in controls) {
-        expect_identical(
-          do.call(arm_parse, c(list(ctl[[1]], arm), ctl[[2]]))$path,
-          arm_parse(ctl[[1]], arm)$path, label = ctl[[1]]
-        )
-      }
-    }
     expect_identical(
       arm_path("file:/\ufeff/a/index.html", arm,
                index_page_handling = "strip"),
