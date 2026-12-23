@@ -389,9 +389,13 @@
     src_port <- lex$port
     digits <- !is.na(src_port) &
       grepl("^[0-9]+$", src_port, perl = TRUE, useBytes = TRUE)
+    # Converted only where the slice is all digits: under a UTF-8 LC_CTYPE,
+    # `as.numeric()` throws on an undecodable byte, which `suppressWarnings()`
+    # does not catch.
+    spelled <- rep(NA_real_, n)
+    spelled[digits] <- as.numeric(src_port[digits])
     take_port <- (is.na(port) & !is.na(src_port) & !nzchar(src_port)) |
-      (!is.na(port) & digits &
-        suppressWarnings(as.numeric(src_port)) == as.numeric(port))
+      (!is.na(port) & digits & spelled == as.numeric(port))
     take_port <- !is.na(take_port) & take_port
     source_port[take_port] <- src_port[take_port]
   }

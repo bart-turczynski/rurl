@@ -61,3 +61,45 @@ test_that("the parsed port column stays an integer under rfc3986", {
   )
   expect_identical(p$port, c(80L, NA_integer_, 80L))
 })
+
+# A port holding an undecodable byte is a row that does not parse. Under a UTF-8
+# LC_CTYPE, the port comparison threw out of the whole call instead (#34).
+test_that("an undecodable port byte loses its own row only", {
+  utf8 <- hi_utf8_locale()
+  skip_if(is.na(utf8), "no UTF-8 LC_CTYPE is available")
+  bad <- c("https://ex.com:80\xe9/a", "foo://[::1]:\xe9/a")
+  Encoding(bad) <- "UTF-8"
+  x <- c("http://h:080/a", bad, "http://h/b")
+  # The key's payload, then why each row has one or not.
+  key_of <- function(u) {
+    k <- get_url_key(u, url_key_policy("rfc3986"))
+    c(as.vector(unclass(k)), attr(k, "keyability"))
+  }
+  good <- key_of(x[c(1L, 4L)])
+  expect_false(anyNA(good))
+  surfaces <- list(
+    source = list(
+      f = function() serialize_url(x, "rfc3986", "source"),
+      want = c("http://h:080/a", NA, NA, "http://h/b")
+    ),
+    normalized = list(
+      f = function() serialize_url(x, "rfc3986", "normalized"),
+      want = c("http://h/a", NA, NA, "http://h/b")
+    ),
+    key = list(
+      f = function() key_of(x),
+      want = c(
+        good[1L], NA, NA, good[2L],
+        "ok", "invalid-parse", "invalid-parse", "ok"
+      )
+    )
+  )
+  for (loc in c(utf8, "C")) {
+    for (nm in names(surfaces)) {
+      expect_identical(
+        hi_in_ctype(loc, surfaces[[nm]]$f()), surfaces[[nm]]$want,
+        label = paste(nm, loc)
+      )
+    }
+  }
+})
