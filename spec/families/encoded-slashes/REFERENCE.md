@@ -9,13 +9,13 @@ Each row is a case that an implementation can run; none of it was read from an i
 
 Not covered:
 
-- Encoded dots, and literal dot segments.
+- Encoded dots, and literal dot segments other than one ".." after an encoded slash.
 - Encoded slashes in a host, a query or a fragment.
 - Backslashes, literal or encoded.
 - RFC 3986 profiles under a scheme other than https. The foo: inputs run only under the WHATWG profile.
-- How many segments a parser recorded. The path is observed as one string, so a parser that splits at %2F and writes the triplet back is not caught.
+- How many segments the RFC 3986 syntax profile recorded. Its path is observed as one string, and it removes no dot segment that would show the split.
 
-Evidence: normative derivation, revision 1, 2026-12-23, by agent, from the clause text at the pinned revisions; no person has reviewed these expectations yet.
+Evidence: normative derivation, revision 2, 2026-12-23, by agent, from the clause text at the pinned revisions; reviewed by Bart Turczynski (maintainer).
 
 Run one case, from the suite's root:
 
@@ -38,16 +38,18 @@ Sources:
 
 ## `slashes.encoded-data`
 
-To the WHATWG parser %2F in a path is data: it does not end a segment and is never decoded to a slash. The RFC 3986 syntax reads it as part of a segment too, and RFC 3986 normalization leaves it encoded, because the slash is a reserved character.
+To the WHATWG parser %2F in a path is data: it does not end a segment and is never decoded to a slash. The RFC 3986 syntax reads it as part of a segment too, and RFC 3986 normalization leaves it encoded, because the slash is a reserved character. When WHATWG parsing or RFC 3986 normalization resolves a ".." after such a segment, it removes the whole segment.
 
-Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.2); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2)
+Clauses: [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard pop-a-urls-path](https://url.spec.whatwg.org/#pop-a-urls-path); [WHATWG URL Standard path-percent-encode-set](https://url.spec.whatwg.org/#path-percent-encode-set); [WHATWG URL Standard url-path-serializer](https://url.spec.whatwg.org/#url-path-serializer); [RFC 3986 section-2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.2); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.4); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-5.2.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.2.4); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
-| `"https://example.com/a%2Fb/c"` | `whatwg.parse` | path `"/a%2Fb/c"` | Only the literal slash ends a segment. The percent sign is not in the path percent-encode set, so the three characters of the triplet are copied. | `slashes.whatwg.special.upper` |
+| `"https://example.com/a%2Fb/c"` | `whatwg.parse` | path `"/a%2Fb/c"` | In this URL only the literal slashes separate segments. The percent sign is not in the path percent-encode set, so the three characters of the triplet are copied. | `slashes.whatwg.special.upper` |
 | `"foo://h/a%2Fb/c"` | `whatwg.parse` | path `"/a%2Fb/c"` | The path state treats the triplet the same way when the scheme is not special. | `slashes.whatwg.general.upper` |
+| `"https://example.com/x/a%2Fb/../c"` | `whatwg.parse` | path `"/x/c"` | The segment before the double-dot segment is the whole of a%2Fb, so shortening the path removes all of it. A parser that splits at the triplet removes only the b. | `slashes.whatwg.special.double-dot` |
 | `"https://example.com/a%2Fb/c"` | `rfc3986.syntax` | path `"/a%2Fb/c"` | The grammar reads the triplet as one pchar of the first segment. Splitting a URI does not decode it. | `slashes.rfc3986.syntax.upper` |
 | `"https://example.com/a%2Fb/c"` | `rfc3986.normalized` | serialized `"https://example.com/a%2Fb/c"` | Only a triplet for an unreserved character is decoded. The slash is reserved, and decoding it would give a URI that is not equivalent. | `slashes.rfc3986.normalized.upper` |
+| `"https://example.com/x/a%2Fb/../c"` | `rfc3986.normalized` | serialized `"https://example.com/x/c"` | Removing dot segments takes away the last segment, up to the literal slash before it. The triplet stays encoded, so that segment is the whole of a%2Fb. | `slashes.rfc3986.normalized.double-dot` |
 
 ## `slashes.hex-case`
 
