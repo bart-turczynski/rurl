@@ -299,7 +299,10 @@
 #'   \itemize{
 #'     \item{"web": Admit only `http`, `https`, `ftp`, `ftps` and `file`.
 #'     Other schemes give `parse_status = "error"`. The `seo` profile
-#'     selects this policy.}
+#'     selects this policy. Under RFC 3986 it also refuses an `http`,
+#'     `https`, `ftp` or `ftps` URL without a host (`http:example.com/a`,
+#'     `http:///p`), and a `file` URL that has neither `//` nor an absolute
+#'     path (`file:p`); `file:/etc/hosts` is accepted.}
 #'     \item{"general": (Default) Admit any syntactically valid scheme token.
 #'     `url_standard` decides how to parse the URL. WHATWG opaque hosts
 #'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
@@ -3162,6 +3165,23 @@ safe_parse_urls <- function(url,
     )
   }
 
+  # Under web acceptance the builder below also renders the `rfc3986` `file:`
+  # rows that have no authority (`file:/p`); the general serializer renders
+  # them otherwise. The host is NA only without `//`: `file:///p` has the
+  # empty one (RFC 3986 section 3.2.2). RFC 8089 section 2 admits the shape
+  # with an absolute path only (#37).
+  rfc_file_bare <- !general_acceptance & web_ok &
+    identical(opts$url_standard, "rfc3986") & !is.na(a$raw_scheme) &
+    .ascii_tolower(a$raw_scheme) == "file" & is.na(a$final_host)
+  has_local_path <- rfc_file_bare & !is.na(a$raw_path) &
+    startsWith(a$raw_path, "/")
+  # RFC 3986 section 3.3: without an authority the path cannot start with
+  # "//". Dot removal can leave one (`file:/..//p`), so the source path stays,
+  # as in the general serializer's branch below.
+  names_a_host <- has_local_path & !is.na(clean_cased$path) &
+    startsWith(clean_cased$path, "//")
+  clean_cased$path[names_a_host] <- a$raw_path[names_a_host]
+
   # Phase 11: clean URL reconstruction (with the filtered query appended).
   clean_url <- .build_clean_url_vec(
     clean_cased$scheme, clean_cased$host, clean_cased$path,
@@ -3171,7 +3191,8 @@ safe_parse_urls <- function(url,
     # RUL-016: `strip_default` keys the default-port table off the parsed
     # scheme, not the cased/upgraded one the string is rendered with.
     port_scheme = a$raw_scheme,
-    strip_root = index_slash_eligible
+    strip_root = index_slash_eligible,
+    no_authority = has_local_path
   )
   # Stage A maps empty and absent queries to NA. A skipped query transform on
   # the web route keeps the empty delimiter the parser recorded.
@@ -3333,7 +3354,8 @@ safe_parse_urls <- function(url,
     # which made `.derive_parse_status_vec()` not actually the locus that
     # decided the status. It is an L2 policy note, so it is an input to the
     # layers and reaches the status only through pi (RURL-pnprjiis).
-    scheme_less_userinfo = a$scheme_less_userinfo
+    scheme_less_userinfo = a$scheme_less_userinfo,
+    file_without_path = rfc_file_bare & !has_local_path
   )
   parse_status <- .project_parse_status_vec(verdicts)
 

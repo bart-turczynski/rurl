@@ -43,7 +43,10 @@ scheme-\emph{less} input, and from \code{url_standard}, which governs interpreta
 \itemize{
 \item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
 Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy.}
+selects this policy. Under RFC 3986 it also refuses an \code{http},
+\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
+\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
+path (\code{file:p}); \verb{file:/etc/hosts} is accepted.}
 \item{"general": (Default) Admit any syntactically valid scheme token.
 \code{url_standard} decides how to parse the URL. WHATWG opaque hosts
 receive no www-stripping, domain/TLD derivation or IDNA conversion.

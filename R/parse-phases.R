@@ -1581,8 +1581,6 @@
   looks_like_protocol <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*:")
   looks_like_protocol[is.na(looks_like_protocol)] <- FALSE
   rfc_rootless <- .rfc3986_path_rootless_vec(url, url_standard)
-  original_has_allowed_scheme <-
-    original_has_allowed_scheme | rfc_rootless$is_path_rootless
 
   has_scheme_slashes <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")
   has_scheme_slashes[is.na(has_scheme_slashes)] <- FALSE
@@ -1633,8 +1631,7 @@
       looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
     } else {
       # Without inference, file:1234 and tel:1234 both have a scheme
-      # (RFC 3986 section 3.1). Check the token on these ambiguous rows
-      # without relaxing web admission for other hostless file: paths.
+      # (RFC 3986 section 3.1). Check the token on these ambiguous rows.
       at <- which(maybe_host_port & lhp)
       token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
       original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
@@ -1644,6 +1641,16 @@
         rejected[at[token == "ftps"]] <- TRUE
       }
     }
+  }
+
+  # `allowed_prefixes` asks for "://", which an RFC 3986 URL need not have:
+  # `file:/etc/hosts` and `http:x/a` carry a scheme on the web allowlist
+  # (sections 3 and 3.1). Whether such a row may go without an authority is
+  # judged in `.derive_verdict_layers_vec()`, not here (#37). This runs after
+  # the host:port check, whose rows it must not change.
+  if (identical(url_standard, "rfc3986")) {
+    original_has_allowed_scheme <- original_has_allowed_scheme |
+      .ascii_tolower(.scheme_prefix(url)) %in% .SUPPORTED_SCHEMES
   }
 
   # ADR 0012 D3 (Option B): the unsupported-scheme reject is armed on the
@@ -3385,13 +3392,17 @@
 # table `strip_default` consults (RUL-016): the PARSED scheme, which differs
 # from `scheme_output` once `protocol_handling` has rewritten it. It defaults
 # to `scheme_output` so the scalar wrapper and the phase unit tests, which
-# never upgrade the scheme, are byte-identical.
+# never upgrade the scheme, are byte-identical. `no_authority` marks a `file:`
+# row written without `//` under `rfc3986` (`file:/p`): it is rendered without
+# one too, and its root "/" is never stripped, because the path must stay
+# absolute (RFC 8089 section 2, `local-path`).
 .build_clean_url_vec <- function(scheme_output, host_output, path_output,
                                  trailing_slash_handling, query = NULL,
                                  port = NULL, port_handling = "exclude",
                                  url_standard = "whatwg",
                                  port_scheme = scheme_output,
-                                 strip_root = TRUE) {
+                                 strip_root = TRUE,
+                                 no_authority = FALSE) {
   n <- length(host_output)
   clean_url <- rep(NA_character_, n)
   has_host <- !is.na(host_output) & host_output != ""
@@ -3402,7 +3413,10 @@
     return(clean_url)
   }
 
-  scheme_part <- ifelse(!is.na(scheme_output), paste0(scheme_output, "://"), "")
+  scheme_part <- ifelse(
+    !is.na(scheme_output),
+    paste0(scheme_output, ifelse(no_authority, ":", "://")), ""
+  )
   port_part <- .build_port_part_vec(
     port_scheme, port, port_handling, url_standard
   )
@@ -3415,11 +3429,13 @@
   # and a dots-only host with a non-empty path ("http://./x/") still strips.
   dots_only_host <- has_host & grepl("^\\.+$", host_output)
   if (trailing_slash_handling == "strip") {
-    path_part[strip_root & path_part == "/" & !dots_only_host] <- ""
+    path_part[strip_root & path_part == "/" & !dots_only_host &
+                !no_authority] <- ""
   }
   host_part <- ifelse(has_host, host_output, "")
 
-  # A hostless row renders as `scheme://` + path, so a non-empty path that does
+  # A hostless row renders as `scheme://` + path (`scheme:` + an absolute path
+  # where `no_authority` is set), so a non-empty path that does
   # not begin with "/" lands in the AUTHORITY position and fabricates a host:
   # "file:C:/W" measured as clean_url "file://C:/W" (authority "C:" -- an SMB
   # fetch on Windows), "file:etc/passwd" as "file://etc/passwd", "file:." as
