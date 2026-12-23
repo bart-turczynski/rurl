@@ -117,7 +117,7 @@
 - `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).
 - Parsing URLs with schemes such as `mailto:` or `ssh:` again in one session is faster: rurl no longer repeats their parse when the cached result is used (#32).
 - `serialize_url()`, `format_url()` and `get_url_key()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#33).
-- Under a UTF-8 locale, one URL with an undecodable byte in its port gives `NA` instead of aborting `rfc3986` `serialize_url()` or `get_url_key()` (#34).
+- Under a UTF-8 locale, one URL with an invalid byte in its port gives `NA` instead of aborting `rfc3986` `serialize_url()` or `get_url_key()` (#34).
 
 ### Deprecated
 
