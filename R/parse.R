@@ -1944,8 +1944,52 @@ safe_parse_urls <- function(url,
 # via match()); each value is either an unnamed Stage A field list
 # (.spu_stage_a_fields order) or NULL for a null row, so NULL-caching semantics
 # hold and hit reconstruction is a builtin `[[` gather. NA and the empty
-# reference never enter the cache.
+# reference never enter the cache. `._stage_a_rows_cached()` owns that half, and
+# the serializer record (`.fsss_record_vec()`) reads the same rows through it.
 ._parse_urls_cached <- function(parse_input, opts) {
+  rows <- ._stage_a_rows_cached(parse_input, opts)
+  uniq <- rows$uniq
+  null_uniq <- rows$columns$null_row
+
+  # Stage B: derive the 14 presented columns from the unique Stage A rows plus
+  # the presentation options. Runs on every call (never cached); web_ok is the
+  # complement of the null rows.
+  cols_uniq <- ._parse_stage_b_vec(rows$columns, uniq, !null_uniq, opts)
+  # The layered verdicts ride out of Stage B on an attribute (never a column --
+  # ADR 0006). They are deliberately NOT reset for null rows below: a null row's
+  # verdicts are already the correct ones (L1 `fail`, or L2 `rejected-scheme`
+  # for a row the web admission gate demoted), and that pair is exactly what
+  # `get_parse_verdicts()` exists to tell apart.
+  verdicts_uniq <- attr(cols_uniq, "verdicts")
+
+  # Null rows collapse to the all-default "error" row (original_url is left as
+  # the unique input and restored per row by the caller). This matches the tail
+  # of the previous single-stage engine.
+  if (any(null_uniq)) {
+    for (f in .spu_result_fields) {
+      if (f$name == "original_url") {
+        next
+      }
+      cols_uniq[[f$name]][null_uniq] <- f$default
+    }
+  }
+
+  # Expand the unique rows back to every input position.
+  pos <- rows$pos
+  field_names <- vapply(.spu_result_fields, function(f) f$name, character(1))
+  cols <- lapply(cols_uniq, function(col) col[pos])
+  names(cols) <- field_names
+  attr(cols, "null_row") <- null_uniq[pos]
+  attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
+  cols
+}
+
+# The Stage A rows of the distinct prepared inputs, from the cache where it has
+# them and computed (then stored) where it does not. Returns `uniq` (those
+# inputs), `columns` (the `.spu_stage_a_fields` columns, one element per element
+# of `uniq`) and `pos` (each input row's place in `uniq`). `parse_input` must
+# carry no attributes: `unique()` reads a matrix by row.
+._stage_a_rows_cached <- function(parse_input, opts) {
   a_fields <- vapply(.spu_stage_a_fields, function(f) f$name, character(1))
   n_a_fields <- length(.spu_stage_a_fields)
   # BEFORE unique(): neutralizing here rather than on `uniq` is what keeps the
@@ -1973,7 +2017,6 @@ safe_parse_urls <- function(url,
   # Unique-level Stage A columns, initialized to the null-row defaults.
   a_uniq <- lapply(.spu_stage_a_fields, function(f) rep(f$default, m))
   names(a_uniq) <- a_fields
-  null_uniq <- rep(TRUE, m)
 
   # Fill cache hits. A hit value is an unnamed Stage A field list; null-ness is
   # carried by the `null_row` FIELD rather than by a NULL value, so a null row's
@@ -1984,7 +2027,6 @@ safe_parse_urls <- function(url,
   if (any(hit)) {
     hit_idx <- which(hit)
     is_null_hit <- vapply(cached[hit_idx], is.null, logical(1))
-    null_uniq[hit_idx] <- is_null_hit
     nn_idx <- hit_idx[!is_null_hit]
     if (length(nn_idx) > 0L) {
       nn_vals <- cached[nn_idx]
@@ -1993,7 +2035,6 @@ safe_parse_urls <- function(url,
           nn_vals, `[[`, .spu_stage_a_fields[[j]]$template, j
         )
       }
-      null_uniq[nn_idx] <- a_uniq$null_row[nn_idx]
     }
   }
 
@@ -2001,7 +2042,6 @@ safe_parse_urls <- function(url,
   need_idx <- which(!hit)
   if (length(need_idx) > 0L) {
     a_cols <- ._parse_stage_a_vec(uniq[need_idx], opts)
-    null_uniq[need_idx] <- attr(a_cols, "null_row")
     for (nm in a_fields) {
       a_uniq[[nm]][need_idx] <- a_cols[[nm]]
     }
@@ -2021,37 +2061,7 @@ safe_parse_urls <- function(url,
     }
   }
 
-  # Stage B: derive the 14 presented columns from the unique Stage A rows plus
-  # the presentation options. Runs on every call (never cached); web_ok is the
-  # complement of the null rows.
-  cols_uniq <- ._parse_stage_b_vec(a_uniq, uniq, !null_uniq, opts)
-  # The layered verdicts ride out of Stage B on an attribute (never a column --
-  # ADR 0006). They are deliberately NOT reset for null rows below: a null row's
-  # verdicts are already the correct ones (L1 `fail`, or L2 `rejected-scheme`
-  # for a row the web admission gate demoted), and that pair is exactly what
-  # `get_parse_verdicts()` exists to tell apart.
-  verdicts_uniq <- attr(cols_uniq, "verdicts")
-
-  # Null rows collapse to the all-default "error" row (original_url is left as
-  # the unique input and restored per row by the caller). This matches the tail
-  # of the previous single-stage engine.
-  if (any(null_uniq)) {
-    for (f in .spu_result_fields) {
-      if (f$name == "original_url") {
-        next
-      }
-      cols_uniq[[f$name]][null_uniq] <- f$default
-    }
-  }
-
-  # Expand the unique rows back to every input position.
-  pos <- match(parse_input, uniq)
-  field_names <- vapply(.spu_result_fields, function(f) f$name, character(1))
-  cols <- lapply(cols_uniq, function(col) col[pos])
-  names(cols) <- field_names
-  attr(cols, "null_row") <- null_uniq[pos]
-  attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
-  cols
+  list(uniq = uniq, columns = a_uniq, pos = match(parse_input, uniq))
 }
 
 # A column as a list of length-1 cells, for the cache to store. A `[[` per value

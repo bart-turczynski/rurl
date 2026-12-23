@@ -21,8 +21,9 @@
 #   * The record is built from the PARSE state, never from the 18-field public
 #     projection (S3-F2). `.blank_to_na()` collapses "" to NA on the way out of
 #     Stage A, which destroys the empty-vs-absent distinction a full-string
-#     serializer needs, so the three-valued presence facts are recovered
-#     lexically from the source instead (.fsss_source_lex below).
+#     serializer needs. The record reads Stage A's own cached rows, with the
+#     general parser's kinds from `parse_state`, and takes what only the source
+#     spells from the source (.fsss_source_lex below).
 
 # Parse posture per standard. Both are EXISTING public profiles, deliberately:
 # the FSSS serializes what the standard's own parser accepted, so the parse
@@ -124,7 +125,8 @@
   if (n == 0L) {
     return(list(
       query_kind = character(0), fragment_kind = character(0),
-      userinfo = character(0), host = character(0), port = character(0)
+      has_authority = logical(0), userinfo = character(0),
+      host = character(0), port = character(0)
     ))
   }
   u <- ifelse(is.na(url), "", as.character(url))
@@ -239,6 +241,11 @@
   list(
     query_kind = .presence_kind(query),
     fragment_kind = .presence_kind(fragment),
+    # Whether `scheme://` leads the source. Read after the backslash rewrite:
+    # WHATWG's special-authority-ignore-slashes state accepts a "\"-bearing run
+    # as the authority introducer, so `https:/\/\/\github.com/foo/bar` HAS an
+    # authority although it carries no literal "://".
+    has_authority = has_auth,
     userinfo = userinfo,
     host = host,
     port = port
@@ -283,24 +290,24 @@
     opts <- .fsss_parse_options(standard, engine)
   }
 
-  a <- ._parse_stage_a_vec(url, opts)
-  ok <- !attr(a, "null_row")
+  # The Stage A rows the parse surface caches, so a URL parsed under this
+  # posture before is not parsed again. Attributes go because the lookup
+  # deduplicates, and `unique()` reads a matrix by row.
+  input <- url
+  attributes(input) <- NULL
+  rows <- ._stage_a_rows_cached(input, opts)
+  a <- lapply(rows$columns, function(column) column[rows$pos])
+  ok <- !a$null_row
 
   lex <- .fsss_source_lex(url, opts$url_standard)
 
-  # The general-routed rows' true state kinds. Stage A already installed their
-  # COMPONENTS. It records the kinds too (`parse_state`), but they are not read
-  # here yet: the pure parser is re-run, on the string Stage A gave it:
-  # .general_route_input_vec(), the browser fixer, then the WHATWG strip
-  # (RURL-vmsmlflr), then the `http:` or `https:` prefix for a `//` row under
-  # rfc3986 with "keep", "http" or "https" (RURL-ozpxupgq, RURL-vubwgoxo).
-  # Reading only the strip here missed that prefix, so `///p` was never
-  # claimed as general-routed.
-  gen <- .general_parse_vec(
-    .general_route_input_vec(url, opts),
-    opts$url_standard, "general", opts$scheme_policy
-  )
-  gp <- gen$general_parsed & ok
+  # The general-routed rows' true state kinds, as the general parser recorded
+  # them (`parse_state`, #32). The other rows keep the readings below, because
+  # the key frames them and the recorded ones differ. A row records the path
+  # model of its own standard only, and the key frames both. For `file:\p`
+  # under `whatwg` the parser records no authority, and the key frames one.
+  state <- .unpack_parse_state(a$parse_state, a$raw_port)
+  gp <- state$general_routed
 
   scheme_lc <- .ascii_tolower(a$final_scheme)
   is_special <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
@@ -309,34 +316,18 @@
   path_kind <- .whatwg_path_kind(is_special, a$raw_path)
   host_kind <- .host_kind(a$final_host)
   rfc_path_form <- .rfc_path_form(!is.na(a$final_host), a$raw_path)
-  # The authority test runs on the backslash-rewritten source for the same
-  # reason the lexer does: WHATWG's special-authority-ignore-slashes state
-  # accepts a "\"-bearing run as the authority introducer, so
-  # `https:/\/\/\github.com/foo/bar` HAS an authority (host `github.com`) even
-  # though it carries no literal "://". Testing the raw source dropped the host.
-  # The strip must run BEFORE the rewrite, in the parser's own order: the
-  # rewrite is anchored on the scheme, so a leading C0-or-space would make it a
-  # no-op and the host would still be dropped.
-  authority_delimiter_present <- .has_explicit_authority(
-    .rewrite_whatwg_backslashes_vec(
-      .strip_whatwg_control_chars_vec(
-        ifelse(is.na(url), "", as.character(url)), opts$url_standard
-      )$url,
-      opts$url_standard
-    )$url,
-    opts$url_standard
-  )
+  authority_delimiter_present <- lex$has_authority
   if (any(gp)) {
-    path_kind[gp] <- gen$path_kind[gp]
+    path_kind[gp] <- state$path_kind[gp]
     path_kind[gp & is.na(path_kind)] <- "list"
-    host_kind[gp] <- gen$host_kind[gp]
-    rfc_path_form[gp] <- gen$rfc_path_form[gp]
-    authority_delimiter_present[gp] <- gen$authority_delimiter_present[gp]
+    host_kind[gp] <- state$host_kind[gp]
+    rfc_path_form[gp] <- state$rfc_path_form[gp]
+    authority_delimiter_present[gp] <- state$authority_delimiter_present[gp]
   }
   # A `//` row's authority delimiter is the `//` that starts it (RFC 3986
-  # section 4.2, `"//" authority path-abempty`). `.has_explicit_authority()`
-  # looks for `scheme://`, which a scheme-less row never spells, so it
-  # reported every `//host` row as having no authority (RURL-ozpxupgq).
+  # section 4.2, `"//" authority path-abempty`). The lexer looks for
+  # `scheme://`, which a scheme-less row never spells, so without this every
+  # `//host` row would have no authority (RURL-ozpxupgq).
   scheme_relative <- a$is_scheme_relative
   authority_delimiter_present[scheme_relative] <- TRUE
 
@@ -450,7 +441,9 @@
     # NA for it. Surface (b) reads this to refuse the row (RURL-xjyrhqin), as
     # a relative reference has no absolute form to serialize; surface (e)
     # frames the row's scheme presence itself and does not read it.
-    scheme_relative = scheme_relative
+    scheme_relative = scheme_relative,
+    # Stage A's host:port flag, for the key's scheme-presence reading.
+    looks_like_host_port = a$looks_like_host_port
   )
 }
 
