@@ -14,6 +14,7 @@ Not covered:
 - Backslashes, literal or encoded.
 - RFC 3986 profiles under a scheme other than https. The foo: inputs run only under the WHATWG profile.
 - How many segments the RFC 3986 syntax profile recorded. Its path is observed as one string, and it removes no dot segment that would show the split.
+- A split at %2F, with the triplet written back, that happens only under a scheme that is not special or only at the lowercase %2f. The double-dot cases use https and %2F.
 
 Evidence: normative derivation, revision 2, 2026-12-23, by agent, from the clause text at the pinned revisions; reviewed by Bart Turczynski (maintainer).
 
