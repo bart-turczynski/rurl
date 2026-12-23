@@ -111,6 +111,7 @@
 - Under `url_standard = "whatwg"`, `port_handling = "keep"` shapes only `clean_url`; the `port` column stays `NA` for a default port, as `get_port()` reports (WHATWG URL, port state) (`RURL-eglhowqo`).
 - `serialize_url(standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).
 - Under `"rfc3986"`, a port above 2147483647 is a parse error on every scheme, reported as `port-out-of-integer-range`; the `port` column is an integer (RFC 3986 §3.2.3; RUL-036) (`RURL-halyfkxf`).
+- Under `"rfc3986"` with `scheme_acceptance = "web"`, a number in a hostless URL's path is no longer its `host`: `file:////127.1/a` has none, `http:////127.1/a` now fails (RFC 3986 §3.2) (#35).
 - URLs with `.` or `..` path segments, `%2e` included, parse and serialize faster, most of all when the path has very many segments (#30).
 - `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
 - `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).

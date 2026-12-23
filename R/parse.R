@@ -2652,17 +2652,15 @@ safe_parse_urls <- function(url,
   )
   model_host <- model$host
   is_ip_host <- model$is_ip
-  # The web host model must never touch a general-routed host (parsed by
-  # the posture opaque/RFC parser instead): restore its host + IP verdict
-  # and exempt it from the model's WHATWG-fatal reject.
-  general_acceptance <- identical(opts$scheme_acceptance, "general")
-  if (general_acceptance && any(general_route)) {
-    model_host[general_route] <- raw_host[general_route]
-    is_ip_host[general_route] <- is_ip_pre_model[general_route]
-    null_row <- null_row | (model$fatal & !general_route)
-  } else {
-    null_row <- null_row | model$fatal
-  }
+  # The web host model must never touch a general-routed host. It reads Phase
+  # 1's host token, and where the general parser found no host that token is
+  # part of the path: `http:////127.1/a` and `ftp:u@127.1/a` have none (RFC
+  # 3986 sections 3.2 and 3.3). Web acceptance routes such rows here too, so
+  # restore their host + IP verdict and exempt them from the model's
+  # WHATWG-fatal reject whatever `scheme_acceptance` is (#35).
+  model_host[general_route] <- raw_host[general_route]
+  is_ip_host[general_route] <- is_ip_pre_model[general_route]
+  null_row <- null_row | (model$fatal & !general_route)
 
   # PSL facts describe the parsed host. Even a leading www may be part
   # of the registered domain (www.com), so Phase 6 runs in Stage B only.
@@ -2680,7 +2678,7 @@ safe_parse_urls <- function(url,
   # `psl_host` masks ONLY the general-routed rows; `final_host` (the public host
   # column) keeps the opaque host verbatim. Empty mask under "web".
   psl_host <- model_host
-  if (general_acceptance && any(general_route)) {
+  if (identical(opts$scheme_acceptance, "general")) {
     psl_host[general_route] <- NA_character_
   }
   dt_ascii <- .derive_domain_tld_vec(
