@@ -3,26 +3,29 @@
   "title": "Encoded slashes in a path",
   "scope": "Whether %2F in a path is data or a separator, and what each profile does with the case of its hex digits.",
   "exclusions": [
-    "Encoded dots, and literal dot segments.",
+    "Encoded dots, and literal dot segments other than one \"..\" after an encoded slash.",
     "Encoded slashes in a host, a query or a fragment.",
     "Backslashes, literal or encoded.",
     "RFC 3986 profiles under a scheme other than https. The foo: inputs run only under the WHATWG profile.",
-    "How many segments a parser recorded. The path is observed as one string, so a parser that splits at %2F and writes the triplet back is not caught."
+    "How many segments the RFC 3986 syntax profile recorded. Its path is observed as one string, and it removes no dot segment that would show the split.",
+    "A split at %2F, with the triplet written back, that happens only under a scheme that is not special or only at the lowercase %2f. The double-dot cases use https and %2F."
   ],
   "evidence": {
-    "revision": 1,
+    "revision": 2,
     "basis": "normative derivation",
     "derived_on": "2026-12-23",
     "derived_by": "agent, from the clause text at the pinned revisions",
-    "reviewed_by": null
+    "reviewed_by": "Bart Turczynski (maintainer)"
   },
   "rules": [
     {
       "id": "slashes.encoded-data",
-      "obligation": "To the WHATWG parser %2F in a path is data: it does not end a segment and is never decoded to a slash. The RFC 3986 syntax reads it as part of a segment too, and RFC 3986 normalization leaves it encoded, because the slash is a reserved character.",
+      "obligation": "To the WHATWG parser %2F in a path is data: it does not end a segment and is never decoded to a slash. The RFC 3986 syntax reads it as part of a segment too, and RFC 3986 normalization leaves it encoded, because the slash is a reserved character. When WHATWG parsing or RFC 3986 normalization resolves a \"..\" after such a segment, it removes the whole segment.",
       "clauses": {
         "whatwg": [
           "path-state",
+          "double-dot-path-segment",
+          "pop-a-urls-path",
           "path-percent-encode-set",
           "url-path-serializer"
         ],
@@ -31,7 +34,9 @@
           "section-2.3",
           "section-2.4",
           "section-3.3",
-          "section-6.2.2.2"
+          "section-5.2.4",
+          "section-6.2.2.2",
+          "section-6.2.2.3"
         ]
       }
     },

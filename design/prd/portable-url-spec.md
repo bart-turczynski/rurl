@@ -94,7 +94,7 @@ Before closing the pilot, record the results below, revise the candidate boundar
 
 Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.md): 21 presence cases and 7 encoded-dot cases when recorded, 23 and 8 since the maintainer's review, their schemas, a Python verifier and one generated page per family. The R adapter is `tests/testthat/helper-spec-adapter.R` and the gate is `tools/spec-gate.R`.
 
-**Recommendation: revise, then expand one family at a time.** This was an agent's recommendation. The maintainer accepted it on 2026-12-23, reviewed the expectations the same day, and approved one further family: encoded slashes, the rest of A2 (issue #36). The other candidates for this suite, A3 to A7, stay on hold: none is approved, filed or started. The B candidates are tracked in their own issues.
+**Recommendation: revise, then expand one family at a time.** This was an agent's recommendation. The maintainer accepted it on 2026-12-23, reviewed the expectations the same day, and approved one further family: encoded slashes, the rest of A2 (issue #36). After reviewing that family too, on the same day, the maintainer chose to stop there. The other candidates for this suite, A3 to A7, stay on hold: none is approved, filed or started. The B candidates are tracked in their own issues.
 
 ### Against the criteria above
 
@@ -104,7 +104,7 @@ Recorded 2026-12-22 for issue #18. The pilot is in [`spec/`](../../spec/README.m
 | A separate non-R tool validates the interchange | Met | `spec/runner/verify.py`, standard library only, also a host gate in `.fleet-ci.yml` |
 | A small contrasting family, with schema changes recorded | Met | Encoded dots, below |
 | Who checks the expected answers, the time and the evidence needed | Met | The maintainer, on 2026-12-23, in about 30 minutes; see the review below |
-| An agent can deliver one family from a ticket with review alone | **Open until the review** | One agent built the format and the first two families, from a brief far longer than a ticket. A fresh agent has since built encoded slashes from an ordinary ticket; its review is still to come. See the third family below |
+| An agent can deliver one family from a ticket with review alone | Met, with a caveat | One agent built the format and the first two families, from a brief far longer than a ticket. A fresh agent then built encoded slashes from an ordinary ticket. The review found no wrong answer, but it added two cases that the ticket's scope had ruled out. See the third family below |
 | Adding a family needs no competing edit to a shared file | Partly met | True of a family that uses existing fields, as the third one did; see the shared files below |
 | Benchmark repeatability | Outside this pilot | [Parser benchmark baseline](../parser-benchmark-baseline.md) |
 
@@ -121,14 +121,16 @@ Encoded dots needed a `path` field on two profiles and the new profile `rfc3986.
 
 ### The third family, from a ticket
 
-Encoded slashes (issue #36), built 2026-12-23 by an agent that had no part in the pilot. It holds 8 cases under 3 rules.
+Encoded slashes (issue #36), built 2026-12-23 by an agent that had no part in the pilot. It was delivered with 8 cases under 3 rules, and holds 10 since the maintainer's review.
 
 - No shared file changed: not `spec/profiles.json`, the schemas, the adapter or a runner. The family is its own directory, plus this record.
-- The expected values were committed before rurl ran on them. rurl agrees with all 8, so there was no disagreement to file.
-- A parser that decodes `%2F` in a path fails all 8. One that decodes only in opaque paths, only under a non-special scheme in the WHATWG profile, or only one hex case still fails at least one. The same fault put into each of rurl's two path routes fails 6 cases and 2 cases, which together are all 8. No case in the other two families would have caught it.
-- What it cannot catch: a parser that splits at `%2F` and writes the triplet back. The path is observed as one string. A literal `..` after the encoded slash would show it, but literal dot segments were out of scope, and a list of segments is a non-string value, which A3 must settle first. The page lists this under "Not covered".
+- The expected values were committed before rurl ran on them, the two from the review included. rurl agrees with all 10, so there was no disagreement to file.
+- A parser that decodes `%2F` in a path fails all of the first 8. One that decodes only in opaque paths, only under a non-special scheme in the WHATWG profile, or only one hex case still fails at least one. The same fault put into each of rurl's two path routes fails 6 cases and 2 cases, which together are all 8. No case in the other two families would have caught it.
+- The agent reported one gap that the ticket kept it from closing: a parser that splits at `%2F` and writes the triplet back passed all 8, because the path is observed as one string. A literal `..` after the encoded slash shows the split, but the ticket had ruled out literal dot segments. The review added `/x/a%2Fb/../c` under the WHATWG parser and under RFC 3986 normalization. An adapter with that fault passes the first 8 cases and fails both new ones.
+- What it still cannot catch: a wrong split under `rfc3986.syntax`, which removes no dot segment. A list of segments is a non-string value, which A3 must settle first. A wrong split that happens only under a non-special scheme, or only at the lowercase `%2f`, passes too, because both new cases use https and `%2F`. The page lists both under "Not covered".
 - Interventions by a person during the build: none. The agent was started with a brief of working limits (what to run, where to commit), which added nothing about the cases.
-- The maintainer's review, its time and any wrong expectation it finds: not yet recorded.
+- The maintainer's review took about 11 minutes, from 13:23 to 13:34 on 2026-12-23, the agent's checking and writing between rounds included. It was run by the same method as the first one, in three rounds instead of six. All 8 expectations were accepted unchanged. It added the two cases above and corrected one explanation, which said that only a literal slash ends a segment, though a backslash does too under a special scheme.
+- What it shows: none of the agent's answers needed correcting. The two missing cases trace to the ticket, whose exclusions ruled out a case that its own rule needed. A later ticket should leave room for such a case.
 
 ### Shared files
 
@@ -136,7 +138,7 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 
 ### Review and cost
 
-- Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it; the first two families are signed.
+- Owner of the expected data: the maintainer, as reviewer. The derivation was an agent's. `reviewed_by` in each `family.json` is null until a person signs it; all three families are signed.
 - What a reviewer needs: the family's page, and the cited clauses at the revisions in `spec/suite.json`. There were 28 expectations and 4 reparse expectations, under 8 rules.
 - Interventions by a person during the build: none. The agent reworked the page layout and the renderer, as above.
 - One review round of the finished branch, before any merge, found one major, seven minor and two smaller faults. The major one: the R verifier passed an observed `[]` or `{}` against any expectation. Others: the R verifier was laxer than the Python one it claimed to match, most checks had no test that failed without them, and one encoded-dot rule covered single-dot segments without citing their clause or testing one. No expected value was wrong. The fixes added one case and `spec/faults.json`. A second round, over those fixes only, found three more minor gaps between the verifiers' claims and what they refused. A format written by one agent needed a second reader.
@@ -155,8 +157,8 @@ A family owns its directory under `spec/families/`. Two files are shared: `spec/
 ### Before anything expands
 
 1. Done 2026-12-23: the maintainer reviewed the 28 expectations. They stand, and three cases were added.
-2. Built 2026-12-23, waiting for the maintainer's review: one further family, encoded slashes, by a fresh agent from an ordinary ticket (issue #36). It needed no edit to a shared file. Whether review alone is enough is known once that review is done. The maintainer decides on any later family from its result.
-3. The candidates' boundaries change as follows. A2 has both halves built, so nothing of it is left once the maintainer has reviewed the second. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
+2. Done 2026-12-23: one further family, encoded slashes, by a fresh agent from an ordinary ticket (issue #36), and the maintainer's review of it. It needed no edit to a shared file. The maintainer decided to add no other family for now.
+3. The candidates' boundaries change as follows. A2 is complete: both halves are built and reviewed. A3 must first settle non-string values, with one owner. A4 starts with the wire change. A6 loses the generated tables and contrasts, and A7 loses the clean export and the gate wiring; both now exist in small form.
 
 ## Eleven candidate outcomes
 
@@ -164,7 +166,7 @@ These are design options and provisional prerequisites, not active instructions 
 
 ### A2 · Encoded dots and reserved slashes have contrasting examples
 
-Status: both halves exist. The encoded-slash half was built under issue #36, whose narrower scope replaces the one below, and waits for the maintainer's review.
+Status: done, both halves built and reviewed. The encoded-slash half was built under issue #36, whose narrower scope replaces the one below.
 
 Why — distinguish traversal from data and separate parsing from normalization. Own path family rules, examples, witnesses and local tests only. No path-column fix. Verify literal and encoded dots, mixed case, reserved slash and opaque exclusions across applicable profiles. Show a wrong decode order fails. Depends on A1. Coordinate RURL-gapugljr.
 
