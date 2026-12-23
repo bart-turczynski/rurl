@@ -2279,9 +2279,9 @@ safe_parse_urls <- function(url,
   # ADR 0012 Layer 4b-2 (RURL-qbnelzku): general-acceptance routing. Under
   # scheme_acceptance == "general", `.general_parse_vec` decomposes the
   # opaque / non-special-authority / RFC-generic / RFC-8089-file rows the
-  # posture routes OFF the web route. A pure no-op under "web" (empty mask, NA
-  # columns), so `general_route` is empty and every web-route vector below
-  # stays bit-identical -- byte-identity by construction. These rows are cut
+  # posture routes OFF the web route. Under "web" only some `rfc3986` rows take
+  # it, such as `file:` URLs and http(s) URLs with an empty authority (#35);
+  # every web-route vector below stays bit-identical. These rows are cut
   # from web_parseable and their components installed directly (mirroring the
   # whatwg_file / rfc3986_path_rootless blocks). Rows the gate/parser rejects
   # (gen$ok = FALSE) simply never join parse_ok, so they present as errors.
@@ -2676,7 +2676,8 @@ safe_parse_urls <- function(url,
   # asserted to be a DNS name -- force its PSL input to NA so domain/tld resolve
   # to NA and the host never enters the pslr / punycode helpers (ADR 0002).
   # `psl_host` masks ONLY the general-routed rows; `final_host` (the public host
-  # column) keeps the opaque host verbatim. Empty mask under "web".
+  # column) keeps the opaque host verbatim. Not applied under "web", where a
+  # general-routed host such as `file://example.com/` keeps its domain.
   psl_host <- model_host
   if (identical(opts$scheme_acceptance, "general")) {
     psl_host[general_route] <- NA_character_
