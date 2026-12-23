@@ -13,7 +13,7 @@ Not covered:
 - Encoded slashes.
 - The file scheme's drive letter rules.
 
-Evidence: normative derivation, revision 1, 2026-12-22, by agent, from the clause text at the pinned revisions; no person has reviewed these expectations yet.
+Evidence: normative derivation, revision 2, 2026-12-23, by agent, from the clause text at the pinned revisions; reviewed by Bart Turczynski (maintainer).
 
 Run one case, from the suite's root:
 
@@ -38,7 +38,7 @@ Sources:
 
 To the WHATWG parser a whole segment spelled with %2e, in either case and mixed with literal dots, is a dot segment and is resolved. The RFC 3986 syntax keeps it as written, and only normalization decodes and then removes it.
 
-Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
+Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-3.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
@@ -50,17 +50,18 @@ Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.o
 
 ## `dots.encoded-data`
 
-Encoded dots that are only part of a segment are data, and stay encoded in the path.
+To the WHATWG parser, encoded dots that are only part of a segment are data, and stay encoded in the path. RFC 3986 normalization does decode them, but the segment is still not a dot segment and is kept.
 
-Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state)
+Clauses: [WHATWG URL Standard single-dot-path-segment](https://url.spec.whatwg.org/#single-dot-path-segment); [WHATWG URL Standard double-dot-path-segment](https://url.spec.whatwg.org/#double-dot-path-segment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [RFC 3986 section-2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-2.3); [RFC 3986 section-6.2.2.2](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.2); [RFC 3986 section-6.2.2.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-6.2.2.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
 | `"https://example.com/a/b%2e%2ec"` | `whatwg.parse` | path `"/a/b%2e%2ec"` | The segment is longer than its dots, and the path percent-encode set never decodes. | `dots.whatwg.special.inside-segment` |
+| `"https://example.com/a/b%2e%2ec"` | `rfc3986.normalized` | serialized `"https://example.com/a/b..c"` | Each encoded full stop is unreserved, so it is decoded. The complete segment is not "..", so nothing is removed. | `dots.rfc3986.normalized.inside-segment` |
 
 ## `dots.opaque-path`
 
-An opaque path has no segments, so nothing in it is a dot segment.
+To the WHATWG parser an opaque path has no segments, so nothing in it is a dot segment.
 
 Clauses: [WHATWG URL Standard cannot-be-a-base-url-path-state](https://url.spec.whatwg.org/#cannot-be-a-base-url-path-state)
 

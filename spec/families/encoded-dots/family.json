@@ -8,11 +8,11 @@
     "The file scheme's drive letter rules."
   ],
   "evidence": {
-    "revision": 1,
+    "revision": 2,
     "basis": "normative derivation",
-    "derived_on": "2026-12-22",
+    "derived_on": "2026-12-23",
     "derived_by": "agent, from the clause text at the pinned revisions",
-    "reviewed_by": null
+    "reviewed_by": "Bart Turczynski (maintainer)"
   },
   "rules": [
     {
@@ -25,6 +25,7 @@
           "path-state"
         ],
         "rfc3986": [
+          "section-2.3",
           "section-3.3",
           "section-6.2.2.2",
           "section-6.2.2.3"
@@ -33,18 +34,23 @@
     },
     {
       "id": "dots.encoded-data",
-      "obligation": "Encoded dots that are only part of a segment are data, and stay encoded in the path.",
+      "obligation": "To the WHATWG parser, encoded dots that are only part of a segment are data, and stay encoded in the path. RFC 3986 normalization does decode them, but the segment is still not a dot segment and is kept.",
       "clauses": {
         "whatwg": [
           "single-dot-path-segment",
           "double-dot-path-segment",
           "path-state"
+        ],
+        "rfc3986": [
+          "section-2.3",
+          "section-6.2.2.2",
+          "section-6.2.2.3"
         ]
       }
     },
     {
       "id": "dots.opaque-path",
-      "obligation": "An opaque path has no segments, so nothing in it is a dot segment.",
+      "obligation": "To the WHATWG parser an opaque path has no segments, so nothing in it is a dot segment.",
       "clauses": {
         "whatwg": [
           "cannot-be-a-base-url-path-state"

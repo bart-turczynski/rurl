@@ -8,20 +8,22 @@
     "Any implementation's public columns, which may merge empty and absent."
   ],
   "evidence": {
-    "revision": 1,
+    "revision": 2,
     "basis": "normative derivation",
-    "derived_on": "2026-12-22",
+    "derived_on": "2026-12-23",
     "derived_by": "agent, from the clause text at the pinned revisions",
-    "reviewed_by": null
+    "reviewed_by": "Bart Turczynski (maintainer)"
   },
   "rules": [
     {
       "id": "query.presence",
-      "obligation": "The first \"?\" before any \"#\" starts a query. With no such delimiter the query is null; with nothing after it the query is the empty string.",
+      "obligation": "The first \"?\" before any \"#\" starts a query. With no such delimiter the query is null; with nothing between it and the \"#\" or the end of the input the query is the empty string.",
       "clauses": {
         "whatwg": [
           "concept-url-query",
+          "path-start-state",
           "path-state",
+          "cannot-be-a-base-url-path-state",
           "query-state"
         ],
         "rfc3986": [
@@ -36,7 +38,10 @@
       "clauses": {
         "whatwg": [
           "concept-url-fragment",
+          "path-start-state",
           "path-state",
+          "cannot-be-a-base-url-path-state",
+          "query-state",
           "fragment-state"
         ],
         "rfc3986": [
