@@ -13,7 +13,7 @@ Not covered:
 - Relative references and base resolution.
 - Any implementation's public columns, which may merge empty and absent.
 
-Evidence: normative derivation, revision 1, 2026-12-22, by agent, from the clause text at the pinned revisions; no person has reviewed these expectations yet.
+Evidence: normative derivation, revision 2, 2026-12-23, by agent, from the clause text at the pinned revisions; reviewed by Bart Turczynski (maintainer).
 
 Run one case, from the suite's root:
 
@@ -37,9 +37,9 @@ Sources:
 
 ## `query.presence`
 
-The first "?" before any "#" starts a query. With no such delimiter the query is null; with nothing after it the query is the empty string.
+The first "?" before any "#" starts a query. With no such delimiter the query is null; with nothing between it and the "#" or the end of the input the query is the empty string.
 
-Clauses: [WHATWG URL Standard concept-url-query](https://url.spec.whatwg.org/#concept-url-query); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard query-state](https://url.spec.whatwg.org/#query-state); [RFC 3986 section-3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4); [RFC 3986 section-5.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.3)
+Clauses: [WHATWG URL Standard concept-url-query](https://url.spec.whatwg.org/#concept-url-query); [WHATWG URL Standard path-start-state](https://url.spec.whatwg.org/#path-start-state); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard cannot-be-a-base-url-path-state](https://url.spec.whatwg.org/#cannot-be-a-base-url-path-state); [WHATWG URL Standard query-state](https://url.spec.whatwg.org/#query-state); [RFC 3986 section-3.4](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.4); [RFC 3986 section-5.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Clauses: [WHATWG URL Standard concept-url-query](https://url.spec.whatwg.org/#co
 
 The first "#" starts a fragment. With no such delimiter the fragment is null; with nothing after it the fragment is the empty string.
 
-Clauses: [WHATWG URL Standard concept-url-fragment](https://url.spec.whatwg.org/#concept-url-fragment); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard fragment-state](https://url.spec.whatwg.org/#fragment-state); [RFC 3986 section-3.5](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.5); [RFC 3986 section-5.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.3)
+Clauses: [WHATWG URL Standard concept-url-fragment](https://url.spec.whatwg.org/#concept-url-fragment); [WHATWG URL Standard path-start-state](https://url.spec.whatwg.org/#path-start-state); [WHATWG URL Standard path-state](https://url.spec.whatwg.org/#path-state); [WHATWG URL Standard cannot-be-a-base-url-path-state](https://url.spec.whatwg.org/#cannot-be-a-base-url-path-state); [WHATWG URL Standard query-state](https://url.spec.whatwg.org/#query-state); [WHATWG URL Standard fragment-state](https://url.spec.whatwg.org/#fragment-state); [RFC 3986 section-3.5](https://www.rfc-editor.org/rfc/rfc3986.html#section-3.5); [RFC 3986 section-5.3](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.3)
 
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
@@ -63,6 +63,7 @@ Clauses: [WHATWG URL Standard concept-url-fragment](https://url.spec.whatwg.org/
 | `"foo:///x?#"` | `whatwg.parse` | query `""`, fragment `""` | Each delimiter starts its own zero-length component. | `presence.whatwg.general.both-empty` |
 | `"https://example.com/x#"` | `whatwg.parse` | query `null`, fragment `""` | A special scheme does not turn an empty fragment into an absent one. | `presence.whatwg.special.empty-fragment` |
 | `"https://example.com/x?#"` | `whatwg.parse` | query `""`, fragment `""` | Both components are written and both are empty. | `presence.whatwg.special.both-empty` |
+| `"https://example.com/x#"` | `rfc3986.syntax` | query `null`, fragment `""` | Only the number sign is present, so the fragment is defined and empty; the query is undefined. | `presence.rfc3986.http.empty-fragment` |
 
 ## `delimiters.data`
 
@@ -75,7 +76,7 @@ Clauses: [WHATWG URL Standard query-state](https://url.spec.whatwg.org/#query-st
 | `"https://example.com/x?a?b#c?d#e"` | `whatwg.parse` | query `"a?b"`, fragment `"c?d#e"` | Only the first of each delimiter delimits. The fragment percent-encode set does not hold the number sign, so it stays as written. | `presence.whatwg.special.delimiters-as-data` |
 | `"https://example.com/x?\u0000a"` | `whatwg.parse` | query `"%00a"`, fragment not asserted | U+0000 is query data and is percent-encoded. Only the query is asserted. An implementation that cuts the input at U+0000 would report an empty query. | `presence.whatwg.special.nul-after-delimiter` |
 | `"https://example.com/x?a?b#c?d"` | `rfc3986.syntax` | query `"a?b"`, fragment `"c?d"` | The query and fragment grammars both admit a question mark. | `presence.rfc3986.http.question-marks-as-data` |
-| `"https://example.com/x?a#b#c"` | `rfc3986.syntax` | parse failure | The fragment grammar has no number sign, so this is not a URI. WHATWG accepts the same shape. | `presence.rfc3986.http.number-sign-in-fragment` |
+| `"https://example.com/x?a#b#c"` | `rfc3986.syntax` | parse failure | The fragment grammar has no number sign, so this is not a URI. The appendix B expression would split it, but that is given for a well-formed reference. WHATWG accepts the same shape. | `presence.rfc3986.http.number-sign-in-fragment` |
 
 ## `delimiters.failure`
 
@@ -86,7 +87,7 @@ Clauses: [WHATWG URL Standard host-state](https://url.spec.whatwg.org/#host-stat
 | Input | Profile | Expected | Why | Case |
 |---|---|---|---|---|
 | `"https://?#"` | `whatwg.parse` | parse failure | A special URL with an empty host is a parse failure, so its delimiters set nothing. | `presence.whatwg.special.no-host` |
-| `"https://?#"` | `rfc3986.syntax` | query `""`, fragment `""` | The generic syntax admits an empty registered name, so this parses where WHATWG fails. What the http scheme itself requires is out of scope. | `presence.rfc3986.http.no-host` |
+| `"https://?#"` | `rfc3986.syntax` | query `""`, fragment `""` | Edge case, not a usable web address. The generic grammar allows an empty registered name, so the string splits. The http and https schemes forbid an empty host (RFC 9110 section 4.2), and WHATWG refuses it. | `presence.rfc3986.http.no-host` |
 
 ## `delimiters.serialize`
 
@@ -100,6 +101,7 @@ Clauses: [WHATWG URL Standard concept-url-serializer](https://url.spec.whatwg.or
 | `"https://example.com?#"` | `whatwg.serialize` | serialized `"https://example.com/?#"`; reparsed: query `""`, fragment `""` | The special URL gains its empty path segment, and both delimiters survive. | `presence.whatwg.serialize.special.both-empty` |
 | `"https://example.com"` | `whatwg.serialize` | serialized `"https://example.com/"`; reparsed: query `null`, fragment `null` | No delimiter is invented for a null component. | `presence.whatwg.serialize.special.absent` |
 | `"https://example.com?#"` | `rfc3986.source` | serialized `"https://example.com?#"`; reparsed: query `""`, fragment `""` | Recomposition keeps both separators and, unlike WHATWG, the empty path. | `presence.rfc3986.source.both-empty` |
+| `"https://example.com"` | `rfc3986.source` | serialized `"https://example.com"`; reparsed: query `null`, fragment `null` | Recomposition writes no separator for an undefined component. | `presence.rfc3986.source.absent` |
 
 ## The same input under both standards
 
@@ -107,5 +109,7 @@ Clauses: [WHATWG URL Standard concept-url-serializer](https://url.spec.whatwg.or
 |---|---|
 | `"foo:///x?#"` | `whatwg.parse`: query `""`, fragment `""`<br>`rfc3986.syntax`: query `""`, fragment `""` |
 | `"https://example.com/x?"` | `whatwg.parse`: query `""`, fragment `null`<br>`rfc3986.syntax`: query `""`, fragment `null` |
+| `"https://example.com/x#"` | `whatwg.parse`: query `null`, fragment `""`<br>`rfc3986.syntax`: query `null`, fragment `""` |
 | `"https://?#"` | `whatwg.parse`: parse failure<br>`rfc3986.syntax`: query `""`, fragment `""` |
 | `"https://example.com?#"` | `whatwg.serialize`: serialized `"https://example.com/?#"`<br>`rfc3986.source`: serialized `"https://example.com?#"` |
+| `"https://example.com"` | `whatwg.serialize`: serialized `"https://example.com/"`<br>`rfc3986.source`: serialized `"https://example.com"` |

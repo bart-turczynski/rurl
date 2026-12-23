@@ -52,7 +52,8 @@ fault here.
 
 - `expect.outcome` is `success` or `failure`. A parse failure carries no
   fields. A WHATWG validation error that does not stop the parser is a
-  success.
+  success. `success` means that the input fits the profile's syntax. It does
+  not mean that the URL is usable.
 - A field left out of `expect.fields` asserts nothing.
 - `null` asserts that the field was observed and is null. The empty string is
   a third, different answer. A field the adapter did not observe fails the
