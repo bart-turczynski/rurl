@@ -6,8 +6,10 @@
 # --- Building a row ----------------------------------------------------------
 
 # What the clean URL reads of a row: Stage A's columns and the two renderings
-# made from them for both sides (`.rendered_parts_vec()`, R/parse.R). With the
-# row facts, the `domain` column and the parse status, that is all it knows.
+# made from them for both sides (`.rendered_parts_vec()`, R/parse.R). The two
+# userinfo flags of Stage A are read apart, to decide which rows are written at
+# all. With the row facts, the `domain` column and the parse status, that is
+# all it knows.
 .CLEAN_URL_COLUMNS <- c(
   "raw_scheme", "final_scheme", "final_host", "is_ip_host", "raw_path",
   "raw_query", "raw_port", "rendered_host", "rendered_path"
@@ -20,7 +22,7 @@
   })
 }
 
-# The `clean_url` column. `a` holds the columns named above, `facts` the row
+# The `clean_url` column. `a` holds the columns described above, `facts` the row
 # facts (`.row_facts_vec()`), `domain` the column of that name and
 # `parse_status` the finished status, since a failed row has no canonical
 # spelling to emit (RURL-pjqchuqs).
@@ -88,16 +90,19 @@
   out
 }
 
-# The host a web row is written with. Only a row that cleaning changed is
-# rendered here, or every row where the clean URL folds case its own way.
+# The host a web row is written with: the shared rendering, folded again where
+# the clean URL has its own case rule. Only a row that cleaning changed is
+# rendered anew.
 .clean_rendered_host_vec <- function(a, facts, case_handling, opts) {
   host <- a$rendered_host
-  cleaned <- .cleaned_host_vec(a, facts, opts)
-  at <- if (identical(case_handling, opts$case_handling)) {
-    which(!is.na(cleaned) & cleaned != a$final_host)
-  } else {
-    seq_along(host)
+  if (!identical(case_handling, opts$case_handling)) {
+    eligible <- facts$host_transform_eligible
+    host[eligible] <- .apply_case_policy_vec(
+      host[eligible], NA_character_, NA_character_, case_handling
+    )$host
   }
+  cleaned <- .cleaned_host_vec(a, facts, opts)
+  at <- which(!is.na(cleaned) & cleaned != a$final_host)
   if (length(at) > 0L) {
     host[at] <- .render_host_vec(
       cleaned[at], a$is_ip_host[at], facts$host_transform_eligible[at],
@@ -592,7 +597,7 @@
 # `query` is a per-row canonical query WITHOUT a leading "?" (from
 # .filter_query_vec); "" means no query for that row. It is appended AFTER the
 # cased scheme/host/path because query values are case-exempt (see
-# ._parse_stage_b_vec). NULL `query` (the phase unit tests) appends nothing, so
+# .clean_url_web_vec). NULL `query` (the phase unit tests) appends nothing, so
 # clean_url stays scheme+host+path only. `port` is the raw (unfiltered) port
 # column; NULL (the phase unit tests) or `port_handling = "exclude"` (the
 # default) keeps clean_url port-free, exactly as before. `port_scheme` is the

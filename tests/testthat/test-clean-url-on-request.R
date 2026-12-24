@@ -44,6 +44,12 @@ test_that("no other function that returns a column or verdict enters it", {
   )) {
     expect_identical(cor_entries(f(cor_urls)), character())
   }
+  sides <- data.frame(url = cor_urls)
+  expect_identical(
+    cor_entries(url_inner_join(sides, sides, by = "url", warnings = "reject",
+                               invalid = "drop")),
+    character()
+  )
   # The status and the parsed path ignore these options, so nothing is built.
   expect_identical(
     cor_entries(get_parse_status(cor_urls, www_handling = "strip")),

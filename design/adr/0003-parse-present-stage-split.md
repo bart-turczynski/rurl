@@ -64,7 +64,7 @@ the terms.
   and resolving dot segments is the costly part of a warm call.
 - The clean URL is built only for a caller that returns it: `safe_parse_url()`,
   `safe_parse_urls()` and `get_clean_url()`, and what is built on them. Every
-  other accessor, the verdicts and the joins leave it out.
+  other accessor, the verdicts and the `url_*_join()` family leave it out.
 - The RUL-033 check needs only the host-cleaning step, so that is all it calls.
 - Nothing about the cache changes. Both siblings are Stage B, and neither is
   cached.
