@@ -1397,6 +1397,37 @@
   out
 }
 
+# TRUE where the text starts like a scheme-less `host:port`: text without a
+# colon or slash, a colon, digits, and then the end or a "/", "?" or "#", the
+# three delimiters that end an authority (RFC 3986 section 3.2; WHATWG URL,
+# authority state). Phase 1 (`.prepare_urls_for_parse_vec()`) and the router
+# (`.general_parsed_mask()`) both ask here, so they cannot drift.
+#
+# The rule (#61): under scheme inference `?` and `#` after the port read as `/`
+# and the end do. So `localhost:3000?x=1` is host `localhost`, port 3000, and
+# `tel:1?x` reads as `tel:1/x` does. The shape says nothing about whether the
+# caller infers at all; `scheme_policy = "require"` and `rfc3986` general
+# admission read the text before the ":" as the scheme (RUL-014, RUL-038).
+#
+# The first part must be colon-free. `[^/]+` was greedy across colons, so
+# `urn:ietf:rfc:2648` matched as "authority `urn:ietf:rfc`, port 2648" and was
+# diverted from the opaque parser to the web route, which rejects `urn:`. Any
+# opaque payload ending in `:<digits>` was unparseable, `urn:a:1` and `sc:x:80`
+# among them (RURL-jnvtttfm, RURL-uafjkaas).
+#
+# Byte mode (ADR 0019): the end anchor is `\z`, not ICU's `$`, which also
+# matched before a final CR, LF, U+0085 or U+2028 and so read
+# `example.com:80<U+2028>` as a port of 80. A port is digits only (RFC 3986
+# section 3.2.3; WHATWG port state), so that row is a scheme `example.com` with
+# an opaque path, as for any other trailing non-digit. The digit run is
+# possessive: a shorter run is followed by a digit, which ends nothing, so it
+# matches the same rows, and it does not give a long run back byte by byte,
+# which hit PCRE's match limit on ~1e7 digits (RURL-rweowcfz, RURL-atlidhyh).
+.host_port_shape_vec <- function(url) {
+  hit <- .bytes_detect(url, "\\A[^/:]+:[0-9]++(?:\\z|[/?#])")
+  !is.na(hit) & hit
+}
+
 # --- General-acceptance routing + parse (ADR 0012 Layer 4b-2, RURL-qbnelzku) --
 #
 # The ACTIVATION seam that wires the L3a/L3b/L3c/L4a/L4b-1 building blocks into
@@ -1437,23 +1468,8 @@
   has_scheme <- !is.na(scheme_lc)
   # The host:port carve-out exists for the SCHEME-LESS `example.com:8080` form,
   # which the scheme regex above also matches (a dot is a legal scheme char, so
-  # `example.com` reads as a scheme). The authority-part must therefore be
-  # colon-free: `[^/]+` was greedy across colons, so `urn:ietf:rfc:2648` matched
-  # as "authority `urn:ietf:rfc`, port 2648", was withheld from the opaque
-  # parser, and fell through to the web path that rejects `urn:`. Any opaque
-  # payload ending in `:<digits>` was unparseable -- `urn:a:1`, `sc:x:80` -- and
-  # only a trailing `?`/`#` saved it, by breaking the end anchor
-  # (RURL-jnvtttfm). Byte mode (ADR 0019): the end anchor is `\z`, not ICU's
-  # `$`, which also matched before a final CR, LF, U+0085 or U+2028 and so
-  # read `example.com:80<U+2028>` as a port of 80. A port is digits only
-  # (RFC 3986 sec 3.2.3; WHATWG port state), so that row is a scheme
-  # `example.com` with an opaque path, as for any other trailing non-digit.
-  # The digit run is possessive, as in its Phase 1 twin (R/parse-phases.R):
-  # a shorter run is followed by a digit, which is neither end nor "/", so it
-  # matches the same rows, and it no longer gives a long run back byte by
-  # byte, which hit PCRE's match limit on ~1e7 digits (RURL-rweowcfz).
-  host_port <- .bytes_detect(url, "\\A[^/:]+:[0-9]++(?:\\z|/)")
-  host_port[is.na(host_port)] <- FALSE
+  # `example.com` reads as a scheme).
+  host_port <- .host_port_shape_vec(url)
   # ...and the carve-out does not apply under `rfc3986` AT ALL (RURL-kkuirsnz).
   # It encodes rurl's browser-omnibox affordance -- "a bare `example.com:8080`
   # means host `example.com`, port 8080" -- which is a FIX-UP, not a production
@@ -1465,11 +1481,11 @@
   # `www.php.net:80/index.php?test=1` both.
   #
   # This does NOT touch the Stage-A `looks_like_host_port` flag, which is a
-  # different question with a different consumer: the key/join surface reads it
-  # to classify `h.com:80/` as "missing scheme `:80`"
+  # different question with a different consumer: under `whatwg` the key/join
+  # surface reads it to classify `h.com:80/` as "missing scheme `:80`"
   # (`contracts/key-join-contracts.md`, P3.1 ratification Q8), and it overrides
-  # the same lexical ambiguity there deliberately. Only the rfc3986 ROUTING
-  # stops consulting it.
+  # the same lexical ambiguity there deliberately. An `rfc3986` key does not
+  # read it (#60).
   if (identical(url_standard, "rfc3986")) {
     host_port <- rep(FALSE, n)
   }

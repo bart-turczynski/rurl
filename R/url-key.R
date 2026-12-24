@@ -165,7 +165,7 @@
 # does not reach the shape, which parses as the written scheme `h.com` and the
 # path `80/` (RFC 3986 section 3.1; RUL-014, RUL-038). Calling that scheme
 # inferred also split `tel:1` from `tel:1#f`, although a fragment is no part of
-# the key: the flag's `(/|end)` anchor misses the second spelling (#60).
+# the key: the flag did not see the second spelling then (#60).
 #
 # Getting this wrong was NOT harmless. Misreading presence as `explicit` also
 # makes `.url_key_port()` eligible to normalize the row's `:80` away under the

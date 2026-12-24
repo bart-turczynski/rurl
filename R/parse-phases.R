@@ -1604,35 +1604,17 @@
     !original_has_allowed_scheme &
     !has_scheme_slashes
   if (any(maybe_host_port)) {
-    # The authority-part must be COLON-FREE. This is the same regex as
-    # `.general_parsed_mask()`'s (R/parse-state.R), and the two must stay in
-    # step: the carve-out exists for the scheme-LESS `example.com:8080` form,
-    # which the scheme regex also matches (a dot is a legal scheme char). With
-    # `[^/]+` the class ran greedily across colons, so `urn:ietf:rfc:2648` read
-    # as "authority `urn:ietf:rfc`, port 2648", was flagged host:port, and was
-    # diverted from the opaque parser to the web route that rejects `urn:`. Any
-    # opaque payload ending in `:<digits>` was unparseable -- `urn:a:1`,
-    # `sc:x:80`, `urn:isbn:0451450523` -- and only a trailing `?`/`#` rescued
-    # it, by breaking the `($|/)` anchor. RURL-jnvtttfm repaired the sibling
-    # site only; this is the second one (RURL-uafjkaas).
-    #
-    # Byte mode (ADR 0019), ending at the true end `\z`, the same anchor as
-    # its twin in `.general_parsed_mask()`: ICU's `$` also took the point
-    # before a final U+0085, U+2028 or U+2029, so `example.com:8080<U+2028>`
-    # read as a host:port where `example.com:8080x` reads as a scheme and an
-    # opaque path. A port is digits only (WHATWG URL Standard, port state;
-    # RFC 3986 section 3.2.3), so those rows now read like the `x` row. The
-    # digit run is possessive, the same rows as the twin's `[0-9]+`: a shorter
-    # run is followed by a digit, neither end nor "/", and giving a long run
-    # back byte by byte hit PCRE's match limit (RURL-atlidhyh).
-    lhp <- .bytes_detect(url, "^[^/:]+:[0-9]++(?:\\z|/)")
-    lhp[is.na(lhp)] <- FALSE
+    lhp <- .host_port_shape_vec(url)
     if (scheme_policy == "infer") {
       looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
     } else {
       # Without inference, file:1234 and tel:1234 both have a scheme
-      # (RFC 3986 section 3.1). Check the token on these ambiguous rows.
-      at <- which(maybe_host_port & lhp)
+      # (RFC 3986 section 3.1). Check the token on these ambiguous rows. A `?`
+      # or `#` ends the port only under inference (RUL-040).
+      at <- which(
+        maybe_host_port & lhp &
+          !.bytes_detect(url, "\\A[^/:]+:[0-9]++[?#]")
+      )
       token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
       original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
       # FTPS is on the web allowlist but is not WHATWG special. The
