@@ -145,18 +145,18 @@ test_that("whatwg: non-special paths keep the slash after dot removal", {
   )
 })
 
-test_that("whatwg: a path_normalization override does not reach clean_url", {
+test_that("whatwg: slash collapsing does not reach a general clean_url", {
   # Only the path state's dot removal applies to a non-special list path;
-  # slash collapsing is a hierarchical transform (ADR 0012 D2), and an
-  # explicit "none" over a profile does not undo what the parse removed.
+  # slash collapsing is a hierarchical transform (ADR 0012 D2). The other two
+  # values would move the parsed path, so the profile refuses them (#62).
   urls <- c("foo:/.//p", "foo://h/a//b/../c", "foo:/a/../b")
   expected <- c("foo:/.//p", "foo://h/a//c", "foo:/b")
-  for (pn in c("both", "collapse_slashes", "none")) {
-    expect_identical(
-      general_rows(urls, profile = "whatwg", path_normalization = pn)$clean_url,
-      expected, label = pn
-    )
+  clean <- function(pn) {
+    general_rows(urls, profile = "whatwg", path_normalization = pn)$clean_url
   }
+  expect_identical(clean("both"), expected)
+  expect_error(clean("collapse_slashes"), "governs `path_normalization`")
+  expect_error(clean("none"), "governs `path_normalization`")
 })
 
 test_that("whatwg: resolve_url()'s clean output follows the reference", {
