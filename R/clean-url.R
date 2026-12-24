@@ -228,11 +228,6 @@
 
 # --- Host cleaning -----------------------------------------------------------
 
-# Does the caller ask for a cleaned host at all?
-.cleans_host <- function(opts) {
-  opts$www_handling != "none" || !is.null(opts$subdomain_levels_to_keep)
-}
-
 # The host after `www_handling` and then `subdomain_levels_to_keep`, before it
 # is rendered. Only the web route's HTTP(S) rows with a DNS host have one to
 # clean (ADR 0012 D2; ADR 0017 D2 row 4). This step is all of the clean URL
@@ -240,9 +235,6 @@
 # (`.check_host_cleaning()`, R/accessors.R).
 .cleaned_host_vec <- function(a, facts, opts) {
   host <- a$final_host
-  if (!.cleans_host(opts)) {
-    return(host)
-  }
   at <- facts$route == "web" & facts$host_transform_eligible &
     facts$semantic_transform_eligible
   host[at] <- .clean_host_vec(

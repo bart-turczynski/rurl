@@ -103,7 +103,9 @@
     opts$host_component <- "subdomain"
     opts$include_www <- include_www
   }
-  cols <- ._parse_urls_cached(url, opts)
+  cols <- ._parse_urls_cached(
+    url, opts, with_clean_url = identical(field, "clean_url")
+  )
 
   if (is.null(field)) {
     # Multi-column accessors receive the column list and return a full vector.
@@ -516,7 +518,9 @@ get_clean_url <- function(url,
 # (RUL-033). It needs the clean URL's host-cleaning step and nothing more of
 # that module. `host` is the column as rendered.
 .check_host_cleaning <- function(host, a, facts, domain, web_ok, opts) {
-  if (is.null(opts$host_component) || !.cleans_host(opts)) {
+  cleans <- opts$www_handling != "none" ||
+    !is.null(opts$subdomain_levels_to_keep)
+  if (is.null(opts$host_component) || !cleans) {
     return(invisible(NULL))
   }
   a$domain <- domain
@@ -2025,7 +2029,7 @@ query_param_summary <- function(urls,
   # each into decoded ordered pairs. would_drop is a FILTER-mode preview: the
   # same ._select_params() the cleaner uses, so denylist u params_drop minus
   # params_keep, plus empty-dropping, all honoring params_case_sensitive.
-  cols <- ._parse_urls_cached(urls, .parse_options())
+  cols <- ._parse_urls_cached(urls, .parse_options(), with_clean_url = FALSE)
   raw <- cols$query
   # The only parsed queries with a missing scheme are kept // references,
   # which Stage B processes using the HTTP stand-in.

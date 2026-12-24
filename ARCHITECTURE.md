@@ -361,8 +361,10 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   later step works out again which options may touch a row. From these it
   builds two siblings that never see each other's working values: the parsed
   columns (`.parsed_columns_vec()`) and the clean URL (`.clean_url_vec()`), with
-  the parse status between them. A cleaning option is read on the clean URL's
-  side only, so it cannot change a column (`GLOSSARY.md`). Stage B is
+  the parse status between them. Both start from one host and path rendered
+  without cleaning options (`.rendered_parts_vec()`). A cleaning option is read
+  on the clean URL's side only, so it cannot change a column (`GLOSSARY.md`),
+  and that side is built only for a caller that returns `clean_url`. Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.

@@ -1932,6 +1932,10 @@ safe_parse_urls <- function(url,
 # named by .spu_result_fields (canonical order) plus a `null_row` logical
 # attribute -- the rows the scalar pipeline would have returned NULL for.
 #
+# `with_clean_url = FALSE` leaves the `clean_url` column out, for the callers
+# that return something else (ADR 0003, amendment for #39). Their results have
+# no such column to read by mistake.
+#
 # Parse/present split (RURL-dkwrebdt): the full_parse cache stores STAGE A --
 # the option-independent parse core (raw components, IP detection, parsed
 # host, and the PSL decomposition in both spellings). STAGE B
@@ -1949,7 +1953,7 @@ safe_parse_urls <- function(url,
 # hold and hit reconstruction is a builtin `[[` gather. NA and the empty
 # reference never enter the cache. `._stage_a_rows_cached()` owns that half, and
 # the serializer record (`.fsss_record_vec()`) reads the same rows through it.
-._parse_urls_cached <- function(parse_input, opts) {
+._parse_urls_cached <- function(parse_input, opts, with_clean_url = TRUE) {
   rows <- ._stage_a_rows_cached(parse_input, opts)
   uniq <- rows$uniq
   null_uniq <- rows$columns$null_row
@@ -1957,7 +1961,9 @@ safe_parse_urls <- function(url,
   # Stage B: derive the 14 presented columns from the unique Stage A rows plus
   # the presentation options. Runs on every call (never cached); web_ok is the
   # complement of the null rows.
-  cols_uniq <- ._parse_stage_b_vec(rows$columns, uniq, !null_uniq, opts)
+  cols_uniq <- ._parse_stage_b_vec(
+    rows$columns, uniq, !null_uniq, opts, with_clean_url
+  )
   # The layered verdicts ride out of Stage B on an attribute (never a column --
   # ADR 0006). They are deliberately NOT reset for null rows below: a null row's
   # verdicts are already the correct ones (L1 `fail`, or L2 `rejected-scheme`
@@ -1970,7 +1976,7 @@ safe_parse_urls <- function(url,
   # of the previous single-stage engine.
   if (any(null_uniq)) {
     for (f in .spu_result_fields) {
-      if (f$name == "original_url") {
+      if (f$name == "original_url" || is.null(cols_uniq[[f$name]])) {
         next
       }
       cols_uniq[[f$name]][null_uniq] <- f$default
@@ -1979,9 +1985,7 @@ safe_parse_urls <- function(url,
 
   # Expand the unique rows back to every input position.
   pos <- rows$pos
-  field_names <- vapply(.spu_result_fields, function(f) f$name, character(1))
   cols <- lapply(cols_uniq, function(col) col[pos])
-  names(cols) <- field_names
   attr(cols, "null_row") <- null_uniq[pos]
   attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
   cols
@@ -2810,11 +2814,13 @@ safe_parse_urls <- function(url,
 # for one cannot leak into the other. The clean URL cannot be built from the
 # finished columns either: `http://a.com/café` has path `/caf%C3%A9`, and
 # its clean URL keeps the readable spelling (#4, ADR 0011).
-# Returns the 14 columns named by .spu_result_fields (null-row error defaults
-# are applied by the caller). Every option EXCLUDED from the cache key is
+# Returns the columns named by .spu_result_fields, without `clean_url` where
+# the caller did not ask for it (null-row error defaults are applied by the
+# caller). Every option EXCLUDED from the cache key is
 # consumed here, so switching presentation profiles re-runs only this cheap
 # stage.
-._parse_stage_b_vec <- function(a, original_url, web_ok, opts) {
+._parse_stage_b_vec <- function(a, original_url, web_ok, opts,
+                                with_clean_url = TRUE) {
   facts <- .row_facts_vec(a, web_ok, opts)
   spelled <- .spelled_domain_tld_vec(a, opts)
   columns <- .parsed_columns_vec(a, facts, opts)
@@ -2876,14 +2882,16 @@ safe_parse_urls <- function(url,
     tld_ascii = a$tld_ascii,
     tld_unicode = a$tld_unicode,
     is_ip_host = columns$is_ip_host,
-    clean_url = .clean_url_vec(a, facts, spelled$domain, parse_status, opts),
+    clean_url = if (with_clean_url) {
+      .clean_url_vec(a, facts, spelled$domain, parse_status, opts)
+    },
     parse_status = parse_status,
     is_scheme_relative = a$is_scheme_relative,
     scheme_relative_handling = opts$scheme_relative_handling
   )
 
   # Output-side encoding contract: declare the returned character columns UTF-8.
-  out <- .mark_result_utf8(result)
+  out <- .mark_result_utf8(result[!vapply(result, is.null, NA)])
   attr(out, "verdicts") <- verdicts
   out
 }

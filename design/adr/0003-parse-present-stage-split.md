@@ -1,6 +1,6 @@
 # ADR 0003: Split parsing into a cacheable Stage A and a presentation Stage B
 
-- **Status:** Accepted, amended for host cleaning (#5)
+- **Status:** Accepted, amended for host cleaning (#5) and the clean URL (#39)
 - **Date:** 2026 (rurl performance refactor)
 - **Tracking:** RURL-dkwrebdt, epic RURL-gvlqokul
 
@@ -50,3 +50,21 @@ would change its result for any row. Compare the returned component,
 including the effect of `include_www` for `get_subdomain()`. Stripping
 `www.` changes the host of `www.example.com` but leaves its registered
 domain intact. On `www.com` it changes both.
+
+## Amendment for the clean URL (#39, maintainer decision 2026-12-23)
+
+Stage B built the parsed columns and `clean_url` in one pass that shared
+working values, so an option meant for `clean_url` could change a column. It
+now builds two siblings from Stage A's columns and the row facts: the parsed
+columns (`R/parse.R`) and the clean URL (`R/clean-url.R`). `GLOSSARY.md` defines
+the terms.
+
+- Neither sibling reads a value the other rendered. Both start from one host
+  and one path rendered without any cleaning option, because each needs them
+  and resolving dot segments is the costly part of a warm call.
+- The clean URL is built only for a caller that returns it: `safe_parse_url()`,
+  `safe_parse_urls()` and `get_clean_url()`, and what is built on them. Every
+  other accessor, the verdicts and the joins leave it out.
+- The RUL-033 check needs only the host-cleaning step, so that is all it calls.
+- Nothing about the cache changes. Both siblings are Stage B, and neither is
+  cached.
