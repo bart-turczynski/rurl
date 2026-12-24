@@ -6,7 +6,7 @@
 #' Cleaning: [get_clean_url()].
 #' Identity and joining: [get_url_key()], [url_key_policy()], and the
 #' [url_inner_join()] family. [canonical_join()] is deprecated and will be
-#' removed in rurl 4.0.0.
+#' removed in rurl 5.0.0.
 #' Query introspection: [query_param_summary()].
 #' Cache management: [rurl_clear_caches()], [rurl_cache_info()],
 #' [rurl_cache_config()].

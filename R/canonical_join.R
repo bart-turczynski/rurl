@@ -1,7 +1,7 @@
 #' Canonical Join of Two URL Sets (Deprecated)
 #'
 #' \strong{Deprecated.} \code{canonical_join()} is deprecated in this release
-#' and will be removed in rurl 4.0.0. Every call emits a warning of class
+#' and will be removed in rurl 5.0.0. Every call emits a warning of class
 #' \code{"rurl_canonical_join_deprecated"}; results are unchanged. Use one of
 #' these instead:
 #' \itemize{
@@ -351,12 +351,12 @@ canonical_join <- function(data_A, data_B,
   invisible(offenders)
 }
 
-# Emit canonical_join()'s deprecation warning (owner decision 2026-10-08:
-# deprecated in the next release, removed in 4.0.0). Built like the legacy dial
-# warning above: one classed condition, so it can be muted on its own.
+# Emit canonical_join()'s deprecation warning (owner decisions 2026-10-08
+# and 2026-12-22: deprecated in 4.0.0, removed in 5.0.0). Built like the legacy
+# dial warning above: one classed condition, so it can be muted on its own.
 .cj_warn_deprecated <- function() {
   msg <- paste0(
-    "canonical_join() is deprecated and will be removed in rurl 4.0.0. ",
+    "canonical_join() is deprecated and will be removed in rurl 5.0.0. ",
     "To join on URL identity, use the url_*_join() family ",
     "(url_inner_join(), url_left_join(), url_right_join(), url_full_join(), ",
     "url_semi_join(), url_anti_join()). To keep matching on cleaned URLs, ",

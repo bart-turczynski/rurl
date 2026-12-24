@@ -300,7 +300,7 @@ merge(A, B, by = "k", incomparables = NA)
 ```
 
 `canonical_join()`, which joined on the cleaned URL, is deprecated and
-will be removed in rurl 4.0.0.
+will be removed in rurl 5.0.0.
 
 ## Documentation
 

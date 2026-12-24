@@ -123,7 +123,7 @@
 
 ### Deprecated
 
-- `canonical_join()` is deprecated and will be removed in rurl 4.0.0; it warns with class `rurl_canonical_join_deprecated`. Use the `url_*_join()` family instead (`RURL-atrvocqe`).
+- `canonical_join()` is deprecated and will be removed in rurl 5.0.0; it warns with class `rurl_canonical_join_deprecated`. Use the `url_*_join()` family instead (`RURL-atrvocqe`).
 
 ## rurl 3.1.0
 

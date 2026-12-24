@@ -43,7 +43,7 @@ The selector is accepted by `safe_parse_url()`,
 `safe_parse_urls()`, the `get_*()` accessors, and `resolve_url()`. The
 identity joins (`url_inner_join()` and its family) take the standard from
 their key policy, `url_key_policy(standard = ...)`. The deprecated
-`canonical_join()` still forwards it, until its removal in rurl 4.0.0.
+`canonical_join()` still forwards it, until its removal in rurl 5.0.0.
 
 ## The canonical cases
 

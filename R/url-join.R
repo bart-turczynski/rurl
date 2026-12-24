@@ -799,7 +799,7 @@
 #'   it carries the complete typed schema.
 #'
 #' @seealso [get_url_key()] and [url_key_policy()] for the identity model, and
-#'   [canonical_join()], deprecated and removed in rurl 4.0.0, for the legacy
+#'   [canonical_join()], deprecated and removed in rurl 5.0.0, for the legacy
 #'   join that matches on cleaned strings.
 #'
 #' @examples

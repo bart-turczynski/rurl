@@ -40,7 +40,7 @@ Accessors: \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_dom
 Cleaning: \code{\link[=get_clean_url]{get_clean_url()}}.
 Identity and joining: \code{\link[=get_url_key]{get_url_key()}}, \code{\link[=url_key_policy]{url_key_policy()}}, and the
 \code{\link[=url_inner_join]{url_inner_join()}} family. \code{\link[=canonical_join]{canonical_join()}} is deprecated and will be
-removed in rurl 4.0.0.
+removed in rurl 5.0.0.
 Query introspection: \code{\link[=query_param_summary]{query_param_summary()}}.
 Cache management: \code{\link[=rurl_clear_caches]{rurl_clear_caches()}}, \code{\link[=rurl_cache_info]{rurl_cache_info()}},
 \code{\link[=rurl_cache_config]{rurl_cache_config()}}.
