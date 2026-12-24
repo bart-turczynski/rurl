@@ -188,9 +188,8 @@ test_that("a whatwg-bundling profile refuses a scheme-less base", {
                    "https://x.com/y")
 })
 
-# RURL-frwyfdhp: the url_standard conflict check is skipped on the profile
-# path, as in safe_parse_url() and canonical_join(). A profile authorizes its
-# own knob combination, and an explicit knob overrides it.
+# The conflict check runs with a profile as without one (#62), except for
+# `rfc-syntax` under its own standard, which takes any value.
 test_that("pin: without a profile a governed knob still conflicts", {
   for (std in c("rfc3986", "whatwg")) {
     expect_error(
@@ -203,16 +202,16 @@ test_that("pin: without a profile a governed knob still conflicts", {
 
 test_that("a profile plus a governed knob resolves as safe_parse_url() does", {
   cases <- list(
-    list(std = "rfc3986", profile = "rfc-syntax"),
-    list(std = "whatwg", profile = "whatwg")
+    list(std = "rfc3986", profile = "rfc-syntax", path = "none"),
+    list(std = "whatwg", profile = "whatwg", path = "both")
   )
   for (cs in cases) {
     expect_identical(
-      resolve_url("b", "https://example.org/a/", url_standard = cs$std,
-                  profile = cs$profile, path_normalization = "none"),
-      safe_parse_url("https://example.org/a/b", url_standard = cs$std,
+      resolve_url("b//c", "https://example.org/a/", url_standard = cs$std,
+                  profile = cs$profile, path_normalization = cs$path),
+      safe_parse_url("https://example.org/a/b//c", url_standard = cs$std,
                      profile = cs$profile,
-                     path_normalization = "none")$clean_url,
+                     path_normalization = cs$path)$clean_url,
       info = cs$profile
     )
   }
@@ -225,11 +224,11 @@ test_that("a profile plus a governed knob resolves as safe_parse_url() does", {
 
 test_that("with a profile an explicit governed knob overrides the profile's", {
   cases <- list(
-    list(std = "rfc3986", profile = "rfc-syntax"),
-    list(std = "whatwg", profile = "whatwg")
+    list(std = "rfc3986", profile = "rfc-syntax", path = "collapse_slashes"),
+    list(std = "whatwg", profile = "whatwg", path = "both")
   )
   for (cs in cases) {
-    for (knob in list(list(path_normalization = "collapse_slashes"),
+    for (knob in list(list(path_normalization = cs$path),
                       list(case_handling = "lower"))) {
       got <- do.call(resolve_url, c(
         list("a//B", "https://e.org/", url_standard = cs$std,

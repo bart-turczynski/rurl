@@ -72,9 +72,10 @@
 #'   `"whatwg"`, the default, the parsed `scheme`, `host` and `path` always
 #'   carry the WHATWG case ("lower_host"); `"lower"` and `"upper"` then
 #'   shape `clean_url` only, and `"keep"` is an error, since the parsed URL
-#'   no longer holds the input's scheme and host case. Under `"rfc3986"`
-#'   only `"lower_host"` is accepted. `profile = "rfc-syntax"` takes any
-#'   value.
+#'   no longer holds the input's scheme and host case. The profiles
+#'   `"whatwg"`, `"browser"` and `"seo"` select that standard and follow the
+#'   same rule. Under `"rfc3986"` only `"lower_host"` is accepted.
+#'   `profile = "rfc-syntax"` takes any value.
 #' @param trailing_slash_handling A character string specifying how to handle
 #'   trailing slashes in the path of `clean_url`. Defaults to "none". It
 #'   shapes `clean_url` only: the `path` column is the input's path, since
@@ -121,7 +122,9 @@
 #'   There an explicit `"both"` collapses repeated slashes in `clean_url`
 #'   only, after the parse removed the dot segments; `"none"` and
 #'   `"collapse_slashes"` are an error, since they ask for the dot segments
-#'   the parse removed. Under `"rfc3986"` only `"dot_segments"` is accepted.
+#'   the parse removed. The profiles `"whatwg"`, `"browser"` and `"seo"` select
+#'   that standard and follow the same rule. Under `"rfc3986"` only
+#'   `"dot_segments"` is accepted.
 #'   A reference without a scheme or authority keeps its dot segments
 #'   until resolution.
 #'   `profile = "rfc-syntax"` takes any value; its own is `"none"`.
@@ -365,6 +368,9 @@
 #'   `url_standard` (it bundles acceptance, interpretation, leniency, and
 #'   canonicalization together) and expands only into arguments you did not
 #'   supply explicitly — an explicit argument always overrides the profile.
+#'   A profile is shorthand for its settings, so an explicit `case_handling` or
+#'   `path_normalization` is checked against its standard as in a call without
+#'   a profile; only `"rfc-syntax"` takes any value of the two.
 #'   `"browser"` is a browser-*like* fix-up posture (http-prepending, and
 #'   input starting with a single `/` read as a local `file:` path; not
 #'   Chrome-faithful); `"whatwg"` is the absolute-URL no-base posture that
@@ -619,8 +625,7 @@ safe_parse_url <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # .resolve_profile() checks conflicts if the caller changes the bundle's
-  # standard. Only the original standard permits the profile's exceptions.
+  # .resolve_profile() runs the same check on the profile path.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -797,7 +802,7 @@ safe_parse_urls <- function(url,
   url_standard <- .validate_url_standard(url_standard)
   profile <- .validate_profile(profile)
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # .resolve_profile() handles conflicts on the profile path.
+  # .resolve_profile() runs the same check on the profile path.
   if (is.null(profile)) {
     # ADR 0020 D4a: under "whatwg" a governed value that can be confined
     # to clean_url comes back here and is applied below.
@@ -1326,24 +1331,26 @@ safe_parse_urls <- function(url,
   if (!is.null(supplied$url_standard)) {
     supplied$url_standard <- unname(supplied$url_standard)
   }
-  # The bundle's governed knobs are exceptions authorized for the bundle's
-  # OWN standard (ADR 0012 D6). Under a caller's different `url_standard`
-  # they would rewrite that standard's record (`rfc-syntax` + "whatwg" kept
-  # `/a/../b`, RURL-wvqchweq), so drop the ones the caller did not supply.
-  # An explicit knob still overrides the bundle (ADR 0017), but must pass
-  # the new standard's direct-call check (ADR 0020 D4a, RUL-033).
+  standard <- .if_null(supplied$url_standard, bundle$url_standard)
+  own_standard <- identical(standard, bundle$url_standard)
+  governed <- names(.URL_STANDARD_PROFILES[[standard]])
+  # A bundle's governed knobs are exceptions authorized for the bundle's OWN
+  # standard (ADR 0012 D6), and only `rfc-syntax` has any. There the caller may
+  # set them freely. Everywhere else a profile is shorthand for its settings,
+  # so an explicit governed knob passes the check a direct call gets (ADR 0020
+  # D4a, #62). `confined` is NULL for the exception alone.
   confined <- NULL
-  if (!is.null(bundle$url_standard) && !is.null(supplied$url_standard) &&
-        !identical(supplied$url_standard, bundle$url_standard)) {
-    knobs <- intersect(names(supplied), names(.url_standard_governed_choices))
+  if (!own_standard || !any(governed %in% names(bundle))) {
     confined <- .check_url_standard_conflicts(
-      supplied$url_standard, supplied[knobs]
+      standard, supplied[intersect(names(supplied), governed)],
+      profile = profile, standard_supplied = !is.null(supplied$url_standard)
     )
-    governed <- setdiff(
-      names(.URL_STANDARD_PROFILES[[bundle$url_standard]]),
-      names(supplied)
-    )
-    bundle <- bundle[setdiff(names(bundle), governed)]
+  }
+  if (!own_standard) {
+    # Under another standard the bundle's exceptions would rewrite that
+    # standard's record (`rfc-syntax` + "whatwg" kept `/a/../b`,
+    # RURL-wvqchweq), so drop the ones the caller did not supply.
+    bundle <- bundle[setdiff(names(bundle), setdiff(governed, names(supplied)))]
     # The standards profiles' error/keep defaults follow the new selector.
     # The browser profile's HTTP repair is independent of that choice.
     if (name %in% c("whatwg", "rfc-syntax")) {
@@ -1363,12 +1370,6 @@ safe_parse_urls <- function(url,
     profile = name,
     opts = bundle,
     confined = confined,
-    # The knobs the caller EXPLICITLY supplied, whether or not the bundle also
-    # carries them, already match.arg()-resolved by the calling wrapper.
-    # `overrides` above can only see bundle knobs; .merge_profile_args() needs
-    # the wider set to keep the iron rule true for a knob the url_standard
-    # expansion in .parse_options() would otherwise clobber.
-    supplied = supplied,
     customized = length(overrides) > 0L
   )
 }
@@ -1387,32 +1388,16 @@ safe_parse_urls <- function(url,
   if (!is.null(res$opts$fixup_posture)) {
     args$fixup_posture <- res$opts$fixup_posture
   }
-  # A different standard has already checked the caller's knobs. Even an
-  # empty list means no path exception can bypass that standard's expansion.
+  # Governed knobs that passed the standard's check: what they may still change
+  # is clean_url. Even an empty list means no path exception can bypass the
+  # standard's expansion.
   if (!is.null(res$confined)) {
     return(.apply_clean_only(args, res$confined))
   }
-  # On the bundle's own WHATWG standard, a caller's case fold still
-  # belongs only to clean_url (ADR 0020 D4a). Keep path overrides below.
-  fold <- res$supplied$case_handling
-  if (identical(res$opts$url_standard, "whatwg") && !is.null(fold) &&
-      fold %in% .WHATWG_CLEAN_ONLY_VALUES$case_handling) {
-    args <- .apply_clean_only(args, list(case_handling = fold))
-  }
+  # `res$opts` holds the caller's explicit path value where there is one.
   auth <- res$opts[intersect(
     names(res$opts), c("path_normalization", "path_identity")
   )]
-  # Iron rule under a bundle that carries `url_standard` (RURL-hcntbqku): when
-  # the bundle selects a standard, .parse_options() expands
-  # .URL_STANDARD_PROFILES over `path_normalization`, which would silently
-  # overwrite a value the CALLER supplied explicitly. `res$supplied` names the
-  # caller's explicit knobs, so route that one through `profile_authorized`,
-  # which is applied AFTER the expansion. Without this, an explicit
-  # `path_normalization` is ignored on any profile that sets `url_standard`.
-  if (!is.null(res$opts$url_standard) &&
-        !is.null(res$supplied$path_normalization)) {
-    auth$path_normalization <- res$supplied$path_normalization
-  }
   if (length(auth) > 0L) {
     args$profile_authorized <- auth
   }
@@ -1536,6 +1521,42 @@ safe_parse_urls <- function(url,
   path_normalization = "both"
 )
 
+# The same conflict beside a profile whose standard is "whatwg" (#62): who set
+# the standard, and only ways out that work in such a call. Adding
+# `url_standard = "rfc3986"` is not one, since that arm governs both knobs too,
+# and `profile = "rfc-syntax"` is one only without a `url_standard` that takes
+# its exceptions away.
+.whatwg_profile_conflict_message <- function(profile, knob, value,
+                                             standard_supplied) {
+  allowed <- c(
+    path_normalization = paste0(
+      "\"dot_segments\" (keeps double slashes), \"both\" (collapses them in ",
+      "clean_url)"
+    ),
+    case_handling = paste0(
+      "\"lower_host\" (folds scheme and host), \"lower\" or \"upper\" (fold ",
+      "clean_url)"
+    )
+  )
+  setter <- if (standard_supplied) {
+    "url_standard = \"whatwg\" governs"
+  } else {
+    sprintf("profile = \"%s\" sets url_standard = \"whatwg\", which governs",
+            profile)
+  }
+  sprintf(
+    paste0(
+      "%s `%s`: `%s = \"%s\"` would change the parsed components, not only ",
+      "clean_url. Use %s, or profile = \"rfc-syntax\"%s, which offers it. That ",
+      "profile parses under url_standard = \"rfc3986\" with scheme_policy = ",
+      "\"require\" and scheme_acceptance = \"general\", accepts relative ",
+      "references and normalizes nothing. See url_profile()."
+    ),
+    setter, knob, knob, value, allowed[[knob]],
+    if (standard_supplied) " without `url_standard`" else ""
+  )
+}
+
 # The conflict error for a governed knob the selected standard cannot honor.
 # Every value is on offer under `profile = "rfc-syntax"`, which keeps the
 # conflict matrix off and lets an explicit knob override the bundle, so that
@@ -1545,8 +1566,17 @@ safe_parse_urls <- function(url,
 # `component` names the column an accessor without a `profile` argument
 # returns (get_host(), get_path()), so the message can point at
 # `safe_parse_urls(profile = "rfc-syntax")$<component>` instead.
+# `profile` is the profile the caller named, if any: under "whatwg" the
+# message then comes from .whatwg_profile_conflict_message().
 .url_standard_conflict_error <- function(url_standard, knob, value,
-                                         component = NULL) {
+                                         component = NULL, profile = NULL,
+                                         standard_supplied = TRUE) {
+  if (!is.null(profile) && identical(url_standard, "whatwg")) {
+    stop(
+      .whatwg_profile_conflict_message(profile, knob, value, standard_supplied),
+      call. = FALSE
+    )
+  }
   why <- if (identical(url_standard, "whatwg") &&
                value %in% .WHATWG_CLEAN_ONLY_VALUES[[knob]]) {
     sprintf(
@@ -1598,15 +1628,17 @@ safe_parse_urls <- function(url,
 # component). Any other value errors. `supplied` is a named list of resolved
 # governed values (from .governed_supplied()). Returns the named list of the
 # accepted clean_url-only values (empty when there are none), for the wrapper
-# to hand .parse_options() as `clean_only`. `component` is passed through to
-# the error (see .url_standard_conflict_error()).
+# to hand .parse_options() as `clean_only`. `component`, `profile` and
+# `standard_supplied` (whether the caller named the standard) are passed through
+# to the error (see .url_standard_conflict_error()).
 .check_url_standard_conflicts <- function(url_standard, supplied,
                                           clean_only = TRUE,
-                                          component = NULL) {
+                                          component = NULL, profile = NULL,
+                                          standard_supplied = TRUE) {
   confined <- list()
-  profile <- .URL_STANDARD_PROFILES[[url_standard]]
+  governed <- .URL_STANDARD_PROFILES[[url_standard]]
   for (knob in names(supplied)) {
-    required <- profile[[knob]]
+    required <- governed[[knob]]
     value <- supplied[[knob]]
     if (is.null(required) || identical(value, required)) {
       next
@@ -1617,7 +1649,8 @@ safe_parse_urls <- function(url,
       confined[[knob]] <- value
       next
     }
-    .url_standard_conflict_error(url_standard, knob, value, component)
+    .url_standard_conflict_error(url_standard, knob, value, component,
+                                 profile, standard_supplied)
   }
   confined
 }
@@ -1639,9 +1672,6 @@ safe_parse_urls <- function(url,
 # Check forwarded options before resolve_url() can return an empty result
 # or canonical_join() can warn. Return the standard for resolution as well.
 .check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
-  if (!is.null(profile) && !"url_standard" %in% names(dots)) {
-    return(.resolve_profile(profile)$opts$url_standard)
-  }
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {
     dots$path_normalization <- .resolve_path_normalisation_alias(
@@ -1652,7 +1682,10 @@ safe_parse_urls <- function(url,
   governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
   supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
   if (!is.null(profile)) {
-    supplied$url_standard <- url_standard
+    # An omitted standard keeps the profile's; an explicit NULL is "whatwg".
+    if ("url_standard" %in% names(dots)) {
+      supplied$url_standard <- url_standard
+    }
     return(.resolve_profile(profile, supplied)$opts$url_standard)
   }
   .check_url_standard_conflicts(url_standard, supplied)

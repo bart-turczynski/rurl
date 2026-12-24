@@ -231,7 +231,8 @@ resolve_url("../g", "http://u:pw@a/b/c/d?q#f", url_standard = "whatwg",
   shape `clean_url` only, and the parsed components stay WHATWG's;
   `case_handling = "keep"`, `path_normalization = "none"` and
   `"collapse_slashes"` are an error, because they ask for case or dot segments
-  the parse has already removed. `profile = "rfc-syntax"` offers them.
+  the parse has already removed. The profiles `"whatwg"`, `"browser"` and
+  `"seo"` follow the same rule; `profile = "rfc-syntax"` offers every value.
 
 ```{r governed}
 get_clean_url("http://Example.COM/A//b/../c", case_handling = "lower",

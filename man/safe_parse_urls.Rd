@@ -103,9 +103,10 @@ keeps its original casing.}
 \code{"whatwg"}, the default, the parsed \code{scheme}, \code{host} and \code{path} always
 carry the WHATWG case ("lower_host"); \code{"lower"} and \code{"upper"} then
 shape \code{clean_url} only, and \code{"keep"} is an error, since the parsed URL
-no longer holds the input's scheme and host case. Under \code{"rfc3986"}
-only \code{"lower_host"} is accepted. \code{profile = "rfc-syntax"} takes any
-value.}
+no longer holds the input's scheme and host case. The profiles
+\code{"whatwg"}, \code{"browser"} and \code{"seo"} select that standard and follow the
+same rule. Under \code{"rfc3986"} only \code{"lower_host"} is accepted.
+\code{profile = "rfc-syntax"} takes any value.}
 
 \item{trailing_slash_handling}{A character string specifying how to handle
 trailing slashes in the path of \code{clean_url}. Defaults to "none". It
@@ -155,7 +156,9 @@ WHATWG path state's way (\verb{\%2e} included), whatever this argument says.
 There an explicit \code{"both"} collapses repeated slashes in \code{clean_url}
 only, after the parse removed the dot segments; \code{"none"} and
 \code{"collapse_slashes"} are an error, since they ask for the dot segments
-the parse removed. Under \code{"rfc3986"} only \code{"dot_segments"} is accepted.
+the parse removed. The profiles \code{"whatwg"}, \code{"browser"} and \code{"seo"} select
+that standard and follow the same rule. Under \code{"rfc3986"} only
+\code{"dot_segments"} is accepted.
 A reference without a scheme or authority keeps its dot segments
 until resolution.
 \code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
@@ -416,6 +419,9 @@ the \code{"seo"} alias \code{"canonical"}. A profile is \strong{separate} from
 \code{url_standard} (it bundles acceptance, interpretation, leniency, and
 canonicalization together) and expands only into arguments you did not
 supply explicitly — an explicit argument always overrides the profile.
+A profile is shorthand for its settings, so an explicit \code{case_handling} or
+\code{path_normalization} is checked against its standard as in a call without
+a profile; only \code{"rfc-syntax"} takes any value of the two.
 \code{"browser"} is a browser-\emph{like} fix-up posture (http-prepending, and
 input starting with a single \code{/} read as a local \verb{file:} path; not
 Chrome-faithful); \code{"whatwg"} is the absolute-URL no-base posture that

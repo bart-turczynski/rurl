@@ -136,3 +136,23 @@ display form that may do the same is RURL-eokizmdi's question.
   (a "may", or a case it does not cover) is where an OWNER ruling still
   decides, as before. Nothing here makes a cleaning policy conformant or
   non-conformant by itself.
+
+## Addition to D4a: a profile gets the same check
+
+*Added in #62, 2026-12-24, on the maintainer's decision.*
+
+A profile is shorthand for its settings, so an explicit governed knob beside a
+profile is checked against that profile's standard as in a call without one.
+Beside `"whatwg"`, `"browser"` or `"seo"` (and its alias `"canonical"`),
+`path_normalization = "both"` and `case_handling = "lower"` or `"upper"` shape
+`clean_url` only, and `path_normalization = "none"` or `"collapse_slashes"` and
+`case_handling = "keep"` are an error. An explicit argument still overrides the
+profile's value; it is then checked like any other.
+
+The exception is `profile = "rfc-syntax"` under its own `"rfc3986"`. It
+authorizes its own case and path settings (ADR 0012 D6), so it takes any value
+of the two knobs.
+
+The error says that the profile set the standard and names only ways out that
+work there. `url_standard = "rfc3986"` is not one: that standard governs both
+knobs too.

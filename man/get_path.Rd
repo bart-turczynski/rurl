@@ -83,7 +83,9 @@ WHATWG path state's way (\verb{\%2e} included), whatever this argument says.
 There an explicit \code{"both"} collapses repeated slashes in \code{clean_url}
 only, after the parse removed the dot segments; \code{"none"} and
 \code{"collapse_slashes"} are an error, since they ask for the dot segments
-the parse removed. Under \code{"rfc3986"} only \code{"dot_segments"} is accepted.
+the parse removed. The profiles \code{"whatwg"}, \code{"browser"} and \code{"seo"} select
+that standard and follow the same rule. Under \code{"rfc3986"} only
+\code{"dot_segments"} is accepted.
 A reference without a scheme or authority keeps its dot segments
 until resolution.
 \code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
