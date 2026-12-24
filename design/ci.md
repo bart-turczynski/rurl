@@ -2,7 +2,7 @@
 
 rurl runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml` includes
 fleet-ci's `templates/r-package.yml`, pinned by commit SHA, and sets only
-package variables plus two `x-*` jobs; `.fleet-ci.yml` holds the local gate's
+package variables plus one job of its own, `x-fossa`; `.fleet-ci.yml` holds the local gate's
 settings, and `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's
 `bin/vendor`, never edit it). The job names below are the template's.
 
@@ -10,8 +10,8 @@ settings, and `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the citation, BugReports, NEWS and toolchain checks, the `check-news.py` and `bestpractices-url.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r-idn2`): spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: T0's checks, then punycoder rebuilt from source with libidn2 and asserted (`scripts/punycoder-backend.R`), the manifest gates and their self-tests (`tools/verify.R --gates`), docs drift, lintr, the NEWS heading, the URL check, the test suite under `LC_ALL=C` (`tools/check-locale-tests.R`), the tests that need the source tree, from it (`tools/check-source-tests.R`), and one `R CMD check --as-cran` (incoming checks off) against the rebuilt punycoder |
-| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-locale` (`R CMD check` under `LC_ALL=C`; its tests run under `en_US.UTF-8`, see the gaps), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`, and rurl's `x-check-idn2` (punycoder rebuilt from source with libidn2, asserted) and `x-fossa` (`fossa analyze`, allowed to fail) |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: punycoder rebuilt from source with libidn2 and asserted (the gate's own step on `fleet-r-idn2`), T0's checks, the manifest gates and their self-tests (`tools/verify.R --gates`), docs drift, lintr, the NEWS heading, the URL check, the test suite under `LC_ALL=C` (`tools/check-locale-tests.R`), the tests that need the source tree, from it (`tools/check-source-tests.R`), and one `R CMD check --as-cran` (incoming checks off) against the rebuilt punycoder |
+| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-locale` (`R CMD check` under `LC_ALL=C`; its tests run under `en_US.UTF-8`, see the gaps), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`, and rurl's `x-fossa` (`fossa analyze`, allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual`; the tag, or `RELEASE=1` on a tag, adds `pages` |
 
 Pushes to `main` or a branch, merge requests and API pipelines (`glab ci run`)
@@ -67,15 +67,15 @@ These live in GitLab's project settings, so a clone does not carry them:
 
 ## Gaps accepted in the fleet-ci migration
 
-- **The template's release legs check the fallback build of punycoder.**
-  `t2-check-release`, `t2-ascran` and `coverage` run on `fleet-r-idn2`
+- **Nothing asserts the fallback build of punycoder.** `t2-check-release`,
+  `t2-ascran`, `coverage` and the local gate run on `fleet-r-idn2`
   (`FLEET_RELEASE_VARIANT`, which must equal `.fleet-ci.yml`'s `variant`),
-  but they install punycoder as Posit Package Manager's binary, which is
-  built without libidn2, as do the oldrel, devel, floor and locale legs.
-  Those legs are the fallback cell; nothing asserts their backend. The
-  libidn2 cell is `x-check-idn2` in T2 and the local gate before every
-  push: each rebuilds punycoder from source in `fleet-r-idn2` and asserts
-  the libidn2 backend. Coverage measures the fallback build.
+  where fleet-ci rebuilds punycoder from source and asserts the libidn2
+  backend, so coverage measures the libidn2 build. The fallback cell is
+  the oldrel and locale legs, which install Posit Package Manager's binary,
+  built without libidn2, and the floor leg, which compiles punycoder where
+  libidn2 is missing. No job checks that they still are, and none reports
+  which backend the devel leg compiles.
 - **`t2-locale`'s `LC_ALL=C` leg runs the tests under a UTF-8
   `LC_CTYPE`.** `tests/testthat.R` selects `en_US.UTF-8` when that locale
   exists, and `t2-locale` builds it from `.fleet-ci.yml`'s `locales`, so
@@ -100,7 +100,7 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **No sanitizer leg** (`FLEET_SANITIZERS: "false"`): rurl has no compiled
   code of its own, and never had one.
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** `skip_on_cran()` tests run
-  there; the T2 check legs, `t2-locale` and `x-check-idn2` also run
+  there; the T2 check legs and `t2-locale` also run
   `test-osv.R`, which needs no credentials and calls osv.dev. The template
   drops `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job that runs the
   suite with `NOT_CRAN=true` except `security-audit`, the one job that sets

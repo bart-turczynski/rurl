@@ -20,14 +20,12 @@ variables:
   # punycoder's configure builds its libidn2 backend when pkg-config finds
   # libidn2, as on CRAN's Debian flavors, and rurl's tests can behave
   # differently there: rurl 3.1.0's first upload failed CRAN's Debian
-  # pre-test on exactly that (RURL-woljcpfu). The local gate runs on the image
-  # with libidn2 and rebuilds punycoder there (.fleet-ci.yml), and its
-  # `variant` must equal this, so the release legs (t2-check-release,
-  # t2-ascran, coverage) run on fleet-r-idn2 too. They install punycoder's
-  # Posit Package Manager binary, which is built without libidn2, so they
-  # check the fallback build, as the oldrel, devel, floor and locale legs do,
-  # and are the fallback cell; x-check-idn2 below rebuilds punycoder with
-  # libidn2 and asserts it (SEOR-hxxxkmws; design/ci.md).
+  # pre-test on exactly that (RURL-woljcpfu). On this variant fleet-ci
+  # rebuilds punycoder from source and fails unless it reports the libidn2
+  # backend, in the release legs (t2-check-release, t2-ascran, coverage) and
+  # in the local gate, whose `variant` (.fleet-ci.yml) must equal this. The
+  # oldrel, floor and locale legs check the build without libidn2, the
+  # fallback cell (design/ci.md).
   FLEET_RELEASE_VARIANT: "fleet-r-idn2"
   # rurl has no compiled code of its own, and never had a sanitizer leg.
   FLEET_SANITIZERS: "false"
@@ -40,33 +38,6 @@ variables:
   # design/ci.md, "Accepted gaps".
   FLEET_FLOOR_R: "4.1.3"
   FLEET_FLOOR_SNAPSHOT: "https://packagemanager.posit.co/cran/__linux__/focal/2026-10-28"
-
-# punycoder built with libidn2, at the release R version: the cell CRAN's
-# Debian flavors build (SEOR-hxxxkmws, RURL-woljcpfu). It runs on the global
-# FLEET_RELEASE_VARIANT, fleet-r-idn2, and scripts/punycoder-backend.R
-# rebuilds punycoder from source there and fails the job unless the build
-# reports the libidn2 backend, so this job is never silently the fallback
-# cell. The local gate does the same before every push; this is the cell's
-# run in CI. The fallback cell is the template's release legs above.
-x-check-idn2:
-  extends: .t2-job
-  image: $FLEET_RELEASE_IMAGE
-  variables:
-    NOT_CRAN: "true"
-    _R_CHECK_CRAN_INCOMING_: "false"
-    _R_CHECK_CRAN_INCOMING_REMOTE_: "false"
-    FLEET_CHECK_ARGS: "--no-manual"
-    FLEET_BUILD_ARGS: "--no-manual --compact-vignettes=gs+qpdf"
-  before_script:
-    - !reference [.fleet-r, before_script]
-  script:
-    - fleet-tools Rscript scripts/punycoder-backend.R "$FLEET_RUN_LIB" libidn2
-    - !reference [.fleet-scripts, check]
-  artifacts:
-    when: always
-    expire_in: 1 week
-    paths:
-      - check/
 
 # The FOSSA license and security scan (fleet standard, "FOSSA": rurl holds
 # one of the five free-plan slots). It ran on every push to main; it now runs

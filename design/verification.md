@@ -13,8 +13,8 @@ cannot carry comments.
 | Which manifest gates exist, and each gate's trigger and self-test | `tools/verify-manifest.yml` header |
 | The test suite under `LC_ALL=C`, and why the assertion is positive | `tools/check-locale-tests.R` header |
 | The tests R CMD check skips because they read the source tree, run from it | `tools/check-source-tests.R` header |
-| Why the gate rebuilds punycoder from source, and the libidn2 and fallback cells | `scripts/punycoder-backend.R` header |
-| The pinned template, the package's switches and its `x-*` jobs (the libidn2 cells, FOSSA) | `.gitlab-ci.yml` header |
+| Why the gate rebuilds punycoder from source, and the libidn2 and fallback cells | `.fleet-ci.yml`, the comment on `variant`; [ci.md](ci.md), "Gaps accepted in the fleet-ci migration" |
+| The pinned template, the package's switches and its `x-fossa` job | `.gitlab-ci.yml` header |
 | Whether released dependencies can serve `DESCRIPTION` (needs the network; not in the gate) | `tools/dependency-resolvability-gate.R` header |
 | `cran-comments.md`: offline half in the gate, `--online` half at release | `tools/cran-comments-gate.R` header |
 | A red gate on an untouched tree | `scripts/check-toolchain.R` |

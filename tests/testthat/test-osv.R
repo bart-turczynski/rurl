@@ -11,7 +11,7 @@
 # a genuine advisory against the installed version. It is a network test, so
 # it skips on CRAN, offline, or when rosv is not installed. CI runs it in
 # fleet-ci's `osv-audit` job and in every job that runs the suite with
-# NOT_CRAN=true (the T2 check legs, `t2-locale`, `x-check-idn2`): the T2
+# NOT_CRAN=true (the T2 check legs, `t2-locale`): the T2
 # legs on the weekly `deep-check` schedule and the T3 release pipelines.
 #
 # It is EXCLUDED from the local gate (SEOR-fftbjnpl): the gate runs with
