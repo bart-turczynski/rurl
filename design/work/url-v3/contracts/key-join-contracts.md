@@ -443,7 +443,7 @@ sites calling them rather than on the serializer reading the step alone.
 | list path | **shared**: encoded with the path percent-encode set | **shared**: as written | WHATWG path state; RFC 3986 §6.2.2 is a ladder the key does not climb (below) |
 | opaque path | **shared**: encoded with the C0-control set, `%20` for a space before a following `?` or `#` | (no opaque kind) | WHATWG opaque path state |
 | query | **shared**: encoded with the query set, or the special-query set under the row's own special scheme | **shared**: as written | WHATWG query state |
-| scheme, host, path kind, query kind | **shared**: read from the same record (folded scheme; IDNA host per artifact 10) | **shared**: folded scheme; source host spelling, behind a scheme and in a `//host` reference alike (RFC 3986 §4.2, #43) | WHATWG scheme and host parsers; RUL-007 |
+| scheme, host, path kind, query kind | **shared**: read from the same record (folded scheme; IDNA host per artifact 10) | **shared**: folded scheme; source host spelling, behind a scheme, in a `//host` reference (RFC 3986 §4.2, #43) and on a bare host read with an inferred scheme (#59) alike | WHATWG scheme and host parsers; RUL-007 |
 | userinfo | **not keyed** under any policy (Q5), so not part of the shared step; the serializer encodes it itself, after splitting the undivided slice at its first `:` | not keyed | ratification Q5 (`userinfo` row) |
 | fragment | **not keyed** (Q5); the serializer encodes it itself | not keyed | ratification Q5 (`fragment` row) |
 
