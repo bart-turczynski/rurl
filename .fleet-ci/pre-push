@@ -12,20 +12,45 @@ them sees the whole push, so `.fleet-ci/gate auto` inside pre-commit gates
 only that one ref and cannot refuse a push of several refs to main or of
 more than one merge. This hook reads stdin once and:
 
-  1. runs `.fleet-ci/gate pre-push REMOTE URL` with it: every pushed sha is
+  1. when .fleet-ci.yml's `pre_gate_hooks` names pre-commit hook ids (the
+     quick checks, such as check-toolchain), runs pre-commit's pre-push stage
+     with the same arguments and stdin, every other hook of
+     .pre-commit-config.yaml added to SKIP, so only those run; a failure
+     refuses the push before the gate starts;
+  2. runs `.fleet-ci/gate pre-push REMOTE URL` with it: every pushed sha is
      gated, and the push-shape refusals run;
-  2. when the gate passes and the repository has a .pre-commit-config.yaml,
+  3. when the gate passes and the repository has a .pre-commit-config.yaml,
      runs pre-commit's pre-push stage with the same arguments and stdin, as
      pre-commit's own hook would (`pre-commit hook-impl --hook-type=pre-push`),
-     so the package's other pre-push hooks still run. That configuration
-     must not run the gate itself.
+     so the package's other pre-push hooks still run, the hooks step 1 ran
+     added to SKIP. That configuration must not run the gate itself.
+
+Every hook thus runs once, and a SKIP already set is kept in both runs. Both
+files are read from the working tree, as pre-commit reads its own. Without
+`pre_gate_hooks` (or without .fleet-ci.yml) step 1 does nothing. The
+declaration only moves hooks earlier, never drops one: when it cannot be
+used (.fleet-ci.yml or .pre-commit-config.yaml unreadable or invalid, a
+hook id or alias that is not a string, no .pre-commit-config.yaml, an
+entry, id or alias SKIP would not read back as itself (a comma or
+surrounding blanks: pre-commit splits SKIP at commas and strips each
+name), or a hook `alias` that SKIP would match in the wrong run) the hook
+says so in one line and every hook runs after the gate, as without it. An
+id no hook of .pre-commit-config.yaml has draws a one-line note; the
+others still run first, and with none left step 1 does nothing. Step 1
+passes pre-commit an empty --hook-dir, so it never runs a pre-push.legacy.
 
 Under pre-commit's migration mode (`pre-commit install -t pre-push` run over
 this hook moves it to pre-push.legacy, and pre-commit's hook runs it with
-PRE_COMMIT_RUNNING_LEGACY=1 before its own hooks), step 2 is pre-commit's:
-this hook gates the push and exits with the gate's status, without invoking
-pre-commit. `pre-commit install -f` deletes pre-push.legacy, and the gate
-with it.
+PRE_COMMIT_RUNNING_LEGACY=1 before its own hooks), step 3 is pre-commit's:
+this hook runs step 1 (without PRE_COMMIT_RUNNING_LEGACY, which would make
+that pre-commit abort), gates the push and exits with the gate's status,
+without step 3. pre-commit then runs its whole pre-push stage, so there
+the quick hooks run twice, before the gate and after it. pre-commit's hook
+may start pre-commit by its own Python's path: with no pre-commit on PATH
+this hook skips step 1, saying so, and the quick hooks run in pre-commit's
+stage after the gate. (Installed directly, that refuses the push before
+the gate, as pre-commit's stage could not run at all.) `pre-commit
+install -f` deletes pre-push.legacy, and the gate with it.
 
 `--install` writes a two-line hook into the repository's hooks directory
 that runs the checkout's own .fleet-ci/pre-push. It replaces pre-commit's
@@ -57,15 +82,17 @@ A push to a local URL (git's own rule: a path with no `:` before its first
 `/`, or file:/// with an empty host; such as a package's archival `backup`
 mirror, which only receives history already on origin) is not gated: the
 hook says so in one line and exits 0, running neither the gate nor
-pre-commit's stage (under migration mode, pre-commit's own pre-push hooks
-still run after it). Any URL with a host (ssh://, https://, file://host/,
-host:path, git@host:path) is gated.
+pre-commit's stage, quick hooks included (under migration mode,
+pre-commit's own pre-push hooks still run after it). Any URL with a host
+(ssh://, https://, file://host/, host:path, git@host:path) is gated.
 """
 
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = "# fleet-ci pre-push hook (.fleet-ci/pre-push --install)"
@@ -293,6 +320,95 @@ def check_installed(url):
     return 1
 
 
+def read_json(cmd):
+    """The JSON a vendored helper (classify --config-json, yaml2json) prints;
+    ValueError with its message when it fails."""
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError as err:
+        raise ValueError(str(err))
+    if res.returncode != 0:
+        raise ValueError(res.stderr.strip() or "%s failed" % os.path.basename(cmd[0]))
+    return json.loads(res.stdout)
+
+
+def user_skip():
+    """SKIP as pre-commit parses it: comma-separated, blanks dropped."""
+    return [s.strip() for s in os.environ.get("SKIP", "").split(",") if s.strip()]
+
+
+def quick_hooks(top, config):
+    """(quick, rest): the hook ids .fleet-ci.yml's pre_gate_hooks names and
+    every other hook id of CONFIG, for the run before the gate (SKIP=rest)
+    and the one after it (SKIP=quick). None when there is no declaration or
+    it cannot be used, which leaves every hook after the gate."""
+    fleet = os.path.join(top, ".fleet-ci.yml")
+    if not os.path.isfile(fleet):
+        return None
+    try:
+        quick = read_json([os.path.join(HERE, "classify"), "--config-json", fleet]).get("pre_gate_hooks", [])
+    except ValueError as err:
+        say("pre_gate_hooks not read (%s); every pre-push hook runs after the gate" % err)
+        return None
+    if not quick:
+        return None
+    if not os.path.isfile(config):
+        say("pre_gate_hooks is set but %s does not exist; nothing runs before the gate" % config)
+        return None
+    try:
+        data = read_json([os.path.join(HERE, "yaml2json"), config])
+        hooks = [(h["id"], h.get("alias")) for r in data["repos"] for h in r["hooks"]]
+        for hid, alias in hooks:
+            if not isinstance(hid, str) or not isinstance(alias, (str, type(None))):
+                raise TypeError("hook id %r or alias %r is not a string" % (hid, alias))
+    except (ValueError, KeyError, TypeError) as err:
+        say("%s not read (%s); every pre-push hook runs after the gate" % (config, err))
+        return None
+    # pre-commit splits SKIP at commas and strips each name, so a name with
+    # a comma or surrounding blanks would skip other hooks, or none.
+    names = list(quick) + [n for h in hooks for n in h if n]
+    odd = [n for n in names if not skip_safe(n)]
+    if odd:
+        say("%r cannot go in SKIP (a comma or surrounding blanks); every pre-push hook runs "
+            "after the gate" % odd[0])
+        return None
+    ids = set(i for i, _ in hooks)
+    unknown = [q for q in quick if q not in ids]
+    quick = list(dict.fromkeys(q for q in quick if q in ids))
+    if unknown:
+        say("pre_gate_hooks names no hook of %s: %s%s" % (config, ", ".join(unknown),
+            "" if quick else "; nothing runs before the gate"))
+    if not quick:
+        return None
+    rest = list(dict.fromkeys(i for i, _ in hooks if i not in quick))
+    for hid, alias in hooks:
+        # pre-commit skips a hook when SKIP holds its id or its alias: an
+        # alias in the other run's list would skip it in its own run too.
+        if alias and alias != hid and alias in (rest if hid in quick else quick):
+            say("hook %s's alias %s is another hook's id in the other run, so SKIP would drop it; "
+                "every pre-push hook runs after the gate" % (hid, alias))
+            return None
+    return quick, rest
+
+
+def skip_safe(name):
+    """True when NAME reads back from SKIP as itself: no comma, no
+    surrounding blanks, not empty."""
+    return bool(name) and "," not in name and name == name.strip()
+
+
+def pre_commit_stage(config, top, hooks, argv, lines, skip_ids, env=None):
+    """pre-commit's pre-push stage, as its own hook runs it, with SKIP_IDS
+    added to the SKIP environment variable (the user's SKIP kept)."""
+    e = dict(os.environ if env is None else env)
+    names = user_skip() + [s for s in skip_ids if s not in user_skip()]
+    if names:
+        e["SKIP"] = ",".join(names)
+    cmd = ["pre-commit", "hook-impl", "--config=%s" % config, "--hook-type=pre-push",
+           "--hook-dir", os.path.abspath(hooks), "--"] + argv
+    return subprocess.run(cmd, input=lines, cwd=top, env=e, check=False).returncode
+
+
 def main(argv):
     if argv == ["--install"]:
         return install()
@@ -306,6 +422,32 @@ def main(argv):
     if len(argv) == 2 and is_local_mirror(argv[1]):
         print("gate: skipped, %s is a local mirror (%s)" % (argv[0], argv[1]), file=sys.stderr, flush=True)
         return 0
+    top = git_out("rev-parse", "--show-toplevel") or os.getcwd()
+    config = os.path.join(top, ".pre-commit-config.yaml")
+    split = quick_hooks(top, config)
+    if split is not None and shutil.which("pre-commit") is None:
+        if not os.environ.get("PRE_COMMIT_RUNNING_LEGACY"):
+            say("%s exists but pre-commit is not on PATH, so its pre-push hooks cannot run" % config)
+            return 1
+        # pre-commit's hook may start pre-commit by its own Python path; its
+        # stage, quick hooks included, runs after this one as usual.
+        say("pre-commit is not on PATH, so the quick pre-push hooks run after the gate, "
+            "in pre-commit's own stage")
+        split = None
+    if split is not None:
+        quick, rest = split
+        say("before the gate, the quick pre-push hooks: %s" % ", ".join(quick))
+        # An empty hooks folder: pre-commit runs no pre-push.legacy (this
+        # hook, under migration mode), and without PRE_COMMIT_RUNNING_LEGACY
+        # it does not abort as a hook installed in migration mode.
+        env = dict(os.environ)
+        env.pop("PRE_COMMIT_RUNNING_LEGACY", None)
+        with tempfile.TemporaryDirectory(prefix="fleet-pre-push-") as empty:
+            code = pre_commit_stage(config, top, empty, argv, lines, rest, env)
+        if code != 0:
+            say("the quick pre-push hooks (%s) refused the push before the gate (exit %d)"
+                % (", ".join(quick), code))
+            return code
     gate = os.path.join(HERE, "gate")
     code = subprocess.run([gate, "pre-push"] + argv, input=lines, check=False).returncode
     if code != 0:
@@ -313,20 +455,16 @@ def main(argv):
         return code
     if os.environ.get("PRE_COMMIT_RUNNING_LEGACY"):
         # pre-commit's hook ran this one as pre-push.legacy and runs its own
-        # hooks next; calling hook-impl from here would abort ("installed in
-        # migration mode").
+        # hooks next, the quick ones again among them; calling hook-impl
+        # from here would abort ("installed in migration mode").
         return code
-    top = git_out("rev-parse", "--show-toplevel") or os.getcwd()
-    config = os.path.join(top, ".pre-commit-config.yaml")
     if not os.path.isfile(config):
         return 0
     if shutil.which("pre-commit") is None:
         say("%s exists but pre-commit is not on PATH, so its pre-push hooks cannot run" % config)
         return 1
     hooks = git_out("rev-parse", "--git-path", "hooks") or os.path.join(top, ".git", "hooks")
-    cmd = ["pre-commit", "hook-impl", "--config=%s" % config, "--hook-type=pre-push",
-           "--hook-dir", os.path.abspath(hooks), "--"] + argv
-    code = subprocess.run(cmd, input=lines, cwd=top, check=False).returncode
+    code = pre_commit_stage(config, top, hooks, argv, lines, split[0] if split else [])
     if code != 0:
         say("pre-commit's pre-push stage failed (exit %d)" % code)
     return code

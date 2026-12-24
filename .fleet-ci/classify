@@ -2,13 +2,18 @@
 """bin/classify: the fail-closed docs-vs-full classifier (seor ADR 0012).
 
     classify [--repo DIR] BASE HEAD       print `docs` or `full` for BASE..HEAD
-    classify --raw FILE [--config FILE]   classify `git diff --raw` lines read from FILE (- = stdin)
+    classify --raw FILE [--config FILE] [--buildignore FILE]
+                                          classify `git diff --raw` lines read from FILE (- = stdin)
     classify --config-json FILE           validate a .fleet-ci.yml, print it as normalized JSON
     classify --version                    print CLASSIFIER_VERSION
 
 A push is `docs` only when every changed path is on the docs allowlist, is
 added or modified (status A or M) as a regular file, and is not excluded by
-the repository's .fleet-ci.yml. Anything else is `full`: an unknown path, a
+the repository's .fleet-ci.yml. A top-level `.md` file that .fleet-ci.yml's
+docs_include names (an opt-in, such as AGENTS.md) is on the
+allowlist too, but only while the head's .Rbuildignore excludes it, so the
+built package never holds it. Listing a file asserts that no cheap or host
+gate reads it. Anything else is `full`: an unknown path, a
 deletion, a type change, a rename (diffed with --no-renames, a rename is a
 deletion and an addition), a symlink or submodule, a missing base and an
 empty diff. A misclassification costs minutes, never a missed check.
@@ -26,12 +31,13 @@ import warnings
 
 # Bump on any change to the allowlist or the rules below: the pass stamp
 # (bin/gate) is keyed on it, so a new classifier never reuses an old stamp.
-CLASSIFIER_VERSION = "1"
+CLASSIFIER_VERSION = "2"
 
 # stacks/r.md, "Verify tiers": design and docs Markdown and _pkgdown.yml,
 # which .Rbuildignore keeps out of R CMD check; plus the work log and the
 # tracker, which nothing in a check reads. README.md, NEWS.md, vignettes,
-# R/, man/, DESCRIPTION, inst/ and every other top-level .md are full.
+# R/, man/, DESCRIPTION, inst/ and every other top-level .md are full, unless
+# .fleet-ci.yml's docs_include names it and the head's .Rbuildignore excludes it.
 DOCS_ALLOWLIST = (
     "design/**/*.md",
     "docs/**/*.md",
@@ -39,6 +45,9 @@ DOCS_ALLOWLIST = (
     "worklog/**",
     ".fp/**",
 )
+
+# A docs_include entry: a bare top-level Markdown file name, no glob.
+TOP_LEVEL_MD = re.compile(r"^[^/*?\[\]]+\.md$")
 
 REGULAR_MODES = ("100644", "100755")
 ZERO_MODE = "000000"
@@ -52,6 +61,7 @@ CONFIG_SCHEMA = {
     "variant": "variant",
     "manual": "bool",
     "docs_exclude": "strings",
+    "docs_include": "strings",
     "docs_gates": "strings",
     "host_gates": "strings",
     "cheap_gates": "strings",
@@ -62,6 +72,7 @@ CONFIG_SCHEMA = {
     "allowed_skips": "reason_why",
     "allowed_notes": "regexes",
     "pages_keep": "strings",
+    "pre_gate_hooks": "strings",
 }
 VARIANTS = ("fleet-r", "fleet-r-idn2")
 # An agent instruction file, which pages_keep should never name: the whole
@@ -191,6 +202,21 @@ def check_config(data):
                 check_regex(key, v)
             if key == "locales":
                 check_locales(value)
+            if key == "docs_include":
+                for v in value:
+                    if not TOP_LEVEL_MD.fullmatch(v):
+                        raise ConfigError(
+                            ".fleet-ci.yml: docs_include entry '%s' must be a bare top-level .md file name "
+                            "(no directory, no glob)" % v
+                        )
+            if key == "pre_gate_hooks":
+                for v in value:
+                    # pre-commit splits SKIP at commas and strips each name.
+                    if "," in v or v != v.strip():
+                        raise ConfigError(
+                            ".fleet-ci.yml: pre_gate_hooks entry %r must be one pre-commit hook id "
+                            "(no comma, no surrounding blanks)" % v
+                        )
             if key == "pages_keep":
                 for v in value:
                     if "/" in v:
@@ -222,6 +248,7 @@ def check_config(data):
         "variant": "fleet-r",
         "manual": False,
         "docs_exclude": [],
+        "docs_include": [],
         "docs_gates": [],
         "host_gates": [],
         "cheap_gates": [],
@@ -231,6 +258,7 @@ def check_config(data):
         "exclude_tests": [],
         "allowed_skips": [],
         "pages_keep": [],
+        "pre_gate_hooks": [],
     }
     out.update(data)
     for entry in out["exclude_tests"]:
@@ -284,8 +312,40 @@ def parse_raw(lines):
     return entries
 
 
-def classify_entries(entries, exclude):
-    """Return (tier, reasons)."""
+def parse_buildignore(data):
+    """.Rbuildignore (bytes) as R reads it: one Perl regex per line (LF, CRLF or
+    CR ends a line, nothing is trimmed), empty lines skipped, case ignored,
+    matched anywhere in the path relative to the package root. Every doubt
+    drops a line, which can only keep a path full: a file that is not UTF-8
+    (no line at all), a POSIX bracket class, a NUL byte (R's readLines cuts the
+    line there), a `{,` quantifier (literal in older PCRE2, a quantifier in
+    re), and a line Python's re rejects or warns about. re.ASCII keeps \\w, \\d and \\s to ASCII, as PCRE has them."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    out = []
+    for line in re.split(r"\r\n|\r|\n", text):
+        if not line or "[:" in line or "\x00" in line or "{," in line:
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            try:
+                out.append(re.compile(line, re.IGNORECASE | re.ASCII))
+            except (re.error, Warning):
+                continue
+    return out
+
+
+def on_allowlist(path, include, buildignore):
+    if matches_any(path, DOCS_ALLOWLIST):
+        return True
+    return path in include and any(p.search(path) for p in buildignore)
+
+
+def classify_entries(entries, exclude, include=(), buildignore=()):
+    """Return (tier, reasons). include: docs_include; buildignore:
+    parse_buildignore() of the head's .Rbuildignore."""
     reasons = []
     if not entries:
         return "full", ["empty diff"]
@@ -296,7 +356,7 @@ def classify_entries(entries, exclude):
             (ZERO_MODE,) if status == "A" else REGULAR_MODES
         ):
             reasons.append("%s: mode %s -> %s is not a regular file" % (path, old_mode, new_mode))
-        elif not matches_any(path, DOCS_ALLOWLIST):
+        elif not on_allowlist(path, include, buildignore):
             reasons.append("%s: not on the docs allowlist" % path)
         elif matches_any(path, exclude):
             reasons.append("%s: excluded by .fleet-ci.yml docs_exclude" % path)
@@ -318,16 +378,26 @@ def is_commit(repo, sha):
 def classify_range(repo, base, head):
     if not is_commit(repo, head):
         raise ConfigError("head %r is not a commit" % head)
-    exclude = []
+    exclude, include, buildignore = [], [], []
     shown = git(repo, "show", "%s:.fleet-ci.yml" % head)
     if shown.returncode == 0:
-        exclude = load_config_text(shown.stdout)["docs_exclude"]
+        config = load_config_text(shown.stdout)
+        exclude, include = config["docs_exclude"], config["docs_include"]
+    if include:
+        # A regular file only: a symlink's blob is its target's name.
+        tree = git(repo, "ls-tree", "--full-tree", head, "--", ".Rbuildignore")
+        if tree.returncode == 0 and tree.stdout.split(" ", 1)[0] in REGULAR_MODES:
+            blob = subprocess.run(
+                ["git", "-C", repo, "show", "%s:.Rbuildignore" % head], capture_output=True, check=False
+            )
+            if blob.returncode == 0:
+                buildignore = parse_buildignore(blob.stdout)
     if not is_commit(repo, base):
         return "full", ["missing base %r" % base]
     diff = git(repo, "diff", "--raw", "--no-renames", "--no-abbrev", base, head)
     if diff.returncode != 0:
         return "full", ["git diff failed: %s" % diff.stderr.strip()]
-    return classify_entries(parse_raw(diff.stdout.splitlines()), exclude)
+    return classify_entries(parse_raw(diff.stdout.splitlines()), exclude, include, buildignore)
 
 
 def main(argv):
@@ -338,18 +408,29 @@ def main(argv):
         if argv[:1] == ["--config-json"] and len(argv) == 2:
             print(json.dumps(load_config_file(argv[1]), sort_keys=True))
             return 0
-        if argv[:1] == ["--raw"] and len(argv) in (2, 4):
-            exclude = []
-            if len(argv) == 4:
-                if argv[2] != "--config":
-                    raise ConfigError("usage: classify --raw FILE [--config FILE]")
-                exclude = load_config_file(argv[3])["docs_exclude"]
+        if argv[:1] == ["--raw"]:
+            usage = "usage: classify --raw FILE [--config FILE] [--buildignore FILE]"
+            exclude, include, buildignore, seen, opts = [], [], [], set(), argv[2:]
+            if len(argv) < 2 or len(opts) % 2:
+                raise ConfigError(usage)
+            while opts:
+                flag, value = opts[0], opts[1]
+                if flag not in ("--config", "--buildignore") or flag in seen:
+                    raise ConfigError(usage)
+                seen.add(flag)
+                if flag == "--config":
+                    config = load_config_file(value)
+                    exclude, include = config["docs_exclude"], config["docs_include"]
+                else:
+                    with open(value, "rb") as fh:
+                        buildignore = parse_buildignore(fh.read())
+                opts = opts[2:]
             if argv[1] == "-":
                 lines = sys.stdin.readlines()
             else:
                 with open(argv[1], encoding="utf-8") as fh:
                     lines = fh.readlines()
-            tier, reasons = classify_entries(parse_raw(lines), exclude)
+            tier, reasons = classify_entries(parse_raw(lines), exclude, include, buildignore)
         else:
             repo = "."
             if argv[:1] == ["--repo"] and len(argv) >= 2:

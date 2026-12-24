@@ -46,9 +46,8 @@
 # That job is fleet-ci's `security-audit`, in T2 (the weekly `deep-check`
 # schedule) and T3: the template sets OSSINDEX_AUDIT_REQUIRED=true there and
 # nowhere else, and drops OSSINDEX_USER / OSSINDEX_TOKEN in every other job
-# that runs the suite with NOT_CRAN=true (the T2 check legs, `t2-locale`,
-# `x-check-idn2`), so those reach the credential skip and never call OSS
-# Index.
+# that runs the suite with NOT_CRAN=true (the T2 check legs, `t2-locale`),
+# so those reach the credential skip and never call OSS Index.
 #
 # NOT IN THE LOCAL GATE. The gate runs with NOT_CRAN=true, so `skip_on_cran()`
 # does not fire there -- and `~/.Renviron` puts the credentials in scope

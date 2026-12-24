@@ -6,7 +6,8 @@
 # download cache at R_PKG_CACHE_DIR. It never sees a .git directory, an
 # untracked file or the maintainer's R library. Steps:
 #
-#   resolve  resolve the package's dependencies into /out/pkg.lock, with
+#   resolve  resolve the package's dependencies from current CRAN
+#            (fleet_cran_repo()) into /out/pkg.lock, with
 #            pak's include_linkingto on (a binary's LinkingTo packages too)
 #            and each git remote marked nocache
 #   docs     the docs tier: .fleet-ci.yml's docs_gates, then the pages job's
@@ -70,6 +71,38 @@ run_gate <- function(kind, cmd, run_lib = NULL, extra = character()) {
   invisible(code == 0L)
 }
 
+# The CRAN repository, as in CI: the image's, unless rocker froze it, which
+# it does once the next R is out; a dated one moves to p3m latest, so the
+# gate checks against current CRAN. templates/r-package.yml has the same
+# fleet_cran_repo(), and bin/selftest checks they are one function. Set
+# before the resolve step, whose lockfile names where each package comes
+# from, and exported as R_PROFILE, the site profile, so the R processes the
+# gates start have it too (R CMD check runs tests with --vanilla, which
+# reads no profile). punycoder_gate() reads the option.
+fleet_cran_repo <- function(site) {
+  repos <- getOption("repos")
+  cran <- if ("CRAN" %in% names(repos)) repos[["CRAN"]] else ""
+  dated <- sub("/$", "", regmatches(cran, regexpr("[0-9]{4}-[0-9]{2}-[0-9]{2}/?$", cran)))
+  if (length(dated)) {
+    code <- grep("^VERSION_CODENAME=", readLines("/etc/os-release"), value = TRUE)
+    code <- gsub("[\"]", "", sub("^VERSION_CODENAME=", "", code))
+    if (length(code) != 1L || !nzchar(code)) stop("fleet-ci: /etc/os-release names no VERSION_CODENAME", call. = FALSE)
+    cran <- sprintf("https://p3m.dev/cran/__linux__/%s/latest", code)
+    old <- Sys.getenv("R_PROFILE"); if (!nzchar(old)) old <- file.path(R.home("etc"), "Rprofile.site")
+    writeLines(c(if (file.exists(old)) readLines(old),
+      sprintf("options(repos = replace(getOption(\"repos\"), \"CRAN\", \"%s\"))", cran)), site)
+    options(repos = replace(repos, "CRAN", cran))
+    cat("fleet-ci: the image froze CRAN at ", dated, "; dependencies come from p3m latest\n", sep = "")
+  }
+  cran
+}
+
+local({
+  site <- tempfile("fleet-Rprofile.site-")
+  fleet_cran_repo(site)
+  if (file.exists(site)) Sys.setenv(R_PROFILE = site)
+})
+
 setwd(src)
 
 if (step == "resolve") {
@@ -85,6 +118,10 @@ if (step == "resolve") {
   # key. An option, not PKG_INCLUDE_LINKINGTO: it stays in this R session
   # and never reaches a gate's environment.
   options(pkg.include_linkingto = TRUE)
+  # pak reuses CRAN's package list for a day, from the cache volume every
+  # gate shares; a repository that moves needs a fresh look on each run.
+  options(pkg.metadata_update_after = as.difftime(0, units = "secs"))
+  say("dependencies from CRAN at ", getOption("repos")["CRAN"])
   pak::lockfile_create(
     "deps::/src", lockfile = file.path(out, "pkg.lock"), lib = empty, dependencies = TRUE
   )
@@ -412,8 +449,8 @@ fleet_punycoder_libidn2 <- function(lib, cran) {
 }
 
 # The rebuild as a cheap gate, recorded like one: exit 1 when it stopped.
-# Nothing on any other variant. CRAN is the image's repository, the one the
-# resolve step's lockfile came from (the gate makes no frozen-snapshot move).
+# Nothing on any other variant. CRAN is the repository the resolve step's
+# lockfile came from (fleet_cran_repo(), set above for every step).
 punycoder_gate <- function(run_lib, variant) {
   if (!identical(variant, "fleet-r-idn2")) return(invisible(TRUE))
   cmd <- "punycoder rebuilt from source with the libidn2 backend (variant fleet-r-idn2)"

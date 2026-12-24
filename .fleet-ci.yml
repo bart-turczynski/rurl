@@ -6,9 +6,10 @@ version: 1
 # The image the gate runs in. fleet-r-idn2 carries libidn2, so punycoder can
 # build its libidn2 backend, as on CRAN's Debian flavors, where rurl 3.1.0's
 # first upload failed (RURL-woljcpfu). It must be .gitlab-ci.yml's
-# FLEET_RELEASE_VARIANT. T2 runs the libidn2 cell again (x-check-idn2); the
-# build without libidn2 is T2's release legs, which install Posit Package
-# Manager's binary.
+# FLEET_RELEASE_VARIANT. On this variant the gate rebuilds punycoder from
+# source after the dependency install and fails unless it reports libidn2; T2's
+# release legs do the same. The build without libidn2 is T2's oldrel, floor
+# and locale legs (design/ci.md, "Gaps accepted").
 variant: fleet-r-idn2
 
 # Paths on the classifier's docs allowlist that a full-tier cheap gate reads,
@@ -48,12 +49,7 @@ docs_gates:
 #   en_US.UTF-8;
 # - the tests that need the source tree, from it (their R CMD check skips
 #   are allowed below).
-# First, punycoder rebuilt from source in the run library and asserted to
-# carry libidn2 (SEOR-hxxxkmws): the dependency install takes Posit Package
-# Manager's binary, built without it, and R CMD check below runs against
-# the rebuilt one.
 cheap_gates:
-  - Rscript scripts/punycoder-backend.R "$R_LIBS" libidn2
   - Rscript tools/verify.R --gates
   - Rscript scripts/check-docs-drift.R .
   - Rscript -e 'lints <- lintr::lint_package(); if (length(lints)) { print(lints); quit(status = 1) }'

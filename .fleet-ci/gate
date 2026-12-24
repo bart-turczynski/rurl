@@ -21,7 +21,7 @@ What one run does, in order:
   - drops inherited GIT_*, R_PROFILE_USER, R_ENVIRON_USER and R_LIBS*, before
     it resolves the repository;
   - reads .fleet-ci.yml, .fleet-ci/images, .fleet-ci/VERSION and
-    .gitlab-ci.yml from the pushed commit, and refuses when VERSION is not
+    .gitlab-ci.yml (and, for docs_include, .Rbuildignore) from the pushed commit, and refuses when VERSION is not
     the fleet-ci `ref:` the include pins, or when .fleet-ci.yml's `variant`
     is not .gitlab-ci.yml's FLEET_RELEASE_VARIANT (both default fleet-r);
   - pulls the vendored image by digest when the local Docker lacks it;
