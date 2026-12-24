@@ -248,12 +248,9 @@
   if (is.null(input_host)) {
     input_host <- rep(NA_character_, n)
   }
-  for (i in which(has_authority & !host_missing)) {
-    tokens <- .ipv4_host_diagnostics(input_host[i])
-    for (tok in tokens) {
-      diag <- .diag_add(diag, seq_len(n) == i, tok)
-    }
-  }
+  diag <- .add_ipv4_host_diagnostics(
+    diag, input_host, has_authority & !host_missing
+  )
 
   # ipv6-* diagnostics (RURL-dxwsksor), keyed to the IPv6 literal AS WRITTEN,
   # identically in both modes like the ipv4-* family above. Only rows the host
@@ -720,6 +717,25 @@
   }
 
   tokens
+}
+
+# Push the ipv4-* facts onto the `mask` rows of `diag`, one .diag_add() call
+# per token, so the cost grows with the rows and not with their square (#50).
+# Tokens go on in .URL_DIAGNOSTICS order, which is the order
+# .ipv4_host_diagnostics() gives one row's tokens in. A token the vocabulary
+# lacks sorts last and is refused by .diag_add().
+.add_ipv4_host_diagnostics <- function(diag, input_host, mask) {
+  rows <- which(mask)
+  tokens <- lapply(input_host[rows], .ipv4_host_diagnostics)
+  token_row <- rep(rows, lengths(tokens))
+  token <- as.character(unlist(tokens))
+  found <- unique(token)
+  for (tok in found[order(match(found, .URL_DIAGNOSTICS))]) {
+    hit <- rep(FALSE, length(diag))
+    hit[token_row[token == tok]] <- TRUE
+    diag <- .diag_add(diag, hit, tok)
+  }
+  diag
 }
 
 # --- IPv6 host diagnostics ---------------------------------------------------
