@@ -79,7 +79,15 @@ test_that("no cleaning option changes a parsed column", {
       got <- cok_parsed(cok_postures[[p]], cok_options[[i]])
       expect_identical(got$columns, base$columns,
                        info = cok_info(p, cok_options[[i]]))
-      moved[i] <- moved[i] || !identical(got$clean, base$clean)
+      # An option that refines a query mode is measured against the mode
+      # without it, or the mode's own effect would count as the option's.
+      refined <- cok_options[[i]][-length(cok_options[[i]])]
+      before <- if (length(refined) == 0L) {
+        base
+      } else {
+        cok_parsed(cok_postures[[p]], refined)
+      }
+      moved[i] <- moved[i] || !identical(got$clean, before$clean)
     }
   }
   # Each option did something, so an unchanged column means what it says.

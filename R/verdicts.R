@@ -350,7 +350,9 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
   # The verdicts ride the SAME engine pass the status does -- read off the
   # internal attribute rather than recomputed here, so the companion can never
   # drift from the projection (see the byte-identity note at the top).
-  v <- attr(._parse_urls_cached(unname(url), opts), "verdicts")
+  v <- attr(
+    ._parse_urls_cached(unname(url), opts, with_clean_url = FALSE), "verdicts"
+  )
   data.frame(
     layer1_syntax_verdict = v$layer1_syntax_verdict,
     layer2_policy_verdict = v$layer2_policy_verdict,

@@ -83,8 +83,8 @@ a skipping one (a `*_regex()` locator for a `*_fixed()` one):
 | `R/parse-phases.R` | `.extract_raw_path_vec()` | Retired 2026-10-25 by RURL-yqmoztoj, !259 (ADR 0019): the locators and cuts run in byte mode, which counts the mark. Was: regex locators, which count the mark | RURL-vhionecz |
 | `R/parse-phases.R` | `.normalize_path_vec()`, trailing-slash branch | `endsWith()`; the slash cut as a byte | RURL-zxnxczsw |
 | `R/parse-phases.R` | `.apply_case_policy_vec()`, via `.unicode_case_map_vec()` | mask; `0` spliced before `stri_trans_toupper()` / `stri_trans_tolower()`, cut as a byte. Kept under ADR 0019: full case mapping stays in `stringi` (its "Semantic exceptions", 4), and those calls still drop a leading U+FEFF | RURL-opwjlnla |
-| `R/parse-phases.R` | `.apply_subdomain_policy_vec()` | `startsWith()`, then `stri_sub()` on rows it passes; the stringi reading kept under `whatwg` | RURL-opwjlnla |
-| `R/parse-phases.R` | `.apply_www_if_no_subdomain_vec()` | `startsWith()`; the stringi reading kept under `whatwg` | RURL-opwjlnla |
+| `R/clean-url.R` | `.apply_subdomain_policy_vec()` | `startsWith()`, then `stri_sub()` on rows it passes; the stringi reading kept under `whatwg` | RURL-opwjlnla |
+| `R/clean-url.R` | `.apply_www_if_no_subdomain_vec()` | `startsWith()`; the stringi reading kept under `whatwg` | RURL-opwjlnla |
 | `R/parse-phases.R` | `.detect_ip_host_vec()` | Retired 2026-10-25 by RURL-oahhlnvf, !254 (ADR 0019): the detectors run in byte mode, which counts the mark. Was: regex detector for the dotted-quad tail, which counts the mark | RURL-opwjlnla |
 | `R/parse-phases.R` | `.classify_input_host_vec()`, `.apply_host_standard_model_vec()` | `startsWith()` | RURL-opwjlnla |
 | `R/parse-phases.R` | `.encode_userinfo_charset_vec()` | Retired 2026-10-25 by RURL-dddxutjf, the ADR 0019 close-out (guard removal): the capture runs in byte mode and finds no scheme on a mark-led row. Was: mask | RURL-opwjlnla |

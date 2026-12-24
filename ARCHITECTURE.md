@@ -29,7 +29,7 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → utils.R → strings-base.R →
 percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
+parse-phases.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
@@ -63,9 +63,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   helpers `.prepare_urls_for_parse_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
-  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`),
-  and the `clean_url` assembler (`.build_clean_url_vec()` /
-  `.build_port_part_vec()`). The libcurl **compensation layer** that used to sit
+  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`)
+  and the two full-string serializers. The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
   each is now a dial on `.parse_web_url_one()` (R/parse-web.R), mapped from
@@ -93,20 +92,29 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   WHATWG IPv4 reading is `raddr::addr_whatwg()` behind `.whatwg_ipv4_read()`
   (ADR 0018, amended 2026-10-09).
 - **R/parse-state.R** — the non-web parse routes and the state model they share
-  (ADR 0012 Layers 3a/3c/4a/4b). Six sections: the internal enum vocabularies
+  (ADR 0012 Layers 3a/3c/4a/4b). Its sections: the internal enum vocabularies
   (`.PATH_KIND`, `.HOST_KIND`, `.AUTHORITY_KIND`, `.WHATWG_HOST_FORM`,
   `.RFC_HOST_FORM`, …) and their pure classifiers; the Stage-B eligibility
   matrix (`.stage_b_eligibility()`); the RFC 3986 generic-URI grammar gate
   (`.RFC3986_*` regex constants, `.rfc3986_generic_uri_ok()`,
   `.rfc3986_uniform_gate_ok()`); the posture host/opaque parsers
-  (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); and the
-  general-acceptance router (`.general_parse_vec()`); and the recorded parse
-  state (`.pack_parse_state()`, `.unpack_parse_state()`). Why the vocabulary is
+  (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); the
+  general-acceptance router (`.general_parse_vec()`); the recorded parse
+  state (`.pack_parse_state()`, `.unpack_parse_state()`); and the row facts
+  (`.row_facts_vec()`). Why the vocabulary is
   richer than one `opaque` flag: ADR 0012 D2 shows a single boolean cannot
   round-trip `foo:bar` / `foo:/bar` / `foo:///bar` / `foo://[::1]/bar`, so
   `authority_delimiter_present`, `authority_payload_kind` and `host_kind` are
   all retained. The vocabulary is internal state only — empty and absent hosts
   still both surface as `NA` publicly.
+- **R/clean-url.R** — the clean URL
+  ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md)).
+  `.clean_url_vec()` takes Stage A's columns, the row facts, the `domain`
+  column, the parse status and the options. It writes each row once, by the
+  route that owns it: the web builder, the selected standard's serializer, or
+  neither, which leaves `NA`. The policies only it uses live beside it:
+  `www_handling` and `subdomain_levels_to_keep` (`.cleaned_host_vec()`) and the
+  query filter.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
@@ -346,13 +354,17 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   `get_url_key()`) both use it, so either one warms the cache for the other
   where their Stage A options agree, as the default parse and the default
   `serialize_url()` do.
-- **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
-  host encoding, www/subdomain policy, path normalization/encoding, query
-  filtering, port rendering, and the final `clean_url` assembly. It never
+- **Stage B (`._parse_stage_b_vec`)** — the presentation layer. It never
   parses: the kinds it dispatches on come from `parse_state`. It starts with
   the row facts (`.row_facts_vec()`, `R/parse-state.R`): each row's route, path
   kind, host kind and eligibility, derived once from Stage A's columns, so no
-  later step works out again which options may touch a row. Stage B is
+  later step works out again which options may touch a row. From these it
+  builds two siblings that never see each other's working values: the parsed
+  columns (`.parsed_columns_vec()`) and the clean URL (`.clean_url_vec()`), with
+  the parse status between them. Both start from one host and path rendered
+  without cleaning options (`.rendered_parts_vec()`). A cleaning option is read
+  on the clean URL's side only, so it cannot change a column (`GLOSSARY.md`),
+  and that side is built only for a caller that returns `clean_url`. Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.

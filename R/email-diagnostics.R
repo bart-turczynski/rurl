@@ -677,10 +677,10 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   verdict <- rep(NA_character_, length(url))
   diags <- vector("list", length(url))
   if (length(mailto_idx) > 0L) {
-    verdict[mailto_idx] <- safe_parse_urls(url[mailto_idx],
+    verdict[mailto_idx] <- get_parse_status(url[mailto_idx],
       url_standard = opts$url_standard, scheme_policy = opts$scheme_policy,
       scheme_acceptance = opts$scheme_acceptance
-    )$parse_status
+    )
     diags[mailto_idx] <- ._url_metadata_vec(url[mailto_idx], opts)$diagnostics
   }
 

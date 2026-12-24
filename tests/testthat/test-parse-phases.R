@@ -1,4 +1,5 @@
-# Unit tests for the decomposed phase helpers in R/parse-phases.R.
+# Unit tests for the decomposed phase helpers in R/parse-phases.R
+# and R/clean-url.R.
 # These exercise each normalization phase in isolation so behavior changes can
 # be localized to a single phase rather than the former ~486-line monolith.
 

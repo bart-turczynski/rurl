@@ -115,7 +115,8 @@
     return(logical(0))
   }
   opts <- .url_key_parse_options(policy, engine)
-  v <- attr(._parse_urls_cached(unname(as.character(url)), opts), "verdicts")
+  url <- unname(as.character(url))
+  v <- attr(._parse_urls_cached(url, opts, with_clean_url = FALSE), "verdicts")
 
   # A warning row is parseable but carries an accept-with-note: userinfo on a
   # scheme-less input (L2) or a host whose PSL annotation did not resolve (L3).

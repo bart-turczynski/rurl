@@ -103,7 +103,9 @@
     opts$host_component <- "subdomain"
     opts$include_www <- include_www
   }
-  cols <- ._parse_urls_cached(url, opts)
+  cols <- ._parse_urls_cached(
+    url, opts, with_clean_url = identical(field, "clean_url")
+  )
 
   if (is.null(field)) {
     # Multi-column accessors receive the column list and return a full vector.
@@ -509,6 +511,32 @@ get_clean_url <- function(url,
     extract_args <- .apply_clean_only(extract_args, confined)
   }
   do.call(.extract_from_urls, extract_args)
+}
+
+# The host cleaning options shape `clean_url` only, so an accessor that returns
+# a host component stops when they would have changed its result for any row
+# (RUL-033). It needs the clean URL's host-cleaning step and nothing more of
+# that module. `host` is the column as rendered.
+.check_host_cleaning <- function(host, a, facts, domain, web_ok, opts) {
+  cleans <- opts$www_handling != "none" ||
+    !is.null(opts$subdomain_levels_to_keep)
+  if (is.null(opts$host_component) || !cleans) {
+    return(invisible(NULL))
+  }
+  a$domain <- domain
+  a$final_host[!web_ok] <- NA_character_
+  cleaned <- .cleaned_host_vec(a, facts, opts)
+  moved <- which(!is.na(a$final_host) & a$final_host != cleaned)
+  if (length(moved) > 0L) {
+    is_ip_host <- a$is_ip_host[moved]
+    clean_host <- .render_host_vec(
+      cleaned[moved], is_ip_host, TRUE, opts$case_handling, opts
+    )
+    .check_host_component(
+      host[moved], domain[moved], clean_host, cleaned[moved], is_ip_host, opts
+    )
+  }
+  invisible(NULL)
 }
 
 # A changed host need not change its registered domain or the labels
@@ -2003,7 +2031,7 @@ query_param_summary <- function(urls,
   # each into decoded ordered pairs. would_drop is a FILTER-mode preview: the
   # same ._select_params() the cleaner uses, so denylist u params_drop minus
   # params_keep, plus empty-dropping, all honoring params_case_sensitive.
-  cols <- ._parse_urls_cached(urls, .parse_options())
+  cols <- ._parse_urls_cached(urls, .parse_options(), with_clean_url = FALSE)
   raw <- cols$query
   # The only parsed queries with a missing scheme are kept // references,
   # which Stage B processes using the HTTP stand-in.
