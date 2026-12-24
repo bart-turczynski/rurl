@@ -1075,24 +1075,24 @@ test_that("rfc3986 rejects a segment-leading U+FEFF", {
 test_that("each distinct base is split once, whatever the links (#51)", {
   bases <- c("http://h.example/a/b", "file:///C:/x", "mailto:x", NA)
   split_ref <- .split_uri_ref
-  seen <- character(0)
+  log <- new.env()
   local_mocked_bindings(.split_uri_ref = function(ref) {
-    seen <<- c(seen, ref)
+    log$seen <- c(log$seen, ref)
     split_ref(ref)
   })
   refs <- rep(c("../g", "?y", "#s", "x:y"), each = 4L)
   for (std in c("whatwg", "rfc3986")) {
-    seen <- character(0)
+    log$seen <- character(0)
     .resolve_raw_vec(refs, rep(bases, 4L), std)
     expect_identical(
-      vapply(bases[1:3], function(b) sum(seen %in% b), 0L, USE.NAMES = FALSE),
+      vapply(bases[1:3], function(b) sum(log$seen %in% b), 0L, USE.NAMES = FALSE),
       rep(1L, 3L)
     )
   }
   # Under "rfc3986" an absolute reference never reads the base.
-  seen <- character(0)
+  log$seen <- character(0)
   .resolve_raw_vec(c("x:y", "http://k/"), rep(bases[[1L]], 2L), "rfc3986")
-  expect_false(bases[[1L]] %in% seen)
+  expect_false(bases[[1L]] %in% log$seen)
 })
 
 test_that("a vector of links resolves as each link does alone (#51)", {
@@ -1114,7 +1114,7 @@ test_that("a vector of links resolves as each link does alone (#51)", {
       together <- resolve_url(grid$ref, grid$base,
                               url_standard = std, output = out)
       expect_identical(together, alone, label = paste(std, out))
-      expect_true(any(!is.na(alone)))
+      expect_false(all(is.na(alone)))
     }
   }
 })

@@ -79,8 +79,8 @@ registry_tokens <- function(e) {
 #
 # `url-key.R` holds the key surface's keyability vocabulary
 # (`.URL_KEY_REASONS`), whose `invalid-parse` is the same kind of neighbor;
-# `url-join.R` holds the joins' argument vocabularies. Registering them here rather
-# than renaming the state is deliberate: the ACCEPTED P3.1 D-C enumerates that
+# `url-join.R` holds the joins' argument vocabularies. Registering them here
+# rather than renaming the state is deliberate: the ACCEPTED P3.1 D-C lists that
 # state in prose as "invalid parse", so the current literal is the FAITHFUL
 # spelling of a settled contract term, and renaming it to clear a scan would
 # make the code less true to the record in order to make a gate quieter. The

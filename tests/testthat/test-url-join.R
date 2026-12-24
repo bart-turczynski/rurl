@@ -606,19 +606,20 @@ test_that("warnings = allow lets warning rows match (the default)", {
 })
 
 test_that("the warning check runs only when `warnings` asks for it (#49)", {
-  checked <- 0L
+  seen <- new.env()
+  seen$checked <- 0L
   local_mocked_bindings(.url_join_warned_vec = function(url, ...) {
-    checked <<- checked + 1L
+    seen$checked <- seen$checked + 1L
     rep(FALSE, length(url))
   })
   url_inner_join(jx(), jy(), by = "URL")
   url_anti_join(jx(), jy(), by = "URL", warnings = "allow")
-  expect_identical(checked, 0L)
+  expect_identical(seen$checked, 0L)
   # Once per side.
   url_inner_join(jx(), jy(), by = "URL", warnings = "reject")
-  expect_identical(checked, 2L)
+  expect_identical(seen$checked, 2L)
   url_inner_join(jx(), jy(), by = "URL", warnings = "error")
-  expect_identical(checked, 4L)
+  expect_identical(seen$checked, 4L)
 })
 
 test_that("warnings = reject makes a warning row ineligible but keeps it", {
