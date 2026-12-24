@@ -61,8 +61,8 @@ argument-is-inert-where-it-does-not-apply contract
 \item{...}{Additional arguments forwarded to \code{\link{safe_parse_urls}}
 (e.g. \code{port_handling}, \code{query_handling}, \code{host_encoding}).
 Passing a governed low-level knob that conflicts with \code{url_standard}
-errors as in \code{\link{safe_parse_url}}. A profile skips this check
-only while its own standard applies. A
+errors as in \code{\link{safe_parse_url}}, with a profile too. Only
+\code{profile = "rfc-syntax"} skips the check, under its own standard. A
 \code{profile} passed here selects the standard it bundles (see
 \code{\link{url_profile}}) for the resolution as well as for the parse:
 \code{profile = "rfc-syntax"} resolves as \code{url_standard = "rfc3986"}

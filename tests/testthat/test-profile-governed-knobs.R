@@ -45,6 +45,21 @@ test_that("an explicit url_standard is named as the setter, NULL included", {
   }
 })
 
+test_that("a value no profile offers is refused as such", {
+  for (p in pgk_profiles) {
+    expect_error(
+      resolve_url("b", "http://h.com/", profile = p,
+                  path_normalization = "bogus"),
+      "should be one of", info = p
+    )
+    expect_error(
+      resolve_url("b", "http://h.com/", profile = p,
+                  path_normalization = c("none", "both")),
+      "must be of length 1", info = p
+    )
+  }
+})
+
 test_that("every way out the message names works", {
   url <- "http://H.com/A//b/../c"
   clean <- function(...) get_clean_url(url, ...)

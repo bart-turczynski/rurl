@@ -1547,10 +1547,10 @@ safe_parse_urls <- function(url,
   sprintf(
     paste0(
       "%s `%s`: `%s = \"%s\"` would change the parsed components, not only ",
-      "clean_url. Use %s, or profile = \"rfc-syntax\"%s, which offers it. That ",
-      "profile parses under url_standard = \"rfc3986\" with scheme_policy = ",
-      "\"require\" and scheme_acceptance = \"general\", accepts relative ",
-      "references and normalizes nothing. See url_profile()."
+      "clean_url. Use %s, or profile = \"rfc-syntax\"%s, which offers it. ",
+      "That profile parses under url_standard = \"rfc3986\" with scheme_policy = ",
+      "\"require\" and scheme_acceptance = \"general\" and accepts relative ",
+      "references. See url_profile()."
     ),
     setter, knob, knob, value, allowed[[knob]],
     if (standard_supplied) " without `url_standard`" else ""
@@ -1682,6 +1682,12 @@ safe_parse_urls <- function(url,
   governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
   supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
   if (!is.null(profile)) {
+    # A value outside the choice set is left for safe_parse_urls() to refuse:
+    # no profile offers it, so the conflict message would be false.
+    supplied <- supplied[vapply(names(supplied), function(knob) {
+      length(supplied[[knob]]) == 1L &&
+        supplied[[knob]] %in% .url_standard_governed_choices[[knob]]
+    }, logical(1))]
     # An omitted standard keeps the profile's; an explicit NULL is "whatwg".
     if ("url_standard" %in% names(dots)) {
       supplied$url_standard <- url_standard
