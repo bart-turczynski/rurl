@@ -145,9 +145,8 @@
 
 # Scheme SOURCE state, framed independently of the effective scheme (`:80`).
 # Read lexically off the source rather than from a parse column, because no
-# Stage-A flag answers this question: `original_has_allowed_scheme` is FALSE for
-# `mailto:x@y.com`, which carries a perfectly explicit scheme, so it reports
-# web-set membership rather than presence.
+# Stage-A flag answers this question alone: `looks_like_protocol` is TRUE for a
+# bare `h.com:80` and for a `//host` row whose scheme a setting supplies.
 #
 # Order matters. `//host` is scheme-relative, an unresolved-reference kind that
 # ratification Q4 pins as DISTINCT from "missing" and therefore never collapsed

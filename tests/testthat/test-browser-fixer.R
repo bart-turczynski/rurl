@@ -42,15 +42,16 @@ test_that("PRD worked examples: pure fixer output (steps 1-3)", {
 test_that("step 4 fallback http is the existing infer seam, fed by the fixer", {
   # Under the browser knob combo, a scheme-less host-shaped input (and the
   # step-2/step-3 outputs) reach the shared scheme_policy = "infer" prepend, so
-  # url_to_parse gains the single http:// prepend -- not a second fixer prepend.
-  prep <- rurl:::.prepare_urls_for_parse_vec(
-    c("http;//example.com", "http:example.com", "example.com"),
-    protocol_handling = "keep", scheme_relative_handling = "keep",
+  # the parser's input gains the single http:// prepend -- not a second fixer
+  # prepend.
+  opts <- rurl:::.parse_options(
     url_standard = "whatwg", scheme_policy = "infer",
     scheme_acceptance = "general", fixup_posture = "browser"
   )
   expect_identical(
-    prep$url_to_parse,
+    rurl:::.route_urls(
+      c("http;//example.com", "http:example.com", "example.com"), opts
+    )$input,
     rep("http://example.com", 3L)
   )
 })
@@ -135,15 +136,15 @@ test_that("default posture is a byte-identical no-op", {
     "ftps;host/p", "foo:bar", "example.com", NA_character_
   )
   expect_identical(rurl:::.apply_browser_fixup_vec(tricky, "none"), tricky)
-  # And .prepare_urls_for_parse_vec with the default fixup_posture matches an
-  # omitted argument (defaults to "none") byte-for-byte.
-  with_default <- rurl:::.prepare_urls_for_parse_vec(
-    tricky, "keep", "keep", "whatwg", "infer", "general", "none"
+  # And routing with "none" matches routing with the argument left out.
+  with_default <- rurl:::.parse_options(
+    scheme_policy = "infer", fixup_posture = "none"
   )
-  omitted <- rurl:::.prepare_urls_for_parse_vec(
-    tricky, "keep", "keep", "whatwg", "infer", "general"
+  omitted <- rurl:::.parse_options(scheme_policy = "infer")
+  expect_identical(
+    rurl:::.route_urls(tricky, with_default),
+    rurl:::.route_urls(tricky, omitted)
   )
-  expect_identical(with_default$url_to_parse, omitted$url_to_parse)
 })
 
 test_that("fixup_posture validates via match.arg and defaults to none", {

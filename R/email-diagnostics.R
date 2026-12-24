@@ -660,12 +660,10 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   # The general route's own input step (the WHATWG step 1 strip under
   # "whatwg"), so the recipients are split from the string the verdict below
   # is decided on: `mailto:a@b\t.de` is `mailto:a@b.de` there.
-  gen <- .general_parse_vec(
-    .general_route_input_vec(.prepare_url_input(url)$url, opts),
-    opts$url_standard, opts$scheme_acceptance, opts$scheme_policy
-  )
-  is_mailto <- gen$general_parsed &
-    !is.na(gen$scheme) &
+  routed <- .route_urls(.prepare_url_input(url)$url, opts)
+  general <- .is(routed$route, "general")
+  gen <- .general_parse_vec(routed$input, general, opts$url_standard)
+  is_mailto <- general & !is.na(gen$scheme) &
     .ascii_tolower(gen$scheme) == "mailto"
 
   # The recipients are split from the general parser's path whatever the URL

@@ -40,7 +40,7 @@ test_that("the facts follow the WHATWG parser that read the row", {
     "foo:///a",          "general", "list",   "empty",   "yes", "no",  "no",
     "foo:/a",            "general", "list",   "absent",  "yes", "no",  "no",
     "mailto:a@h.com",    "general", "opaque", "absent",  "no",  "no",  "no",
-    "not a url",         "web",     "opaque", "absent",  "no",  "no",  "no"
+    "not a url",         "refused", "opaque", "absent",  "no",  "no",  "no"
   ))
 })
 
@@ -56,14 +56,15 @@ test_that("an rfc3986 relative path is a reference, and no path is opaque", {
   expect_false(any(got$rfc_file_bare, got$rfc_file_local))
 })
 
-test_that("web acceptance has one route and restricts nothing", {
+test_that("web acceptance has one route for what it parses", {
   url <- c(
     "http://h.com/a", "file:/p", "file:p", "file:", "file:///p", "foo:/a"
   )
   got <- rf_seen(url, url_standard = "rfc3986", scheme_acceptance = "web")
   expect_null(got$state)
   rows <- got$rows
-  expect_identical(rows$route, rep("web", 6L))
+  # Web acceptance refuses `foo:` before any parser reads it.
+  expect_identical(rows$route, c(rep("web", 5L), "refused"))
   expect_true(all(
     rows$path_eligible, rows$host_transform_eligible,
     rows$semantic_transform_eligible

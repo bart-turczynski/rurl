@@ -87,11 +87,12 @@
 # `file_without_path` is TRUE for an `rfc3986` `file:` row that has no authority
 # and no absolute path (`file:p`, `file:`). RFC 8089 section 2 gives a `file:`
 # URL without `//` only the `local-path = path-absolute` form.
+#
+# `refusal` is the reason `.route_urls()` gave the row, or NA. Only "scheme"
+# reaches a layer of its own; the other reasons read as a syntax failure.
 .derive_verdict_layers_vec <- function(web_ok, final_host, is_ip_host, tld,
                                        domain, protocol_handling, final_scheme,
-                                       looks_like_protocol,
-                                       original_has_allowed_scheme,
-                                       looks_like_host_port,
+                                       refusal,
                                        is_scheme_relative,
                                        scheme_relative_handling,
                                        scheme_acceptance = "web",
@@ -153,13 +154,7 @@
   # ADR 0012 D3: under `web` an unsupported scheme-bearing token is demoted.
   # This is a POLICY rejection, not a syntax failure -- the distinction the
   # single `error` value destroys and this companion surface exists to recover.
-  if (web_acceptance) {
-    unsupported <- looks_like_protocol &
-      !original_has_allowed_scheme &
-      !looks_like_host_port
-    unsupported[is.na(unsupported)] <- FALSE
-    layer2[unsupported] <- "rejected-scheme"
-  }
+  layer2[.is(refusal, "scheme")] <- "rejected-scheme"
   rejected <- layer2 == "rejected-scheme"
 
   # --- L1 syntax ------------------------------------------------------------

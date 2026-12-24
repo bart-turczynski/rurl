@@ -66,9 +66,10 @@ test_that("Phase 1 reads a U+FEFF-led row as its U+200B twin", {
   for (an in names(arms)) {
     for (srh in c("keep", "error", "http")) {
       expect_twins(lead_rows, function(u) {
-        rurl:::.prepare_urls_for_parse_vec(
-          u, "keep", srh, url_standard = arms[[an]]
-        )
+        rurl:::.route_urls(u, rurl:::.parse_options(
+          url_standard = arms[[an]], scheme_policy = "infer",
+          scheme_acceptance = "web", scheme_relative_handling = srh
+        ))
       }, label = paste(an, srh))
     }
   }
@@ -99,11 +100,12 @@ test_that("each Phase 1 rewrite leaves a U+FEFF-led row as written", {
 
 test_that("the rfc3986 scheme-relative prefix skips a U+FEFF-led row", {
   for (srh in c("keep", "http", "https")) {
-    opts <- list(
-      fixup_posture = "none", url_standard = "rfc3986",
-      scheme_policy = "infer", scheme_relative_handling = srh
+    # With inference off the row is a reference, which the general parser gets.
+    opts <- rurl:::.parse_options(
+      url_standard = "rfc3986", scheme_policy = "require",
+      scheme_relative_handling = srh
     )
-    f <- function(u) rurl:::.general_route_input_vec(u, opts)
+    f <- function(u) rurl:::.route_urls(u, opts)$input
     expect_identical(f(paste0(bom, "//h/p")), paste0(bom, "//h/p"))
     expect_twins(c("{M}//h/p", "{M}//h"), f, label = srh)
   }
@@ -160,8 +162,8 @@ test_that("the public API reads U+FEFF-led inputs as their U+200B twins", {
   }
 })
 
-# The second close-out slice: the masks in .rfc3986_generic_uri_ok(),
-# .general_parsed_mask() (R/parse-state.R) and .fsss_source_lex()
+# The second close-out slice: the masks in .rfc3986_generic_uri_ok()
+# (R/parse-state.R), the router (R/route.R) and .fsss_source_lex()
 # (R/serialize.R). Each sat in front of a scheme test that now runs in byte
 # mode, where `\A[A-Za-z]` cannot match the mark's first byte.
 scheme_rows <- c(
@@ -198,7 +200,11 @@ test_that("a U+FEFF-led row is routed as its U+200B twin", {
     for (acc in c("web", "general")) {
       for (pol in c("infer", "require")) {
         f <- function(u) {
-          rurl:::.general_parsed_mask(u, arms[[an]], acc, scheme_policy = pol)
+          routed <- rurl:::.route_urls(u, rurl:::.parse_options(
+            url_standard = arms[[an]], scheme_acceptance = acc,
+            scheme_policy = pol
+          ))
+          rurl:::.is(routed$route, "general")
         }
         # RFC general checks even a scheme-less row against section 4.2.
         # Neither raw mark passes that grammar (RUL-030).
@@ -228,10 +234,10 @@ test_that("a native-marked U+FEFF-led row finds no scheme either", {
   g <- rurl:::.rfc3986_generic_uri_ok(b)
   expect_identical(g$ok, rep(FALSE, length(b)), label = "ok")
   for (an in names(arms)) {
-    expect_identical(
-      rurl:::.general_parsed_mask(b, arms[[an]], "general"),
-      rep(FALSE, length(b)), label = an
+    opts <- rurl:::.parse_options(
+      url_standard = arms[[an]], scheme_policy = "infer"
     )
+    expect_false("general" %in% rurl:::.route_urls(b, opts)$route, label = an)
     lex <- rurl:::.fsss_source_lex(b, arms[[an]])
     expect_identical(lex$host, rep(NA_character_, length(b)), label = an)
   }

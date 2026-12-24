@@ -2312,52 +2312,21 @@ safe_parse_urls <- function(url,
 ._parse_stage_a_vec <- function(urls, opts) {
   n <- length(urls)
 
-  # Callers map non-character input to NA before the engine.
-  valid <- !is.na(urls) # RFC 3986 section 4.2 includes the empty reference.
+  # Phase 1: every row gets a parser or a refusal, and one string to parse
+  # (R/route.R). Callers map non-character input to NA before the engine; the
+  # empty string is a reference (RFC 3986 section 4.2).
+  routed <- .route_urls(urls, opts)
+  general_route <- .is(routed$route, "general")
+  whatwg_file <- .is(routed$route, "whatwg_file")
+  web_route <- .is(routed$route, "web")
 
-  # Phase 1: scheme detection and parser-input preparation. url_standard is
-  # passed
-  # so the host-shape gate parses numeric IPv4 attempts faithfully instead of
-  # rejecting them under a selector (RURL-luwvkwhd).
-  prep <- .prepare_urls_for_parse_vec(
-    urls, opts$protocol_handling, opts$scheme_relative_handling,
-    opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
-    opts$fixup_posture
-  )
+  # ADR 0012 Layer 4b-2 (RURL-qbnelzku): the general rows' components are
+  # installed below, over the web parser's columns. A row the parser or the
+  # grammar gate rejects (gen$ok = FALSE) never joins parse_ok, so it presents
+  # as an error.
+  gen <- .general_parse_vec(routed$input, general_route, opts$url_standard)
 
-  # ADR 0012 Layer 4b-2 (RURL-qbnelzku): general-acceptance routing. Under
-  # scheme_acceptance == "general", `.general_parse_vec` decomposes the
-  # opaque / non-special-authority / RFC-generic / RFC-8089-file rows the
-  # posture routes OFF the web route. Under "web" only some `rfc3986` rows take
-  # it, such as `file:` URLs and http(s) URLs with an empty authority (#35);
-  # every web-route vector below stays bit-identical. These rows are cut
-  # from web_parseable and their components installed directly (mirroring the
-  # whatwg_file block). Rows the gate/parser rejects
-  # (gen$ok = FALSE) simply never join parse_ok, so they present as errors.
-  #
-  # The general route gets the SAME WHATWG step-1 treatment the web route
-  # already had: remove every ASCII tab/LF/CR before anything is parsed. That
-  # step is scheme-independent in WHATWG, but it lived only inside
-  # `._prepare_urls_vec` (parse-phases.R), so the rows routed off the web route
-  # were still handed the raw string -- `foo://ho<TAB>st/` kept the tab and
-  # percent-encoded it into the host, and `foo://ho<LF>st/` was rejected
-  # outright (RURL-lsgdeisl). The special-scheme backslash rewrite is NOT
-  # applied: it must not start firing on non-special schemes. The browser fixer
-  # IS (RURL-vmsmlflr), so a row it rewrote is routed and parsed on its fixed
-  # spelling, as the web route already parses it; see
-  # .general_route_input_vec(). A byte-for-byte no-op unless url_standard ==
-  # "whatwg", fixup_posture == "browser", or a `//` row under `rfc3986` with
-  # scheme_relative_handling = "keep", "http" or "https" (its `http:` or
-  # `https:` prefix, RURL-ozpxupgq, RURL-vubwgoxo).
-  gen_input <- .general_route_input_vec(urls, opts)
-  gen <- .general_parse_vec(gen_input, opts$url_standard,
-                            opts$scheme_acceptance, opts$scheme_policy)
-  general_route <- valid & gen$general_parsed
-
-  # Phase 2: the web parse (the only per-URL loop) over the surviving rows.
-  parseable <- valid & !prep$rejected
-  whatwg_file <- parseable & prep$whatwg_file
-  web_parseable <- parseable & !whatwg_file & !general_route
+  # Phase 2: the web parse (the only per-URL loop).
   # Splitting the authority at the LAST "@" is the WHATWG authority state, so it
   # is on for exactly that standard. NOT for `rfc3986`, which rejects a repeated
   # raw "@" (P2.1 C-03; test-url-standard-authority.R).
@@ -2412,10 +2381,10 @@ safe_parse_urls <- function(url,
   # (RURL-zniwbsdh). See `ip_future` in R/parse-web.R.
   ip_future <- .web_ipvfuture_policy(opts$url_standard)
   parsed_list <- vector("list", n)
-  parse_idx <- which(web_parseable)
+  parse_idx <- which(web_route)
   if (length(parse_idx) > 0L) {
     parsed_list[parse_idx] <- lapply(
-      prep$url_to_parse[parse_idx], .parse_web_url_one,
+      routed$input[parse_idx], .parse_web_url_one,
       last_at_userinfo = last_at, host_pct = host_pct, pqf_bytes = pqf_bytes,
       host_charset = host_charset, host_ipv4 = host_ipv4,
       empty_path = empty_path, host_pct_octets = host_pct_octets,
@@ -2423,8 +2392,8 @@ safe_parse_urls <- function(url,
       ip_future = ip_future, observe_presence = TRUE
     )
   }
-  web_ok <- web_parseable & !vapply(parsed_list, is.null, logical(1))
-  file_parse <- .parse_whatwg_file_urls_vec(prep$whatwg_file_input[whatwg_file])
+  web_ok <- web_route & !vapply(parsed_list, is.null, logical(1))
+  file_parse <- .parse_whatwg_file_urls_vec(routed$input[whatwg_file])
   file_ok <- rep(FALSE, n)
   file_ok[whatwg_file] <- file_parse$ok
   # General-acceptance rows that parsed successfully (incl. the RFC gate).
@@ -2442,7 +2411,7 @@ safe_parse_urls <- function(url,
   # `.parse_cache_keys()` already carries `url_standard`, so no cross-standard
   # cache entry can go stale.
   parse_ok <- parse_ok &
-    .rfc3986_uniform_gate_ok(prep$rfc_gate_input, opts$url_standard)
+    .rfc3986_uniform_gate_ok(routed$input, opts$url_standard)
   null_row <- !parse_ok
 
   # Pull raw components into columns. The parser never decodes the query, so it
@@ -2496,7 +2465,7 @@ safe_parse_urls <- function(url,
   raw_path <- engine_path
   if (any(web_ok)) {
     raw_path[web_ok] <- .extract_raw_path_vec(
-      prep$url_to_parse[web_ok], engine_path[web_ok], pqf_bytes
+      routed$input[web_ok], engine_path[web_ok], pqf_bytes
     )
   }
   # query/fragment/userinfo are taken from the parser as-is. Whether the
@@ -2643,13 +2612,11 @@ safe_parse_urls <- function(url,
   # presentation only (ADR 0010, RURL-uxkksgtu): the record, the verdicts and
   # every parse-path classifier read `raw_scheme`, the scheme the parse settled
   # on (diagnostics and serialize run with protocol_handling = "keep").
-  # Only the web route reads the "http://"-prefixed `url_to_parse`, so only a
-  # web-route row carries an inferred scheme; the general and WHATWG file
-  # routes parse it without the inferred "http://" prefix
-  # (RURL-ndwnalfe).
+  # Only a web row can carry an inferred scheme; the other parsers read the
+  # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
-    opts$protocol_handling, prep$looks_like_protocol,
-    prep$add_http & web_parseable, raw_scheme
+    opts$protocol_handling, routed$looks_like_protocol,
+    routed$scheme_inferred, raw_scheme
   )
   # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). Every route ASCII-lowercases
   # `raw_scheme` -- the web parser at its scheme production, the general parser
@@ -2662,7 +2629,7 @@ safe_parse_urls <- function(url,
   # settled on (a fabricated `http://` prefix or a demoted token falls back to
   # `raw_scheme`), so a disagreeing pair never emits a scheme the parse did
   # not find.
-  source_scheme <- .source_scheme_spelling_vec(prep$url_to_parse, raw_scheme)
+  source_scheme <- .source_scheme_spelling_vec(routed$input, raw_scheme)
 
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
@@ -2678,8 +2645,8 @@ safe_parse_urls <- function(url,
   # and marks WHATWG-fatal numeric hosts, which are folded into the null-row
   # set so they present as parse errors.
   model <- .apply_host_standard_model_vec(
-    prep$input_host, raw_host, is_ip_host, opts$url_standard,
-    prep$is_ipv4_attempt
+    routed$input_host, raw_host, is_ip_host, opts$url_standard,
+    routed$is_ipv4_attempt
   )
   model_host <- model$host
   is_ip_host <- model$is_ip
@@ -2738,7 +2705,7 @@ safe_parse_urls <- function(url,
     if (.is_whatwg(opts$url_standard)) "list" else "abempty", n
   )
   host_kind <- .host_kind(model_host)
-  authority_delimiter_present <- prep$authority_delimiter_present
+  authority_delimiter_present <- routed$authority_delimiter_present
   if (any(whatwg_file)) {
     query_kind[whatwg_file] <- file_parse$query_kind
     fragment_kind[whatwg_file] <- file_parse$fragment_kind
@@ -2784,29 +2751,33 @@ safe_parse_urls <- function(url,
     tld_ascii = dt_ascii$tld,
     tld_unicode = dt_unicode$tld,
     host_is_ace = host_is_ace,
-    looks_like_protocol = prep$looks_like_protocol,
-    original_has_allowed_scheme = prep$original_has_allowed_scheme,
-    is_scheme_relative = prep$is_scheme_relative,
-    looks_like_host_port = prep$looks_like_host_port,
-    scheme_less_userinfo = prep$scheme_less_userinfo,
+    refusal = routed$refusal,
+    looks_like_protocol = routed$looks_like_protocol,
+    is_scheme_relative = routed$is_scheme_relative,
+    looks_like_host_port = routed$looks_like_host_port,
+    scheme_less_userinfo = routed$scheme_less_userinfo,
+    # The route and the string its parser read: not cached Stage-A fields. The
+    # diagnostics parse the general rows again from them.
+    route = routed$route,
+    route_input = routed$input,
     # Original (pre-parse) host token: NOT a cached Stage-A field (absent from
     # .spu_stage_a_fields) and never surfaced in the 14-column result, so it
     # widens no public output. The url_standard metadata seam
     # (.derive_url_metadata_vec) reads it off the direct ._parse_stage_a_vec()
     # call to compute shape-keyed host diagnostics (RURL-luwvkwhd / T2 seam).
-    input_host = prep$input_host,
+    input_host = routed$input_host,
     # WHATWG backslash recognition (RURL-ledntyab): NOT a cached Stage-A field
     # either, read the same way by the metadata seam to emit
     # `invalid-reverse-solidus` only where a rewrite actually happened.
-    backslash_rewritten = prep$backslash_rewritten,
+    backslash_rewritten = routed$backslash_rewritten,
     # WHATWG control-char strip (RURL-tyetpjym): same seam, emits
     # `control-char-stripped` only where a tab/LF/CR was actually removed.
-    control_char_stripped = prep$control_char_stripped,
+    control_char_stripped = routed$control_char_stripped,
     # WHATWG leading/trailing strip (RURL-yvxpanix, step 1's first half): same
     # seam and likewise NOT a cached Stage-A field, emits
     # `leading-trailing-stripped` only where a leading/trailing
     # C0-control-or-space run was actually removed.
-    leading_trailing_stripped = prep$leading_trailing_stripped,
+    leading_trailing_stripped = routed$leading_trailing_stripped,
     # WHATWG host-charset acceptance (RURL-dxwxeamq, ADR 0009 -> ADR 0013):
     # emits `host-charset-shimmed` where a WHATWG parse kept a host code point
     # in `.WEB_HOST_GAP_BYTES`. Derived above from the PARSED host, not from a
@@ -2863,9 +2834,7 @@ safe_parse_urls <- function(url,
     # The PARSED scheme (RURL-uxkksgtu): `file:`'s optional host and the
     # ftp: admission are facts about the input, not about its presentation.
     final_scheme = a$raw_scheme,
-    looks_like_protocol = a$looks_like_protocol,
-    original_has_allowed_scheme = a$original_has_allowed_scheme,
-    looks_like_host_port = a$looks_like_host_port,
+    refusal = a$refusal,
     is_scheme_relative = a$is_scheme_relative,
     scheme_relative_handling = opts$scheme_relative_handling,
     scheme_acceptance = opts$scheme_acceptance,

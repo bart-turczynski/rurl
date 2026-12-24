@@ -126,11 +126,10 @@ for (std in c("whatwg", "rfc3986")) {
               "foo://u@h:0?", "foo://[::1]:00000", "foo:a:080", "foo://h h/",
               "foo://h:99999/", "foo://h:x/", "foo:%zz", "//", "  foo:a?")
     opts <- .parse_options(url_standard = std)
-    gen <- .general_parse_vec(
-      .general_route_input_vec(urls, opts), std, opts$scheme_acceptance,
-      opts$scheme_policy
-    )
-    owned <- gen$general_parsed & gen$ok
+    routed <- .route_urls(urls, opts)
+    general <- .is(routed$route, "general")
+    gen <- .general_parse_vec(routed$input, general, std)
+    owned <- general & gen$ok
     safe_parse_urls(urls, url_standard = std)
     warm <- ps_seen(urls, url_standard = std)
     expect_identical(warm$general_routed, owned)

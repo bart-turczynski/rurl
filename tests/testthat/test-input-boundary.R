@@ -483,10 +483,9 @@ test_that("diagnostics re-parse the string Stage A's general route reads", {
   real <- .general_parse_vec
   acc <- new.env()
   acc$seen <- list()
-  local_mocked_bindings(.general_parse_vec = function(url, ...) {
-    r <- real(url, ...)
-    acc$seen[[length(acc$seen) + 1L]] <- r$general_parsed
-    r
+  local_mocked_bindings(.general_parse_vec = function(url, general, ...) {
+    acc$seen[[length(acc$seen) + 1L]] <- general
+    real(url, general, ...)
   })
   u <- c("///p", "//", "//u@/p", "//h/p")
   get_url_diagnostics(u, url_standard = "rfc3986",

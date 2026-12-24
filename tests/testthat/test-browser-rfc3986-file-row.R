@@ -188,7 +188,7 @@ test_that("step 3 completes a single slash under browser + rfc3986", {
 })
 
 # ws/wss are not web-route schemes under `rfc3986` (ARCHITECTURE.md;
-# `.general_parsed_mask()`'s `web_route_scheme`): RFC 3986 has no special
+# `.route_general_rfc3986()`): RFC 3986 has no special
 # schemes, so `wss://Sub.Example.co.uk/x` typed directly is a generic URI on the
 # general route, whose reg-name is not asserted to be a DNS name (ADR 0012 D2:
 # PSL fields only for the built-in web schemes). A fixed ws/wss row now reads

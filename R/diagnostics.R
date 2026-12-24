@@ -194,16 +194,12 @@
   gen_b <- NULL
   gp <- rep(FALSE, n)
   if (general && !is.null(url)) {
-    # It reads the string Stage A's general route reads
-    # (.general_route_input_vec()), not the raw input: under rfc3986 with
-    # scheme_relative_handling = "keep" (the only handling these callers
-    # pass) that string gives a `//` row the `http:` stand-in (RURL-ozpxupgq),
-    # so the raw one disagreed with Stage A about which `//` rows are
-    # general-routed (RURL-cwzickqy).
-    gen_b <- .general_parse_vec(.general_route_input_vec(url, opts),
-                                opts$url_standard, opts$scheme_acceptance,
-                                opts$scheme_policy)
-    gp <- gen_b$general_parsed & live
+    # The rows and the string Stage A's general route read, so the two parses
+    # agree (RURL-cwzickqy).
+    gen_b <- .general_parse_vec(
+      a$route_input, .is(a$route, "general"), opts$url_standard
+    )
+    gp <- .is(a$route, "general") & live
   }
   has_authority <- live
   if (any(gp)) {
@@ -502,7 +498,7 @@
       inferred <- !a$is_scheme_relative &
         (!a$looks_like_protocol | a$looks_like_host_port) & !is.na(url)
       if (general) {
-        inferred <- inferred & !gen_b$general_parsed
+        inferred <- inferred & !.is(a$route, "general")
       }
       # Keep the twin bare so it must pass the same host-shape check.
       twin[inferred] <- .port_overflow_twin(url[inferred], bare = TRUE)

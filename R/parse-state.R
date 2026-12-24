@@ -1396,8 +1396,7 @@
 # TRUE where the text starts like a scheme-less `host:port`: text without a
 # colon or slash, a colon, digits, and then the end or a "/", "?" or "#", the
 # three delimiters that end an authority (RFC 3986 section 3.2; WHATWG URL,
-# authority state). Phase 1 (`.prepare_urls_for_parse_vec()`) and the router
-# (`.general_parsed_mask()`) both ask here, so they cannot drift.
+# authority state). `.route_urls()` is the one caller (R/route.R).
 #
 # The rule (#61): under scheme inference `?` and `#` after the port read as `/`
 # and the end do. So `localhost:3000?x=1` is host `localhost`, port 3000, and
@@ -1424,246 +1423,13 @@
   !is.na(hit) & hit
 }
 
-# --- General-acceptance routing + parse (ADR 0012 Layer 4b-2, RURL-qbnelzku) --
+# --- The general parser (ADR 0012 Layer 4b-2, RURL-qbnelzku) -----------------
 #
-# The ACTIVATION seam that wires the L3a/L3b/L3c/L4a/L4b-1 building blocks into
-# the live pipeline. `.general_parsed_mask` decides WHICH rows the `general`
-# posture routes OFF the web route to the posture opaque/RFC/file parser;
-# `.general_parse_vec` performs that parse and reports the components, the parse
-# `ok` verdict (including D1's RFC generic-grammar gate), and the internal state
-# kinds. Stage A calls `.general_parse_vec` once per batch of cache misses and
-# records the routing and the state kinds in its cached `parse_state`
-# (`.pack_parse_state()`, at the end of this file). Stage B reads them back
-# from there and never parses, so the two stages cannot disagree.
-#
-# General admission enables the additional scheme routes. The web policy
-# retains its own restrictions on supported schemes.
-#
-# ROUTING RULE (posture-keyed). A row is general-routed iff it is scheme-bearing
-# (`^scheme:`), is NOT a host:port form (`example.com:8080`, which Phase 1
-# parses as host:port), and its scheme is NOT one the web route and the
-# existing machinery already handle for the posture:
-#   - whatwg  : keep the six WHATWG special schemes (http/https/ftp/ws/wss/file)
-#               on the web route; route every other (non-special) scheme to
-#               the opaque parser. ws/wss stay on the web route and parse as
-#               special (L1 default
-#               ports 80/443); ftps is non-special under WHATWG and routes here.
-#   - rfc3986 : keep http/https/ftp/ftps on the web route (existing host model);
-#               route file to the RFC 8089 overlay and
-#               every other scheme to the RFC generic host parser.
-.general_parsed_mask <- function(url, url_standard, scheme_acceptance,
-                                 scheme_policy = "infer") {
-  n <- length(url)
-  if (n == 0L) {
-    return(rep(FALSE, n))
-  }
-  scheme_lc <- .ascii_tolower(.scheme_prefix(url))
-  # A row led by U+FEFF has no scheme, under every url_standard, and the
-  # byte-mode capture finds none there, so it needs no mask (ADR 0005's guard
-  # retired by ADR 0019, RURL-dddxutjf).
-  has_scheme <- !is.na(scheme_lc)
-  # The host:port carve-out exists for the SCHEME-LESS `example.com:8080` form,
-  # which the scheme regex above also matches (a dot is a legal scheme char, so
-  # `example.com` reads as a scheme).
-  host_port <- .host_port_shape_vec(url)
-  # ...and the carve-out does not apply under `rfc3986` AT ALL (RURL-kkuirsnz).
-  # It encodes rurl's browser-omnibox affordance -- "a bare `example.com:8080`
-  # means host `example.com`, port 8080" -- which is a FIX-UP, not a production
-  # in the generic syntax. Under the scheme-AGNOSTIC grammar selector the answer
-  # is settled by the grammar and there is nothing to infer: `scheme = ALPHA
-  # *( ALPHA / DIGIT / "+" / "-" / "." )` admits dots, so `example.com` IS a
-  # scheme, and RFC 3986 sec 3.3 makes `8080/x` a `path-rootless`. The
-  # Appendix B referee agrees, for `example.com:8080/x` and
-  # `www.php.net:80/index.php?test=1` both.
-  #
-  # This does NOT touch the Stage-A `looks_like_host_port` flag, which is a
-  # different question with a different consumer: under `whatwg` the key/join
-  # surface reads it to classify `h.com:80/` as "missing scheme `:80`"
-  # (`contracts/key-join-contracts.md`, P3.1 ratification Q8), and it overrides
-  # the same lexical ambiguity there deliberately. An `rfc3986` key does not
-  # read it (#60).
-  if (identical(url_standard, "rfc3986")) {
-    host_port <- rep(FALSE, n)
-  }
-  # ...nor under `whatwg` once `scheme_policy = "require"` has switched scheme
-  # inference off (RURL-lxdwuacn, RUL-014). The WHATWG scheme start / scheme
-  # states read `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )` followed by `:` as
-  # the scheme with NO exception for a dotted token that looks like a host, so
-  # `tel:1234567890` is scheme `tel` + opaque path, and `www.php.net:80/x` is
-  # scheme `www.php.net` + opaque path `80/x` -- exactly what the `rfc3986` arm
-  # already reports above, because RFC 3986 sec 3.1 has the identical scheme
-  # production. The carve-out is the omnibox affordance that `scheme_policy =
-  # "infer"` names (ADR 0010), so it survives there.
-  if (.is_whatwg(url_standard) && identical(scheme_policy, "require")) {
-    host_port <- rep(FALSE, n)
-  }
-
-  # RFC-model `file:` leaves the web route on EVERY acceptance posture
-  # (RURL-obsweger, Tier 1 of the determinism epic). The external engine's
-  # `file:` handling was a BUILD
-  # property, not a version property: Windows builds enable drive-letter and
-  # `file://host` handling that Unix builds reject, so identical input yields
-  # `ok` on Windows and `error` on Linux/macOS. That is a DEREFERENCING concern
-  # ("can I open this on this machine") leaking into a PARSE, and a parser's
-  # output must not depend on the OS it runs on. Routing these rows to the
-  # in-tree RFC 8089 overlay -- which already shipped for `general` -- makes the
-  # answer platform-invariant by construction. The `whatwg` profile already had
-  # its own in-tree `file:` state machine and is untouched here.
-  rfc_file <- has_scheme & !host_port & !.is_whatwg(url_standard) &
-    !is.na(scheme_lc) & scheme_lc == "file"
-  rfc_file[is.na(rfc_file)] <- FALSE
-
-  web_route_scheme <- if (.is_whatwg(url_standard)) {
-    .WHATWG_SPECIAL_SCHEMES
-  } else {
-    c("http", "https", "ftp", "ftps")
-  }
-  # Keyed on `url_standard`, NOT on the acceptance posture -- like `rfc_file`
-  # above, and for the same reason. Which GRAMMAR a string is read under is
-  # `url_standard`'s question; which SCHEMES are admitted is
-  # `scheme_acceptance`'s. Gating this on the posture made one selector mean two
-  # different grammars: `url_standard = "rfc3986"` reported host `evil.com` for
-  # `https:///evil.com` under the default posture and the correct empty
-  # authority
-  # under `general`. ADR 0007 requires one axis per question, so it is answered
-  # here once, for every posture.
-  odd_slash <- .rfc_odd_slash_run(url, url_standard, scheme_lc, has_scheme,
-                                  host_port, web_route_scheme)
-  empty_auth <- .rfc_empty_authority_host(url, url_standard, scheme_lc,
-                                          has_scheme, host_port,
-                                          web_route_scheme)
-
-  if (!identical(scheme_acceptance, "general")) {
-    return(rfc_file | odd_slash | empty_auth)
-  }
-  gp <- has_scheme & !host_port & !(scheme_lc %in% web_route_scheme)
-  gp[is.na(gp)] <- FALSE
-  # With inference off, RFC 3986 section 4.2 also admits references
-  # without an authority. Network paths have their own policy (ADR 0010).
-  relative <- identical(url_standard, "rfc3986") &
-    identical(scheme_policy, "require") &
-    !is.na(url) & !has_scheme & !startsWith(url, "//")
-  gp | rfc_file | odd_slash | empty_auth | relative
-}
-
-# RURL-ajikcwkh. The companion to `.rfc_odd_slash_run()` below for the one shape
-# it cannot cover: a slash run of EXACTLY 2 whose authority holds no host.
-#
-#   http://                        authority present + EMPTY, path empty
-#   http://?                       ditto, query empty
-#   http://#                       ditto, fragment empty
-#   http://user@/www.example.com   authority `user@`  -> host empty
-#   http://a:b@/www.example.com    authority `a:b@`   -> host empty
-#
-# RFC 3986 sec 3.2: `authority = [ userinfo "@" ] host [ ":" port ]` and
-# `host = IP-literal / IPv4address / reg-name`, where `reg-name = *( ... )` --
-# `*`-quantified, so the EMPTY host is a well-formed authority. Appendix B reads
-# every row above as authority-present with an empty host, and rurl already
-# reports exactly that for the non-special twins (`foo://`,
-# `foo://user@/www.example.com`) because those route to the general parser.
-#
-# These did not, so they hit the web route, which rejects an empty authority
-# outright -- `.parse_web_url_one()` returns NULL. That is correct for the model
-# the web route implements (a special-scheme authority always has a host) and
-# wrong for RFC 3986's generic syntax, so it is the same ROUTING defect as the
-# slash-run family and takes the same fix: send the row to the parser that is
-# already right.
-#
-# The slash run is checked as EXACTLY 2 and the host-empty test is lexical,
-# because a 2-slash run WITH a host is the ordinary web shape and must keep
-# going to the web route untouched. `\A`/`\z`, not `^`/`$`, for the ICU
-# trailing-line-terminator reason recorded throughout this file.
-#
-# This deliberately does NOT answer RURL-mugcdtrv, which asks whether the `web`
-# POSTURE should admit such a row. That question is about ADR 0004's host-shape
-# gate applied to rows that already parse; this is about rows that never reached
-# a parser at all. After this change these 7 behave exactly like their
-# already-shipped odd-slash siblings -- record `ok`, `general` posture `ok`,
-# `web` posture still rejected -- so the posture question is left open, with
-# these rows added to the set it governs rather than decided.
-.rfc_empty_authority_host <- function(url, url_standard, scheme_lc, has_scheme,
-                                      host_port, web_route_scheme) {
-  if (!identical(url_standard, "rfc3986")) {
-    return(rep(FALSE, length(url)))
-  }
-  # Authority = what sits between the `//` and the first `/`, `?` or `#`. It has
-  # no host when it is empty, or holds only a userinfo (`...@`) and/or an empty
-  # `:port`. Byte mode (ADR 0019): `(?s:.)` is the any-byte that `[\s\S]` was.
-  hostless <- .bytes_detect(
-    url,
-    "\\A[A-Za-z][A-Za-z0-9+.\\-]*://([^/?#@]*@)?(:[0-9]*)?([/?#](?s:.)*)?\\z"
-  )
-  hostless[is.na(hostless)] <- FALSE
-  out <- has_scheme & !host_port & scheme_lc %in% web_route_scheme & hostless
-  out[is.na(out)] <- FALSE
-  out
-}
-
-# RURL-xfbzkico. Under `rfc3986`, a web-route scheme whose post-scheme slash run
-# is not EXACTLY 2 has no web-route shape at all, and the web route -- which
-# models the special-scheme authority, not RFC 3986's generic syntax -- gets
-# none of these right:
-#
-#   run  RFC 3986 sec 3 hier-part          web route reports
-#   1    path-absolute, NO authority       host = first segment AND path = /seg
-#   3    "//" empty-authority path-abempty host = first path segment (promotion)
-#   >=4  "//" empty-authority path-abempty rejected outright
-#
-# The 1-slash case is the sharpest: the record claims
-# `authority_delimiter_present = FALSE` while reporting a host, and leaves the
-# same text in the path -- an internally incoherent record, and a decomposition
-# no standard and no other engine produces.
-#
-# The fix is a ROUTING change rather than a second authority parser, because the
-# general (RFC generic) parser already produces the exactly correct answer for
-# every one of these shapes -- measured on the non-special twins, which differ
-# only in scheme:
-#
-#   foo:/a           -> authority absent, path /a,          form `absolute`
-#   foo:///a/b       -> authority EMPTY,  path /a/b,         form `abempty`
-#   foo:////evil.com -> authority EMPTY,  path //evil.com,   form `abempty`
-#
-# So this routes to code that is already right and already covered, instead of
-# teaching the web route a grammar it never modeled. It also fixes
-# `rfc_path_form` for free (RURL-clgbpwla): the general route already reports
-# `absolute` where the web route said `abempty`.
-#
-# A 0-slash run is one of them (RURL-kkuirsnz): with no `//` there is no
-# authority, RFC 3986 sec 3.3's `hier-part` is `path-rootless`, and `@` and `:`
-# are both `pchar`, so the whole remainder of `http:@www.example.com` is a PATH.
-#
-# `whatwg` is untouched -- the mask is gated on `url_standard == "rfc3986"`
-# and returns all-FALSE for anything else, so it stays byte-identical by
-# construction.
-#
-# It fires on EVERY acceptance posture, deliberately. Restricting it to
-# `scheme_acceptance == "general"` (the first attempt) preserved `web`-posture
-# bytes but split one selector across two grammars: `serialize_url(standard =
-# "rfc3986")` gave the RFC answer while `safe_parse_urls(url_standard =
-# "rfc3986")` still promoted the path segment into the host, and which you got
-# depended on an unrelated axis. That is the "behavior changes with the
-# settings" failure mode, and it is worse than a characterization diff.
-.rfc_odd_slash_run <- function(url, url_standard, scheme_lc, has_scheme,
-                               host_port, web_route_scheme) {
-  if (!identical(url_standard, "rfc3986")) {
-    return(rep(FALSE, length(url)))
-  }
-  # Byte mode (ADR 0019). The run is ASCII, so its byte count is its length;
-  # `nchar(NA, "bytes")` is 2, so a row with no scheme is set back to NA.
-  run <- .bytes_capture(url, "\\A[A-Za-z][A-Za-z0-9+.\\-]*+:(/*+)")[, 2L]
-  n_slash <- nchar(run, type = "bytes")
-  n_slash[is.na(run)] <- NA_integer_
-  out <- has_scheme & !host_port & scheme_lc %in% web_route_scheme &
-    !is.na(n_slash) & n_slash != 2L
-  out[is.na(out)] <- FALSE
-  out
-}
-
-# Vectorized general-acceptance parse. Returns a columnar list, length-n:
-#   general_parsed : the routing mask (`.general_parsed_mask`).
+# Reads the rows `.route_urls()` gave it (`general`, a logical mask) with the
+# parser the standard has for their scheme. Returns a columnar list, length-n:
 #   ok             : TRUE = successfully parsed AND (under rfc3986) accepted by
 #                    D1's generic-URI grammar gate; FALSE otherwise. Only
-#                    meaningful where `general_parsed` is TRUE.
+#                    meaningful where `general` is TRUE.
 #   scheme/host/port/path/query/fragment : decomposed components (raw; the
 #                    public NA mapping and `.blank_to_na` are applied by the
 #                    caller). host is UTF-8 %-encoded (WHATWG opaque host) or
@@ -1673,12 +1439,11 @@
 #   authority_payload_kind/query_kind/fragment_kind/host_form : the internal
 #                    state kinds the L3b serializers and the parse-status
 #                    promotion consume.
-.general_parse_vec <- function(url, url_standard, scheme_acceptance,
-                               scheme_policy = "infer") {
+.general_parse_vec <- function(url, general, url_standard) {
   n <- length(url)
   na <- rep(NA_character_, n)
   out <- list(
-    general_parsed = rep(FALSE, n), ok = rep(FALSE, n),
+    ok = rep(FALSE, n),
     scheme = na, host = na, port = na, path = na, query = na, fragment = na,
     userinfo = na, userinfo_kind = na,
     path_kind = na, rfc_path_form = na, host_kind = rep("absent", n),
@@ -1686,9 +1451,7 @@
     query_kind = rep("absent", n),
     fragment_kind = rep("absent", n), host_form = na
   )
-  gp <- .general_parsed_mask(url, url_standard, scheme_acceptance,
-                             scheme_policy)
-  out$general_parsed <- gp
+  gp <- general
   if (!any(gp)) {
     return(out)
   }
@@ -1907,11 +1670,12 @@
 #
 # Returns a list of length-n columns, plus `state`:
 #   - route: which part of the engine renders the row. "web": the web parser's
-#     rows, and under web acceptance every row. "general": the rows the general
-#     router's own parser read (ADR 0012 Layer 4b-2). "reference": the general
-#     rows without a scheme, which are unresolved RFC 3986 relative references
-#     (section 4.2); `//h.com/a` is not one, since the web parser reads it. A
-#     row that did not parse is "web", where nothing can be built from it.
+#     rows, and under web acceptance every row that was not refused. "general":
+#     the rows the general parser read (ADR 0012 Layer 4b-2). "reference": the
+#     general rows without a scheme, which are unresolved RFC 3986 relative
+#     references (section 4.2); `//h.com/a` is not one, since the web parser
+#     reads it. "refused": no parser got the row (R/route.R). A row whose parser
+#     failed it is "web", where nothing can be built from it.
 #   - path_kind: `.PATH_KIND`, the general parser's own for the rows it read,
 #     else read off the scheme and the path.
 #   - host_kind: `.HOST_KIND`, from the same two sources.
@@ -1931,7 +1695,7 @@
   }
   state <- .unpack_parse_state(a$parse_state, a$raw_port)
   general <- state$general_routed & web_ok
-  route <- rep("web", length(web_ok))
+  route <- .rendered_route(a)
   route[general] <- ifelse(
     is.na(a$raw_scheme[general]), "reference", "general"
   )
@@ -1957,6 +1721,11 @@
   )
 }
 
+# "refused" where no parser got the row, else "web".
+.rendered_route <- function(a) {
+  ifelse(is.na(a$refusal), "web", "refused")
+}
+
 # The facts under web acceptance; see `.row_facts_vec()`.
 .row_facts_web <- function(a, web_ok, opts) {
   n <- length(web_ok)
@@ -1968,7 +1737,9 @@
   path_kind <- rep("list", n)
   host_kind <- .host_kind(a$final_host)
   c(
-    list(route = rep("web", n), path_kind = path_kind, host_kind = host_kind),
+    list(
+      route = .rendered_route(a), path_kind = path_kind, host_kind = host_kind
+    ),
     .stage_b_eligibility(
       "web", a$raw_scheme, opts$url_standard, path_kind, host_kind, a$is_ip_host
     ),

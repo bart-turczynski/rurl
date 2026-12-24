@@ -11,6 +11,12 @@ where each one lives in the code.
   as `www_handling` or `query_handling`.
 - **Rendering option:** changes how both are spelled: `host_encoding` and
   `path_encoding`.
+- **Route:** which parser owns a row: web, WHATWG file or general.
+- **Refusal:** why no parser gets the row, such as a scheme the settings do not
+  accept. It differs from a parse failure, where the owner read the row and found
+  it invalid. `R/route.R` gives every row one route or one refusal.
+- **Components:** the pieces as the owning parser read them, before the host rules
+  and the domain lookup. They feed the parsed columns but are not the same thing.
 - **Row facts:** what the parser knew about a row that decides which options may
   touch it: route, path kind, host kind and eligibility.
 
