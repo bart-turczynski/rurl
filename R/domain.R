@@ -301,7 +301,7 @@
 #     historical decoded-IDN output even though pslr defaults to ASCII A-labels.
 #     Structural/decision callers (the www and subdomain-trim heuristics) keep
 #     this default so an A-label host and its Unicode form take the same branch.
-#     The emitted-value path (.derive_domain_tld -> parsed$domain / $tld)
+#     The emitted-value path (.derive_domain_tld_vec -> parsed$domain / $tld)
 #     instead selects the spelling from host_encoding: "unicode", "ascii"
 #     ("idna"), or for "keep" (the default) the ASCII spelling under `whatwg`
 #     (the host the host parser records, RUL-034) and the input's own spelling
@@ -364,7 +364,7 @@
 # spelling: "unicode" (default, preserving rurl's historical decoded-IDN output)
 # or "ascii" (lowercase A-labels). The structural callers that only need a
 # canonical decomposition keep the Unicode default; the emitted-value path
-# (.derive_domain_tld) overrides it to honor host_encoding.
+# (.derive_domain_tld_vec) overrides it to honor host_encoding.
 #
 # `engine` is the per-request pslr engine seam (RURL-mhibnqbd): NULL (the
 # default) OMITS the argument entirely so pslr resolves against its own

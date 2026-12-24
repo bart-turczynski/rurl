@@ -1,4 +1,4 @@
-# URL parsing: public parse functions, scalar wrapper, and impl orchestration.
+# URL parsing: public parse functions, options, and the two-stage engine.
 
 #' Parse a URL comprehensively, extracting and deriving all relevant components.
 #'
@@ -1901,7 +1901,7 @@ safe_parse_urls <- function(url,
 # vector path (n = 1). Receives the validated `opts` list (from
 # .parse_options()) and reuses it directly. Returns NULL for a NULL-equivalent
 # row (invalid / rejected / parse failure) or the row as a named list
-# (byte-identical to the historical .assemble_parse_result() output).
+# (byte-identical to the historical scalar output).
 ._safe_parse_url_scalar <- function(url, opts) {
   # Early return for invalid input (never cached, matching the historical
   # scalar pipeline that returned NULL for these before touching the cache).
@@ -2404,9 +2404,9 @@ safe_parse_urls <- function(url,
     .rfc3986_uniform_gate_ok(prep$rfc_gate_input, opts$url_standard)
   null_row <- !parse_ok
 
-  # Pull raw components into columns (mirrors .extract_raw_components() and the
-  # port/fragment/user/password fields of .assemble_parse_result(), using `$`
-  # exactly as the scalar code does).
+  # Pull raw components into columns. The parser never decodes the query, so it
+  # is taken verbatim. The path is derived again below, from the prepared input
+  # (`.extract_raw_path_vec()`).
   raw_scheme <- vapply(parsed_list, function(p) {
     if (is.null(p)) NA_character_ else .if_null(p$scheme, NA_character_)
   }, character(1), USE.NAMES = FALSE)
@@ -3351,8 +3351,8 @@ safe_parse_urls <- function(url,
     scheme_acceptance = opts$scheme_acceptance,
     is_general = if (general_acceptance) gp else NULL,
     # D5 scheme-less userinfo used to overwrite the FINISHED status below,
-    # which made `.derive_parse_status_vec()` not actually the locus that
-    # decided the status. It is an L2 policy note, so it is an input to the
+    # which made the verdict layers not actually the locus that decided the
+    # status. It is an L2 policy note, so it is an input to the
     # layers and reaches the status only through pi (RURL-pnprjiis).
     scheme_less_userinfo = a$scheme_less_userinfo,
     file_without_path = rfc_file_bare & !has_local_path
@@ -3433,194 +3433,4 @@ safe_parse_urls <- function(url,
   out <- .mark_result_utf8(result)
   attr(out, "verdicts") <- verdicts
   out
-}
-
-# Internal implementation of safe_parse_url (not memoized)
-# Arguments are already validated by the memoizing wrapper
-._safe_parse_url_impl <- function(url,
-                                  protocol_handling,
-                                  www_handling,
-                                  tld_source,
-                                  case_handling,
-                                  trailing_slash_handling,
-                                  index_page_handling,
-                                  path_normalization,
-                                  scheme_relative_handling,
-                                  subdomain_levels_to_keep,
-                                  host_encoding = "keep",
-                                  path_encoding = "keep",
-                                  url_standard = "whatwg",
-                                  engine = NULL) {
-  original_input_url <- url
-
-  # host_encoding/path_encoding are already validated upstream by
-  # .parse_options(); no re-validation here.
-
-  # Phase 1: scheme detection and input preparation for the web parse
-  prep <- .prepare_url_for_parse(
-    url, protocol_handling, scheme_relative_handling
-  )
-  if (is.null(prep)) {
-    return(NULL)
-  }
-
-  # Phase 2: run the web parse, then pull out raw components
-  parsed_web <- .parse_web_url_one(
-    prep$url_to_parse,
-    last_at_userinfo = .is_whatwg(url_standard),
-    host_pct = .web_host_pct_policy(url_standard),
-    pqf_bytes = .web_pqf_policy(url_standard),
-    host_charset = .web_host_charset_policy(url_standard),
-    host_ipv4 = .web_host_ipv4_policy(url_standard),
-    empty_path = .web_empty_path_policy(url_standard),
-    host_pct_octets = .web_host_pct_octets_policy(url_standard),
-    port_range = .web_port_range_policy(url_standard),
-    pqf_source = .web_pqf_source_policy(url_standard),
-    ip_future = .web_ipvfuture_policy(url_standard)
-  )
-  if (is.null(parsed_web)) {
-    return(NULL)
-  }
-  raw <- .extract_raw_components(
-    parsed_web, prep$url_to_parse, .web_pqf_policy(url_standard)
-  )
-  raw_host <- .mark_host_utf8(raw$host)
-  raw_query <- raw$query
-
-  # Phase 3: path normalization (decode, slashes/dots, index, trailing, encode)
-  path_final <- .normalize_path(
-    raw$path,
-    path_encoding = path_encoding,
-    path_normalization = path_normalization,
-    index_page_handling = index_page_handling,
-    trailing_slash_handling = trailing_slash_handling
-  )
-
-  # Phase 4: the scheme clean_url presents, per protocol policy (ADR 0010;
-  # presentation only, RURL-uxkksgtu)
-  final_scheme <- .derive_final_scheme(
-    # This engine is web-route only, so the prefix flag is the inferred one.
-    protocol_handling, prep$looks_like_protocol, prep$add_http, raw$scheme
-  )
-
-  # Phase 5: IP host detection
-  is_ip_host <- .detect_ip_host(raw_host)
-
-  # Phase 7: registered-domain and TLD derivation. `domain`/`tld` follow
-  # host_encoding (a rendering choice); the two fixed spellings (idna/unicode)
-  # are also derived so the encoding-independent identity columns
-  # (domain_ascii/domain_unicode/tld_ascii/tld_unicode, RURL-owrdsivt) can be
-  # emitted -- mirroring Stage A's both-spelling derivation. Under `whatwg`,
-  # "keep" is the ASCII host the host parser records (RUL-034), so its
-  # domain/tld take the "idna" spelling, as Stage B selects.
-  domain_encoding <- if (host_encoding == "keep" && .is_whatwg(url_standard)) {
-    "idna"
-  } else {
-    host_encoding
-  }
-  domain_tld <- .derive_domain_tld(
-    raw_host, is_ip_host, tld_source, domain_encoding, engine
-  )
-  domain <- domain_tld$domain
-  tld <- domain_tld$tld
-  dt_ascii <- .derive_domain_tld(
-    raw_host, is_ip_host, tld_source, "idna", engine
-  )
-  dt_unicode <- .derive_domain_tld(
-    raw_host, is_ip_host, tld_source, "unicode", engine
-  )
-
-  # Phases 6 and 8 affect only the host used for clean_url.
-  final_host <- .clean_host_vec(
-    raw_host, domain, is_ip_host, www_handling, subdomain_levels_to_keep,
-    tld_source, engine, url_standard
-  )
-
-  # Phase 9: host encoding (idna / unicode)
-  host_for_clean <- .apply_host_encoding(
-    final_host, host_encoding, is_ip_host, url_standard
-  )
-
-  # Phase 10: case policy applied to host, path, and scheme. The record keeps
-  # the PARSED scheme; the presented one enters clean_url only.
-  cased <- .apply_case_policy(
-    host_for_clean, path_final, raw$scheme, case_handling
-  )
-  host_output <- .apply_case_policy(
-    .apply_host_encoding(raw_host, host_encoding, is_ip_host, url_standard),
-    NA_character_, NA_character_, case_handling
-  )$host
-  scheme_output <- cased$scheme
-  presented_scheme <- .apply_case_policy(
-    NA_character_, NA_character_, final_scheme, case_handling
-  )$scheme
-  # The record's path takes neither index-page nor trailing-slash handling;
-  # they shape clean_url only (ADR 0017 D2 rows 5-6, RURL-sudxboym).
-  path_output <- .apply_case_policy(
-    NA_character_,
-    .normalize_path(
-      raw$path,
-      path_encoding = path_encoding,
-      path_normalization = path_normalization,
-      index_page_handling = "keep",
-      trailing_slash_handling = "none"
-    ),
-    NA_character_, case_handling
-  )$path
-
-  # Phase 11: clean URL reconstruction
-  clean_url <- .build_clean_url(
-    presented_scheme, cased$host, cased$path, trailing_slash_handling
-  )
-
-  # Phase 12: parse-status assignment
-  parse_status <- .derive_parse_status(
-    parsed_web = parsed_web,
-    final_host = raw_host,
-    is_ip_host = is_ip_host,
-    tld = tld,
-    domain = domain,
-    protocol_handling = protocol_handling,
-    final_scheme = raw$scheme,
-    looks_like_protocol = prep$looks_like_protocol,
-    original_has_allowed_scheme = prep$original_has_allowed_scheme,
-    looks_like_host_port = prep$looks_like_host_port,
-    is_scheme_relative = prep$is_scheme_relative,
-    scheme_relative_handling = scheme_relative_handling,
-    # D5 scheme-less userinfo is an L2 policy NOTE, so it is an input to the
-    # layers and reaches the status only through pi -- never stamped over the
-    # finished status here. Mirrors the vector engine (RURL-pnprjiis).
-    scheme_less_userinfo = prep$scheme_less_userinfo
-  )
-
-  # D5: scheme-less userinfo (user@example.com) -- suppress the fabricated
-  # clean_url (host/domain/tld/user still resolve). The accompanying
-  # `warning-userinfo` status is NOT set here; it is the L2 `warn-userinfo`
-  # verdict, projected by pi in Phase 12 above. Gated on a successful web parse
-  # exactly as the vector engine gates it.
-  if (isTRUE(prep$scheme_less_userinfo) && !is.null(parsed_web)) {
-    clean_url <- NA_character_
-  }
-
-  # Phase 13: assemble the typed result list, then declare the returned
-  # character fields UTF-8 (the output-side encoding contract).
-  .mark_result_utf8(.assemble_parse_result(
-    original_input_url = original_input_url,
-    scheme_output = scheme_output,
-    host_output = host_output,
-    parsed_web = parsed_web,
-    path_output = path_output,
-    raw_query = raw_query,
-    domain = domain,
-    tld = tld,
-    domain_ascii = dt_ascii$domain,
-    domain_unicode = dt_unicode$domain,
-    tld_ascii = dt_ascii$tld,
-    tld_unicode = dt_unicode$tld,
-    is_ip_host = is_ip_host,
-    clean_url = clean_url,
-    parse_status = parse_status,
-    is_scheme_relative = prep$is_scheme_relative,
-    scheme_relative_handling = scheme_relative_handling
-  ))
 }

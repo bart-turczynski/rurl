@@ -9,13 +9,9 @@
 # runs the option-independent, cacheable phases and ._parse_stage_b_vec() runs
 # the presentation phases over the cached Stage A columns.
 #
-# The scalar helpers of the same base name are kept as thin wrappers that
-# delegate to their `*_vec` counterpart on a length-1 input, so the per-phase
-# unit tests (test-parse-phases.R) still pin behavior through them and the
-# scalar orchestrator ._safe_parse_url_impl() (parse.R) keeps working.
-# .parse_web_url_one()/.extract_raw_components() stay scalar because the web
-# parser is scalar; the engine reuses it in its single per-URL loop
-# and extracts the raw columns itself.
+# The per-phase unit tests (test-parse-phases.R) call these functions directly.
+# `.parse_web_url_one()` reads one URL at a time; Stage A calls it in its single
+# per-URL loop and extracts the raw columns itself.
 # ---------------------------------------------------------------------------
 
 # Byte-mode spellings of the two ICU regex behaviors the boolean and
@@ -1793,29 +1789,6 @@
   )
 }
 
-# Phase 1 (scalar wrapper): returns the per-URL list, or NULL when the URL must
-# be rejected. Delegates to .prepare_urls_for_parse_vec().
-.prepare_url_for_parse <- function(url,
-                                  protocol_handling,
-                                  scheme_relative_handling) {
-  cols <- .prepare_urls_for_parse_vec(
-    url, protocol_handling, scheme_relative_handling
-  )
-  if (cols$rejected[1L]) {
-    return(NULL)
-  }
-  list(
-    url_to_parse = cols$url_to_parse[1L],
-    looks_like_protocol = cols$looks_like_protocol[1L],
-    original_has_allowed_scheme = cols$original_has_allowed_scheme[1L],
-    is_scheme_relative = cols$is_scheme_relative[1L],
-    looks_like_host_port = cols$looks_like_host_port[1L],
-    add_http = cols$add_http[1L],
-    scheme_less_userinfo = cols$scheme_less_userinfo[1L],
-    rfc3986_path_rootless = cols$rfc3986_path_rootless[1L]
-  )
-}
-
 # Recover the raw request path from the prepared URL string (the exact bytes
 # the parser was handed), rather than `parsed_web$path`. Its `$path` applies
 # two normalizations even under `decode = FALSE`: it uppercases percent-hex and
@@ -1890,25 +1863,6 @@
   }
   out[ok] <- raw
   out
-}
-
-# Phase 2b: pull the raw components used downstream out of the parse result.
-# The web parser never decodes, so `parsed_web$query` is already
-# the raw (percent-encoded) query string, so it is taken verbatim; downstream
-# parsers split on raw "&"/"=" then decode per-pair. scheme/host as-is. The path
-# is re-derived from the prepared input by .extract_raw_path_vec() (see there)
-# so dot segments survive to `path_normalization`.
-.extract_raw_components <- function(parsed_web, prepared,
-                                    pqf_bytes = "reject") {
-  list(
-    scheme = .if_null(parsed_web$scheme, NA_character_),
-    host = .if_null(parsed_web$host, NA_character_),
-    path = .extract_raw_path_vec(
-      prepared, .if_null(parsed_web$path, NA_character_), pqf_bytes
-    ),
-    # .blank_to_na(): present-but-empty query "" -> NA.
-    query = .blank_to_na(.if_null(parsed_web$query, NA_character_))
-  )
 }
 
 # Phase 3 (vector): path decoding, slash/dot normalization, index stripping,
@@ -2085,20 +2039,6 @@
   path_work
 }
 
-# Phase 3 (scalar wrapper): delegates to .normalize_path_vec().
-.normalize_path <- function(raw_path,
-                            path_encoding,
-                            path_normalization,
-                            index_page_handling,
-                            trailing_slash_handling,
-                            path_identity = "none") {
-  .normalize_path_vec(
-    raw_path, path_encoding, path_normalization,
-    index_page_handling, trailing_slash_handling,
-    path_identity = path_identity
-  )
-}
-
 # The `path_encoding = "decode"` rendering of one path holding a "%"
 # (RURL-eokizmdi). Each maximal run of `%XX` triplets is read as octets: an
 # ASCII octet decodes only when it is RFC 3986 unreserved, and otherwise its
@@ -2229,16 +2169,6 @@
   )
 }
 
-# Phase 4 (scalar wrapper): delegates to .derive_final_scheme_vec().
-.derive_final_scheme <- function(protocol_handling,
-                                 looks_like_protocol,
-                                 scheme_inferred,
-                                 raw_scheme) {
-  .derive_final_scheme_vec(
-    protocol_handling, looks_like_protocol, scheme_inferred, raw_scheme
-  )
-}
-
 # Phase 5 (vector): detect whether each host is an IP literal (IPv4, IPv6 or
 # a bracketed RFC 3986 IPvFuture).
 # NA/"" hosts are FALSE; IPv4 requires four dot-separated CANONICAL octets --
@@ -2296,11 +2226,6 @@
     .state_bytes_test(raw_host, .RFC3986_BRACKET_IPVFUTURE_RE)
 
   ipv4 | ipv6 | ipvfuture
-}
-
-# Phase 5 (scalar wrapper): delegates to .detect_ip_host_vec().
-.detect_ip_host <- function(raw_host) {
-  .detect_ip_host_vec(raw_host)
 }
 
 # Phase 5b helper (vector): the WHATWG "ends in a number" checker
@@ -2774,14 +2699,6 @@
   result
 }
 
-# Phase 6 (scalar wrapper): delegates to .apply_www_policy_vec().
-.apply_www_policy <- function(raw_host, www_handling, is_ip_host,
-                              engine = NULL, url_standard = "whatwg") {
-  .apply_www_policy_vec(
-    raw_host, www_handling, is_ip_host, engine, url_standard
-  )
-}
-
 # Phase 7 (vector, RURL-jhsbzmsj): the PSL ANNOTATION candidate for a host.
 #
 # `rfc3986` keeps a reg-name's percent-encoding in the host IDENTITY (host_pct =
@@ -2889,14 +2806,6 @@
   list(domain = domain, tld = tld)
 }
 
-# Phase 7 (scalar wrapper): delegates to .derive_domain_tld_vec().
-.derive_domain_tld <- function(final_host, is_ip_host, tld_source,
-                               host_encoding = "keep", engine = NULL) {
-  .derive_domain_tld_vec(
-    final_host, is_ip_host, tld_source, host_encoding, engine
-  )
-}
-
 # Phase 8 (vector): keep only the requested number of subdomain levels. Only
 # runs when subdomain_levels_to_keep is non-NULL. The STRUCTURAL decomposition
 # is batched over the eligible hosts; the (variable-length) label reconstruction
@@ -2990,16 +2899,6 @@
 
   final_host[idx] <- fh
   final_host
-}
-
-# Phase 8 (scalar wrapper): delegates to .apply_subdomain_policy_vec().
-.apply_subdomain_policy <- function(final_host, domain,
-                                    subdomain_levels_to_keep, is_ip_host,
-                                    engine = NULL, url_standard = "whatwg") {
-  .apply_subdomain_policy_vec(
-    final_host, domain, subdomain_levels_to_keep, is_ip_host, engine,
-    url_standard = url_standard
-  )
 }
 
 # Phase 9 (vector): re-encode (non-IP) hosts to IDNA/Punycode or Unicode on
@@ -3138,12 +3037,6 @@
   decoded
 }
 
-# Phase 9 (scalar wrapper): delegates to .apply_host_encoding_vec().
-.apply_host_encoding <- function(final_host, host_encoding, is_ip_host,
-                                 url_standard = "whatwg") {
-  .apply_host_encoding_vec(final_host, host_encoding, is_ip_host, url_standard)
-}
-
 # Unicode case mapping, pinned to .ASCII_SAFE_ICU_LOCALE, that keeps a leading
 # U+FEFF. stri_trans_toupper() and stri_trans_tolower() drop a U+FEFF that
 # starts their input (see .starts_with_bom()), so `case_handling` lost the mark
@@ -3241,14 +3134,6 @@
   list(host = host_output, path = path_output, scheme = scheme_output)
 }
 
-# Phase 10 (scalar wrapper): delegates to .apply_case_policy_vec().
-.apply_case_policy <- function(host_for_clean, path_final, final_scheme,
-                               case_handling) {
-  .apply_case_policy_vec(
-    host_for_clean, path_final, final_scheme, case_handling
-  )
-}
-
 # Query-filter (vector): map the scalar query engine (._filter_query_params,
 # path-query.R) over each row's raw query, returning the canonical, re-encoded
 # query WITHOUT a leading "?" per row -- or "" where nothing survives or the
@@ -3290,9 +3175,9 @@
 # Look up the WHATWG default port for a (possibly mixed-case) scheme vector
 # (PRD v2 D1, RURL-qdlvldts). Case-folds before the table lookup since `scheme`
 # may carry the caller's original casing (case_handling need not be
-# "lower_host") -- mirrors the ftp-status scheme fold in
-# .derive_parse_status_vec(). Returns NA for a scheme with no WHATWG default
-# (ftps, NA, or anything outside .SCHEME_DEFAULT_PORTS).
+# "lower_host"), as the ftp-status fold in .derive_verdict_layers_vec() does.
+# Returns NA for a scheme with no WHATWG default (ftps, NA,
+# or anything outside .SCHEME_DEFAULT_PORTS).
 .scheme_default_port_vec <- function(scheme) {
   unname(.SCHEME_DEFAULT_PORTS[.ascii_tolower(scheme)])
 }
@@ -3366,18 +3251,17 @@
 # `query` is a per-row canonical query WITHOUT a leading "?" (from
 # .filter_query_vec); "" means no query for that row. It is appended AFTER the
 # cased scheme/host/path because query values are case-exempt (see
-# ._parse_stage_b_vec). NULL `query` (the scalar wrapper and the phase unit
-# tests) appends nothing, so clean_url stays scheme+host+path only. `port` is
-# the raw (unfiltered) port column; NULL (the scalar wrapper and phase unit
-# tests) or `port_handling = "exclude"` (the default) keeps clean_url
-# port-free, exactly as before. `port_scheme` is the scheme whose default-port
-# table `strip_default` consults (RUL-016): the PARSED scheme, which differs
-# from `scheme_output` once `protocol_handling` has rewritten it. It defaults
-# to `scheme_output` so the scalar wrapper and the phase unit tests, which
-# never upgrade the scheme, are byte-identical. `no_authority` marks a `file:`
-# row written without `//` under `rfc3986` (`file:/p`): it is rendered without
-# one too, and its root "/" is never stripped, because the path must stay
-# absolute (RFC 8089 section 2, `local-path`).
+# ._parse_stage_b_vec). NULL `query` (the phase unit tests) appends nothing, so
+# clean_url stays scheme+host+path only. `port` is the raw (unfiltered) port
+# column; NULL (the phase unit tests) or `port_handling = "exclude"` (the
+# default) keeps clean_url port-free, exactly as before. `port_scheme` is the
+# scheme whose default-port table `strip_default` consults (RUL-016): the
+# PARSED scheme, which differs from `scheme_output` once `protocol_handling`
+# has rewritten it. It defaults to `scheme_output` for the phase unit tests,
+# which never upgrade the scheme. `no_authority` marks a `file:` row written
+# without `//` under `rfc3986` (`file:/p`): it is rendered without one too, and
+# its root "/" is never stripped, because the path must stay absolute (RFC 8089
+# section 2, `local-path`).
 .build_clean_url_vec <- function(scheme_output, host_output, path_output,
                                  trailing_slash_handling, query = NULL,
                                  port = NULL, port_handling = "exclude",
@@ -3443,20 +3327,6 @@
     clean_url[q_present] <- paste0(clean_url[q_present], "?", query[q_present])
   }
   clean_url
-}
-
-# Phase 11 (scalar wrapper): delegates to .build_clean_url_vec(). Keeps the
-# historical query-free signature (no `query` arg) as the default, so the
-# scalar orchestrator and phase unit tests reconstruct scheme+host+path only
-# unless a caller explicitly opts into the port arguments.
-.build_clean_url <- function(scheme_output, host_output, path_output,
-                             trailing_slash_handling, port = NULL,
-                             port_handling = "exclude",
-                             url_standard = "whatwg") {
-  .build_clean_url_vec(
-    scheme_output, host_output, path_output, trailing_slash_handling,
-    port = port, port_handling = port_handling, url_standard = url_standard
-  )
 }
 
 # --- Layer 3b posture serializers (ADR 0012 D2 / Appendix A.1, RURL-mgmviuta) -
@@ -4068,85 +3938,8 @@
   out
 }
 
-# Phase 12 (vector): classify the parse outcome (ok / ok-ftp / warning-* /
-# error / ok-scheme-relative). `web_ok` is TRUE for rows the web parser read
-# (the
-# scalar wrapper passes !is.null(parsed_web)).
-#
-# The status is now DERIVED, not decided here: Phase 12 computes the three
-# independent verdict layers (R/verdicts.R) and projects them through pi. That
-# projection reproduces the historical cascade exactly -- including the two
-# places the old code let a later fact overwrite an earlier one (an FTP scheme
-# only reached `ok-ftp` when the PSL cascade had left the row `ok`; a
-# scheme-relative row likewise) -- because pi considers the L3 annotation rows
-# BEFORE the L2 accept sub-states. Keeping one status-deciding path is what
-# makes `get_parse_verdicts()` incapable of drifting from `parse_status`.
-#
-# ADR 0012 D5 (RURL-qbnelzku): a general-routed opaque / non-special-authority
-# row is `ok` and EXEMPT from the reg-name host_has_dot / tld / domain cascade
-# -- an opaque or arbitrary-scheme host has no PSL domain, so it must NOT
-# become warning-no-tld. This exemption is empty under web admission.
-.derive_parse_status_vec <- function(web_ok, final_host, is_ip_host, tld,
-                                     domain, protocol_handling, final_scheme,
-                                     looks_like_protocol,
-                                     original_has_allowed_scheme,
-                                     looks_like_host_port,
-                                     is_scheme_relative,
-                                     scheme_relative_handling,
-                                     rfc3986_path_rootless = NULL,
-                                     scheme_acceptance = "web",
-                                     is_general = NULL,
-                                     scheme_less_userinfo = NULL) {
-  .project_parse_status_vec(.derive_verdict_layers_vec(
-    web_ok = web_ok,
-    final_host = final_host,
-    is_ip_host = is_ip_host,
-    tld = tld,
-    domain = domain,
-    protocol_handling = protocol_handling,
-    final_scheme = final_scheme,
-    looks_like_protocol = looks_like_protocol,
-    original_has_allowed_scheme = original_has_allowed_scheme,
-    looks_like_host_port = looks_like_host_port,
-    is_scheme_relative = is_scheme_relative,
-    scheme_relative_handling = scheme_relative_handling,
-    rfc3986_path_rootless = rfc3986_path_rootless,
-    scheme_acceptance = scheme_acceptance,
-    is_general = is_general,
-    scheme_less_userinfo = scheme_less_userinfo
-  ))
-}
-
-# Phase 12 (scalar wrapper): delegates to .derive_parse_status_vec().
-.derive_parse_status <- function(parsed_web, final_host, is_ip_host, tld,
-                                 domain, protocol_handling, final_scheme,
-                                 looks_like_protocol,
-                                 original_has_allowed_scheme,
-                                 looks_like_host_port,
-                                 is_scheme_relative,
-                                 scheme_relative_handling,
-                                 rfc3986_path_rootless = NULL,
-                                 scheme_less_userinfo = NULL) {
-  .derive_parse_status_vec(
-    web_ok = !is.null(parsed_web),
-    final_host = final_host,
-    is_ip_host = is_ip_host,
-    tld = tld,
-    domain = domain,
-    protocol_handling = protocol_handling,
-    final_scheme = final_scheme,
-    looks_like_protocol = looks_like_protocol,
-    original_has_allowed_scheme = original_has_allowed_scheme,
-    looks_like_host_port = looks_like_host_port,
-    is_scheme_relative = is_scheme_relative,
-    scheme_relative_handling = scheme_relative_handling,
-    rfc3986_path_rootless = rfc3986_path_rootless,
-    scheme_less_userinfo = scheme_less_userinfo
-  )
-}
-
 # Phase 13 (vector): build the 14 result columns. Coerces the scheme-relative
-# "keep" scheme to NA and an empty host to NA, matching the scalar assembler.
+# "keep" scheme to NA and an empty host to NA.
 # The engine applies error-row defaults for NULL-equivalent rows afterward.
 .assemble_parse_result_vec <- function(original_url, scheme_output, host_output,
                                        port, path_output, raw_query, fragment,
@@ -4189,39 +3982,5 @@
     is_ip_host = is_ip_host,
     clean_url = clean_url,
     parse_status = parse_status
-  )
-}
-
-# Phase 13 (scalar wrapper): extracts port/fragment/user/password from the parse
-# object, then delegates to .assemble_parse_result_vec().
-.assemble_parse_result <- function(original_input_url, scheme_output,
-                                   host_output, parsed_web, path_output,
-                                   raw_query, domain, tld,
-                                   domain_ascii, domain_unicode,
-                                   tld_ascii, tld_unicode, is_ip_host,
-                                   clean_url, parse_status, is_scheme_relative,
-                                   scheme_relative_handling) {
-  .assemble_parse_result_vec(
-    original_url = original_input_url,
-    scheme_output = scheme_output,
-    host_output = host_output,
-    port = suppressWarnings(as.integer(.if_null(parsed_web$port, NA_integer_))),
-    path_output = path_output,
-    # .blank_to_na(): present-but-empty raw components "" -> NA (see utils.R).
-    raw_query = .blank_to_na(.if_null(raw_query, NA_character_)),
-    fragment = .blank_to_na(.if_null(parsed_web$fragment, NA_character_)),
-    user = .blank_to_na(.if_null(parsed_web$user, NA_character_)),
-    password = .blank_to_na(.if_null(parsed_web$password, NA_character_)),
-    domain = domain,
-    tld = tld,
-    domain_ascii = domain_ascii,
-    domain_unicode = domain_unicode,
-    tld_ascii = tld_ascii,
-    tld_unicode = tld_unicode,
-    is_ip_host = is_ip_host,
-    clean_url = clean_url,
-    parse_status = parse_status,
-    is_scheme_relative = is_scheme_relative,
-    scheme_relative_handling = scheme_relative_handling
   )
 }

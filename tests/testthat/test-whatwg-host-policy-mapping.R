@@ -263,19 +263,13 @@ test_that("whatwg: a first label UTS-46 maps to www is policed as www", {
   )
 })
 
-test_that("whatwg: the scalar engine polices the mapped host too", {
-  scalar <- function(www, levels) {
-    rurl:::._safe_parse_url_impl(
-      url = "http://​www.example.com/", protocol_handling = "keep",
-      www_handling = www, tld_source = "all", case_handling = "keep",
-      trailing_slash_handling = "none", index_page_handling = "keep",
-      path_normalization = "none", scheme_relative_handling = "keep",
-      subdomain_levels_to_keep = levels, host_encoding = "keep",
-      path_encoding = "keep", url_standard = "whatwg"
-    )
+test_that("whatwg: safe_parse_url() polices the mapped host too", {
+  one <- function(www, levels) {
+    safe_parse_url("http://\u200bwww.example.com/", www_handling = www,
+                   subdomain_levels_to_keep = levels)
   }
-  expect_identical(scalar("strip", NULL)$host, "www.example.com")
-  expect_identical(scalar("strip", NULL)$clean_url, "http://example.com/")
-  expect_identical(scalar("keep", NULL)$clean_url, "http://www.example.com/")
-  expect_identical(scalar("none", 0)$clean_url, "http://www.example.com/")
+  expect_identical(one("strip", NULL)$host, "www.example.com")
+  expect_identical(one("strip", NULL)$clean_url, "http://example.com/")
+  expect_identical(one("keep", NULL)$clean_url, "http://www.example.com/")
+  expect_identical(one("none", 0)$clean_url, "http://www.example.com/")
 })

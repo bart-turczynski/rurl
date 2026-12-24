@@ -809,15 +809,11 @@
 
 # --- Posture host/opaque parsers (ADR 0012 Layer 4b, RURL-yutinyhb) ----------
 #
-# The HOST/OPAQUE decomposition functions the (still-unexposed) `general`
-# acceptance will call. They are PURELY ADDITIVE: nothing here is wired into the
-# live Stage-A routing, public signatures, `.derive_parse_status_vec`, or the
-# Phase-11 serializer dispatch (that is the SEPARATE activation unit,
-# RURL-qbnelzku). Byte-identity of every existing output is therefore trivially
-# preserved. They NEVER route a non-special / opaque / reg-name host through the
-# punycode or domain.R helpers (ADR 0002 -- hard): the opaque host is UTF-8
-# percent-encoded, the RFC host is source-preserving, and ASCII case is kept in
-# both (case policy is a separate phase).
+# The HOST/OPAQUE decomposition functions `general` acceptance calls through the
+# router below (`.general_parse_vec()`). They NEVER route a non-special / opaque
+# / reg-name host through the punycode or domain.R helpers (ADR 0002 -- hard):
+# the opaque host is UTF-8 percent-encoded, the RFC host is source-preserving,
+# and ASCII case is kept in both (case policy is a separate phase).
 #
 # `.parse_opaque_urls_vec(url, url_standard)` returns a COLUMNAR list (each
 # element length-n): decomposed components plus the internal STATE kinds. The

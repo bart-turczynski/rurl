@@ -60,7 +60,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.check_url_standard_conflicts()`), and the Stage-A/Stage-B split
   (`._parse_stage_a_vec` / `._parse_stage_b_vec`) plus the cache-key derivation
   (`.parse_cache_keys()`). `parse-phases.R` holds the decomposed per-phase
-  helpers `.prepare_urls_for_curl_vec()` … `.assemble_parse_result()`, including
+  helpers `.prepare_urls_for_parse_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
   `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`),
@@ -69,8 +69,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
   each is now a dial on `.parse_web_url_one()` (R/parse-web.R), mapped from
-  `url_standard` by a `.web_*_policy()` function so the vectorized and scalar
-  routes cannot drift: `host_charset` (which literal bytes a host may hold),
+  `url_standard` by a `.web_*_policy()` function so no two routes
+  can drift: `host_charset` (which literal bytes a host may hold),
   `host_pct` (how a host that parsed is spelled back), `last_at_userinfo` (where
   the authority splits), `pqf_bytes` (an unwritable byte outside the authority)
   and `host_ipv4` (which tokens are IPv4 addresses). Phase 1 rewrites the input;
@@ -288,7 +288,7 @@ ADR 0001). `rurl` calls `pslr` with a fixed contract:
 - `source` `"all"` / `"icann"` / `"private"` maps 1:1 onto `pslr` `section`.
 - `output = "unicode"` by default (preserves rurl's historical decoded-IDN
   output; pslr defaults to ASCII A-labels). Structural/decision callers keep
-  this default; the emitted domain/TLD path (`.derive_domain_tld()`) instead
+  this default; the emitted domain/TLD path (`.derive_domain_tld_vec()`) instead
   selects the spelling from `host_encoding`, so
   `get_domain()`/`get_tld()`/`get_subdomain()` mirror `get_host()` (ASCII
   under the default `whatwg` `"keep"`, RUL-034).
@@ -324,8 +324,7 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
 (ADR 0003):
 
 - **Stage A (`._parse_stage_a_vec`)** — the option-*independent*, cacheable
-  parse: prepare the URL (`.prepare_urls_for_curl_vec()`, named for the parser
-  it no longer calls), run the in-tree `.parse_web_url_one()`, extract raw
+  parse: prepare the URL (`.prepare_urls_for_parse_vec()`), run the in-tree `.parse_web_url_one()`, extract raw
   components, detect IP hosts, apply the `url_standard` host model, derive
   domain/TLD via `pslr`. Its output is keyed by `.parse_cache_keys()` (the URL
   plus the small set of options that change *what is parsed*, notably

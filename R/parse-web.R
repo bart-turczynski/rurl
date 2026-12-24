@@ -26,8 +26,8 @@
 # libcurl RE-SERIALIZES (ASCII-lowercases the scheme, supplies "/" for an empty
 # path, uppercases every %XX); this returns the PREPARED INPUT VERBATIM. Over a
 # 53,407-input corpus 10,614 rows (~20%) differ on `url`, against 3 on the eight
-# consumed fields. Nothing in rurl reads `url` -- `.extract_raw_components()`
-# and the vectorized path take scheme/host/port/path/query/fragment/user/
+# consumed fields. Nothing in rurl reads `url` -- Stage A
+# takes scheme/host/port/path/query/fragment/user/
 # password and nothing else -- so the divergence is inert. It stops being inert
 # the moment someone treats `url` as a re-serialization; the FSSS
 # (`serialize_url()`) is what renders a URL, not this field.
@@ -423,9 +423,9 @@
   .web_chr(out)
 }
 
-# The `host_pct` setting each selected standard asks for. One place, because
-# both the vectorized and the scalar route have to agree on it, and because a
-# mapping that lives at the call sites is a mapping that drifts between them.
+# The `host_pct` setting each selected standard asks for. One place,
+# because a mapping that lives at the call sites is a mapping that drifts
+# between them.
 # `whatwg` decodes.
 .web_host_pct_policy <- function(url_standard) {
   if (identical(url_standard, "rfc3986")) "keep" else "decode"
@@ -469,12 +469,11 @@
 }
 
 # The `pqf_bytes` setting each selected standard asks for, for the same reason
-# as the mapper above: one place, so the vectorized and scalar routes cannot
-# drift. WHATWG escapes what it cannot write literally; RFC 3986 rejects.
+# as the mapper above: one place, so no two routes can drift. WHATWG escapes
+# what it cannot write literally; RFC 3986 rejects.
 #
-# Note that the two routes DID drift while this was compensated for outside the
-# parser: the pqf fallback lived in the vectorized path only, so
-# `http://h.com/a b` parsed there and errored on the scalar one under the same
+# Two routes did drift while this was compensated for outside the parser:
+# `http://h.com/a b` parsed on one and failed on the other under the same
 # `url_standard = "whatwg"`. A dial on the parser cannot reproduce that.
 .web_pqf_policy <- function(url_standard) {
   if (.is_whatwg(url_standard)) "encode" else "reject"
@@ -1050,7 +1049,7 @@
 # and `$`
 # matching BEFORE a trailing one -- that this codebase has lost two sessions to.
 #
-# The scalar and vectorized callers supply the selected standard's policies.
+# The caller supplies the selected standard's policies.
 # Each individual default below is also used by at least one standard.
 #
 # `last_at_userinfo` -- split the authority at the LAST "@". WHATWG's authority
