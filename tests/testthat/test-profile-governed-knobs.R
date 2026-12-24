@@ -24,7 +24,7 @@ test_that("a value the profile's standard cannot honor stops every call", {
         expect_error(
           do.call(pgk_calls[[f]], c(list(profile = p), knob)),
           sprintf(
-            "profile = \"%s\" sets url_standard = \"whatwg\", which governs `%s`",
+            'profile = "%s" sets url_standard = "whatwg", which governs `%s`',
             p, names(knob)
           ),
           fixed = TRUE, info = paste(f, p, names(knob), knob[[1L]])
@@ -59,7 +59,8 @@ test_that("every way out the message names works", {
     expect_identical(clean(profile = p, case_handling = "lower"),
                      paste0(scheme, "://h.com/a//c"))
     expect_identical(clean(profile = p, case_handling = "upper"),
-                     toupper(paste0(scheme, "://h.com/a//c")))
+                     paste0(if (scheme == "https") "HTTPS" else "HTTP",
+                            "://H.COM/A//C"))
   }
   expect_identical(
     clean(profile = "rfc-syntax", path_normalization = "none"), url
