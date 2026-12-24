@@ -160,18 +160,6 @@ test_that("the WHATWG userinfo charset encodes from the last @", {
   )
 })
 
-test_that("the RFC 3986 rootless-path carve-out reads the same rows", {
-  r <- rurl:::.rfc3986_path_rootless_vec(c(
-    "http:a.b/c", "http:a.b", "http:ab/c", "http:/a.b", "http:a.b\\c",
-    "http:.a.b", "http:a.b.", "http:a.b\n", "http:a.b\nx/y", "ftp:a~.b?q#f",
-    "\ufeffhttp:a.b", "mailto:a.b"
-  ), "rfc3986")
-  expect_identical(r$is_path_rootless, c(
-    TRUE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE,
-    FALSE
-  ))
-})
-
 test_that("the WHATWG file helpers keep ICU `$` and the %2e spellings", {
   expect_identical(
     rurl:::.whatwg_file_drive_path(c("/C|/x", "/C|", "/C|\n", "/C|x", "/CC|",

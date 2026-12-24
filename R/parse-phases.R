@@ -928,114 +928,8 @@
   .gsub_decodable("%([0-9a-f]{2})", "%\\U\\1", x, perl = TRUE)
 }
 
-# RFC 3986 scheme + path-rootless support for special schemes without `//`
-# (RURL-pwsacxvo). In RFC 3986 section 3, an authority is present only when the
-# scheme-specific part starts with a literal `//`; otherwise `http:example.com`
-# is `scheme = "http"`, no authority, `path = "example.com"`. The web parser
-# rejects
-# these as malformed HTTP URLs, so selector mode records the components here and
-# Stage A installs them directly instead of going through the web parser.
-#
-# This slice is intentionally limited to host-shaped path-rootless
-# (`scheme:example.com[/...]`) for the http/https/ftp family that WHATWG treats
-# as recoverable authority URLs. Other RFC-valid path-rootless strings (for
-# example ones starting with `@` or `:`), single-slash (`scheme:/path`) forms,
-# and file-state variants are left outside this change. Literal backslash
-# remains inert/rejected under RFC 3986.
-.rfc3986_path_rootless_vec <- function(url, url_standard) {
-  n <- length(url)
-  no_op <- list(
-    is_path_rootless = rep(FALSE, n),
-    scheme = rep(NA_character_, n),
-    path = rep(NA_character_, n),
-    query = rep(NA_character_, n),
-    fragment = rep(NA_character_, n),
-    query_kind = rep("absent", n),
-    fragment_kind = rep("absent", n)
-  )
-  if (!identical(url_standard, "rfc3986")) {
-    return(no_op)
-  }
-
-  m <- .icu_capture_to_end(url, "^([a-zA-Z][a-zA-Z0-9+.-]*):")
-  scheme <- m[, 2L]
-  rest <- m[, 3L]
-  scheme_lower <- .ascii_tolower(scheme)
-  first_segment <- .icu_cut_tail(rest)
-  # `^[A-Za-z0-9._~-]+(\.[A-Za-z0-9._~-]+)+$`, read without its repeated
-  # group, whose backtracking a many-label segment overflowed (RURL-rrumztrf):
-  # every byte in the class up to ICU's end, and a dot with a class byte on
-  # either side. The class holds ".", so one such dot is all the group asked.
-  seg_class <- "[A-Za-z0-9._~-]"
-  host_shaped_first_segment <-
-    .bytes_detect(first_segment, paste0("^", seg_class, "++", .ICU_END)) &
-    .bytes_detect(first_segment, paste0("(?<=", seg_class, ")\\.", seg_class))
-  host_shaped_first_segment[is.na(host_shaped_first_segment)] <- FALSE
-  # A row led by U+FEFF has no scheme (RURL-biunpazk): the byte-mode capture
-  # finds none, so `rest` is NA there and the mask the stringi match needed is
-  # gone (RURL-dddxutjf). A host-shaped first segment starts with a class
-  # byte, so `rest` cannot start with "/", "\" or the mark on an eligible
-  # row; the two prefix tests are base R.
-  eligible <- !is.na(rest) &
-    scheme_lower %in% .SPECIAL_AUTHORITY_SCHEMES &
-    host_shaped_first_segment &
-    rest != "" &
-    !startsWith(rest, "/") &
-    !startsWith(rest, "\\") &
-    !.bytes_detect(rest, "\\", fixed = TRUE)
-  eligible[is.na(eligible)] <- FALSE
-  if (!any(eligible)) {
-    return(no_op)
-  }
-
-  # Located and cut in BYTES (RURL-otrpfhmq). `rest` is a capture, marked
-  # UTF-8 whatever its octets, and `nchar()`/`substr()` THROW `invalid
-  # multibyte string` on one holding
-  # invalid octets, which aborted the whole batch. The delimiters are ASCII, so
-  # a byte cut yields the same substrings as a character cut on every decodable
-  # element; an undecodable one is now split too, and the uniform RFC 3986
-  # gate rejects it (RURL-kmpnbvdl).
-  split <- lapply(rest[eligible], function(x) {
-    hash <- .bytes_locate(x, "#", fixed = TRUE)[[1L, "start"]]
-    qmark <- .bytes_locate(x, "?", fixed = TRUE)[[1L, "start"]]
-    n_bytes <- nchar(x, type = "bytes")
-
-    end_path <- n_bytes
-    if (!is.na(qmark)) {
-      end_path <- min(end_path, qmark - 1L)
-    }
-    if (!is.na(hash)) {
-      end_path <- min(end_path, hash - 1L)
-    }
-    path <- if (end_path > 0L) .bytes_cut(x, 1L, end_path) else ""
-
-    query <- NA_character_
-    if (!is.na(qmark) && (is.na(hash) || qmark < hash)) {
-      query_end <- if (!is.na(hash)) hash - 1L else n_bytes
-      query <- .bytes_cut(x, qmark + 1L, query_end)
-    }
-
-    fragment <- NA_character_
-    if (!is.na(hash)) {
-      fragment <- .bytes_cut(x, hash + 1L, n_bytes)
-    }
-
-    c(path = path, query = query, fragment = fragment)
-  })
-  parts <- do.call(rbind, split)
-
-  no_op$is_path_rootless[eligible] <- TRUE
-  no_op$scheme[eligible] <- scheme[eligible]
-  no_op$path[eligible] <- parts[, "path"]
-  no_op$query[eligible] <- .blank_to_na(parts[, "query"])
-  no_op$fragment[eligible] <- .blank_to_na(parts[, "fragment"])
-  no_op$query_kind[eligible] <- .presence_kind(parts[, "query"])
-  no_op$fragment_kind[eligible] <- .presence_kind(parts[, "fragment"])
-  no_op
-}
-
 # Split one `file:` rest into path, query and fragment, located and cut in
-# BYTES (ADR 0019), as the RFC 3986 rootless split is. `rest` is a byte-mode
+# BYTES (ADR 0019). `rest` is a byte-mode
 # capture, declared UTF-8 whatever its octets, and `nchar()`/`substr()` threw
 # `invalid multibyte string` on one holding invalid octets, which aborted the
 # whole vector (RURL-yqmoztoj). The delimiters are ASCII, so a byte cut gives
@@ -1576,7 +1470,6 @@
   # Only whether the scheme capture matched was read, so this is a detect.
   looks_like_protocol <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*:")
   looks_like_protocol[is.na(looks_like_protocol)] <- FALSE
-  rfc_rootless <- .rfc3986_path_rootless_vec(url, url_standard)
 
   has_scheme_slashes <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")
   has_scheme_slashes[is.na(has_scheme_slashes)] <- FALSE
@@ -1773,13 +1666,6 @@
     # where a leading/trailing C0-control-or-space run was removed, consumed by
     # the same seam to emit `leading-trailing-stripped`.
     leading_trailing_stripped = cc$leading_trailing_stripped,
-    rfc3986_path_rootless = rfc_rootless$is_path_rootless,
-    rfc3986_path_rootless_scheme = rfc_rootless$scheme,
-    rfc3986_path_rootless_path = rfc_rootless$path,
-    rfc3986_path_rootless_query = rfc_rootless$query,
-    rfc3986_path_rootless_fragment = rfc_rootless$fragment,
-    rfc3986_path_rootless_query_kind = rfc_rootless$query_kind,
-    rfc3986_path_rootless_fragment_kind = rfc_rootless$fragment_kind,
     # Whether a `//` introduced the authority, in the string as the standard's
     # own rewrites left it (WHATWG reads `http:\\h` and `http:h` as `http://h`).
     # FALSE for a bare host: the `http://` it is parsed behind is rurl's.

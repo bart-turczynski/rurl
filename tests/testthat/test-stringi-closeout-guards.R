@@ -60,7 +60,7 @@ arms <- list(whatwg = "whatwg", rfc3986 = "rfc3986", "NULL" = NULL)
 test_that("Phase 1 reads a U+FEFF-led row as its U+200B twin", {
   # Covers the masks in .rewrite_whatwg_backslashes_vec(),
   # .map_whatwg_domain_separators_vec(), .encode_userinfo_charset_vec(),
-  # .rfc3986_path_rootless_vec(), and Phase 1's looks_like_protocol and
+  # and Phase 1's looks_like_protocol and
   # is_scheme_relative tests: a led row has no scheme and is not
   # scheme-relative, and no rewrite touches it.
   for (an in names(arms)) {
@@ -85,10 +85,6 @@ test_that("each Phase 1 rewrite leaves a U+FEFF-led row as written", {
   )
   b <- paste0(bom, "http://a b@h/")
   expect_identical(rurl:::.encode_userinfo_charset_vec(b, "whatwg")$url, b)
-  r <- rurl:::.rfc3986_path_rootless_vec(paste0(bom, "http:ex.com/p"),
-                                         "rfc3986")
-  expect_false(r$is_path_rootless)
-  expect_identical(r$scheme, NA_character_)
   expect_twins(c("{M}http:\\\\h\\p", "{M}file:\\\\h\\x", "{M}http:h"),
                function(u) rurl:::.rewrite_whatwg_backslashes_vec(u, "whatwg"),
                label = "backslashes")
@@ -99,9 +95,6 @@ test_that("each Phase 1 rewrite leaves a U+FEFF-led row as written", {
   expect_twins("{M}http://a b@h/",
                function(u) rurl:::.encode_userinfo_charset_vec(u, "whatwg"),
                label = "userinfo")
-  expect_twins(c("{M}http:ex.com/p", "{M}https:a.b"),
-               function(u) rurl:::.rfc3986_path_rootless_vec(u, "rfc3986"),
-               label = "rootless")
 })
 
 test_that("the rfc3986 scheme-relative prefix skips a U+FEFF-led row", {

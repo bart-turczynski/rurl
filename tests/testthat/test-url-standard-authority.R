@@ -71,8 +71,8 @@ test_that("rfc3986 keeps missing-slash special schemes as path-rootless", {
 test_that("rfc3986 reads EVERY 0-slash remainder as path-rootless", {
   # RURL-kkuirsnz. `eb8ba1a` routed the 1-slash and 3+-slash runs to the general
   # parser but deliberately left the 0-slash run behind, where it was served by
-  # `.rfc3986_path_rootless_vec()` -- a slice that only claimed a
-  # SPECIAL_AUTHORITY scheme whose first path segment is a DOTTED NAME. So the
+  # a slice that only claimed a SPECIAL_AUTHORITY scheme whose first path
+  # segment is a DOTTED NAME. So the
   # test above passed for `http:example.com` while these were all rejected,
   # though RFC 3986 sec 3.3 makes the whole remainder a `path-rootless` and both
   # `@` and `:` are `pchar`.

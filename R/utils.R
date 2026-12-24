@@ -404,10 +404,6 @@
   # Scheme-less input carrying userinfo (D5): drives the warning-userinfo status
   # and the NA clean_url in Stage B. Cached with the rest of Stage A.
   list(name = "scheme_less_userinfo", default = FALSE, template = logical(1)),
-  # RFC 3986 scheme + path-rootless special-scheme rows (`http:example.com`):
-  # parseable but hostless. Only web acceptance fails them, for the host their
-  # scheme requires (RUL-039).
-  list(name = "rfc3986_path_rootless", default = FALSE, template = logical(1)),
   # Whether this row's userinfo was actually SPLIT into a username and a
   # password (RURL-ovpguvva). Stage B keys the WHATWG userinfo percent-encode
   # set off it, because encoding an UNDIVIDED userinfo would render its

@@ -2332,7 +2332,7 @@ safe_parse_urls <- function(url,
   # it, such as `file:` URLs and http(s) URLs with an empty authority (#35);
   # every web-route vector below stays bit-identical. These rows are cut
   # from web_parseable and their components installed directly (mirroring the
-  # whatwg_file / rfc3986_path_rootless blocks). Rows the gate/parser rejects
+  # whatwg_file block). Rows the gate/parser rejects
   # (gen$ok = FALSE) simply never join parse_ok, so they present as errors.
   #
   # The general route gets the SAME WHATWG step-1 treatment the web route
@@ -2356,10 +2356,8 @@ safe_parse_urls <- function(url,
 
   # Phase 2: the web parse (the only per-URL loop) over the surviving rows.
   parseable <- valid & !prep$rejected
-  rfc3986_path_rootless <- parseable & prep$rfc3986_path_rootless
   whatwg_file <- parseable & prep$whatwg_file
-  web_parseable <- parseable & !rfc3986_path_rootless & !whatwg_file &
-    !general_route
+  web_parseable <- parseable & !whatwg_file & !general_route
   # Splitting the authority at the LAST "@" is the WHATWG authority state, so it
   # is on for exactly that standard. NOT for `rfc3986`, which rejects a repeated
   # raw "@" (P2.1 C-03; test-url-standard-authority.R).
@@ -2431,17 +2429,14 @@ safe_parse_urls <- function(url,
   file_ok[whatwg_file] <- file_parse$ok
   # General-acceptance rows that parsed successfully (incl. the RFC gate).
   general_ok <- general_route & gen$ok
-  parse_ok <- web_ok | rfc3986_path_rootless | file_ok | general_ok
+  parse_ok <- web_ok | file_ok | general_ok
   # UNIFORM RFC 3986 generic-URI gate (RURL-qrfrvmkg, adopting RURL-pfewxbhb
   # Option (a)). Applied at the ONE point every route has already converged on,
   # so the profile is a property of the SELECTED STANDARD rather than of which
   # parser happened to own the row: the web route (http/https/ftp/ftps), the
-  # path-rootless slice, the RFC 8089 `file:` overlay and the general-routed
-  # opaque/RFC rows all meet the same grammar. Before this, only the last two
-  # did -- `file://C|/x` errored while `http://a|b/` parsed, though '|' is in no
-  # RFC 3986 production. Path-rootless is INCLUDED deliberately: `path-rootless`
-  # is itself an RFC 3986 production, so a row admitted under it has no claim to
-  # skip the grammar that defines it.
+  # RFC 8089 `file:` overlay and the general-routed opaque/RFC rows all meet the
+  # same grammar. Before this, only the last two did -- `file://C|/x` errored
+  # while `http://a|b/` parsed, though '|' is in no RFC 3986 production.
   #
   # The mask is all-TRUE under `whatwg`, so its output is bit-identical.
   # `.parse_cache_keys()` already carries `url_standard`, so no cross-standard
@@ -2563,18 +2558,6 @@ safe_parse_urls <- function(url,
     raw_port[whatwg_file] <- NA_integer_
   }
 
-  if (any(rfc3986_path_rootless)) {
-    raw_scheme[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_scheme[rfc3986_path_rootless]
-    raw_host[rfc3986_path_rootless] <- NA_character_
-    raw_path[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_path[rfc3986_path_rootless]
-    raw_query[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_query[rfc3986_path_rootless]
-    raw_fragment[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_fragment[rfc3986_path_rootless]
-  }
-
   # ADR 0012 Layer 4b-2: install the general-routed components. host is the
   # posture host verbatim (opaque UTF-8 %-encoded / RFC source-preserving,
   # never punycode -- ADR 0002); query/fragment go through .blank_to_na so the
@@ -2635,8 +2618,7 @@ safe_parse_urls <- function(url,
 
   # A path whose octets are not valid UTF-8 is a parse failure
   # (RURL-otrpfhmq). It used to THROW out of the whole batch instead, from
-  # `.extract_raw_path_vec()` (and, under `rfc3986`, from
-  # `.rfc3986_path_rootless_vec()`). Failing the row is the RURL-kmpnbvdl
+  # `.extract_raw_path_vec()`. Failing the row is the RURL-kmpnbvdl
   # contract: under `rfc3986` the uniform grammar gate already rejects these
   # rows -- a "keep" path would hand Stage B bytes its path steps cannot
   # read. `whatwg` never gets here: it parses a scalar-value string, the octet
@@ -2662,8 +2644,8 @@ safe_parse_urls <- function(url,
   # every parse-path classifier read `raw_scheme`, the scheme the parse settled
   # on (diagnostics and serialize run with protocol_handling = "keep").
   # Only the web route reads the "http://"-prefixed `url_to_parse`, so only a
-  # web-route row carries an inferred scheme; the general, path-rootless and
-  # WHATWG file routes parse it without the inferred "http://" prefix
+  # web-route row carries an inferred scheme; the general and WHATWG file
+  # routes parse it without the inferred "http://" prefix
   # (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
     opts$protocol_handling, prep$looks_like_protocol,
@@ -2763,13 +2745,6 @@ safe_parse_urls <- function(url,
     authority_delimiter_present[whatwg_file] <-
       file_parse$authority_delimiter_present
   }
-  if (any(rfc3986_path_rootless)) {
-    query_kind[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_query_kind[rfc3986_path_rootless]
-    fragment_kind[rfc3986_path_rootless] <-
-      prep$rfc3986_path_rootless_fragment_kind[rfc3986_path_rootless]
-    path_state[rfc3986_path_rootless] <- "rootless"
-  }
   if (any(general_route)) {
     query_kind[general_route] <- gen$query_kind[general_route]
     fragment_kind[general_route] <- gen$fragment_kind[general_route]
@@ -2814,7 +2789,6 @@ safe_parse_urls <- function(url,
     is_scheme_relative = prep$is_scheme_relative,
     looks_like_host_port = prep$looks_like_host_port,
     scheme_less_userinfo = prep$scheme_less_userinfo,
-    rfc3986_path_rootless = rfc3986_path_rootless,
     # Original (pre-parse) host token: NOT a cached Stage-A field (absent from
     # .spu_stage_a_fields) and never surfaced in the 14-column result, so it
     # widens no public output. The url_standard metadata seam
@@ -2894,7 +2868,6 @@ safe_parse_urls <- function(url,
     looks_like_host_port = a$looks_like_host_port,
     is_scheme_relative = a$is_scheme_relative,
     scheme_relative_handling = opts$scheme_relative_handling,
-    rfc3986_path_rootless = a$rfc3986_path_rootless,
     scheme_acceptance = opts$scheme_acceptance,
     is_general = if (general_acceptance) facts$route != "web" else NULL,
     # D5 scheme-less userinfo used to overwrite the FINISHED status below,

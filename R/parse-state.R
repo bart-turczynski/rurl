@@ -790,7 +790,7 @@
 # with '|' admitted by no RFC 3986 production either way. That made the profile
 # a property of the ROUTE rather than of the selected standard. Under
 # `url_standard = "rfc3986"` the gate now binds on EVERY row, whichever route
-# it takes (web, path-rootless, `file:`, general): selecting a standard
+# it takes (web, `file:`, general): selecting a standard
 # selects its grammar, uniformly.
 #
 # Byte-identity elsewhere is by construction: `whatwg` returns an all-TRUE
@@ -1448,8 +1448,8 @@
 #               the opaque parser. ws/wss stay on the web route and parse as
 #               special (L1 default
 #               ports 80/443); ftps is non-special under WHATWG and routes here.
-#   - rfc3986 : keep http/https/ftp/ftps on the web route (existing host model
-#               + path-rootless slice); route file to the RFC 8089 overlay and
+#   - rfc3986 : keep http/https/ftp/ftps on the web route (existing host model);
+#               route file to the RFC 8089 overlay and
 #               every other scheme to the RFC generic host parser.
 .general_parsed_mask <- function(url, url_standard, scheme_acceptance,
                                  scheme_policy = "infer") {
@@ -1628,23 +1628,9 @@
 # `rfc_path_form` for free (RURL-clgbpwla): the general route already reports
 # `absolute` where the web route said `abempty`.
 #
-# A 0-slash run is INCLUDED as of RURL-kkuirsnz. `eb8ba1a` deliberately left it
-# out -- the shape was nominally owned by the `prep$rfc3986_path_rootless` slice
-# (`.rfc3986_path_rootless_vec()`, R/parse-phases.R) and widening it was a
-# separate acceptance question. It is answered the same way as the rest of the
-# family, and for the same reason: with no `//` there is no authority, RFC 3986
-# sec 3.3's `hier-part` is `path-rootless`, and `@` and `:` are both `pchar`, so
-# the whole remainder is a PATH.
-#
-# That slice stays, but it only ever claimed a NARROW subset -- a
-# `.SPECIAL_AUTHORITY_SCHEMES` scheme whose first path segment is a DOTTED name
-# -- so `http:example.com` worked while `http:@www.example.com`, `http:a:b@h`
-# and `http::b@h` were rejected. The general parser is already right about all
-# of them, and it is installed AFTER the slice in `.parse_urls_vec()`, so
-# widening the routing lets ONE parser answer the whole family instead of a
-# regex deciding which rootless paths are allowed to exist. Verified: on every
-# shape the slice claims, the general parser returns the identical
-# scheme/path/query/fragment.
+# A 0-slash run is one of them (RURL-kkuirsnz): with no `//` there is no
+# authority, RFC 3986 sec 3.3's `hier-part` is `path-rootless`, and `@` and `:`
+# are both `pchar`, so the whole remainder of `http:@www.example.com` is a PATH.
 #
 # `whatwg` is untouched -- the mask is gated on `url_standard == "rfc3986"`
 # and returns all-FALSE for anything else, so it stays byte-identical by
