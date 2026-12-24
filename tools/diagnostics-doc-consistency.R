@@ -77,10 +77,10 @@ registry_tokens <- function(e) {
 # `non-special` precedent is handled instead by the family-size rule below,
 # which is why that vocabulary needs no entry here.
 #
-# `url-key.R` / `url-join.R` are the key/join surface's keyability and
-# eligibility vocabularies (`.URL_KEY_REASONS`, `.URL_JOIN_ELIGIBILITY`), whose
-# `invalid-parse` is the same kind of neighbor. Registering them here rather
-# than renaming the state is deliberate: the ACCEPTED P3.1 D-C enumerates that
+# `url-key.R` holds the key surface's keyability vocabulary
+# (`.URL_KEY_REASONS`), whose `invalid-parse` is the same kind of neighbor;
+# `url-join.R` holds the joins' argument vocabularies. Registering them here
+# rather than renaming the state is deliberate: the ACCEPTED P3.1 D-C lists that
 # state in prose as "invalid parse", so the current literal is the FAITHFUL
 # spelling of a settled contract term, and renaming it to clear a scan would
 # make the code less true to the record in order to make a gate quieter. The

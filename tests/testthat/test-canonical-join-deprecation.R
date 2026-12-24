@@ -1,7 +1,7 @@
 # canonical_join() deprecation (RURL-atrvocqe).
 #
-# Owner decision (2026-10-08): canonical_join() is deprecated in the next rurl
-# release and removed in 4.0.0. Every call emits one warning of class
+# Owner decisions (2026-10-08, 2026-12-22): canonical_join() is deprecated in
+# rurl 4.0.0 and removed in 5.0.0. Every call emits one warning of class
 # "rurl_canonical_join_deprecated", first. A call that also forwards a legacy
 # presentation dial gets the separate "rurl_legacy_join_dial_warning" as well,
 # unchanged, so existing class-selective suppressions keep working.
@@ -73,7 +73,7 @@ test_that("the deprecation fires exactly once and names both replacements", {
   seen <- testthat::capture_warnings(canonical_join(cjd_a(), cjd_b()))
   expect_length(seen, 1L)
   expect_match(seen, "deprecated", fixed = TRUE)
-  expect_match(seen, "4.0.0", fixed = TRUE)
+  expect_match(seen, "5.0.0", fixed = TRUE)
   expect_match(seen, "url_*_join()", fixed = TRUE)
   expect_match(seen, "get_clean_url(A$URL)", fixed = TRUE)
   expect_match(

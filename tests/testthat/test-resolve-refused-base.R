@@ -133,7 +133,7 @@ test_that("recycling: scalar base over refs, base vector over scalar ref", {
 })
 
 test_that("every WPT base-relative row resolves through the public surface", {
-  # test-wpt-base-relative.R scores the INTERNAL `.resolve_one_raw()`, so it
+  # test-wpt-base-relative.R scores the INTERNAL `.resolve_raw_vec()`, so it
   # cannot see a rule placed in resolve_url() itself. Every WPT base is a
   # valid WHATWG URL, so the public serialized surface must still give the
   # standard's own `href` on all 274 rows.

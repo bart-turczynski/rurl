@@ -186,7 +186,7 @@ dplyr version.
 ## `canonical_join()` migration rows
 
 `canonical_join()`'s shipped `clean_url` equality is **LEGACY / COMPATIBILITY-ONLY**. It is not reinterpreted as the v3 identity model. The new family defaults to the independent identity key.
-**Owner decision, 2026-10-08 (`RURL-atrvocqe`):** `canonical_join()` is deprecated, not migrated. The deprecation window is the next rurl release, in which every call warns (class `rurl_canonical_join_deprecated`) and results stay unchanged; the release after it, rurl 4.0.0, removes the function. Callers move to the six-join family or to an explicit `get_clean_url()` key (`merge(A, B, by = "k", incomparables = NA)`).
+**Owner decision, 2026-10-08 (`RURL-atrvocqe`):** `canonical_join()` is deprecated, not migrated. The deprecation window is the next rurl release, in which every call warns (class `rurl_canonical_join_deprecated`) and results stay unchanged; rurl 5.0.0 removes the function. **Amended 2026-12-22 (#21):** that next release is rurl 4.0.0, which ships the function deprecated and still working; the removal moved from 4.0.0 to 5.0.0 (#8). Callers move to the six-join family or to an explicit `get_clean_url()` key (`merge(A, B, by = "k", incomparables = NA)`).
 The decision withdraws the v3 migration plan (`RURL-bvfivwmc`): the legacy key policy, the identity opt-in and the dual-key audit below were never shipped. Their status cells stay `SETTLED` because the withdrawal is itself settled; the traceability map reads the row population and line positions of this table.
 
 | phase / surface | contract | owner_decision_ref | status |
@@ -200,7 +200,7 @@ The decision withdraws the v3 migration plan (`RURL-bvfivwmc`): the legacy key p
 | forwarded parse dials | `url_standard`, `scheme_acceptance`, and `scheme_policy` may participate only through explicit interpretation/key-policy fields | P3.1@3b89b94 (D-E) | SETTLED |
 | forwarded display/cleaning dials | protocol/www/case/host/path/query/port presentation, `path_encoding`, and `profile` do not affect identity; legacy-policy calls preserve old results during the window and otherwise warn | P3.1@3b89b94 (D-A.3, D-E; ratification Q7/B7) | SETTLED |
 | path-encoding regression | revise the shipped forwarding test to assert key invariance | P3.1@3b89b94 (ratification Q7/B7) | SETTLED |
-| removal/default flip | removal, with no default flip: rurl 4.0.0, the release after the deprecation window, removes `canonical_join()`; not part of v3.0 | P3.1@3b89b94 (D-E); owner decision 2026-10-08 (`RURL-atrvocqe`) | SETTLED |
+| removal/default flip | removal, with no default flip: rurl 5.0.0, the release after the deprecation window, removes `canonical_join()`; not part of v3.0 | P3.1@3b89b94 (D-E); owner decision 2026-10-08 (`RURL-atrvocqe`), amended 2026-12-22 (#21) | SETTLED |
 
 ## Per-argument migration dispositions (D-E.4)
 
@@ -443,7 +443,7 @@ sites calling them rather than on the serializer reading the step alone.
 | list path | **shared**: encoded with the path percent-encode set | **shared**: as written | WHATWG path state; RFC 3986 §6.2.2 is a ladder the key does not climb (below) |
 | opaque path | **shared**: encoded with the C0-control set, `%20` for a space before a following `?` or `#` | (no opaque kind) | WHATWG opaque path state |
 | query | **shared**: encoded with the query set, or the special-query set under the row's own special scheme | **shared**: as written | WHATWG query state |
-| scheme, host, path kind, query kind | **shared**: read from the same record (folded scheme; IDNA host per artifact 10) | **shared**: folded scheme; source host spelling | WHATWG scheme and host parsers; RUL-007 |
+| scheme, host, path kind, query kind | **shared**: read from the same record (folded scheme; IDNA host per artifact 10) | **shared**: folded scheme; source host spelling, behind a scheme, in a `//host` reference (RFC 3986 §4.2, #43) and on a bare host read with an inferred scheme (#59) alike | WHATWG scheme and host parsers; RUL-007 |
 | userinfo | **not keyed** under any policy (Q5), so not part of the shared step; the serializer encodes it itself, after splitting the undivided slice at its first `:` | not keyed | ratification Q5 (`userinfo` row) |
 | fragment | **not keyed** (Q5); the serializer encodes it itself | not keyed | ratification Q5 (`fragment` row) |
 

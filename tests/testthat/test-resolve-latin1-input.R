@@ -3,7 +3,7 @@
 # A latin1 mark declares what each octet means: octet 0xNN is U+00NN
 # (ISO 8859-1), so a latin1 "\xfc" and "\u00fc" are the same URL
 # (test-latin1-input.R, RURL-buemdwcq). resolve_url() reshapes the reference
-# and the base as STRINGS in .resolve_one_raw() -- split, merge, recompose --
+# and the base as STRINGS in .resolve_raw_vec() -- split, merge, recompose --
 # before any parse seam reads the mark, so R's own string machinery decided
 # what the octets meant, and it decides by LOCALE:
 #

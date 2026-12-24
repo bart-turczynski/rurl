@@ -37,50 +37,52 @@ jy <- function() {
   )
 }
 
-# --- eligibility vocabulary (:122-130, P3.1 D-C) -----------------------------
+# --- which rows can match (:122-130, P3.1 D-C) -------------------------------
 
-test_that("the eligibility vocabulary is projected, one label per row", {
-  u <- c(
-    "http://a.com/1", "http://example.invalidtld/", "not a url",
-    "mailto:a@b.com", NA_character_, ""
+test_that("each kind of row matches, or not, as its keyability says", {
+  # Keyable: a plain URL (1), a warning row (2), an opaque reference (4).
+  # Not keyable: an invalid parse (3), a missing (5) and an empty input (6).
+  d <- data.frame(
+    URL = c(
+      "http://a.com/1", "http://example.invalidtld/", "not a url",
+      "mailto:a@b.com", NA_character_, ""
+    ),
+    row = 1:6, stringsAsFactors = FALSE
   )
-  e <- .url_join_eligibility_vec(u)
+  rows <- function(...) url_semi_join(d, d, by = "URL", ...)$row
 
-  expect_identical(e[[1]], "ok")
-  expect_identical(e[[2]], "warning")
-  expect_identical(e[[3]], "invalid-parse")
-  expect_identical(e[[4]], "relative-or-opaque-reference")
-  expect_identical(e[[5]], "missing-input")
-  expect_identical(e[[6]], "empty-input")
-  expect_true(all(e %in% .URL_JOIN_ELIGIBILITY))
+  expect_identical(rows(), c(1L, 2L, 4L))
+  expect_identical(rows(warnings = "reject"), c(1L, 4L))
+  expect_identical(url_anti_join(d, d, by = "URL")$row, c(3L, 5L, 6L))
+  expect_identical(
+    url_anti_join(d, d, by = "URL", warnings = "reject")$row,
+    c(2L, 3L, 5L, 6L)
+  )
 })
 
 test_that("missing input is never conflated with invalid parse (D-C)", {
-  e <- .url_join_eligibility_vec(c(NA_character_, "not a url", ""))
-  expect_identical(e, c("missing-input", "invalid-parse", "empty-input"))
+  bad <- data.frame(URL = c(NA_character_, "not a url", ""),
+                    stringsAsFactors = FALSE)
+  expect_error(
+    url_inner_join(bad, jy(), by = "URL", invalid = "error"),
+    "Reasons: empty-input, invalid-parse, missing-input.",
+    fixed = TRUE, class = "rurl_url_join_invalid_error"
+  )
 })
 
-test_that("eligibility is length- and zero-length-preserving", {
-  expect_identical(.url_join_eligibility_vec(character(0)), character(0))
-  expect_length(.url_join_eligibility_vec(rep("http://a.com/", 5L)), 5L)
-})
-
-# The vocabulary is SETTLED, so the term is enumerated even though the family's
-# `scheme_acceptance = "general"` posture cannot produce it. Asserting the gap
-# keeps it from being silently narrowed away -- the same discipline
-# test-parse-verdicts.R applies to the L3 annotation-state enum.
-test_that("unsupported-scheme is enumerated but unreachable here", {
-  expect_true("unsupported-scheme" %in% .URL_JOIN_ELIGIBILITY)
-
-  u <- c("mailto:a@b.com", "javascript:void(0)", "gopher://h/x", "data:,hi",
-         "http://a.com/", "not a url")
-  expect_false(any(.url_join_eligibility_vec(u) == "unsupported-scheme"))
-
-  # The reason it is unreachable, stated as a fact rather than an assumption:
-  # nothing is rejected at L2 under general acceptance.
-  opts <- .url_key_parse_options(.url_key_policy_spec(), NULL)
-  v <- attr(._parse_urls_cached(u, opts), "verdicts")
-  expect_false(any(v$layer2_policy_verdict == "rejected-scheme"))
+# The joins parse with `scheme_acceptance = "general"`, so no scheme makes a
+# row unkeyable or a warning row. The contract's `unsupported-scheme` term has
+# no instance here.
+test_that("no scheme is refused by the joins", {
+  d <- data.frame(
+    URL = c("mailto:a@b.com", "javascript:void(0)", "gopher://h.com/x",
+            "data:,hi", "http://a.com/"),
+    row = 1:5, stringsAsFactors = FALSE
+  )
+  res <- url_inner_join(d, d, by = "URL", invalid = "error",
+                        warnings = "error")
+  expect_identical(res$row.x, 1:5)
+  expect_identical(res$row.y, 1:5)
 })
 
 # The load-bearing agreement that lets `warned` ride the shipped verdict layers
@@ -107,7 +109,7 @@ test_that("warned rows are keyable and carry an accept-with-note", {
   s <- .url_join_side_state(
     c("http://a.com/1", "http://example.invalidtld/", "user@example.com",
       "not a url"),
-    .url_key_policy_spec()
+    .url_key_policy_spec(), warnings = "reject"
   )
   expect_identical(s$warned, c(FALSE, TRUE, TRUE, FALSE))
   # `warned` is masked by `keyable`, so no row is both invalid and warning --
@@ -356,6 +358,34 @@ test_that("fragment and userinfo are invisible to matching (Q5)", {
   expect_identical(res$vy, c("hit", "hit"))
 })
 
+test_that("the joins read a host as written behind any lead (#43, #59)", {
+  host <- c("a%7eb.com/p", "a~b.com/p", "A%2Db.com/p", "A-b.com/p")
+  side <- function(lead) {
+    data.frame(URL = paste0(lead, host), row = 1:4, stringsAsFactors = FALSE)
+  }
+  rfc <- url_key_policy("rfc3986")
+  # On identity keys the four spellings are four hosts, behind any lead.
+  for (lead in c("//", "", "http://")) {
+    out <- url_inner_join(side(lead), side(lead), by = "URL", policy = rfc)
+    expect_identical(out$row.x, 1:4)
+    expect_identical(out$row.y, 1:4)
+  }
+  # canonical_join() matches on clean_url, which decodes unreserved triplets
+  # (RFC 3986 section 6.2.2.2) behind `//`, behind `http:` and on a bare host
+  # alike.
+  pairs <- function(lead) {
+    out <- cj_legacy(canonical_join(
+      side(lead), side(lead), collision = "all",
+      join_parse_status = "ok_or_warning", profile = "rfc-syntax",
+      scheme_policy = "infer"
+    ))
+    out[order(out$row_A, out$row_B), c("JoinKey", "row_A", "row_B")]
+  }
+  expect_identical(pairs("//"), pairs("http://"))
+  expect_identical(pairs(""), pairs("http://"))
+  expect_identical(pairs("//")$row_A, c(1L, 1L, 2L, 2L, 3L, 3L, 4L, 4L))
+})
+
 test_that("the family has no presentation dials to forward", {
   # Non-interference is STRUCTURAL here: unlike canonical_join()'s unrestricted
   # `...`, the engine has no `...` and no cleaning or display formal, so a
@@ -573,6 +603,23 @@ test_that("warnings = allow lets warning rows match (the default)", {
                   stringsAsFactors = FALSE)
   res <- .url_join_impl(x, y, by = "URL", type = "inner")
   expect_identical(res$vy, "m")
+})
+
+test_that("the warning check runs only when `warnings` asks for it (#49)", {
+  seen <- new.env()
+  seen$checked <- 0L
+  local_mocked_bindings(.url_join_warned_vec = function(url, ...) {
+    seen$checked <- seen$checked + 1L
+    rep(FALSE, length(url))
+  })
+  url_inner_join(jx(), jy(), by = "URL")
+  url_anti_join(jx(), jy(), by = "URL", warnings = "allow")
+  expect_identical(seen$checked, 0L)
+  # Once per side.
+  url_inner_join(jx(), jy(), by = "URL", warnings = "reject")
+  expect_identical(seen$checked, 2L)
+  url_inner_join(jx(), jy(), by = "URL", warnings = "error")
+  expect_identical(seen$checked, 4L)
 })
 
 test_that("warnings = reject makes a warning row ineligible but keeps it", {

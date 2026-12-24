@@ -102,6 +102,32 @@ test_that(".diag_add rejects tokens outside the vocabulary", {
 
 # --- get_host_type() defaults to whatwg (ADR 0020 D4) -----------------------
 
+test_that("ipv4 tokens keep their per-row order in a mixed vector (#50)", {
+  host <- c(
+    "0x7f.1", "example.com", "010.0.0.1", "1.2.3.4", "0177.256.1", NA,
+    "0x7f.1", "2130706433", "08"
+  )
+  want <- lapply(host, rurl:::.ipv4_host_diagnostics)
+  got <- rurl:::.add_ipv4_host_diagnostics(
+    rurl:::.diag_new(length(host)), host, rep(TRUE, length(host))
+  )
+  expect_identical(got, want)
+  expect_identical(want[[5L]], c(
+    "ipv4-short-form", "ipv4-non-decimal", "ipv4-octal", "ipv4-leading-zero",
+    "ipv4-out-of-range"
+  ))
+  # A row outside the mask gets nothing, and the row's earlier tokens stay.
+  earlier <- rep(list("encoded-dot-segment"), 2L)
+  expect_identical(
+    rurl:::.add_ipv4_host_diagnostics(earlier, host[1:2], c(FALSE, TRUE)),
+    earlier
+  )
+  expect_identical(
+    rurl:::.add_ipv4_host_diagnostics(earlier, host[1:2], c(TRUE, NA))[[1L]],
+    c("encoded-dot-segment", "ipv4-short-form", "ipv4-non-decimal")
+  )
+})
+
 test_that("get_host_type reads a missing or NULL url_standard as whatwg", {
   u <- c("http://example.com/", "http://2130706433/", "not-a-url")
   # ADR 0020 D4 supersedes ADR 0015: omitted and explicitly NULL are both

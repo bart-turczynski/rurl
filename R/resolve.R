@@ -191,13 +191,11 @@
 # scheme: "special relative or authority state", "relative slash state" ->
 # "special authority ignore slashes state", and `file`'s own file-slash chain.
 # A non-special base (`non-spec:/p`) reaches none of them and so is untouched,
-# and so is `"rfc3986"` (P2.7 D-C).
-.whatwg_special_base_scheme <- function(base, url_standard) {
-  if (!.is_whatwg(url_standard) || is.na(base)) {
-    return(NA_character_)
-  }
-  base_scheme <- .split_uri_ref(base)$scheme
-  if (is.na(base_scheme)) {
+# and so is `"rfc3986"` (P2.7 D-C). `base_scheme` is the scheme
+# `.split_uri_ref()` found, NA for an NA base; it is not read under
+# "rfc3986".
+.whatwg_special_base_scheme <- function(base_scheme, url_standard) {
+  if (!.is_whatwg(url_standard) || is.na(base_scheme)) {
     return(NA_character_)
   }
   base_scheme <- .ascii_tolower(base_scheme)
@@ -540,19 +538,25 @@
   ok
 }
 
-# Resolve ONE (reference, base) pair to a raw absolute URI string, or NA when
-# resolution cannot yield an absolute URL (base not absolute and reference not
-# absolute either; under "whatwg", also a non-fragment reference against a
-# base with an opaque path). The caller strips a whatwg base (resolve_url()).
-# ._remove_dot_segments happens inside .transform_reference(),
-# except for a scheme-bearing reference under "whatwg", whose path is passed
-# through as written for the WHATWG re-parse (RURL-rdkewxlx).
-# `url_standard` selects the reference-parsing rules that precede the merge
-# (P2.7 D-B); "rfc3986" reproduces the pre-D-B behavior exactly.
-.resolve_one_raw <- function(ref, base, url_standard = "whatwg") {
-  if (is.na(ref)) {
-    return(NA_character_)
-  }
+# One base, split and classified once for every reference that resolves against
+# it (#51). `missing` marks an NA base, `parts` is its `.split_uri_ref()` and
+# `special_scheme` its `.whatwg_special_base_scheme()`. `parts` is a promise: a
+# base whose references are all absolute is never split under "rfc3986".
+.resolve_base <- function(base, url_standard) {
+  out <- new.env(parent = emptyenv())
+  out$missing <- is.na(base)
+  delayedAssign("parts", .split_uri_ref(base), assign.env = out)
+  out$special_scheme <- .whatwg_special_base_scheme(
+    out$parts$scheme, url_standard
+  )
+  out
+}
+
+# Resolve each reference in `ref` against the base in the same place in `base`
+# (same length, no recycling): the raw absolute URI strings, unnamed, NA where
+# `.resolve_one_raw()` gives NA. The caller strips a whatwg base
+# (resolve_url()).
+.resolve_raw_vec <- function(ref, base, url_standard = "whatwg") {
   # WHATWG basic URL parser step 1, applied to the REFERENCE before anything
   # reads it: strip a leading/trailing C0-control-or-SPACE run, then remove
   # every ASCII tab/LF/CR. The absolute-parse path already runs step 1 through
@@ -564,8 +568,36 @@
   # section 5.2.2's "base minus its fragment" branch, which
   # `.transform_reference()` below already implements.
   ref <- .strip_whatwg_control_chars_vec(ref, url_standard)$url
+  # One page with many links is one base, so each distinct base is prepared
+  # once. Bases of rows with no reference are not read.
+  distinct <- unique(base[!is.na(ref)])
+  prepared <- lapply(distinct, .resolve_base, url_standard = url_standard)
+  at <- match(base, distinct)
+  vapply(
+    seq_along(ref),
+    function(i) {
+      if (is.na(ref[[i]])) {
+        return(NA_character_)
+      }
+      .resolve_one_raw(ref[[i]], prepared[[at[[i]]]], url_standard)
+    },
+    character(1)
+  )
+}
+
+# Resolve ONE stripped, non-NA reference against ONE prepared base
+# (`.resolve_base()`) to a raw absolute URI string, or NA when
+# resolution cannot yield an absolute URL (base not absolute and reference not
+# absolute either; under "whatwg", also a non-fragment reference against a
+# base with an opaque path). ._remove_dot_segments happens inside
+# .transform_reference(),
+# except for a scheme-bearing reference under "whatwg", whose path is passed
+# through as written for the WHATWG re-parse (RURL-rdkewxlx).
+# `url_standard` selects the reference-parsing rules that precede the merge
+# (P2.7 D-B); "rfc3986" reproduces the pre-D-B behavior exactly.
+.resolve_one_raw <- function(ref, base, url_standard) {
   r <- .split_uri_ref(ref)
-  base_scheme <- .whatwg_special_base_scheme(base, url_standard)
+  base_scheme <- base$special_scheme
   if (.whatwg_reference_is_relative(r$scheme, base_scheme)) {
     # The base's own special scheme: consume it and continue relatively.
     r <- .split_after_scheme(ref, .ascii_tolower(r$scheme))
@@ -592,14 +624,14 @@
     ))
   }
   # Relative reference: the base must be an absolute URL (have a scheme).
-  if (is.na(base)) {
+  if (base$missing) {
     return(NA_character_)
   }
   # The BASE is split with the same production as the reference: a "base" whose
   # scheme is only a scheme under Appendix B's loose group (`10.0.0.7:8080/x`)
   # is not an absolute URL, and the `is.na(b$scheme)` guard below is exactly the
   # place that must say so.
-  b <- .split_uri_ref(base)
+  b <- base$parts
   if (is.na(b$scheme)) {
     return(NA_character_)
   }
@@ -959,7 +991,7 @@ resolve_url <- function(relative_or_absolute, base_url,
   n <- max(length(ref), length(base))
   # WHATWG basic URL parser step 1 on the BASE (RURL-mvjgpthk): the API URL
   # parser runs the basic URL parser on the base too. The reference gets the
-  # same step inside `.resolve_one_raw()`; the base is stripped here, once
+  # same step inside `.resolve_raw_vec()`; the base is stripped here, once
   # and vectorized, before it is recycled. The refused-base mask reads its
   # own `serialize_url()`, which runs step 1 itself. A no-op under
   # "rfc3986".
@@ -1022,14 +1054,7 @@ resolve_url <- function(relative_or_absolute, base_url,
   }
   base[refused] <- NA_character_
 
-  resolve_rows <- function(rows, bases) {
-    vapply(
-      rows,
-      function(i) .resolve_one_raw(ref[[i]], bases[[i]], resolution_standard),
-      character(1)
-    )
-  }
-  resolved_raw <- resolve_rows(seq_len(n), base)
+  resolved_raw <- .resolve_raw_vec(ref, base, resolution_standard)
   # `whatwg` merges against the base its parser produced, not the base as
   # written (RURL-vgmyrgxb): the API URL parser parses the base into a URL
   # record before it reads the input, so `http:\\a\b\c` is the base
@@ -1046,7 +1071,9 @@ resolve_url <- function(relative_or_absolute, base_url,
   # result is serialized once.
   respelled <- which(!is.na(parsed_base) & parsed_base != base)
   if (length(respelled) > 0L) {
-    alt <- resolve_rows(respelled, parsed_base)
+    alt <- .resolve_raw_vec(
+      ref[respelled], parsed_base[respelled], resolution_standard
+    )
     first <- resolved_raw[respelled]
     results <- unique(c(first, alt))
     serialized <- serialize_url(results, standard = "whatwg")

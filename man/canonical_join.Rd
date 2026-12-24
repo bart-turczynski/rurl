@@ -102,7 +102,7 @@ are found or if inputs are invalid.
 }
 \description{
 \strong{Deprecated.} \code{canonical_join()} is deprecated in this release
-and will be removed in rurl 4.0.0. Every call emits a warning of class
+and will be removed in rurl 5.0.0. Every call emits a warning of class
 \code{"rurl_canonical_join_deprecated"}; results are unchanged. Use one of
 these instead:
 \itemize{

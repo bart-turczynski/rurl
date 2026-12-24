@@ -137,7 +137,7 @@ reference:
 
   - title: "Deprecated"
     desc: >
-      To be removed in rurl 4.0.0. canonical_join() joins on the cleaned URL;
+      To be removed in rurl 5.0.0. canonical_join() joins on the cleaned URL;
       use the url_*_join() family, or merge on get_clean_url() keys.
     contents:
       - canonical_join

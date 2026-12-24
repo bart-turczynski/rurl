@@ -396,6 +396,64 @@ test_that("scheme-relative stays its own presence state, never missing", {
   expect_identical(f$scheme_presence, c("scheme-relative", "inferred"))
 })
 
+# --- the host of a `//` reference (#43) --------------------------------------
+
+test_that("an rfc3986 key frames a `//` host as written (RFC 3986 sec 4.2)", {
+  rfc <- rurl:::.url_key_policy_spec("rfc3986")
+  u <- c(
+    "http://a%7eb.com/p", "http://a~b.com/p", "//a%7eb.com/p", "//a~b.com/p"
+  )
+  st <- rurl:::.url_key_state_vec(u, rfc)
+  expect_identical(
+    st$fields$host, c("a%7eb.com", "a~b.com", "a%7eb.com", "a~b.com")
+  )
+  key <- get_url_key(u, url_key_policy("rfc3986"))
+  expect_identical(anyDuplicated(as.character(key)), 0L)
+  expect_false(same("//A%2Db.com/p", "//A-b.com/p", rfc))
+})
+
+test_that("a `//` authority is cut like the one behind a scheme (#43)", {
+  rfc <- rurl:::.url_key_policy_spec("rfc3986")
+  rest <- c(
+    "u:p@A%7Eb.com:080/x?q#f", "[::1]:80/p", "[V1.a]/", "a%2fb", "h:/p",
+    "", "/p", "@/p", ":80/p", "?q", "0x7f.1/", "http://foo.com/"
+  )
+  relative <- rurl:::.url_key_state_vec(paste0("//", rest), rfc)
+  absolute <- rurl:::.url_key_state_vec(paste0("foo://", rest), rfc)
+  expect_true(all(relative$ok))
+  expect_identical(relative$fields$host, absolute$fields$host)
+  expect_identical(relative$fields$host_kind, absolute$fields$host_kind)
+  # The userinfo stays out of the key, and the row still has no serialization.
+  expect_true(same("//u:p@a%7eb.com/", "//a%7eb.com/", rfc))
+  expect_true(all(is.na(serialize_url(paste0("//", rest), "rfc3986"))))
+})
+
+test_that("an rfc3986 key frames a bare host as written (#59)", {
+  rfc <- rurl:::.url_key_policy_spec("rfc3986")
+  u <- c("a%7eb.com/p", "a~b.com/p", "A%2Db.com:80/p", "u@a%7eb.com",
+         "u@A%2Db.com:8080/p?q#f", "a%2fb.com?q", "0x7f.1/", "[::1]:80/p",
+         "localhost/@x:1")
+  f <- rurl:::.url_key_state_vec(u, rfc)$fields
+  expect_identical(f$host, c(
+    "a%7eb.com", "a~b.com", "A%2Db.com", "a%7eb.com", "A%2Db.com",
+    "a%2fb.com", "0x7f.1", "[::1]", "localhost"
+  ))
+  # Only the host moves: the scheme stays inferred, no `//` is claimed, and
+  # the port is still never normalized (ratification Q4).
+  expect_identical(unique(f$scheme_presence), "inferred")
+  expect_identical(unique(f$authority_delimiter_present), "F")
+  expect_identical(f$port[c(3L, 5L, 8L)], c("80", "8080", "80"))
+
+  expect_false(same("a%7eb.com/p", "a~b.com/p", rfc))
+  expect_false(same("u@a%7eb.com:81/p", "u@a~b.com:81/p", rfc))
+  expect_true(same("u@a%7eb.com/", "a%7eb.com/", rfc))
+  expect_false(same("a%7eb.com/p", "http://a%7eb.com/p", rfc))
+  # whatwg decodes the host while it parses, so its keys still agree.
+  expect_true(same("a%7eb.com/p", "a~b.com/p"))
+  # No inference in the serializer: a bare host is still a relative path.
+  expect_true(all(is.na(serialize_url(u[1:2], "rfc3986"))))
+})
+
 # --- scheme/port truth table, `http_https` column (:103-118) -----------------
 
 # The mode became implementable when the owner ruled row 6's relaxed cells

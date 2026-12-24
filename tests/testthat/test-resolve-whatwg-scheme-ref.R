@@ -68,9 +68,9 @@ test_that("rfc3986: a scheme-bearing reference's path is dot-removed", {
   expect_identical(rfc_ser("http:../x", "http://h/a/b"), "http:x")
   expect_identical(rfc_ser("https://h2/a/./b/../c", "http://h/y"),
                    "https://h2/a/c")
-  expect_identical(.resolve_one_raw("foo:a/../b", "http://h/y", "rfc3986"),
+  expect_identical(.resolve_raw_vec("foo:a/../b", "http://h/y", "rfc3986"),
                    "foo:/b")
-  expect_identical(.resolve_one_raw("non-spec:/..//x", "http://a/b", "rfc3986"),
+  expect_identical(.resolve_raw_vec("non-spec:/..//x", "http://a/b", "rfc3986"),
                    "non-spec:/.//x")
 })
 
@@ -117,7 +117,7 @@ test_that("whatwg: an opaque path keeps its dot segments", {
   expect_identical(whatwg_ser("foo:a/../b", "foo:/y"), "foo:a/../b")
   expect_identical(whatwg_ser("foo:a/../b?q/../r#f/../g", "http://h/y"),
                    "foo:a/../b?q/../r#f/../g")
-  expect_identical(.resolve_one_raw("foo:a/../b", "http://h/y", "whatwg"),
+  expect_identical(.resolve_raw_vec("foo:a/../b", "http://h/y", "whatwg"),
                    "foo:a/../b")
 })
 
