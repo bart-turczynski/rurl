@@ -220,11 +220,11 @@ check_schemes <- function(url,
   if (length(url) == 0L) {
     return(logical(0))
   }
-  host <- safe_parse_urls(url,
+  host <- get_host(url,
     url_standard = url_standard,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance
-  )$host
+  )
   scheme_driven <- if (identical(url_standard, "whatwg")) {
     scheme_class == "non-special"
   } else {

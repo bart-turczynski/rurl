@@ -40,7 +40,8 @@ test_that("no other function that returns a column or verdict enters it", {
   for (f in list(
     get_domain, get_subdomain, get_tld, get_scheme, get_path, get_query,
     get_fragment, get_port, get_user, get_password, get_userinfo,
-    get_parse_status, get_parse_verdicts, query_param_summary
+    get_parse_status, get_parse_verdicts, query_param_summary,
+    check_schemes, get_mailto_recipients
   )) {
     expect_identical(cor_entries(f(cor_urls)), character())
   }

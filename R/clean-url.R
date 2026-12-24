@@ -40,7 +40,11 @@
   if (identical(opts$credential_handling, "reject")) {
     build <- build & !a$authority_userinfo
   }
-  cols <- c(a[.CLEAN_URL_COLUMNS], list(domain = domain))
+  # The filter reads every row's query, whether or not the row is written with
+  # it, so a pattern that cannot be compiled stops the call on any of them.
+  cols <- c(a[.CLEAN_URL_COLUMNS], list(
+    domain = domain, filtered_query = .filter_query_vec(a$raw_query, opts)
+  ))
   is_web <- facts$route == "web"
   web <- which(build & is_web)
   if (length(web) > 0L) {
@@ -78,7 +82,7 @@
     .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
-    query = .clean_query_vec(a$raw_query, semantic, opts),
+    query = .clean_query_vec(a, semantic),
     port = a$raw_port, port_handling = opts$port_handling,
     url_standard = opts$url_standard, port_scheme = a$raw_scheme,
     strip_root = semantic, no_authority = facts$rfc_file_local
@@ -112,12 +116,13 @@
   host
 }
 
-# Query options are semantic transforms, for HTTP(S) rows only (ADR 0012 D2).
-# Any other row keeps its query as written.
-.clean_query_vec <- function(raw_query, semantic, opts) {
-  query <- raw_query
+# Query options are semantic transforms: under `general` acceptance they apply
+# to HTTP(S) rows only (ADR 0012 D2), and any other row keeps its query as
+# written. Under `web` acceptance they apply to every row.
+.clean_query_vec <- function(a, semantic) {
+  query <- a$raw_query
   query[is.na(query)] <- ""
-  query[semantic] <- .filter_query_vec(raw_query[semantic], opts)
+  query[semantic] <- a$filtered_query[semantic]
   query
 }
 
@@ -129,13 +134,19 @@
   as_is <- !facts$path_eligible
   collapse <- identical(opts$clean_only$path_normalization, "both")
   path <- a$rendered_path
-  if (collapse || opts$index_page_handling != "keep" ||
+  # Dot removal makes no "//" that the source did not have, so only a source
+  # with one has a slash to collapse.
+  redo <- collapse & grepl("//", a$raw_path, fixed = TRUE, useBytes = TRUE)
+  if (opts$index_page_handling != "keep" ||
         opts$trailing_slash_handling != "none") {
-    path <- .normalize_path_vec(
-      a$raw_path, opts$path_encoding, opts$path_normalization,
+    redo[] <- TRUE
+  }
+  if (any(redo)) {
+    path[redo] <- .normalize_path_vec(
+      a$raw_path[redo], opts$path_encoding, opts$path_normalization,
       opts$index_page_handling, opts$trailing_slash_handling,
       path_identity = opts$path_identity, collapse_after_dots = collapse,
-      index_slash_eligible = facts$semantic_transform_eligible
+      index_slash_eligible = facts$semantic_transform_eligible[redo]
     )
   }
   path <- .apply_case_policy_vec(
@@ -210,7 +221,7 @@
   semantic <- facts$semantic_transform_eligible
   query <- a$raw_query
   query_kind <- state$query_kind
-  query[semantic] <- .filter_query_vec(query[semantic], opts)
+  query[semantic] <- a$filtered_query[semantic]
   removed <- semantic & !nzchar(query) &
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
@@ -256,8 +267,9 @@
 # --- Host cleaning -----------------------------------------------------------
 
 # The host after `www_handling` and then `subdomain_levels_to_keep`, before it
-# is rendered. Only the web route's HTTP(S) rows with a DNS host have one to
-# clean (ADR 0012 D2; ADR 0017 D2 row 4). This step is all of the clean URL
+# is rendered. Only the web route has one to clean: the HTTP(S) rows with a DNS
+# host under `general` acceptance, and those of every accepted scheme under
+# `web` (ADR 0012 D2; ADR 0017 D2 row 4). This step is all of the clean URL
 # that `get_host()`, `get_domain()` and `get_subdomain()` ever need
 # (`.check_host_cleaning()`, R/accessors.R).
 .cleaned_host_vec <- function(a, facts, opts) {

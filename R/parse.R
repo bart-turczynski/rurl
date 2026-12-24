@@ -2987,7 +2987,7 @@ safe_parse_urls <- function(url,
 # `path_normalization` asks for and nothing else (RURL-kbjzwrkt): no slash
 # collapsing and no case fold, which its own clean_url would not show either.
 .parsed_path_vec <- function(a, facts, opts) {
-  general <- facts$route != "web"
+  general <- facts$route == "general"
   reference <- facts$route == "reference"
   path <- a$rendered_path
   general_norm <- switch(opts$path_normalization,
@@ -3005,7 +3005,7 @@ safe_parse_urls <- function(url,
     path[reference] <- .reference_path_vec(a$raw_path[reference], opts)
   }
 
-  folds <- facts$path_eligible & !general
+  folds <- facts$path_eligible & facts$route == "web"
   path[folds] <- .apply_case_policy_vec(
     NA_character_, path[folds], NA_character_, opts$case_handling
   )$path

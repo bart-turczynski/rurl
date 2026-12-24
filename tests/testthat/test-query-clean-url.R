@@ -238,3 +238,21 @@ test_that("query_handling is LEGACY: 'filter' re-keys the join (?id splits)", {
   expect_equal(j$a_A, 1L)
   expect_equal(j$b_B, 99)
 })
+
+test_that("a pattern that cannot be compiled stops the call on any row", {
+  bad <- "\xff*"
+  Encoding(bad) <- "bytes"
+  # The query of the last two is not filtered: one scheme is not eligible, and
+  # one row is refused for its credentials.
+  urls <- c("http://h.com/?a=1", "ftp://h.com/?a=1", "http://u@h.com/?a=1")
+  for (url in urls) {
+    for (case_sensitive in c(FALSE, TRUE)) {
+      expect_error(
+        get_clean_url(url, query_handling = "filter", params_drop = bad,
+                      params_case_sensitive = case_sensitive,
+                      credential_handling = "reject"),
+        info = url
+      )
+    }
+  }
+})
