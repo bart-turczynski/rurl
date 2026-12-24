@@ -1548,9 +1548,9 @@ safe_parse_urls <- function(url,
     paste0(
       "%s `%s`: `%s = \"%s\"` would change the parsed components, not only ",
       "clean_url. Use %s, or profile = \"rfc-syntax\"%s, which offers it. ",
-      "That profile parses under url_standard = \"rfc3986\" with scheme_policy = ",
-      "\"require\" and scheme_acceptance = \"general\" and accepts relative ",
-      "references. See url_profile()."
+      "That profile parses under url_standard = \"rfc3986\" with ",
+      "scheme_policy = \"require\" and scheme_acceptance = \"general\" and ",
+      "accepts relative references. See url_profile()."
     ),
     setter, knob, knob, value, allowed[[knob]],
     if (standard_supplied) " without `url_standard`" else ""
