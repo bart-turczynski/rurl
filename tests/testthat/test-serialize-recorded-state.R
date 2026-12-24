@@ -179,7 +179,7 @@ rs_table <- matrix(c(
   "ftps://h.com/p", "ftps://h.com/p", "ftps://h.com/p", "ftps://h.com/p",
     "explicit // present list NA NA", "explicit // present list abempty NA",
   "h.com:80/p", "h.com:80/p", "h.com:80/p", "h.com:80/p",
-    "inferred - present list abempty 80", "inferred - absent list rootless NA",
+    "inferred - present list abempty 80", "explicit - absent list rootless NA",
   "h.com", NA, NA, NA, "inferred - present list abempty NA",
     "inferred - present list abempty NA",
   "u@h.com/p", NA, NA, NA, "inferred - present list abempty NA",

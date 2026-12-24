@@ -85,26 +85,6 @@ test_that("an IPvFuture host is kept as written under every host_encoding", {
   }
 })
 
-test_that("the scalar orchestrator agrees with the vector path", {
-  scalar_host <- function(x, std) {
-    r <- rurl:::._safe_parse_url_impl(
-      url = x, protocol_handling = "keep", www_handling = "none",
-      tld_source = "all", case_handling = "keep",
-      trailing_slash_handling = "none", index_page_handling = "keep",
-      path_normalization = "none", scheme_relative_handling = "keep",
-      subdomain_levels_to_keep = NULL, host_encoding = "idna",
-      url_standard = std
-    )
-    if (is.null(r)) NA_character_ else c(r$host, r$is_ip_host)
-  }
-  for (i in seq_along(ipvf_urls)) {
-    expect_identical(
-      scalar_host(ipvf_urls[i], "rfc3986"), c(ipvf_hosts[i], "TRUE")
-    )
-    expect_identical(scalar_host(ipvf_urls[i], "whatwg"), NA_character_)
-  }
-})
-
 test_that("whatwg still rejects an IPvFuture host; the controls hold", {
   for (acc in c("general", "web")) {
     expect_identical(

@@ -17,8 +17,8 @@ Last reviewed: 2026-07-09, for RURL-xuurxymj under RURL-lyhcyvsa.
   behavior; avoid mechanical extraction that hides the data flow.
 - Internal functions defined but not called: mixed. Remove entries that are
   genuinely stale when found. Keep scalar compatibility and test seams such as
-  the punycode wrappers and `._safe_parse_url_impl()` unless their tests and
-  comments are retired at the same time.
+  the punycode wrappers unless their tests and comments are retired at the same
+  time, as the scalar parser's were (#38).
 - Coverage gaps: accepted as residual branch coverage debt while package
   coverage remains high. Prefer adding tests when a future change touches the
   listed branches, especially fallback/error branches that are currently marked

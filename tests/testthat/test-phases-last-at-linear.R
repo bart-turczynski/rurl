@@ -107,11 +107,11 @@ prep_host_port <- function(x) {
   .prepare_urls_for_parse_vec(x, "keep", "keep")$looks_like_host_port
 }
 
-test_that("Phase 1 reads a scheme-less host:port before \"/\" or the end", {
+test_that("Phase 1 reads a scheme-less host:port before / ? # or the end", {
   expect_identical(
     prep_host_port(c("example.com:8080", "example.com:8080/p", "h:1x",
-                     "urn:a:1", "h:80?q", "h:", "h:8080\u2028")),
-    c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE)
+                     "urn:a:1", "h:80?q", "h:80#f", "h:", "h:8080\u2028")),
+    c(TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE)
   )
 })
 

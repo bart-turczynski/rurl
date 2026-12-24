@@ -151,8 +151,9 @@ header carries the rationale for the first two.
   test compares outputs, so it stays truthfully green whenever both engines
   reach the same answer by different routes. When a fix names two assignment
   sites, verify both landed. To pin a *locus* rather than an answer, assert
-  against the scalar wrapper, never the `_vec` form — the `_vec` form usually
-  accepts the input already, so a `_vec` assertion is green on arrival.
+  on the function that decides, with that decision as its only varying input,
+  and show the assertion red before the fix. (The scalar engine this came from
+  is gone, #38.)
 
 ## 6. Documents as instruments
 

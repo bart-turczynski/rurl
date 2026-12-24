@@ -115,61 +115,6 @@ test_that("safe_parse_urls validates subdomain_levels_to_keep", {
   )
 })
 
-test_that("internal parse handles NA regex results", {
-  ns <- asNamespace("stringi")
-  orig <- get("stri_detect_regex", envir = ns)
-  was_locked <- bindingIsLocked("stri_detect_regex", ns)
-  if (was_locked) unlockBinding("stri_detect_regex", ns)
-  withr::defer(
-    {
-      assign("stri_detect_regex", orig, envir = ns)
-      if (was_locked) lockBinding("stri_detect_regex", ns)
-    }
-  )
-
-  assign("stri_detect_regex", function(string, pattern, ...) {
-    if (identical(pattern, "^([a-zA-Z][a-zA-Z0-9+.-]*):\\/\\/")) {
-      return(NA)
-    }
-    if (identical(pattern, "^[^/]+:[0-9]+($|/)")) {
-      return(NA)
-    }
-    orig(string, pattern, ...)
-  }, envir = ns)
-
-  res <- rurl:::._safe_parse_url_impl(
-    url = "example.com",
-    protocol_handling = "keep",
-    www_handling = "none",
-    tld_source = "all",
-    case_handling = "keep",
-    trailing_slash_handling = "none",
-    index_page_handling = "keep",
-    path_normalization = "none",
-    scheme_relative_handling = "keep",
-    subdomain_levels_to_keep = NULL,
-    host_encoding = "keep",
-    path_encoding = "keep"
-  )
-  expect_type(res, "list")
-
-  res2 <- rurl:::._safe_parse_url_impl(
-    url = "foo:123",
-    protocol_handling = "keep",
-    www_handling = "none",
-    tld_source = "all",
-    case_handling = "keep",
-    trailing_slash_handling = "none",
-    index_page_handling = "keep",
-    path_normalization = "none",
-    scheme_relative_handling = "keep",
-    subdomain_levels_to_keep = NULL,
-    host_encoding = "keep",
-    path_encoding = "keep"
-  )
-  expect_true(is.null(res2) || is.list(res2))
-})
-
 test_that("safe_parse_url handles NA from stringi ip detection", {
   ns <- asNamespace("stringi")
   orig <- get("stri_detect_regex", envir = ns)
@@ -349,20 +294,7 @@ test_that("derive_parse_status coerces NA host-has-dot to no-TLD warning", {
   )
 
   rurl_clear_caches()
-  res <- rurl:::._safe_parse_url_impl(
-    url = "example.com",
-    protocol_handling = "keep",
-    www_handling = "none",
-    tld_source = "all",
-    case_handling = "keep",
-    trailing_slash_handling = "none",
-    index_page_handling = "keep",
-    path_normalization = "none",
-    scheme_relative_handling = "keep",
-    subdomain_levels_to_keep = NULL,
-    host_encoding = "keep",
-    path_encoding = "keep"
-  )
+  res <- safe_parse_url("example.com", scheme_policy = "infer")
   expect_equal(res$parse_status, rurl:::.STATUS_WARN_NO_TLD)
 })
 

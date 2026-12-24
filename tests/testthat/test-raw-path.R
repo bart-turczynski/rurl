@@ -137,23 +137,13 @@ test_that("dot-segment paths and canonical_join keys", {
   )
 })
 
-test_that("vector and standalone scalar engines agree on raw paths", {
+test_that("rfc-syntax clean URLs keep the path as written", {
   urls <- c(
     "http://ex.com/a/../b", "http://ex.com/a/%2e%2e/b",
     "http://ex.com/a%2fb", "http://ex.com", "http://ex.com/p?x=/y"
   )
-  scalar_impl <- function(u) {
-    res <- rurl:::._safe_parse_url_impl(
-      url = u, protocol_handling = "keep", www_handling = "none",
-      tld_source = "all", case_handling = "keep",
-      trailing_slash_handling = "none", index_page_handling = "keep",
-      path_normalization = "none", scheme_relative_handling = "keep",
-      subdomain_levels_to_keep = NULL, host_encoding = "keep",
-      path_encoding = "keep", url_standard = "rfc3986"
-    )
-    if (is.null(res)) NA_character_ else res$clean_url
-  }
-  vec <- rs(urls)$clean_url
-  scal <- vapply(urls, scalar_impl, character(1), USE.NAMES = FALSE)
-  expect_equal(vec, scal)
+  expect_identical(rs(urls)$clean_url, c(
+    "http://ex.com/a/../b", "http://ex.com/a/%2e%2e/b",
+    "http://ex.com/a%2fb", "http://ex.com", "http://ex.com/p"
+  ))
 })

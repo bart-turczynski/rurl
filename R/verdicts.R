@@ -19,10 +19,11 @@
 # failure and an L2 admission rejection both collapse to `error`, and only the
 # companion `get_parse_verdicts()` recovers which one occurred.
 #
-# BYTE-IDENTITY IS STRUCTURAL, NOT PARALLEL. `.derive_parse_status_vec()` is
-# implemented AS `.project_parse_status_vec(.derive_verdict_layers_vec(...))`,
-# so there is exactly one status-deciding code path. A second implementation
-# kept "in sync by testing" is the duplication this epic keeps paying for.
+# BYTE-IDENTITY IS STRUCTURAL, NOT PARALLEL. The status is computed as
+# `.project_parse_status_vec(.derive_verdict_layers_vec(...))` and nowhere
+# else, so there is exactly one status-deciding code path. A second
+# implementation kept "in sync by testing" is the duplication this epic keeps
+# paying for.
 
 # --- vocabularies ------------------------------------------------------------
 

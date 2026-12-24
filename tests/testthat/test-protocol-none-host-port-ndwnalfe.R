@@ -60,37 +60,13 @@ test_that("the ticket's two rows both present scheme-less", {
   )
 })
 
-expected_exclude <- list(
-  whatwg = c("example.com/a", "example.com/", "localhost/", "example.com/"),
-  rfc3986 = c("example.com/a", "example.com", "localhost", "example.com/")
-)
-
-test_that("the scalar engine agrees with the vector engine under \"none\"", {
+test_that("safe_parse_url() presents host:port scheme-less too", {
   for (std in c("whatwg", "rfc3986")) {
-    # The scalar engine renders no port and takes case_handling explicitly;
-    # the vector call matches it with port_handling = "exclude" and its
-    # default host case fold.
-    vec <- safe_parse_urls(host_port_inputs, url_standard = std,
-                           scheme_policy = "infer",
-                           scheme_acceptance = "web",
-                           protocol_handling = "none",
-                           port_handling = "exclude")$clean_url
-    sca <- vapply(host_port_inputs, function(u) {
-      rurl:::._safe_parse_url_impl(
-        url = u, protocol_handling = "none", www_handling = "none",
-        tld_source = "all", case_handling = "lower",
-        trailing_slash_handling = "none", index_page_handling = "keep",
-        path_normalization = "none", scheme_relative_handling = "keep",
-        subdomain_levels_to_keep = NULL, url_standard = std
-      )$clean_url
-    }, character(1), USE.NAMES = FALSE)
-    expect_identical(sca, vec, info = std)
-    expect_identical(sca, expected_exclude[[std]], info = std)
     expect_identical(safe_parse_url(host_port_inputs[1], url_standard = std,
                                     scheme_policy = "infer",
                                     scheme_acceptance = "web",
                                     protocol_handling = "none")$clean_url,
-                     vec[1], info = std)
+                     "example.com/a", info = std)
   }
 })
 

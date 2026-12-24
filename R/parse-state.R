@@ -809,15 +809,11 @@
 
 # --- Posture host/opaque parsers (ADR 0012 Layer 4b, RURL-yutinyhb) ----------
 #
-# The HOST/OPAQUE decomposition functions the (still-unexposed) `general`
-# acceptance will call. They are PURELY ADDITIVE: nothing here is wired into the
-# live Stage-A routing, public signatures, `.derive_parse_status_vec`, or the
-# Phase-11 serializer dispatch (that is the SEPARATE activation unit,
-# RURL-qbnelzku). Byte-identity of every existing output is therefore trivially
-# preserved. They NEVER route a non-special / opaque / reg-name host through the
-# punycode or domain.R helpers (ADR 0002 -- hard): the opaque host is UTF-8
-# percent-encoded, the RFC host is source-preserving, and ASCII case is kept in
-# both (case policy is a separate phase).
+# The HOST/OPAQUE decomposition functions `general` acceptance calls through the
+# router below (`.general_parse_vec()`). They NEVER route a non-special / opaque
+# / reg-name host through the punycode or domain.R helpers (ADR 0002 -- hard):
+# the opaque host is UTF-8 percent-encoded, the RFC host is source-preserving,
+# and ASCII case is kept in both (case policy is a separate phase).
 #
 # `.parse_opaque_urls_vec(url, url_standard)` returns a COLUMNAR list (each
 # element length-n): decomposed components plus the internal STATE kinds. The
@@ -1397,6 +1393,37 @@
   out
 }
 
+# TRUE where the text starts like a scheme-less `host:port`: text without a
+# colon or slash, a colon, digits, and then the end or a "/", "?" or "#", the
+# three delimiters that end an authority (RFC 3986 section 3.2; WHATWG URL,
+# authority state). Phase 1 (`.prepare_urls_for_parse_vec()`) and the router
+# (`.general_parsed_mask()`) both ask here, so they cannot drift.
+#
+# The rule (#61): under scheme inference `?` and `#` after the port read as `/`
+# and the end do. So `localhost:3000?x=1` is host `localhost`, port 3000, and
+# `tel:1?x` reads as `tel:1/x` does. The shape says nothing about whether the
+# caller infers at all; `scheme_policy = "require"` and `rfc3986` general
+# admission read the text before the ":" as the scheme (RUL-014, RUL-038).
+#
+# The first part must be colon-free. `[^/]+` was greedy across colons, so
+# `urn:ietf:rfc:2648` matched as "authority `urn:ietf:rfc`, port 2648" and was
+# diverted from the opaque parser to the web route, which rejects `urn:`. Any
+# opaque payload ending in `:<digits>` was unparseable, `urn:a:1` and `sc:x:80`
+# among them (RURL-jnvtttfm, RURL-uafjkaas).
+#
+# Byte mode (ADR 0019): the end anchor is `\z`, not ICU's `$`, which also
+# matched before a final CR, LF, U+0085 or U+2028 and so read
+# `example.com:80<U+2028>` as a port of 80. A port is digits only (RFC 3986
+# section 3.2.3; WHATWG port state), so that row is a scheme `example.com` with
+# an opaque path, as for any other trailing non-digit. The digit run is
+# possessive: a shorter run is followed by a digit, which ends nothing, so it
+# matches the same rows, and it does not give a long run back byte by byte,
+# which hit PCRE's match limit on ~1e7 digits (RURL-rweowcfz, RURL-atlidhyh).
+.host_port_shape_vec <- function(url) {
+  hit <- .bytes_detect(url, "\\A[^/:]+:[0-9]++(?:\\z|[/?#])")
+  !is.na(hit) & hit
+}
+
 # --- General-acceptance routing + parse (ADR 0012 Layer 4b-2, RURL-qbnelzku) --
 #
 # The ACTIVATION seam that wires the L3a/L3b/L3c/L4a/L4b-1 building blocks into
@@ -1437,23 +1464,8 @@
   has_scheme <- !is.na(scheme_lc)
   # The host:port carve-out exists for the SCHEME-LESS `example.com:8080` form,
   # which the scheme regex above also matches (a dot is a legal scheme char, so
-  # `example.com` reads as a scheme). The authority-part must therefore be
-  # colon-free: `[^/]+` was greedy across colons, so `urn:ietf:rfc:2648` matched
-  # as "authority `urn:ietf:rfc`, port 2648", was withheld from the opaque
-  # parser, and fell through to the web path that rejects `urn:`. Any opaque
-  # payload ending in `:<digits>` was unparseable -- `urn:a:1`, `sc:x:80` -- and
-  # only a trailing `?`/`#` saved it, by breaking the end anchor
-  # (RURL-jnvtttfm). Byte mode (ADR 0019): the end anchor is `\z`, not ICU's
-  # `$`, which also matched before a final CR, LF, U+0085 or U+2028 and so
-  # read `example.com:80<U+2028>` as a port of 80. A port is digits only
-  # (RFC 3986 sec 3.2.3; WHATWG port state), so that row is a scheme
-  # `example.com` with an opaque path, as for any other trailing non-digit.
-  # The digit run is possessive, as in its Phase 1 twin (R/parse-phases.R):
-  # a shorter run is followed by a digit, which is neither end nor "/", so it
-  # matches the same rows, and it no longer gives a long run back byte by
-  # byte, which hit PCRE's match limit on ~1e7 digits (RURL-rweowcfz).
-  host_port <- .bytes_detect(url, "\\A[^/:]+:[0-9]++(?:\\z|/)")
-  host_port[is.na(host_port)] <- FALSE
+  # `example.com` reads as a scheme).
+  host_port <- .host_port_shape_vec(url)
   # ...and the carve-out does not apply under `rfc3986` AT ALL (RURL-kkuirsnz).
   # It encodes rurl's browser-omnibox affordance -- "a bare `example.com:8080`
   # means host `example.com`, port 8080" -- which is a FIX-UP, not a production
@@ -1465,11 +1477,11 @@
   # `www.php.net:80/index.php?test=1` both.
   #
   # This does NOT touch the Stage-A `looks_like_host_port` flag, which is a
-  # different question with a different consumer: the key/join surface reads it
-  # to classify `h.com:80/` as "missing scheme `:80`"
+  # different question with a different consumer: under `whatwg` the key/join
+  # surface reads it to classify `h.com:80/` as "missing scheme `:80`"
   # (`contracts/key-join-contracts.md`, P3.1 ratification Q8), and it overrides
-  # the same lexical ambiguity there deliberately. Only the rfc3986 ROUTING
-  # stops consulting it.
+  # the same lexical ambiguity there deliberately. An `rfc3986` key does not
+  # read it (#60).
   if (identical(url_standard, "rfc3986")) {
     host_port <- rep(FALSE, n)
   }
@@ -1892,5 +1904,92 @@
     host_kind = kind(.HOST_KIND, 10L)[at],
     authority_delimiter_present = (digit(1L) == 1L)[at],
     port = port
+  )
+}
+
+# --- Row facts (#39) ---------------------------------------------------------
+
+# What the parser knew about each row that decides which options may touch it,
+# derived once from Stage A's columns `a` and read by everything Stage B
+# builds. `web_ok` marks the rows that parsed. Nothing here is a rendered
+# value, and no presentation option is read: two calls that differ only in
+# those get the same facts. GLOSSARY.md defines the term.
+#
+# Eligibility is a fact about the PARSED scheme (RURL-uxkksgtu): the scheme
+# `protocol_handling` presents only reaches clean_url. Web acceptance restricts
+# nothing, so there every mask is TRUE and every path is a list.
+#
+# Returns a list of length-n columns, plus `state`:
+#   - route: which part of the engine renders the row. "web": the web parser's
+#     rows, and under web acceptance every row. "general": the rows the general
+#     router's own parser read (ADR 0012 Layer 4b-2). "reference": the general
+#     rows without a scheme, which are unresolved RFC 3986 relative references
+#     (section 4.2); `//h.com/a` is not one, since the web parser reads it. A
+#     row that did not parse is "web", where nothing can be built from it.
+#   - path_kind: `.PATH_KIND`, the general parser's own for the rows it read,
+#     else read off the scheme and the path.
+#   - host_kind: `.HOST_KIND`, from the same two sources.
+#   - path_eligible, host_transform_eligible, semantic_transform_eligible: the
+#     masks of `.stage_b_eligibility()` (ADR 0012 D2). Index-page and
+#     trailing-slash handling follow the last one.
+#   - rfc_file_bare: an `rfc3986` `file:` row under web acceptance written
+#     without `//` (`file:/p`). The host is NA only then: `file:///p` has the
+#     empty one (RFC 3986 section 3.2.2).
+#   - rfc_file_local: the bare rows whose path is absolute, the only bare shape
+#     RFC 8089 section 2 admits (#37).
+#   - state: `.unpack_parse_state()` of the rows (#32), or NULL under web
+#     acceptance, which has no general rows.
+.row_facts_vec <- function(a, web_ok, opts) {
+  if (!identical(opts$scheme_acceptance, "general")) {
+    return(.row_facts_web(a, web_ok, opts))
+  }
+  state <- .unpack_parse_state(a$parse_state, a$raw_port)
+  general <- state$general_routed & web_ok
+  route <- rep("web", length(web_ok))
+  route[general] <- ifelse(
+    is.na(a$raw_scheme[general]), "reference", "general"
+  )
+
+  scheme_lc <- .ascii_tolower(a$raw_scheme)
+  is_special <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
+  path_kind <- .whatwg_path_kind(is_special, a$raw_path)
+  host_kind <- .host_kind(a$final_host)
+  if (any(general)) {
+    path_kind[general] <- state$path_kind[general]
+    # The RFC posture has no opaque path, so the state records no kind there.
+    path_kind[general & is.na(path_kind)] <- "list"
+    host_kind[general] <- state$host_kind[general]
+  }
+  none <- rep(FALSE, length(web_ok))
+  c(
+    list(route = route, path_kind = path_kind, host_kind = host_kind),
+    .stage_b_eligibility(
+      "general", a$raw_scheme, opts$url_standard,
+      path_kind = path_kind, host_kind = host_kind, is_ip_host = a$is_ip_host
+    ),
+    list(rfc_file_bare = none, rfc_file_local = none, state = state)
+  )
+}
+
+# The facts under web acceptance; see `.row_facts_vec()`.
+.row_facts_web <- function(a, web_ok, opts) {
+  n <- length(web_ok)
+  bare <- rep(FALSE, n)
+  if (identical(opts$url_standard, "rfc3986")) {
+    bare <- web_ok & !is.na(a$raw_scheme) & is.na(a$final_host) &
+      .ascii_tolower(a$raw_scheme) == "file"
+  }
+  path_kind <- rep("list", n)
+  host_kind <- .host_kind(a$final_host)
+  c(
+    list(route = rep("web", n), path_kind = path_kind, host_kind = host_kind),
+    .stage_b_eligibility(
+      "web", a$raw_scheme, opts$url_standard, path_kind, host_kind, a$is_ip_host
+    ),
+    list(
+      rfc_file_bare = bare,
+      rfc_file_local = bare & !is.na(a$raw_path) & startsWith(a$raw_path, "/"),
+      state = NULL
+    )
   )
 }

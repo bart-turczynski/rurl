@@ -84,21 +84,6 @@ test_that("scalar safe_parse_url() exposes the identity columns too", {
   expect_identical(res$tld_unicode, "de")
 })
 
-test_that("scalar engine (._safe_parse_url_impl) stays in sync", {
-  res <- rurl:::._safe_parse_url_impl(
-    url = alabel_url, protocol_handling = "keep", www_handling = "none",
-    tld_source = "all", case_handling = "keep",
-    trailing_slash_handling = "none", index_page_handling = "keep",
-    path_normalization = "none", scheme_relative_handling = "keep",
-    subdomain_levels_to_keep = NULL, host_encoding = "keep",
-    path_encoding = "keep"
-  )
-  expect_identical(res$domain_ascii, "xn--mnchen-3ya.de")
-  expect_identical(res$domain_unicode, "münchen.de")
-  expect_identical(res$tld_ascii, "de")
-  expect_identical(res$tld_unicode, "de")
-})
-
 test_that("empty-input frame carries the identity columns with correct types", {
   empty <- safe_parse_urls(character(0))
   for (col in c("domain_ascii", "domain_unicode", "tld_ascii", "tld_unicode")) {

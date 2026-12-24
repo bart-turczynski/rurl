@@ -17,7 +17,7 @@ The merge gate is fleet-ci's local gate, run in the fleet image (`fleet-r-idn2`)
 Branch pushes, merge requests and pushes to `main` create no pipeline. CI runs fleet-ci's template: T2 on the weekly `deep-check` schedule, T3 on a `RELEASE=1` web pipeline and on the `v*` tag (seor ADR 0012; design/ci.md).
 
 Before changing parse behavior or a conformance test, read design/posture-card.md; rulings no gate derives are in design/work/url-v3/registers/rulings.md.
-For parser internals, see ARCHITECTURE.md.
+For parser internals, see ARCHITECTURE.md; for the terms, GLOSSARY.md.
 For workflow, see design/workflow.md; validation policy, design/validation.md; the CRAN release deltas, design/release-deltas.md.
 For gates, lint deviations and a red gate on an untouched tree, see design/verification.md.
 For hook setup, reading a gate run, sibling-package tests and known false alarms, see design/agent-workflow.md.

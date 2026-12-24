@@ -364,7 +364,8 @@ test_that("vectorized and element-wise computation agree", {
 # The truth table names row 9's left state literally "missing scheme `:80`", so
 # a `host:port` input must not be framed as carrying an explicit scheme. The
 # lexical scheme regex cannot see this on its own: `h.com` satisfies RFC 3986's
-# `scheme` production, so `h.com:80/` matches it.
+# `scheme` production, so `h.com:80/` matches it. This is the `whatwg` reading;
+# under `rfc3986` the production is the answer, and `h.com` is the scheme (#60).
 #
 # Asserting the FRAMED FIELDS, not just an inequality: the shipped
 # `expect_false(same("h.com:80/", "http://h.com/"))` above passed even while the
@@ -376,6 +377,23 @@ state <- function(u, pol = rurl:::.url_key_policy_spec()) {
 test_that("a host:port input frames as a missing (inferred) scheme", {
   f <- state(c("h.com:80/", "h.com:443/", "sub.h.com:8080/x"))
   expect_identical(f$scheme_presence, rep("inferred", 3L))
+})
+
+test_that("an rfc3986 key calls the scheme of host:port written (#60)", {
+  rfc <- rurl:::.url_key_policy_spec("rfc3986")
+  u <- c("h.com:80/p", "h.com:443/p", "localhost:3000", "tel:1")
+  f <- state(u, rfc)
+  expect_identical(f$scheme_presence, rep("explicit", 4L))
+  expect_identical(f$scheme, c("h.com", "h.com", "localhost", "tel"))
+  expect_identical(f$path, c("80/p", "443/p", "3000", "1"))
+  expect_identical(f$port, rep(NA_character_, 4L))
+  # A fragment is no part of the key (ratification Q5), so it cannot decide
+  # the presence field either.
+  expect_true(same("tel:1", "tel:1#f", rfc))
+  # Rows whose text before the ":" is no scheme are still inferred.
+  bare <- state(c("u@h.com:80/p", "[::1]:80/p", "a_b.com:80/p"), rfc)
+  expect_identical(bare$scheme_presence, rep("inferred", 3L))
+  expect_identical(bare$port, rep("80", 3L))
 })
 
 test_that("an explicit scheme still frames as explicit", {

@@ -7,10 +7,12 @@
 # fast.
 long_n <- 10500000L
 
-test_that("the general route's host:port carve-out reads digits to / or end", {
+test_that("the general route's host:port shape reads digits to / ? # or end", {
   x <- c("example.com:8080", "example.com:8080/p", "h:1x", "urn:a:1",
-         "h:80?q", "h:", "h:8080\u2028", "sc:x:80", "h:80/", NA)
-  want <- c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)
+         "h:80?q", "h:80#f", "h:", "h:8080\u2028", "sc:x:80", "h:80/",
+         NA)
+  want <- c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE,
+            FALSE)
   expect_identical(.general_parsed_mask(x, "whatwg", "general"), want)
   expect_identical(.general_parsed_mask(x, NULL, "general"), want)
 })
