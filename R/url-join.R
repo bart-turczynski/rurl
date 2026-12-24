@@ -62,20 +62,6 @@
 .URL_JOIN_INVALID <- c("keep", "drop", "error")
 .URL_JOIN_WARNINGS <- c("allow", "reject", "error")
 
-# The eligibility vocabulary (`:122`, P3.1 D-C). All seven terms are enumerated
-# because the vocabulary is SETTLED and must not be silently narrowed.
-#
-# MEASURED GAP: `unsupported-scheme` has NO instance under this family's parse
-# posture. It projects L2 `rejected-scheme`, and the key's posture is
-# `scheme_acceptance = "general"`, under which no scheme is rejected -- measured
-# as 0 of 483 corpus rows. The term is enumerated and the gap is ASSERTED in
-# `test-url-join.R` rather than left silent, exactly as the L3 annotation-state
-# enum gap is asserted in `test-parse-verdicts.R`.
-.URL_JOIN_ELIGIBILITY <- c(
-  "ok", "warning", "invalid-parse", "unsupported-scheme",
-  "relative-or-opaque-reference", "missing-input", "empty-input"
-)
-
 # --- typed conditions --------------------------------------------------------
 
 # Stable typed condition classes (`:164`). Every class below has a reachable
@@ -110,17 +96,24 @@
 # 483-row corpus, both classes populated) and asserted as a test. It is a
 # measured agreement, not a proof, which is why `keyable` -- not L1 -- remains
 # the authority for matching.
-.url_join_side_state <- function(url, policy, engine = NULL) {
+#
+# `warned` is NULL under `warnings = "allow"`, the default: that value ignores
+# it, and the verdicts it reads cost a second pass over the parsed rows (#49).
+.url_join_side_state <- function(url, policy, warnings, engine = NULL) {
   url <- if (is.factor(url)) as.character(url) else url
   key <- .url_key_compute_vec(url, policy, engine)
-  reason <- attr(key, "keyability")
-  keyable <- reason == "ok"
-
-  n <- length(url)
-  if (n == 0L) {
-    return(list(key = key, keyable = logical(0), warned = logical(0)))
+  keyable <- attr(key, "keyability") == "ok"
+  warned <- if (warnings != "allow") {
+    .url_join_warned_vec(url, keyable, policy, engine)
   }
+  list(key = key, keyable = keyable, warned = warned)
+}
 
+# Which keyable rows carry a warning, for `warnings = "reject"` and `"error"`.
+.url_join_warned_vec <- function(url, keyable, policy, engine = NULL) {
+  if (length(url) == 0L) {
+    return(logical(0))
+  }
   opts <- .url_key_parse_options(policy, engine)
   v <- attr(._parse_urls_cached(unname(as.character(url)), opts), "verdicts")
 
@@ -136,56 +129,9 @@
   # rows are eligible under `warnings = "reject"`. Identity stays engine-
   # independent; ELIGIBILITY does not, and that distinction is deliberate rather
   # than overlooked.
-  warned <- keyable &
+  keyable &
     (v$layer2_policy_verdict == "warn-userinfo" |
        v$layer3_annotation_state == "unknown")
-
-  list(key = key, keyable = keyable, warned = warned)
-}
-
-# Project the seven-term eligibility vocabulary. Precedence-ordered so each row
-# carries exactly one label, and DIAGNOSTIC ONLY: the join consults `keyable`
-# and `warned`, never this label, so a precedence choice here can never decide
-# which rows match. (Ordering it the other way would let a scheme-relative row
-# hide a warning from the `warnings` axis.)
-#
-# Deliberately NOT called by the join path -- it is the companion diagnostic
-# surface (`:164`), and computing it per join would buy nothing: at best a
-# second read of the cached rows, and another parse with the cache off.
-.url_join_eligibility_vec <- function(url, policy = .url_key_policy_spec(),
-                                      engine = NULL) {
-  url <- if (is.factor(url)) as.character(url) else url
-  if (length(url) == 0L) {
-    return(character(0))
-  }
-  reason <- attr(.url_key_compute_vec(url, policy, engine), "keyability")
-  out <- rep("ok", length(url))
-
-  opts <- .url_key_parse_options(policy, engine)
-  v <- attr(._parse_urls_cached(unname(as.character(url)), opts), "verdicts")
-  rec <- .fsss_record_vec(url, policy$standard, engine, opts = opts)
-  # The scheme presence reads the string here, outside the record and the
-  # funnel, so it reads it prepared (RURL-cwzickqy).
-  prepared <- .prepare_url_input(as.character(url))$url
-  presence <- .url_key_scheme_presence(
-    prepared, opts$url_standard,
-    looks_like_host_port = rec$looks_like_host_port
-  )
-
-  # Keyable-but-not-a-resolved-web-reference, then the warning refinement, then
-  # the fatal states -- fatal last so they always win.
-  relative_opaque <- reason == "ok" &
-    (presence != "explicit" |
-       (!is.na(rec$path_kind) & rec$path_kind == "opaque"))
-  out[relative_opaque] <- "relative-or-opaque-reference"
-  out[reason == "ok" &
-        (v$layer2_policy_verdict == "warn-userinfo" |
-           v$layer3_annotation_state == "unknown")] <- "warning"
-  out[v$layer2_policy_verdict == "rejected-scheme"] <- "unsupported-scheme"
-  out[reason == "invalid-parse"] <- "invalid-parse"
-  out[reason == "empty-input"] <- "empty-input"
-  out[reason == "missing-input"] <- "missing-input"
-  out
 }
 
 # Apply the `invalid` and `warnings` axes to one side, returning the surviving
@@ -622,8 +568,8 @@
   plan <- .url_join_name_plan(x, y, suffix = suffix, type = type,
                               key_name = key_name)
 
-  sx <- .url_join_side_state(x[[cols$x]], policy, engine)
-  sy <- .url_join_side_state(y[[cols$y]], policy, engine)
+  sx <- .url_join_side_state(x[[cols$x]], policy, warnings, engine)
+  sy <- .url_join_side_state(y[[cols$y]], policy, warnings, engine)
   ax <- .url_join_apply_axes(sx, invalid, warnings, "x")
   ay <- .url_join_apply_axes(sy, invalid, warnings, "y")
 
