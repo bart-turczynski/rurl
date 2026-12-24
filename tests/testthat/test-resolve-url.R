@@ -1085,7 +1085,7 @@ test_that("each distinct base is split once, whatever the links (#51)", {
     log$seen <- character(0)
     .resolve_raw_vec(refs, rep(bases, 4L), std)
     expect_identical(
-      vapply(bases[1:3], function(b) sum(log$seen %in% b), 0L, USE.NAMES = FALSE),
+      vapply(1:3, function(i) sum(log$seen %in% bases[[i]]), 0L),
       rep(1L, 3L)
     )
   }
