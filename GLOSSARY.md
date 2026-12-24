@@ -17,6 +17,7 @@ where each one lives in the code.
   it invalid. `R/route.R` gives every row one route or one refusal.
 - **Components:** the pieces as the owning parser read them, before the host rules
   and the domain lookup. They feed the parsed columns but are not the same thing.
+  `.read_components()` returns them as one table.
 - **Row facts:** what the parser knew about a row that decides which options may
   touch it: route, path kind, host kind and eligibility.
 

@@ -809,8 +809,8 @@
 
 # --- Posture host/opaque parsers (ADR 0012 Layer 4b, RURL-yutinyhb) ----------
 #
-# The HOST/OPAQUE decomposition functions `general` acceptance calls through the
-# router below (`.general_parse_vec()`). They NEVER route a non-special / opaque
+# The HOST/OPAQUE decomposition functions the general parser below calls
+# (`.general_parse_vec()`). They NEVER route a non-special / opaque
 # / reg-name host through the punycode or domain.R helpers (ADR 0002 -- hard):
 # the opaque host is UTF-8 percent-encoded, the RFC host is source-preserving,
 # and ASCII case is kept in both (case policy is a separate phase).
@@ -1425,11 +1425,10 @@
 
 # --- The general parser (ADR 0012 Layer 4b-2, RURL-qbnelzku) -----------------
 #
-# Reads the rows `.route_urls()` gave it (`general`, a logical mask) with the
-# parser the standard has for their scheme. Returns a columnar list, length-n:
+# Reads the rows `.route_urls()` gave the general route, each with the parser
+# the standard has for its scheme. Returns a columnar list, length-n:
 #   ok             : TRUE = successfully parsed AND (under rfc3986) accepted by
-#                    D1's generic-URI grammar gate; FALSE otherwise. Only
-#                    meaningful where `general` is TRUE.
+#                    D1's generic-URI grammar gate; FALSE otherwise.
 #   scheme/host/port/path/query/fragment : decomposed components (raw; the
 #                    public NA mapping and `.blank_to_na` are applied by the
 #                    caller). host is UTF-8 %-encoded (WHATWG opaque host) or
@@ -1439,7 +1438,7 @@
 #   authority_payload_kind/query_kind/fragment_kind/host_form : the internal
 #                    state kinds the L3b serializers and the parse-status
 #                    promotion consume.
-.general_parse_vec <- function(url, general, url_standard) {
+.general_parse_vec <- function(url, url_standard) {
   n <- length(url)
   na <- rep(NA_character_, n)
   out <- list(
@@ -1451,26 +1450,17 @@
     query_kind = rep("absent", n),
     fragment_kind = rep("absent", n), host_form = na
   )
-  gp <- general
-  if (!any(gp)) {
-    return(out)
-  }
   is_whatwg <- .is_whatwg(url_standard)
   scheme_lc <- .ascii_tolower(.scheme_prefix(url))
 
   # D1 RFC generic-grammar gate: a general-routed row under rfc3986 must pass or
   # it is a parse error, a raw non-ASCII code point included (RUL-030).
-  gate_ok <- rep(TRUE, n)
-  if (identical(url_standard, "rfc3986")) {
-    gk <- .rfc3986_uri_reference_ok(url[gp])
-    gk[is.na(gk)] <- FALSE
-    gate_ok[gp] <- gk
-  }
+  gate_ok <- .rfc3986_uniform_gate_ok(url, url_standard)
 
   # file under rfc3986 -> RFC 8089 overlay; everything else -> posture parser.
   # (whatwg `file` is a special scheme and never reaches here -- it stays on the
   # existing WHATWG file state machine.)
-  is_file <- gp & !is_whatwg & !is.na(scheme_lc) & scheme_lc == "file"
+  is_file <- !is_whatwg & !is.na(scheme_lc) & scheme_lc == "file"
   # A row whose BYTES are not valid UTF-8 is withheld from the opaque parser.
   # `.parse_opaque_urls_vec()` reaches `substring()` (in the host parsers; its
   # own cuts are in bytes since RURL-yqmoztoj), which THROWS "invalid
@@ -1497,7 +1487,7 @@
   decodable[is.na(decodable)] <- FALSE
   # No scheme and no authority. Split the whole reference without
   # supplying a host or interpreting the first path segment as one.
-  relative <- gp & is.na(scheme_lc) & gate_ok
+  relative <- is.na(scheme_lc) & gate_ok
   if (any(relative)) {
     ref <- .split_query_fragment_vec(url[relative])
     out$path[relative] <- ref$rest
@@ -1508,7 +1498,7 @@
     out$fragment_kind[relative] <- .presence_kind(ref$fragment)
     out$ok[relative] <- TRUE
   }
-  reg <- gp & !is.na(scheme_lc) & !is_file & decodable
+  reg <- !is.na(scheme_lc) & !is_file & decodable
 
   opaque_fields <- c(
     "scheme", "host", "port", "path", "query", "fragment", "path_kind",
@@ -1531,7 +1521,7 @@
   if (any(is_file)) {
     p <- .parse_rfc_file_urls_vec(url[is_file])
     # Both parsers now supply `userinfo`, but they mean different things by it,
-    # and the difference is honored downstream in R/parse.R rather than here:
+    # and `.general_credentials()` (R/route.R) honors the difference, not this:
     # the opaque parser's is a WHATWG authority userinfo (split at the first
     # ":" into username/password), while RFC 8089's App. E.1/F production is
     # `[ userinfo "@" ]` UNDIVIDED -- the appendix warns a password there is
@@ -1548,12 +1538,9 @@
   # the web route. RFC 3986 sec 3.2.3 allows any `*DIGIT`, but the `port`
   # column is an R integer: accepting the row reported an `NA` port that
   # `serialize_url()` and `clean_url` then dropped, naming a different URL
-  # (ADR 0020 D1). A declared representation limit, not a syntax verdict;
-  # `port_overflow` lets the diagnostics name it.
-  out$port_overflow <- rep(FALSE, n)
+  # (ADR 0020 D1). A declared representation limit, not a syntax verdict.
   if (identical(url_standard, "rfc3986")) {
-    out$port_overflow <- gp & .port_out_of_integer_range(out$port)
-    out$ok <- out$ok & !out$port_overflow
+    out$ok <- out$ok & !.port_out_of_integer_range(out$port)
   }
   out
 }

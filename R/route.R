@@ -1,7 +1,8 @@
-# Which parser owns each row, or why none does (#41).
+# Which parser owns each row, or why none does (#41), and what the owner read
+# (#42).
 #
-# `.route_urls()` is the only place that decides this. Every row leaves it with
-# exactly one of the two:
+# `.route_urls()` is the only place that decides who owns a row. Every row
+# leaves it with exactly one of the two:
 #
 #   route    which parser reads the row (`.ROUTE`)
 #   refusal  why no parser gets it (`.REFUSAL`)
@@ -9,6 +10,8 @@
 # A refusal is not a parse failure: there the owner read the row and found it
 # invalid. A refused row has no string to parse, so no parser can override the
 # refusal. GLOSSARY.md defines both terms.
+#
+# `.read_components()` runs the owners. Nothing else calls the parsers.
 
 # The parsers. "web" is the in-tree parser of R/parse-web.R, "whatwg_file" the
 # WHATWG `file:` state machine, and "general" the opaque, RFC 3986 generic and
@@ -327,4 +330,235 @@
     text$source[other], scheme$relative[other], opts
   )
   input
+}
+
+# --- The components (#42) ----------------------------------------------------
+
+# Read every row of `urls` with the parser it was routed to, and give back one
+# table: what `.route_urls()` says about each row, whether the row parsed, and
+# its components, spelled as the parser read them. GLOSSARY.md defines the term.
+#
+# Every parser fills the same columns (`.component_columns()`), each for its own
+# rows, so no parser can overwrite another's and their order does not matter.
+#
+# The table ends before the host is interpreted. The numeric-host rules and the
+# domain lookup are Stage A's, and may still fail a row that `parsed` here.
+#
+# A row that failed keeps what its parser read: get_mailto_recipients() splits
+# recipients whatever the verdict (RUL-031). A caller that wants parsed rows
+# only takes `.parsed_components()`. A refused row has nothing to keep, nor has
+# one the web parser refused; one that only the grammar gate failed has.
+.read_components <- function(urls, opts) {
+  table <- c(.route_urls(urls, opts), .component_columns(length(urls)))
+  readers <- list(
+    web = .read_web_rows,
+    whatwg_file = .read_whatwg_file_rows,
+    general = .read_general_rows
+  )
+  for (route in .ROUTE) {
+    at <- which(table$route == route)
+    if (length(at) > 0L) {
+      read <- readers[[route]](table$input[at], opts$url_standard)
+      for (column in names(read)) {
+        table[[column]][at] <- read[[column]]
+      }
+    }
+  }
+  .fail_undecodable_paths(table)
+}
+
+# The columns every parser fills, with the values of a row nobody read.
+#
+#   parsed       the parser read the row, and under `rfc3986` its input is in
+#                the standard's grammar
+#   scheme       folded to lower case
+#   user, password, host, path, query, fragment
+#                NA where the part is absent. `user`, `password`, `query` and
+#                `fragment` are NA where it is empty too; `has_userinfo`,
+#                `query_kind` and `fragment_kind` tell the two apart.
+#   host_token   the web parser's host before it was decoded or folded
+#   port         as an integer
+#   port_token   the general parser's port as spelled (`080`, or "" behind a
+#                bare ":"). The other parsers do not record it.
+#   has_userinfo whether an `@` split the authority (RUL-001)
+#   userinfo_split
+#                whether the general parser divided the userinfo into a user and
+#                a password. The WHATWG userinfo percent-encode set keys off it:
+#                encoding an undivided one would spell its ":" as "%3A".
+#   query_kind, fragment_kind
+#                `.PRESENCE_KIND`
+#   path_kind, rfc_path_form
+#                the path in the selected standard's own model; the other column
+#                is NA (ADR 0012 D2)
+#   host_kind    `.HOST_KIND`; NA for a web or WHATWG `file:` row, where it
+#                follows from the host once that is interpreted
+#   host_form    the general parser's (`.WHATWG_HOST_FORM`, `.RFC_HOST_FORM`)
+#   authority_delimiter_present
+#                a `//` introduced the authority. The router's answer stands for
+#                a web row, whose parser is handed one either way.
+.component_columns <- function(n) {
+  text <- c(
+    "scheme", "user", "password", "host", "host_token", "port_token", "path",
+    "query", "fragment", "path_kind", "rfc_path_form", "host_kind", "host_form"
+  )
+  columns <- rep(list(rep(NA_character_, n)), length(text))
+  names(columns) <- text
+  c(
+    list(parsed = rep(FALSE, n)),
+    columns,
+    list(
+      port = rep(NA_integer_, n),
+      has_userinfo = rep(FALSE, n),
+      userinfo_split = rep(FALSE, n),
+      query_kind = rep("absent", n),
+      fragment_kind = rep("absent", n)
+    )
+  )
+}
+
+# The web parser's rows. Its settings are the selected standard's, one per
+# question, each explained at its `.web_*_policy()` mapper (R/parse-web.R).
+# Splitting the authority at the LAST "@" is the WHATWG authority state;
+# `rfc3986` refuses a second raw "@" (P2.1 C-03).
+.read_web_rows <- function(input, url_standard) {
+  pqf_bytes <- .web_pqf_policy(url_standard)
+  rows <- lapply(
+    input, .parse_web_url_one,
+    last_at_userinfo = .is_whatwg(url_standard),
+    host_pct = .web_host_pct_policy(url_standard),
+    pqf_bytes = pqf_bytes,
+    host_charset = .web_host_charset_policy(url_standard),
+    host_ipv4 = .web_host_ipv4_policy(url_standard),
+    empty_path = .web_empty_path_policy(url_standard),
+    host_pct_octets = .web_host_pct_octets_policy(url_standard),
+    port_range = .web_port_range_policy(url_standard),
+    pqf_source = .web_pqf_source_policy(url_standard),
+    ip_future = .web_ipvfuture_policy(url_standard),
+    observe_presence = TRUE
+  )
+  read <- which(!vapply(rows, is.null, NA))
+  rows <- rows[read]
+  # An absent part is NULL in a row.
+  part <- function(name) {
+    out <- rep(NA_character_, length(input))
+    out[read] <- vapply(rows, function(row) {
+      .if_null(row[[name]], NA_character_)
+    }, "", USE.NAMES = FALSE)
+    out
+  }
+  port <- rep(NA_integer_, length(input))
+  port[read] <- vapply(rows, function(row) {
+    suppressWarnings(as.integer(.if_null(row$port, NA_integer_)))
+  }, 1L, USE.NAMES = FALSE)
+  # The path is cut from the input, not taken from the parser, which resolves
+  # dot segments: that is `path_normalization`'s question.
+  path <- part("path")
+  path[read] <- .extract_raw_path_vec(input[read], path[read], pqf_bytes)
+
+  c(
+    list(
+      parsed = seq_along(input) %in% read &
+        .rfc3986_uniform_gate_ok(input, url_standard),
+      scheme = part("scheme"),
+      user = .blank_to_na(part("user")),
+      password = .blank_to_na(part("password")),
+      has_userinfo = !is.na(part("user")),
+      host = part("host"),
+      host_token = part("host_token"),
+      port = port,
+      path = path,
+      query = .blank_to_na(part("query")),
+      fragment = .blank_to_na(part("fragment")),
+      query_kind = part("query_kind"),
+      fragment_kind = part("fragment_kind")
+    ),
+    # A special scheme's path is a list (WHATWG), and behind an authority RFC
+    # 3986 admits only path-abempty (section 3.3).
+    if (.is_whatwg(url_standard)) {
+      list(path_kind = rep("list", length(input)))
+    } else {
+      list(rfc_path_form = rep("abempty", length(input)))
+    }
+  )
+}
+
+# The WHATWG `file:` state machine's rows. It reads no credentials and no port:
+# a `file:` URL cannot have either (WHATWG URL section 4.2).
+.read_whatwg_file_rows <- function(input, url_standard) {
+  read <- .parse_whatwg_file_urls_vec(input)
+  same <- c(
+    "host", "path", "query", "fragment", "query_kind", "fragment_kind",
+    "authority_delimiter_present"
+  )
+  c(
+    list(
+      parsed = read$ok,
+      scheme = rep("file", length(input)),
+      path_kind = rep("list", length(input))
+    ),
+    read[same]
+  )
+}
+
+# The general parser's rows. The host is the parser's verbatim, never a
+# punycode spelling (ADR 0002).
+.read_general_rows <- function(input, url_standard) {
+  read <- .general_parse_vec(input, url_standard)
+  same <- c(
+    "scheme", "host", "path", "path_kind", "rfc_path_form", "host_kind",
+    "host_form", "query_kind", "fragment_kind", "authority_delimiter_present"
+  )
+  c(
+    list(
+      parsed = read$ok,
+      has_userinfo = !is.na(read$userinfo),
+      query = .blank_to_na(read$query),
+      fragment = .blank_to_na(read$fragment),
+      port = suppressWarnings(as.integer(read$port)),
+      port_token = read$port
+    ),
+    .general_credentials(read$userinfo, read$userinfo_kind),
+    read[same]
+  )
+}
+
+# The user and password in the general parser's userinfo, as the source wrote
+# them (RURL-ovpguvva). `kind` says which rule a row has:
+#
+#   authority  a WHATWG authority, divided at the FIRST ":" as its state does
+#   rfc8089    a `file:` URL's `[ userinfo "@" ]`, which that grammar does not
+#              divide: appendix E.1 calls a password there "a serious security
+#              exposure", so rurl makes none up
+.general_credentials <- function(userinfo, kind) {
+  user <- .blank_to_na(userinfo)
+  password <- rep(NA_character_, length(user))
+  split <- !is.na(user) & .is(kind, "authority")
+  colon <- regexpr(":", user, fixed = TRUE)
+  at <- which(split & colon > 0L)
+  password[at] <- .blank_to_na(
+    substring(user[at], colon[at] + 1L, .Machine$integer.max)
+  )
+  user[at] <- .blank_to_na(substring(user[at], 1L, colon[at] - 1L))
+  list(user = user, password = password, userinfo_split = split)
+}
+
+# A path whose octets are not valid UTF-8 fails its row (RURL-otrpfhmq): the
+# steps that follow cannot read it. `validUTF8()` is a byte test, so the verdict
+# is the same in every locale. "latin1" is exempt, as every octet decodes there.
+.fail_undecodable_paths <- function(table) {
+  bad <- !is.na(table$path) & !validUTF8(table$path) &
+    Encoding(table$path) != "latin1"
+  table$parsed[bad] <- FALSE
+  table$path[bad] <- NA_character_
+  table
+}
+
+# `table` with the components of every row that did not parse blanked.
+.parsed_components <- function(table) {
+  failed <- which(!table$parsed)
+  blank <- .component_columns(length(failed))
+  for (column in names(blank)) {
+    table[[column]][failed] <- blank[[column]]
+  }
+  table
 }

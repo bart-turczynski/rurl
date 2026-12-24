@@ -2302,313 +2302,45 @@ safe_parse_urls <- function(url,
 }
 
 # Stage A (vector): the option-INDEPENDENT parse core (RURL-dkwrebdt). Runs the
-# expensive, presentation-independent phases -- scheme detection + parser input
-# prep (1), the parse and raw-component extraction (2), final-scheme policy
+# expensive, presentation-independent phases -- the routing and the parse (1 and
+# 2, behind `.read_components()` in R/route.R), final-scheme policy
 # (4), IP detection (5), the standard host model (5b), and the
 # registered-domain / TLD derivation (7) computed in BOTH the ascii and unicode
 # spellings so host_encoding stays a Stage-B choice. Returns the Stage A columns
-# named by .spu_stage_a_fields plus a `null_row` attribute (invalid input,
-# phase-1 rejection, or parse failure). Its output for a given URL depends only
+# named by .spu_stage_a_fields plus a `null_row` attribute (a refusal or a parse
+# failure). Its output for a given URL depends only
 # on the options in .parse_cache_keys(), so it is memoized once
 # and reused across every presentation profile.
 ._parse_stage_a_vec <- function(urls, opts) {
-  n <- length(urls)
+  # Phases 1 and 2: each row's route or refusal, and the components its parser
+  # read (R/route.R). Callers map non-character input to NA before the engine;
+  # the empty string is a reference (RFC 3986 section 4.2).
+  read <- .read_components(urls, opts)
+  # A failed row's components stop here: nothing below may read them.
+  row <- .parsed_components(read)
+  null_row <- !row$parsed
+  general_route <- .is(row$route, "general")
+  web_ok <- row$parsed & .is(row$route, "web")
+  raw_scheme <- row$scheme
 
-  # Phase 1: every row gets a parser or a refusal, and one string to parse
-  # (R/route.R). Callers map non-character input to NA before the engine; the
-  # empty string is a reference (RFC 3986 section 4.2).
-  routed <- .route_urls(urls, opts)
-  general_route <- .is(routed$route, "general")
-  whatwg_file <- .is(routed$route, "whatwg_file")
-  web_route <- .is(routed$route, "web")
-
-  # ADR 0012 Layer 4b-2 (RURL-qbnelzku): the general rows' components are
-  # installed below, over the web parser's columns. A row the parser or the
-  # grammar gate rejects (gen$ok = FALSE) never joins parse_ok, so it presents
-  # as an error.
-  gen <- .general_parse_vec(routed$input, general_route, opts$url_standard)
-
-  # Phase 2: the web parse (the only per-URL loop).
-  # Splitting the authority at the LAST "@" is the WHATWG authority state, so it
-  # is on for exactly that standard. NOT for `rfc3986`, which rejects a repeated
-  # raw "@" (P2.1 C-03; test-url-standard-authority.R).
-  #
-  # The deleted pre-parse repair was gated `!is.null(url_standard)` instead, and
-  # reproducing that here WIDENS `rfc3986` by 165 rows of the at-sweep corpus.
-  # The reason is worth recording: the repair's regex needed a literal "//", so
-  # it never fired on a THREE-slash URL, and `http:///u@@h.com/p` was rejected
-  # by the parser. The uniform RFC gate does not catch that shape -- it judges
-  # the raw input, where "@" is a perfectly legal pchar in the path
-  # `/u@@h.com/p` -- so the parser was the only thing rejecting it. Moving the
-  # split into the parser under the wider gate would have handed `rfc3986` the
-  # recovery RURL-qrfrvmkg took away.
-  last_at <- .is_whatwg(opts$url_standard)
-  # The host's percent-decode order, per selected standard (RURL-rgjpcbuk).
-  # This used to be compensated for in front of the parser, by masking every
-  # host triplet as filler and substituting the profile's spelling back
-  # afterwards; the parser owns it now. See `host_pct` in R/parse-web.R.
-  host_pct <- .web_host_pct_policy(opts$url_standard)
-  # Which LITERAL host bytes the selected standard admits (RURL-ezhzpkhg
-  # deletion 1, ADR 0013 superseding ADR 0009). Compensated for in front of the
-  # parser until now as well, by substituting filler for the gap bytes and
-  # restoring the true host once the structure had been read. See
-  # `host_charset` in R/parse-web.R.
-  host_charset <- .web_host_charset_policy(opts$url_standard)
-  # Whether an unwritable byte outside the authority is refused or escaped
-  # (RURL-ezhzpkhg deletion 5). This used to be a SECOND parse: Phase 1 kept a
-  # copy of the input respelled with the WHATWG encode sets, and a row that
-  # failed the first attempt was re-parsed from that copy. See `pqf_bytes` in
-  # R/parse-web.R for why a retry-on-failure cannot express the rule.
-  pqf_bytes <- .web_pqf_policy(opts$url_standard)
-  # Whether the accepted query/fragment are stored as the source spelled them
-  # (RURL-gkmwqpos, RUL-007). See `pqf_source` in R/parse-web.R: under
-  # `rfc3986` sec 6.2.2.1's hex-case fold is the `normalized` serializer's job.
-  pqf_source <- .web_pqf_source_policy(opts$url_standard)
-  # Which host tokens read as an IPv4 address (RURL-ezhzpkhg deletion 4). The
-  # last of the compensations: a Phase-1 rewrite canonicalized WHATWG-valid IPv4
-  # hosts in the URL STRING so the old engine could read the rest of it. See
-  # `host_ipv4` in R/parse-web.R for what its regex gate cost.
-  host_ipv4 <- .web_host_ipv4_policy(opts$url_standard)
-  # What an ABSENT path after the authority parses to (RURL-epoinamh). See
-  # `empty_path` in R/parse-web.R for why the sec 6.2.3 "/" is a normalization
-  # and not a parse step.
-  empty_path <- .web_empty_path_policy(opts$url_standard)
-  # Whether a well-formed triplet's DECODED octet must also be an admissible
-  # literal host byte (RURL-crrgaiel). See `host_pct_octets` in R/parse-web.R:
-  # RFC 3986 sec 3.2.2 places no condition on what `pct-encoded` denotes, so
-  # `rfc3986` judges the raw token and leaves the octet encoded.
-  host_pct_octets <- .web_host_pct_octets_policy(opts$url_standard)
-  port_range <- .web_port_range_policy(opts$url_standard)
-  # Whether a bracketed host may be an RFC 3986 IPvFuture literal
-  # (RURL-zniwbsdh). See `ip_future` in R/parse-web.R.
-  ip_future <- .web_ipvfuture_policy(opts$url_standard)
-  parsed_list <- vector("list", n)
-  parse_idx <- which(web_route)
-  if (length(parse_idx) > 0L) {
-    parsed_list[parse_idx] <- lapply(
-      routed$input[parse_idx], .parse_web_url_one,
-      last_at_userinfo = last_at, host_pct = host_pct, pqf_bytes = pqf_bytes,
-      host_charset = host_charset, host_ipv4 = host_ipv4,
-      empty_path = empty_path, host_pct_octets = host_pct_octets,
-      port_range = port_range, pqf_source = pqf_source,
-      ip_future = ip_future, observe_presence = TRUE
-    )
+  # The one point at which the host's encoding is declared for all downstream
+  # consumers (`pslr`, `punycoder::host_normalize()`), whichever parser read it.
+  raw_host <- .mark_host_utf8(row$host)
+  # The web parser's own token, kept where it holds a triplet. The general
+  # parser already keeps the spelling of an RFC reg-name.
+  escaped_host <- row$host_token
+  escaped_host[.is_whatwg(opts$url_standard) |
+                 !.detects(escaped_host, "%")] <- NA_character_
+  # `host-charset-shimmed` (ADR 0006, ADR 0013): TRUE where a WHATWG parse gave
+  # a host carrying one of the 15 `.WEB_HOST_GAP_BYTES` code points
+  # (R/parse-web.R). It describes the resulting host, so it covers both
+  # spellings: `%60` decodes to "`" and reads like a literal one.
+  host_charset_shimmed <- rep(FALSE, length(urls))
+  if (.is_whatwg(opts$url_standard)) {
+    host_charset_shimmed[web_ok] <- vapply(raw_host[web_ok], function(h) {
+      !is.na(h) && any(.web_bytes(h) %in% .WEB_HOST_GAP_BYTES)
+    }, NA, USE.NAMES = FALSE)
   }
-  web_ok <- web_route & !vapply(parsed_list, is.null, logical(1))
-  file_parse <- .parse_whatwg_file_urls_vec(routed$input[whatwg_file])
-  file_ok <- rep(FALSE, n)
-  file_ok[whatwg_file] <- file_parse$ok
-  # General-acceptance rows that parsed successfully (incl. the RFC gate).
-  general_ok <- general_route & gen$ok
-  parse_ok <- web_ok | file_ok | general_ok
-  # UNIFORM RFC 3986 generic-URI gate (RURL-qrfrvmkg, adopting RURL-pfewxbhb
-  # Option (a)). Applied at the ONE point every route has already converged on,
-  # so the profile is a property of the SELECTED STANDARD rather than of which
-  # parser happened to own the row: the web route (http/https/ftp/ftps), the
-  # RFC 8089 `file:` overlay and the general-routed opaque/RFC rows all meet the
-  # same grammar. Before this, only the last two did -- `file://C|/x` errored
-  # while `http://a|b/` parsed, though '|' is in no RFC 3986 production.
-  #
-  # The mask is all-TRUE under `whatwg`, so its output is bit-identical.
-  # `.parse_cache_keys()` already carries `url_standard`, so no cross-standard
-  # cache entry can go stale.
-  parse_ok <- parse_ok &
-    .rfc3986_uniform_gate_ok(routed$input, opts$url_standard)
-  null_row <- !parse_ok
-
-  # Pull raw components into columns. The parser never decodes the query, so it
-  # is taken verbatim. The path is derived again below, from the prepared input
-  # (`.extract_raw_path_vec()`).
-  raw_scheme <- vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$scheme, NA_character_)
-  }, character(1), USE.NAMES = FALSE)
-  raw_host <- vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$host, NA_character_)
-  }, character(1), USE.NAMES = FALSE)
-  # Cache the web parser's own token alongside the normalized host. The
-  # general parser already keeps the spelling of an RFC reg-name.
-  escaped_host <- rep(NA_character_, n)
-  if (identical(opts$url_standard, "rfc3986") && any(web_ok)) {
-    tokens <- vapply(parsed_list[web_ok], `[[`, character(1), "host_token")
-    escaped_host[web_ok] <- ifelse(
-      .bytes_detect(tokens, "%", fixed = TRUE), tokens, NA_character_
-    )
-  }
-  # The host shim's restore step used to run here (RURL-dxwxeamq /
-  # RURL-rgjpcbuk): for rows Phase 1 had masked, the parser's `$host` was
-  # filler and the profile-correct host was substituted back before IP
-  # detection and the host model. Both halves of that shim are gone
-  # (RURL-ezhzpkhg deletions 1 and 2, ADR 0013), so `$host` is already the
-  # profile-correct host and there is nothing to restore.
-  #
-  # `host-charset-shimmed` (ADR 0006/0009) survives the shim it was named
-  # after, because it always described the RESULTING HOST rather than the layer
-  # that admitted it: TRUE where a WHATWG parse produced a host carrying one of
-  # the 15 `.WEB_HOST_GAP_BYTES` code points (R/parse-web.R, which records what
-  # each was frozen from). Derived from the parsed host, so
-  # it covers both spellings -- `%60` decodes to "`" under `host_pct =
-  # "decode"` and reads identically to a literal one.
-  host_charset_shimmed <- rep(FALSE, n)
-  if (.is_whatwg(opts$url_standard) && any(web_ok)) {
-    host_charset_shimmed[web_ok] <- vapply(
-      raw_host[web_ok],
-      function(h) {
-        !is.na(h) && any(.web_bytes(h) %in% .WEB_HOST_GAP_BYTES)
-      },
-      logical(1), USE.NAMES = FALSE
-    )
-  }
-  # Path is re-derived from the prepared input (not the parser's normalized
-  # $path) so
-  # dot segments survive to path_normalization; see .extract_raw_path_vec().
-  engine_path <- vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$path, NA_character_)
-  }, character(1), USE.NAMES = FALSE)
-  raw_path <- engine_path
-  if (any(web_ok)) {
-    raw_path[web_ok] <- .extract_raw_path_vec(
-      routed$input[web_ok], engine_path[web_ok], pqf_bytes
-    )
-  }
-  # query/fragment/userinfo are taken from the parser as-is. Whether the
-  # parser's query/fragment ARE the source bytes is `pqf_source`'s question
-  # (R/parse-web.R, RUL-007, RUL-015): under `rfc3986` they are stored as
-  # written, so an existing "%xx" keeps its hex case and a raw byte >= 0x80
-  # stays raw, exactly as the re-derived path does; under `whatwg` an existing
-  # "%xx" keeps its hex case too but a byte >= 0x80 is encoded (RURL-djvqopjk).
-  # Both standards keep userinfo hex case as written (RURL-jzwshyqb,
-  # RURL-bxrbpzet).
-  # .blank_to_na() maps a present-but-empty "" component to NA, which is where
-  # the long-shipped "empty component == absent" behavior is enforced (see
-  # .blank_to_na in utils.R).
-  raw_query <- .blank_to_na(vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$query, NA_character_)
-  }, character(1), USE.NAMES = FALSE))
-  raw_fragment <- .blank_to_na(vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$fragment, NA_character_)
-  }, character(1), USE.NAMES = FALSE))
-  raw_user <- .blank_to_na(vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$user, NA_character_)
-  }, character(1), USE.NAMES = FALSE))
-  raw_password <- .blank_to_na(vapply(parsed_list, function(p) {
-    if (is.null(p)) NA_character_ else .if_null(p$password, NA_character_)
-  }, character(1), USE.NAMES = FALSE))
-  # Whether the parsed authority carried a userinfo DELIMITER (RUL-001). Read
-  # off the parser, not off `raw_user`: .parse_web_url_one() returns a non-NULL
-  # (possibly empty) `user` exactly when an "@" split the authority, and the
-  # .blank_to_na() above is what turns the empty `http://@host/` and
-  # `http://:@host/` credentials into NA. The general route is filled in below
-  # from `gen$userinfo` before ITS .blank_to_na() for the same reason.
-  authority_userinfo <- vapply(parsed_list, function(p) {
-    !is.null(p) && !is.null(p$user)
-  }, logical(1), USE.NAMES = FALSE)
-  # Which rows carry a userinfo that was actually SPLIT into a username and a
-  # password. The web route always splits, so it is TRUE wherever that
-  # route produced credentials; the general route sets it per row below. The
-  # WHATWG userinfo percent-encode set keys off this and nothing else, because
-  # encoding an UNDIVIDED userinfo would render its structural ":" as "%3A"
-  # (RURL-micalqvh half b, RURL-ovpguvva).
-  general_userinfo_split <- rep(FALSE, length(raw_user))
-  raw_port <- vapply(parsed_list, function(p) {
-    if (is.null(p)) {
-      NA_integer_
-    } else {
-      suppressWarnings(as.integer(.if_null(p$port, NA_integer_)))
-    }
-  }, integer(1), USE.NAMES = FALSE)
-
-  if (any(whatwg_file)) {
-    raw_scheme[whatwg_file] <- "file"
-    raw_host[whatwg_file] <- file_parse$host
-    raw_path[whatwg_file] <- file_parse$path
-    raw_query[whatwg_file] <- file_parse$query
-    raw_fragment[whatwg_file] <- file_parse$fragment
-    raw_user[whatwg_file] <- NA_character_
-    raw_password[whatwg_file] <- NA_character_
-    authority_userinfo[whatwg_file] <- FALSE
-    raw_port[whatwg_file] <- NA_integer_
-  }
-
-  # ADR 0012 Layer 4b-2: install the general-routed components. host is the
-  # posture host verbatim (opaque UTF-8 %-encoded / RFC source-preserving,
-  # never punycode -- ADR 0002); query/fragment go through .blank_to_na so the
-  # public columns keep the empty->NA contract (`parse_state`, below, keeps the
-  # empty-vs-absent distinction for Stage B's serializers).
-  if (any(general_ok)) {
-    raw_scheme[general_ok] <- gen$scheme[general_ok]
-    raw_host[general_ok] <- gen$host[general_ok]
-    raw_path[general_ok] <- gen$path[general_ok]
-    raw_query[general_ok] <- .blank_to_na(gen$query[general_ok])
-    raw_fragment[general_ok] <- .blank_to_na(gen$fragment[general_ok])
-    # Credentials (RURL-ovpguvva). `gen$userinfo_kind` says which parser the
-    # row's userinfo came from, so the rule is read off the parse rather than
-    # re-derived from the scheme here:
-    #   * "authority" -- a WHATWG authority userinfo. SPLIT at the FIRST ":"
-    #     into username / password, exactly as the authority state does. Before
-    #     this the opaque parser dropped userinfo entirely, so `sc://u:p@h/x`
-    #     reported NA credentials while the web route reported them exactly.
-    #   * "rfc8089"   -- the `file:` overlay's `[ userinfo "@" ]`, UNDIVIDED by
-    #     production. App. E.1 warns a password there is "a serious security
-    #     exposure", so rurl does not manufacture a split the RFC never draws.
-    # These are the RAW source slices in both cases; the WHATWG userinfo
-    # percent-encode set is applied later, and only to the split rows, so a
-    # structural ":" is never rendered as "%3A".
-    # Delimiter presence is read BEFORE .blank_to_na(): `sc://@h/` carries an
-    # empty userinfo, which is still a userinfo delimiter (RUL-001).
-    authority_userinfo[general_ok] <- !is.na(gen$userinfo[general_ok])
-    gen_ui <- .blank_to_na(gen$userinfo[general_ok])
-    gen_split <- !is.na(gen_ui) &
-      !is.na(gen$userinfo_kind[general_ok]) &
-      gen$userinfo_kind[general_ok] == "authority"
-    gen_pw <- rep(NA_character_, length(gen_ui))
-    if (any(gen_split)) {
-      colon <- regexpr(":", gen_ui[gen_split], fixed = TRUE)
-      has_colon <- colon > 0L
-      ui <- gen_ui[gen_split]
-      pw <- rep(NA_character_, length(ui))
-      pw[has_colon] <- substring(ui[has_colon], colon[has_colon] + 1L,
-                                 .Machine$integer.max)
-      ui[has_colon] <- substring(ui[has_colon], 1L, colon[has_colon] - 1L)
-      gen_ui[gen_split] <- .blank_to_na(ui)
-      gen_pw[gen_split] <- .blank_to_na(pw)
-    }
-    raw_user[general_ok] <- gen_ui
-    raw_password[general_ok] <- gen_pw
-    general_userinfo_split[general_ok] <- gen_split
-    raw_port[general_ok] <- suppressWarnings(as.integer(gen$port[general_ok]))
-  }
-
-  # A `mailto:` URL with no `//` is an opaque path, so it has no host and no
-  # user: WHATWG URL Standard ("A URL's host is null or a host"; a non-special
-  # scheme not followed by `/` goes to the opaque path state) and RFC 3986
-  # section 3 (an authority exists only after `//`). The general parser above
-  # already leaves both NA, as for any other opaque path (`foo:a@b.com`). ADR
-  # 0012 D7 used to install the first recipient's domain and local-part here
-  # as `host` / `user`; RURL-ezzhzoyf withdrew that, and the recipients are
-  # read with get_mailto_recipients().
-
-  # A path whose octets are not valid UTF-8 is a parse failure
-  # (RURL-otrpfhmq). It used to THROW out of the whole batch instead, from
-  # `.extract_raw_path_vec()`. Failing the row is the RURL-kmpnbvdl
-  # contract: under `rfc3986` the uniform grammar gate already rejects these
-  # rows -- a "keep" path would hand Stage B bytes its path steps cannot
-  # read. `whatwg` never gets here: it parses a scalar-value string, the octet
-  # already read as U+FFFD. `validUTF8()` is a byte test, so the verdict is
-  # the same in every locale. The path is blanked so Stage B, which runs over
-  # null rows too, never reads it. Every route has installed its path by here.
-  # "latin1" is exempt, as in `.grepl_decodable()`: every octet decodes there.
-  path_undecodable <- !is.na(raw_path) & !validUTF8(raw_path) &
-    Encoding(raw_path) != "latin1"
-  if (any(path_undecodable)) {
-    null_row <- null_row | path_undecodable
-    raw_path[path_undecodable] <- NA_character_
-  }
-
-  # Every host source (web route, shim restore, `file:`, the general/opaque
-  # parser) has merged into `raw_host` by here, so this is the single vector-
-  # path chokepoint at which the host's encoding can be declared once for all
-  # downstream consumers (`pslr`, `punycoder::host_normalize()`).
-  raw_host <- .mark_host_utf8(raw_host)
 
   # Phase 4: the scheme clean_url presents, per protocol policy. It is
   # presentation only (ADR 0010, RURL-uxkksgtu): the record, the verdicts and
@@ -2617,8 +2349,8 @@ safe_parse_urls <- function(url,
   # Only a web row can carry an inferred scheme; the other parsers read the
   # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
-    opts$protocol_handling, routed$looks_like_protocol,
-    routed$scheme_inferred, raw_scheme
+    opts$protocol_handling, row$looks_like_protocol, row$scheme_inferred,
+    raw_scheme
   )
   # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). Every route ASCII-lowercases
   # `raw_scheme` -- the web parser at its scheme production, the general parser
@@ -2631,15 +2363,14 @@ safe_parse_urls <- function(url,
   # settled on (a fabricated `http://` prefix or a demoted token falls back to
   # `raw_scheme`), so a disagreeing pair never emits a scheme the parse did
   # not find.
-  source_scheme <- .source_scheme_spelling_vec(routed$input, raw_scheme)
+  source_scheme <- .source_scheme_spelling_vec(row$input, raw_scheme)
 
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
   is_ip_host <- .detect_ip_host_vec(raw_host)
   # WHATWG §3.5: an opaque host never goes through the IPv4 parser,
   # even when its spelling is dotted decimal. Bracketed IPv6 is separate.
-  opaque <- !is.na(gen$host_form) & gen$host_form == "opaque"
-  is_ip_host[general_route & opaque] <- FALSE
+  is_ip_host[.is(row$host_form, "opaque")] <- FALSE
   is_ip_pre_model <- is_ip_host
 
   # Phase 5b: url_standard host IPv4/reg-name model (RURL-luwvkwhd). It
@@ -2647,8 +2378,8 @@ safe_parse_urls <- function(url,
   # and marks WHATWG-fatal numeric hosts, which are folded into the null-row
   # set so they present as parse errors.
   model <- .apply_host_standard_model_vec(
-    routed$input_host, raw_host, is_ip_host, opts$url_standard,
-    routed$is_ipv4_attempt
+    row$input_host, raw_host, is_ip_host, opts$url_standard,
+    row$is_ipv4_attempt
   )
   model_host <- model$host
   is_ip_host <- model$is_ip
@@ -2690,46 +2421,16 @@ safe_parse_urls <- function(url,
   )
   host_is_ace <- .host_is_ace_vec(psl_host)
 
-  # The state the owning parser knew (`.pack_parse_state()`), each route
-  # writing its own rows in the order the components above were installed. The
-  # web and `file:` routes know no opaque path: a special scheme's path is a
-  # list (WHATWG), and an authority admits only path-abempty (RFC 3986
-  # section 3.3).
-  query_kind <- rep("absent", n)
-  fragment_kind <- rep("absent", n)
-  query_kind[web_ok] <- vapply(
-    parsed_list[web_ok], `[[`, character(1), "query_kind"
-  )
-  fragment_kind[web_ok] <- vapply(
-    parsed_list[web_ok], `[[`, character(1), "fragment_kind"
-  )
-  path_state <- rep(
-    if (.is_whatwg(opts$url_standard)) "list" else "abempty", n
-  )
+  # The state the owning parser knew (`.pack_parse_state()`). The web parser and
+  # the WHATWG `file:` one leave the host's kind to the host as the model
+  # settled it.
   host_kind <- .host_kind(model_host)
-  authority_delimiter_present <- routed$authority_delimiter_present
-  if (any(whatwg_file)) {
-    query_kind[whatwg_file] <- file_parse$query_kind
-    fragment_kind[whatwg_file] <- file_parse$fragment_kind
-    authority_delimiter_present[whatwg_file] <-
-      file_parse$authority_delimiter_present
-  }
-  if (any(general_route)) {
-    query_kind[general_route] <- gen$query_kind[general_route]
-    fragment_kind[general_route] <- gen$fragment_kind[general_route]
-    path_state[general_route] <- if (.is_whatwg(opts$url_standard)) {
-      gen$path_kind[general_route]
-    } else {
-      gen$rfc_path_form[general_route]
-    }
-    host_kind[general_route] <- gen$host_kind[general_route]
-    authority_delimiter_present[general_route] <-
-      gen$authority_delimiter_present[general_route]
-  }
+  host_kind[general_route] <- row$host_kind[general_route]
   parse_state <- .pack_parse_state(
-    !null_row, general_route, query_kind, fragment_kind, path_state,
-    host_kind, authority_delimiter_present,
-    port = ifelse(general_route, gen$port, NA_character_), raw_port = raw_port
+    !null_row, general_route, row$query_kind, row$fragment_kind,
+    if (.is_whatwg(opts$url_standard)) row$path_kind else row$rfc_path_form,
+    host_kind, row$authority_delimiter_present,
+    port = row$port_token, raw_port = row$port
   )
 
   cols <- list(
@@ -2739,47 +2440,47 @@ safe_parse_urls <- function(url,
     final_host = model_host,
     escaped_host = escaped_host,
     is_ip_host = is_ip_host,
-    raw_path = raw_path,
-    raw_query = raw_query,
-    raw_fragment = raw_fragment,
-    raw_user = raw_user,
-    raw_password = raw_password,
-    general_userinfo_split = general_userinfo_split,
-    authority_userinfo = authority_userinfo,
+    raw_path = row$path,
+    raw_query = row$query,
+    raw_fragment = row$fragment,
+    raw_user = row$user,
+    raw_password = row$password,
+    general_userinfo_split = row$userinfo_split,
+    authority_userinfo = row$has_userinfo,
     parse_state = parse_state,
-    raw_port = raw_port,
+    raw_port = row$port,
     domain_ascii = dt_ascii$domain,
     domain_unicode = dt_unicode$domain,
     tld_ascii = dt_ascii$tld,
     tld_unicode = dt_unicode$tld,
     host_is_ace = host_is_ace,
-    refusal = routed$refusal,
-    looks_like_protocol = routed$looks_like_protocol,
-    is_scheme_relative = routed$is_scheme_relative,
-    looks_like_host_port = routed$looks_like_host_port,
-    scheme_less_userinfo = routed$scheme_less_userinfo,
-    # The route and the string its parser read: not cached Stage-A fields. The
-    # diagnostics parse the general rows again from them.
-    route = routed$route,
-    route_input = routed$input,
+    refusal = row$refusal,
+    looks_like_protocol = row$looks_like_protocol,
+    is_scheme_relative = row$is_scheme_relative,
+    looks_like_host_port = row$looks_like_host_port,
+    scheme_less_userinfo = row$scheme_less_userinfo,
+    # What the owning parser read, failed rows included: NOT a cached Stage-A
+    # field. The diagnostics read the general rows' components and the routes
+    # from it, so they never parse a URL a second time to ask.
+    components = read,
     # Original (pre-parse) host token: NOT a cached Stage-A field (absent from
     # .spu_stage_a_fields) and never surfaced in the 14-column result, so it
     # widens no public output. The url_standard metadata seam
     # (.derive_url_metadata_vec) reads it off the direct ._parse_stage_a_vec()
     # call to compute shape-keyed host diagnostics (RURL-luwvkwhd / T2 seam).
-    input_host = routed$input_host,
+    input_host = row$input_host,
     # WHATWG backslash recognition (RURL-ledntyab): NOT a cached Stage-A field
     # either, read the same way by the metadata seam to emit
     # `invalid-reverse-solidus` only where a rewrite actually happened.
-    backslash_rewritten = routed$backslash_rewritten,
+    backslash_rewritten = row$backslash_rewritten,
     # WHATWG control-char strip (RURL-tyetpjym): same seam, emits
     # `control-char-stripped` only where a tab/LF/CR was actually removed.
-    control_char_stripped = routed$control_char_stripped,
+    control_char_stripped = row$control_char_stripped,
     # WHATWG leading/trailing strip (RURL-yvxpanix, step 1's first half): same
     # seam and likewise NOT a cached Stage-A field, emits
     # `leading-trailing-stripped` only where a leading/trailing
     # C0-control-or-space run was actually removed.
-    leading_trailing_stripped = routed$leading_trailing_stripped,
+    leading_trailing_stripped = row$leading_trailing_stripped,
     # WHATWG host-charset acceptance (RURL-dxwxeamq, ADR 0009 -> ADR 0013):
     # emits `host-charset-shimmed` where a WHATWG parse kept a host code point
     # in `.WEB_HOST_GAP_BYTES`. Derived above from the PARSED host, not from a

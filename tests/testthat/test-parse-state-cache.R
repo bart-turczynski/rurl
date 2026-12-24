@@ -126,18 +126,17 @@ for (std in c("whatwg", "rfc3986")) {
               "foo://u@h:0?", "foo://[::1]:00000", "foo:a:080", "foo://h h/",
               "foo://h:99999/", "foo://h:x/", "foo:%zz", "//", "  foo:a?")
     opts <- .parse_options(url_standard = std)
-    routed <- .route_urls(urls, opts)
-    general <- .is(routed$route, "general")
-    gen <- .general_parse_vec(routed$input, general, std)
-    owned <- general & gen$ok
+    read <- .read_components(urls, opts)
+    owned <- .is(read$route, "general") & read$parsed
     safe_parse_urls(urls, url_standard = std)
     warm <- ps_seen(urls, url_standard = std)
     expect_identical(warm$general_routed, owned)
     facts <- c("query_kind", "fragment_kind", "path_kind", "rfc_path_form",
-               "host_kind", "authority_delimiter_present", "port")
+               "host_kind", "authority_delimiter_present")
     for (fact in facts) {
-      expect_identical(warm[[fact]][owned], gen[[fact]][owned], info = fact)
+      expect_identical(warm[[fact]][owned], read[[fact]][owned], info = fact)
     }
+    expect_identical(warm$port[owned], read$port_token[owned])
   })
 }
 

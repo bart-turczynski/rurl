@@ -46,9 +46,9 @@ test_that("every row has one route or one refusal, and no refused row parses", {
       log$read <- c(log$read, url)
       file(url)
     },
-    .general_parse_vec = function(url, general_rows, ...) {
-      log$read <- c(log$read, url[general_rows])
-      general(url, general_rows, ...)
+    .general_parse_vec = function(url, ...) {
+      log$read <- c(log$read, url)
+      general(url, ...)
     }
   )
   for (i in seq_len(nrow(rt_settings))) {
@@ -221,4 +221,91 @@ test_that("host:port keeps both its readings", {
   expect_true(got$scheme_inferred)
   got <- .route_urls("h.com:80/p", .parse_options(scheme_policy = "require"))
   expect_false(got$looks_like_host_port)
+})
+
+# --- The components (#42) ----------------------------------------------------
+
+test_that("every parser fills the same columns, each for its own rows", {
+  url <- c(
+    "http://U:P@h.com:80/a/../b?#f", "file://h.com/p?q", "foo://u:p:x@h:080/p#",
+    "mailto:a@b.c", "not a url", "http://h.com:99999/"
+  )
+  got <- .read_components(url, .parse_options(
+    url_standard = "whatwg", scheme_policy = "infer"
+  ))
+  expect_identical(
+    got$route, c("web", "whatwg_file", "general", "general", NA, "web")
+  )
+  expect_identical(got$parsed, c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE))
+  expect_identical(got$scheme, c("http", "file", "foo", "mailto", NA, NA))
+  # The userinfo divides at the first ":" (WHATWG URL, authority state).
+  expect_identical(got$user, c("U", NA, "u", NA, NA, NA))
+  expect_identical(got$password, c("P", NA, "p:x", NA, NA, NA))
+  expect_identical(got$has_userinfo, c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE))
+  expect_identical(got$host, c("h.com", "h.com", "h", NA, NA, NA))
+  expect_identical(got$port, c(80L, NA, 80L, NA, NA, NA))
+  expect_identical(got$port_token, c(NA, NA, "080", NA, NA, NA))
+  expect_identical(got$path, c("/a/../b", "/p", "/p", "a@b.c", NA, NA))
+  # An empty part and an absent one differ in the kind alone.
+  expect_identical(got$query, c(NA, "q", NA, NA, NA, NA))
+  expect_identical(got$query_kind[1:4],
+                   c("empty", "present", "absent", "absent"))
+  expect_identical(got$fragment, c("f", NA, NA, NA, NA, NA))
+  expect_identical(got$fragment_kind[1:4],
+                   c("present", "absent", "empty", "absent"))
+  expect_identical(got$path_kind[1:4], c("list", "list", "list", "opaque"))
+  expect_true(all(is.na(got$rfc_path_form)))
+})
+
+test_that("rfc3986 rows carry the RFC path form, and file userinfo is whole", {
+  url <- c("http://h.com", "http:a/b", "file://u:p@h/x", "a/../b", "//h.com/p")
+  got <- .read_components(url, .parse_options(
+    url_standard = "rfc3986", scheme_policy = "require"
+  ))
+  expect_identical(got$route, c("web", rep("general", 3L), "web"))
+  expect_identical(
+    got$rfc_path_form, c("abempty", "rootless", "abempty", "rootless",
+                         "abempty")
+  )
+  expect_true(all(is.na(got$path_kind)))
+  # RFC 8089 appendix E.1 draws no line between a user and a password.
+  expect_identical(got$user[3L], "u:p")
+  expect_identical(got$password[3L], NA_character_)
+  expect_false(got$userinfo_split[3L])
+  expect_identical(got$scheme[4L], NA_character_)
+  expect_identical(got$path, c("", "a/b", "/x", "a/../b", "/p"))
+})
+
+test_that("a failed row keeps what its parser read, and Stage A drops it", {
+  # A raw space is in no RFC 3986 production, so the row fails; its recipients
+  # are still reported (RUL-031).
+  opts <- .parse_options(url_standard = "rfc3986")
+  url <- c("mailto:a b@c.org", "http://h.com/p", "mailto:a@c.org")
+  got <- .read_components(url, opts)
+  expect_identical(got$parsed, c(FALSE, TRUE, TRUE))
+  expect_identical(got$path, c("a b@c.org", "/p", "a@c.org"))
+  kept <- .parsed_components(got)
+  expect_identical(kept$path, c(NA, "/p", "a@c.org"))
+  expect_identical(kept$scheme, c(NA, "http", "mailto"))
+  # The route and the refusal are not components: they stand.
+  expect_identical(kept$route, got$route)
+  expect_true(is.na(._parse_stage_a_vec(url, opts)$raw_path[1L]))
+})
+
+test_that("only R/route.R calls a parser", {
+  skip_if_not(dir.exists(test_path("..", "..", "R")), "source tree only")
+  parsers <- c(
+    ".parse_web_url_one(", ".parse_whatwg_file_urls_vec(",
+    ".general_parse_vec("
+  )
+  files <- list.files(test_path("..", "..", "R"), full.names = TRUE)
+  callers <- character()
+  for (file in files) {
+    code <- sub("#.*", "", readLines(file, encoding = "UTF-8"))
+    used <- vapply(parsers, function(p) any(grepl(p, code, fixed = TRUE)), NA)
+    if (any(used)) {
+      callers <- c(callers, basename(file))
+    }
+  }
+  expect_identical(callers, "route.R")
 })
