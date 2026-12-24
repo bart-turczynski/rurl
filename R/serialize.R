@@ -265,7 +265,10 @@
 # TRUE where a parsed row is a bare host (`h.com/p`, `u@h.com:80`) that the
 # posture read behind an inferred `http://`: the rows
 # `.prepare_urls_for_parse_vec()` flags `add_http`, off the columns the cache
-# holds. Only the key and the joins infer a scheme here.
+# holds. Only the key and the joins infer a scheme here. Under `rfc3986` a
+# scheme-shaped `h.com:80/p` is in the mask too, although the general route
+# reads it as the scheme `h.com` and a path. It has no parsed host, so the
+# record takes nothing the lexer finds in it.
 .fsss_bare_host <- function(a, ok, opts) {
   identical(opts$scheme_policy, "infer") & ok & !a$is_scheme_relative &
     (!a$looks_like_protocol | a$looks_like_host_port)
