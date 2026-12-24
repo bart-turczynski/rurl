@@ -122,6 +122,7 @@
 - The `rfc3986` URL key and the `url_*_join()` family read a `//host` reference's host as written: `//a%7eb.com/p` and `//a~b.com/p` no longer match (RFC 3986 §4.2) (#43).
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
 - `get_url_diagnostics()` and the other host helpers no longer slow down sharply on vectors with many unusual numeric hosts such as `0x7f.1` (#50).
+- `resolve_url()` is faster on many links, most of all when they share one base URL: each distinct base is prepared once per call (#51).
 
 ### Deprecated
 

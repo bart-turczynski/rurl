@@ -122,7 +122,7 @@ test_that("whatwg: a mark-led file: reference keeps it whatever the base", {
   )
   # The resolver hands the path to the whatwg re-parse as written
   # (RURL-rdkewxlx); the re-parse's path state removes the dot segment.
-  expect_identical(.resolve_one_raw("file:\ufeff/./b", "http://h/y", "whatwg"),
+  expect_identical(.resolve_raw_vec("file:\ufeff/./b", "http://h/y", "whatwg"),
                    "file:\ufeff/./b")
   # Every scheme other than the base's is read the same way. An opaque
   # path keeps the mark; a special scheme whose authority is the mark fails,

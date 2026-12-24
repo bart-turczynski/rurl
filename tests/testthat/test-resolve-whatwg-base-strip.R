@@ -174,5 +174,5 @@ test_that("rfc3986 still merges against an opaque-path base", {
                 output = "serialized"),
     "mailto:g"
   )
-  expect_identical(rurl:::.resolve_one_raw("g", "sc:x", "rfc3986"), "sc:g")
+  expect_identical(rurl:::.resolve_raw_vec("g", "sc:x", "rfc3986"), "sc:g")
 })

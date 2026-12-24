@@ -32,7 +32,7 @@
 #
 # SUBSTRATE. `serialize_url(<resolved>, standard = "whatwg")` -- surface (b),
 # the FSSS. The resolution step is reached through the INTERNAL
-# `.resolve_one_raw()` rather than the public `resolve_url()` because
+# `.resolve_raw_vec()` rather than the public `resolve_url()` because
 # `resolve_url()` returns `clean_url`, output surface (c): a policy-driven
 # SEO/canonicalization product that drops the fragment and userinfo and is
 # barred from carrying a conformance claim (P2.7 D-A,
@@ -217,13 +217,13 @@ test_that("WPT base-relative rows resolve to the standard's own `href`", {
   id <- wpt_rel_id(base, input)
   expect_length(unique(id), 274L)
 
-  # `.resolve_one_raw()` (R/resolve.R) is the raw RFC 3986 section 5 resolution
+  # `.resolve_raw_vec()` (R/resolve.R) is the raw RFC 3986 section 5 resolution
   # step, before `resolve_url()` canonicalizes it down to surface (c). See the
   # SUBSTRATE note at the top of this file for why the public entry point
   # cannot carry this claim.
   resolved <- vapply(
     seq_along(id),
-    function(i) rurl:::.resolve_one_raw(input[[i]], base[[i]], "whatwg"),
+    function(i) rurl:::.resolve_raw_vec(input[[i]], base[[i]], "whatwg"),
     character(1)
   )
   got <- serialize_url(resolved, standard = "whatwg")

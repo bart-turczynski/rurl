@@ -267,11 +267,11 @@ test_that("rfc3986 keeps the same-scheme reference ABSOLUTE", {
   )
   # ... and the raw merge itself, one layer below the serializer.
   expect_identical(
-    rurl:::.resolve_one_raw("http:foo.com", wbase, "rfc3986"),
+    rurl:::.resolve_raw_vec("http:foo.com", wbase, "rfc3986"),
     "http:foo.com"
   )
   expect_identical(
-    rurl:::.resolve_one_raw("http:foo.com", wbase, "whatwg"),
+    rurl:::.resolve_raw_vec("http:foo.com", wbase, "whatwg"),
     "http://example.org/foo/foo.com"
   )
 })
@@ -282,7 +282,7 @@ test_that("the default and NULL read the base's own special scheme as whatwg", {
   wbase <- "http://example.org/foo/bar"
   # The internal's default argument is the whatwg path too.
   expect_identical(
-    rurl:::.resolve_one_raw("http:foo.com", wbase),
+    rurl:::.resolve_raw_vec("http:foo.com", wbase),
     "http://example.org/foo/foo.com"
   )
   expect_identical(
@@ -370,11 +370,11 @@ test_that("a NON-special base gets neither rule", {
   # Every rule here is a state WHATWG reaches only from a special scheme, so a
   # non-special base keeps RFC 3986's reading even under the whatwg selector.
   expect_identical(
-    rurl:::.resolve_one_raw("\\x", "non-spec://h/p", "whatwg"),
+    rurl:::.resolve_raw_vec("\\x", "non-spec://h/p", "whatwg"),
     "non-spec://h/\\x"
   )
   expect_identical(
-    rurl:::.resolve_one_raw("///a/b", "non-spec://h/p", "whatwg"),
+    rurl:::.resolve_raw_vec("///a/b", "non-spec://h/p", "whatwg"),
     "non-spec:///a/b"
   )
 })
@@ -428,7 +428,7 @@ test_that("rfc3986 is unaffected by BOTH new rules", {
   )
   for (case in frozen) {
     expect_identical(
-      rurl:::.resolve_one_raw(case[[1L]], wbase, "rfc3986"), case[[2L]]
+      rurl:::.resolve_raw_vec(case[[1L]], wbase, "rfc3986"), case[[2L]]
     )
   }
   # The default (and NULL) is "whatwg" (ADR 0020), so both rules fire there.
@@ -460,11 +460,11 @@ test_that("a colon in a relative path's first segment is not a scheme", {
   # upstream's own `href`s.
   for (std in c("rfc3986", "whatwg")) {
     expect_identical(
-      rurl:::.resolve_one_raw("[61:24:74]:98", wbase, std),
+      rurl:::.resolve_raw_vec("[61:24:74]:98", wbase, std),
       "http://example.org/foo/[61:24:74]:98"
     )
     expect_identical(
-      rurl:::.resolve_one_raw("10.0.0.7:8080/foo.html", fbase, std),
+      rurl:::.resolve_raw_vec("10.0.0.7:8080/foo.html", fbase, std),
       "file:///some/dir/10.0.0.7:8080/foo.html"
     )
   }
@@ -472,9 +472,9 @@ test_that("a colon in a relative path's first segment is not a scheme", {
   # reference absolute -- the production was tightened, not removed.
   for (std in c("rfc3986", "whatwg")) {
     expect_identical(
-      rurl:::.resolve_one_raw("a+b-c.d:x", wbase, std), "a+b-c.d:x"
+      rurl:::.resolve_raw_vec("a+b-c.d:x", wbase, std), "a+b-c.d:x"
     )
-    expect_identical(rurl:::.resolve_one_raw("A1:x", wbase, std), "A1:x")
+    expect_identical(rurl:::.resolve_raw_vec("A1:x", wbase, std), "A1:x")
   }
 })
 
@@ -491,7 +491,7 @@ test_that("the tightened production is exactly the RFC 3986 §3.1 grammar", {
   for (ref in not_schemes) {
     for (std in c("rfc3986", "whatwg")) {
       expect_identical(
-        rurl:::.resolve_one_raw(ref, wbase, std),
+        rurl:::.resolve_raw_vec(ref, wbase, std),
         paste0("http://example.org/foo/", ref)
       )
     }
@@ -506,7 +506,7 @@ test_that("a re-routed reference keeps its colon-bearing first segment", {
   # strip would eat `10.0.0.7:` off a path it is supposed to leave alone and
   # yield "file:///some/dir/8080/foo.html". The path must survive whole.
   expect_identical(
-    rurl:::.resolve_one_raw(
+    rurl:::.resolve_raw_vec(
       "10.0.0.7:8080/foo.html", "file:///some/dir/bar.html", "whatwg"
     ),
     "file:///some/dir/10.0.0.7:8080/foo.html"
@@ -524,10 +524,10 @@ test_that("the BASE is read with the same production as the reference", {
   # reference, so the answer is NA -- the same production, applied at the same
   # seam, for both operands.
   loose_base <- "10.0.0.7:8080/dir/x"
-  expect_true(is.na(rurl:::.resolve_one_raw("g", loose_base, "rfc3986")))
-  expect_true(is.na(rurl:::.resolve_one_raw("g", loose_base, "whatwg")))
+  expect_true(is.na(rurl:::.resolve_raw_vec("g", loose_base, "rfc3986")))
+  expect_true(is.na(rurl:::.resolve_raw_vec("g", loose_base, "whatwg")))
   # ... and so does the default, which is "whatwg" (ADR 0020).
-  expect_true(is.na(rurl:::.resolve_one_raw("g", loose_base)))
+  expect_true(is.na(rurl:::.resolve_raw_vec("g", loose_base)))
 })
 
 test_that("the default reads the real production, as both standards do", {
@@ -537,7 +537,7 @@ test_that("the default reads the real production, as both standards do", {
   fbase <- "file:///some/dir/bar.html"
   for (ref in c("[61:24:74]:98", "1foo:bar", "_foo:bar", "9:00/am", "-x:y",
                 "fo o:bar")) {
-    expect_identical(rurl:::.resolve_one_raw(ref, wbase),
+    expect_identical(rurl:::.resolve_raw_vec(ref, wbase),
                      paste0("http://example.org/foo/", ref))
   }
   expect_identical(
@@ -846,19 +846,19 @@ test_that("a resolved path whose first segment is empty keeps its `/.` guard", {
   for (std in c("whatwg", "rfc3986")) {
     for (ref in refs) {
       expect_identical(
-        rurl:::.resolve_one_raw(ref, "non-spec:/p", std), "non-spec:/.//path",
+        rurl:::.resolve_raw_vec(ref, "non-spec:/p", std), "non-spec:/.//path",
         label = paste(std, ref)
       )
     }
     expect_identical(
-      rurl:::.resolve_one_raw("path", "non-spec:/..//p", std),
+      rurl:::.resolve_raw_vec("path", "non-spec:/..//p", std),
       "non-spec:/.//path"
     )
     # An absolute reference recomposes through the same seam under rfc3986.
     # Under whatwg its path reaches the re-parse as written (RURL-rdkewxlx),
     # and the serializer emits the same guard.
     expect_identical(
-      rurl:::.resolve_one_raw("non-spec:/..//x", "http://a/b", std),
+      rurl:::.resolve_raw_vec("non-spec:/..//x", "http://a/b", std),
       if (std == "rfc3986") "non-spec:/.//x" else "non-spec:/..//x"
     )
     expect_identical(
@@ -875,11 +875,11 @@ test_that("a resolved path whose first segment is empty keeps its `/.` guard", {
   }
   # Only a path that BEGINS with `//` and has no authority is guarded.
   expect_identical(
-    rurl:::.resolve_one_raw("//h//x", "non-spec:/p", "whatwg"),
+    rurl:::.resolve_raw_vec("//h//x", "non-spec:/p", "whatwg"),
     "non-spec://h//x"
   )
   expect_identical(
-    rurl:::.resolve_one_raw("/a//x", "non-spec:/p", "whatwg"), "non-spec:/a//x"
+    rurl:::.resolve_raw_vec("/a//x", "non-spec:/p", "whatwg"), "non-spec:/a//x"
   )
 })
 
@@ -888,7 +888,7 @@ test_that("the default recomposes the guarded string", {
   # (ADR 0020); the default and NULL are "whatwg".
   for (ref in c("/.//path", "/..//path", "..//path", "a/..//path")) {
     expect_identical(
-      rurl:::.resolve_one_raw(ref, "non-spec:/p"), "non-spec:/.//path"
+      rurl:::.resolve_raw_vec(ref, "non-spec:/p"), "non-spec:/.//path"
     )
     expect_identical(
       resolve_url(ref, "non-spec:/p", url_standard = NULL,
@@ -904,7 +904,7 @@ test_that("WHATWG file state rules apply to a drive letter in the reference", {
   # Each row is a WPT base-relative row (tests/testthat/fixtures/
   # wpt-url-base-relative.json), scored exactly as that instrument scores it.
   whatwg <- function(ref, base) {
-    serialize_url(rurl:::.resolve_one_raw(ref, base, "whatwg"),
+    serialize_url(rurl:::.resolve_raw_vec(ref, base, "whatwg"),
                   standard = "whatwg")
   }
   # "file state": a remainder that STARTS with a drive letter empties the base
@@ -963,7 +963,7 @@ test_that("the file: drive-letter rules are unreachable from rfc3986", {
   )
   for (case in frozen) {
     expect_identical(
-      rurl:::.resolve_one_raw(case[[1L]], case[[2L]], "rfc3986"), case[[3L]],
+      rurl:::.resolve_raw_vec(case[[1L]], case[[2L]], "rfc3986"), case[[3L]],
       label = paste(case[[1L]], case[[2L]], "rfc3986")
     )
   }
@@ -1070,4 +1070,51 @@ test_that("rfc3986 rejects a segment-leading U+FEFF", {
     resolve_url("/%EF%BB%BFa/./b", "file:///x", url_standard = "rfc3986"),
     "file:///%EF%BB%BFa/b"
   )
+})
+
+test_that("each distinct base is split once, whatever the links (#51)", {
+  bases <- c("http://h.example/a/b", "file:///C:/x", "mailto:x", NA)
+  split_ref <- .split_uri_ref
+  seen <- character(0)
+  local_mocked_bindings(.split_uri_ref = function(ref) {
+    seen <<- c(seen, ref)
+    split_ref(ref)
+  })
+  refs <- rep(c("../g", "?y", "#s", "x:y"), each = 4L)
+  for (std in c("whatwg", "rfc3986")) {
+    seen <- character(0)
+    .resolve_raw_vec(refs, rep(bases, 4L), std)
+    expect_identical(
+      vapply(bases[1:3], function(b) sum(seen %in% b), 0L, USE.NAMES = FALSE),
+      rep(1L, 3L)
+    )
+  }
+  # Under "rfc3986" an absolute reference never reads the base.
+  seen <- character(0)
+  .resolve_raw_vec(c("x:y", "http://k/"), rep(bases[[1L]], 2L), "rfc3986")
+  expect_false(bases[[1L]] %in% seen)
+})
+
+test_that("a vector of links resolves as each link does alone (#51)", {
+  refs <- c(
+    "../g", " g\t", "", NA, "//k/p", "http:g", "C|/x", "\\x", "#s", "?y",
+    "x:a/../b", "\u00e9", "%zz"
+  )
+  bases <- c(
+    "http://h.example/a/b?q#f", "file:///C:/a/b", "mailto:x", "non-spec:/p",
+    "http:\\\\a\\b", "no-scheme/x", NA, "http://[bad/"
+  )
+  grid <- expand.grid(ref = refs, base = bases, stringsAsFactors = FALSE)
+  for (std in c("whatwg", "rfc3986")) {
+    for (out in c("clean", "serialized")) {
+      alone <- vapply(seq_len(nrow(grid)), function(i) {
+        resolve_url(grid$ref[[i]], grid$base[[i]],
+                    url_standard = std, output = out)
+      }, character(1))
+      together <- resolve_url(grid$ref, grid$base,
+                              url_standard = std, output = out)
+      expect_identical(together, alone, label = paste(std, out))
+      expect_true(any(!is.na(alone)))
+    }
+  }
 })
