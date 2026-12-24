@@ -1968,8 +1968,9 @@ safe_parse_urls <- function(url,
 # Shared cached vector parse path for safe_parse_url() (n = 1) and
 # safe_parse_urls(). `parse_input` is a character vector (NA marks elements the
 # caller could not coerce to a parseable string). Returns the list of 14 columns
-# named by .spu_result_fields (canonical order) plus a `null_row` logical
-# attribute -- the rows the scalar pipeline would have returned NULL for.
+# named by .spu_result_fields (canonical order) plus two logical attributes:
+# `null_row`, the rows the scalar pipeline would have returned NULL for, and the
+# row fact `semantic_transform_eligible`.
 #
 # `with_clean_url = FALSE` leaves the `clean_url` column out, for the callers
 # that return something else (ADR 0003, amendment for #39). Their results have
@@ -2009,6 +2010,7 @@ safe_parse_urls <- function(url,
   # for a row the web admission gate demoted), and that pair is exactly what
   # `get_parse_verdicts()` exists to tell apart.
   verdicts_uniq <- attr(cols_uniq, "verdicts")
+  eligible_uniq <- attr(cols_uniq, "semantic_transform_eligible")
 
   # Null rows collapse to the all-default "error" row (original_url is left as
   # the unique input and restored per row by the caller). This matches the tail
@@ -2027,6 +2029,7 @@ safe_parse_urls <- function(url,
   cols <- lapply(cols_uniq, function(col) col[pos])
   attr(cols, "null_row") <- null_uniq[pos]
   attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
+  attr(cols, "semantic_transform_eligible") <- eligible_uniq[pos]
   cols
 }
 
@@ -2935,6 +2938,9 @@ safe_parse_urls <- function(url,
   # Output-side encoding contract: declare the returned character columns UTF-8.
   out <- .mark_result_utf8(result[!vapply(result, is.null, NA)])
   attr(out, "verdicts") <- verdicts
+  # The row fact that says which queries the clean URL filters, for the preview
+  # of that filter (query_param_summary()).
+  attr(out, "semantic_transform_eligible") <- facts$semantic_transform_eligible
   out
 }
 

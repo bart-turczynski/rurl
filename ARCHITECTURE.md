@@ -140,7 +140,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.rfc_unreserved_normalize()` / `.whatwg_preserve_normalize()`), the
   per-standard `path_encoding = "encode"` serializers
   (`.rfc3986_path_percent_encode()` / `.whatwg_path_percent_encode()`) and
-  query-string parsing (`._parse_query_string()`).
+  query-string parsing (`._parse_query_string()`). `._query_occurrences()` is
+  the one place the filter args are applied to a query's parameters: the
+  cleaner, `get_query()` where a filter arg is active, and the preview in
+  `query_param_summary()` all read its decisions. Which URLs the filter applies
+  to is a row fact, not decided here.
 - **R/percent-coding.R** — the in-tree percent-coding primitives `.pct_escape()`
   / `.pct_unescape()`, byte-exact replacements for `curl::curl_escape()` /
   `curl::curl_unescape()` on every reachable input (two deviations, both

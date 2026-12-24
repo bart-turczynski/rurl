@@ -241,7 +241,7 @@
   out
 }
 
-# Stage B and query_param_summary() both read the parsed, lowercase scheme.
+# Reads the parsed, lowercase scheme.
 .query_transform_eligible <- function(scheme) {
   scheme %in% c("http", "https")
 }

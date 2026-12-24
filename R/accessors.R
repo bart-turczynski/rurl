@@ -2028,35 +2028,25 @@ query_param_summary <- function(urls,
   }
 
   # Read the faithful raw query for every URL in one engine pass, then decompose
-  # each into decoded ordered pairs. would_drop is a FILTER-mode preview: the
-  # same ._select_params() the cleaner uses, so denylist u params_drop minus
-  # params_keep, plus empty-dropping, all honoring params_case_sensitive.
+  # each into its ordered occurrences. would_drop is a FILTER-mode preview, so
+  # it reads the decision the cleaner makes on each one, and the row fact that
+  # says which URLs the cleaner filters at all.
   cols <- ._parse_urls_cached(urls, .parse_options(), with_clean_url = FALSE)
   raw <- cols$query
-  # The only parsed queries with a missing scheme are kept // references,
-  # which Stage B processes using the HTTP stand-in.
-  eligible <- is.na(cols$scheme) | .query_transform_eligible(cols$scheme)
+  eligible <- attr(cols, "semantic_transform_eligible")
 
   per_url <- lapply(seq_along(raw), function(i) {
-    query <- raw[i]
-    if (is.na(query)) {
-      return(NULL)
-    }
-    pairs <- ._parse_query_pairs(query)
-    if (length(pairs$key) == 0L) {
-      return(NULL)
-    }
-    key_opaque <- .token_is_opaque(pairs$key)
-    val_opaque <- .token_is_opaque(pairs$value)
-    dec_key <- .decode_query_tokens(pairs$key, key_opaque, FALSE, decode_plus)
-    dec_val <- .decode_query_tokens(pairs$value, val_opaque, TRUE, decode_plus)
-    surv <- ._select_params(
-      dec_key, dec_val, "filter", params_keep, params_drop,
-      params_case_sensitive, empty_param_handling, "builtin"
+    found <- ._query_occurrences(
+      raw[i], "filter", params_keep, params_drop, params_case_sensitive,
+      empty_param_handling, decode_plus
     )
+    if (is.null(found)) {
+      return(NULL)
+    }
     list(
-      url_idx = rep.int(i, length(dec_key)),
-      param = dec_key, value = dec_val, would_drop = eligible[i] & !surv
+      url_idx = rep.int(i, length(found$dec_key)),
+      param = found$dec_key, value = found$dec_value,
+      would_drop = eligible[i] & !found$survives
     )
   })
   per_url <- per_url[!vapply(per_url, is.null, logical(1))]

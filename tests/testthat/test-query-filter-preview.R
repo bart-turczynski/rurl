@@ -29,7 +29,6 @@ qfp_queries <- c(
 )
 
 qfp_kept <- function(url, dials) {
-  dials$sort_params <- NULL
   out <- do.call(
     query_param_summary, c(list(url, level = "value"), dials)
   )
