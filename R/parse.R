@@ -2833,55 +2833,26 @@ safe_parse_urls <- function(url,
   domain <- ifelse(use_ascii, a$domain_ascii, a$domain_unicode)
   tld <- ifelse(use_ascii, a$tld_ascii, a$tld_unicode)
 
-  # ADR 0012 D2 / Layer 3c (RURL-jqlnnaiw): per-row Stage-B eligibility masks.
-  # Under "web" all masks are TRUE. Only "general" needs the classifier.
+  # What the parser knew about each row (R/parse-state.R): the route it took
+  # and which options may touch it (ADR 0012 D2). `gp` marks the rows the
+  # general route renders. Under web acceptance there are none, and every mask
+  # is TRUE.
+  facts <- .row_facts_vec(a, web_ok, opts)
+  state <- facts$state
+  gp <- facts$route != "web"
+  unresolved <- facts$route == "reference"
   general_acceptance <- identical(opts$scheme_acceptance, "general")
-  if (general_acceptance) {
-    # Eligibility is a fact about the PARSED scheme (RURL-uxkksgtu): the
-    # scheme `protocol_handling` presents only reaches clean_url.
-    scheme_lc <- .ascii_tolower(a$raw_scheme)
-    is_special_row <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
-    # ADR 0012 Layer 4b-2 (RURL-qbnelzku): the state the owning parser knew,
-    # as Stage A recorded it (#32). `gp` = the rows Stage A routed to the
-    # posture parser AND that parsed ok (web_ok is the complement of Stage A's
-    # null rows). Nothing is parsed again here.
-    state <- .unpack_parse_state(a$parse_state, a$raw_port)
-    gp <- state$general_routed & web_ok
-    # path_kind / host_kind for eligibility: the L3a classifier proxy for the
-    # web (special) rows, the TRUE parser kinds for the general-routed rows.
-    pk <- .whatwg_path_kind(is_special_row, a$raw_path)
-    hk <- .host_kind(a$final_host)
-    if (any(gp)) {
-      pk[gp] <- state$path_kind[gp]
-      pk[gp & is.na(pk)] <- "list" # rfc posture: NA path_kind -> non-opaque
-      hk[gp] <- state$host_kind[gp]
-    }
-    elig <- .stage_b_eligibility(
-      "general", a$raw_scheme, opts$url_standard,
-      path_kind = pk, host_kind = hk, is_ip_host = is_ip_host
-    )
-    # Special schemes like ws use the web parser but are outside the
-    # HTTP(S) index and trailing-slash policy (ADR 0012 D2).
-    index_slash_eligible <- elig$semantic_transform_eligible
-  } else {
-    index_slash_eligible <- rep(TRUE, length(a$raw_path))
-  }
 
   # RFC 3986 section 5.2 resolves references before removing dots. Keep
   # unresolved paths out of every dot pass, including the record pass.
   normal_path <- a$raw_path
-  if (general_acceptance) {
-    unresolved <- gp & is.na(a$raw_scheme)
-    if (any(unresolved)) {
-      normal_path[unresolved] <- NA_character_
-    }
-  }
+  normal_path[unresolved] <- NA_character_
   # Phase 3: path normalization.
   path_final <- .normalize_path_vec(
     normal_path, opts$path_encoding, opts$path_normalization,
     opts$index_page_handling, opts$trailing_slash_handling,
     path_identity = opts$path_identity,
-    index_slash_eligible = index_slash_eligible
+    index_slash_eligible = facts$semantic_transform_eligible
   )
   # D2 "Hierarchical path transforms": revert ineligible (opaque-path) rows to
   # the pre-normalization baseline (a$raw_path). Presentation via path_encoding
@@ -2912,7 +2883,7 @@ safe_parse_urls <- function(url,
         path_identity = opts$path_identity
       )
     }
-    revert <- !elig$path_eligible
+    revert <- !facts$path_eligible
     path_final[revert] <- a$raw_path[revert]
     if (any(unresolved)) {
       ref_path <- a$raw_path[unresolved]
@@ -2941,7 +2912,7 @@ safe_parse_urls <- function(url,
     )
     if (general_acceptance) {
       path_record[gp] <- path_final[gp]
-      revert <- !elig$path_eligible
+      revert <- !facts$path_eligible
       path_record[revert] <- a$raw_path[revert]
     }
   }
@@ -2954,8 +2925,8 @@ safe_parse_urls <- function(url,
     eligible <- web_ok
     if (general_acceptance) {
       # ADR 0012 D2 separates host rendering from HTTP(S) cleaning.
-      eligible <- eligible & !gp & elig$host_transform_eligible &
-        elig$semantic_transform_eligible
+      eligible <- eligible & !gp & facts$host_transform_eligible &
+        facts$semantic_transform_eligible
     }
     final_host[eligible] <- .clean_host_vec(
       a$final_host[eligible], domain[eligible], is_ip_host[eligible],
@@ -2971,7 +2942,7 @@ safe_parse_urls <- function(url,
   # D2 "Host presentation (host_encoding)": revert ineligible hosts to the
   # pre-encoding host (post-subdomain `final_host`).
   if (general_acceptance) {
-    revert <- !elig$host_transform_eligible
+    revert <- !facts$host_transform_eligible
     host_for_clean[revert] <- final_host[revert]
   }
 
@@ -2990,9 +2961,9 @@ safe_parse_urls <- function(url,
   # on path_eligible (an opaque path is not folded). Revert the ineligible rows
   # to their pre-case baselines.
   if (general_acceptance) {
-    cased$host[!elig$host_transform_eligible] <-
-      host_for_clean[!elig$host_transform_eligible]
-    cased$path[!elig$path_eligible] <- path_final[!elig$path_eligible]
+    cased$host[!facts$host_transform_eligible] <-
+      host_for_clean[!facts$host_transform_eligible]
+    cased$path[!facts$path_eligible] <- path_final[!facts$path_eligible]
     # No case fold on a general-routed path either (RURL-kbjzwrkt; see Phase 3).
     cased$path[gp] <- path_final[gp]
   }
@@ -3014,14 +2985,14 @@ safe_parse_urls <- function(url,
       collapse <- !is.na(a$raw_path) &
         .bytes_detect(a$raw_path, "//", fixed = TRUE)
       if (general_acceptance) {
-        collapse <- collapse & elig$path_eligible & !gp
+        collapse <- collapse & facts$path_eligible & !gp
       }
       if (any(collapse)) {
         clean_path[collapse] <- .normalize_path_vec(
           a$raw_path[collapse], opts$path_encoding, opts$path_normalization,
           opts$index_page_handling, opts$trailing_slash_handling,
           path_identity = opts$path_identity, collapse_after_dots = TRUE,
-          index_slash_eligible = index_slash_eligible[collapse]
+          index_slash_eligible = facts$semantic_transform_eligible[collapse]
         )
       }
     }
@@ -3039,9 +3010,9 @@ safe_parse_urls <- function(url,
         opts$clean_only$case_handling
       )
       if (general_acceptance) {
-        keep_host <- !elig$host_transform_eligible
+        keep_host <- !facts$host_transform_eligible
         clean_cased$host[keep_host] <- host_for_clean[keep_host]
-        keep_path <- !elig$path_eligible | gp
+        keep_path <- !facts$path_eligible | gp
         clean_cased$path[keep_path] <- path_final[keep_path]
       }
     }
@@ -3074,7 +3045,7 @@ safe_parse_urls <- function(url,
       NA_character_, path_record, NA_character_, opts$case_handling
     )$path
     if (general_acceptance) {
-      keep_path <- !elig$path_eligible | gp
+      keep_path <- !facts$path_eligible | gp
       cased$path[keep_path] <- path_record[keep_path]
     }
   }
@@ -3092,7 +3063,7 @@ safe_parse_urls <- function(url,
   # rather than applying the filter/sort/drop policy. This is the
   # `transform-skipped-ineligible-scheme` case L5 will surface.
   if (general_acceptance) {
-    skip <- !elig$semantic_transform_eligible
+    skip <- !facts$semantic_transform_eligible
     if (any(skip)) {
       rq <- a$raw_query[skip]
       rq[is.na(rq)] <- ""
@@ -3117,7 +3088,7 @@ safe_parse_urls <- function(url,
     # "decode" explicitly requests display. Opaque paths already took the
     # distinct C0-control set in the general parser.
     if (opts$path_encoding == "keep") {
-      list_path <- if (general_acceptance) pk == "list" else TRUE
+      list_path <- facts$path_kind == "list"
       cased$path[list_path] <- .whatwg_path_percent_encode(
         cased$path[list_path]
       )
@@ -3167,14 +3138,8 @@ safe_parse_urls <- function(url,
 
   # Under web acceptance the builder below also renders the `rfc3986` `file:`
   # rows that have no authority (`file:/p`); the general serializer renders
-  # them otherwise. The host is NA only without `//`: `file:///p` has the
-  # empty one (RFC 3986 section 3.2.2). RFC 8089 section 2 admits the shape
-  # with an absolute path only (#37).
-  rfc_file_bare <- !general_acceptance & web_ok &
-    identical(opts$url_standard, "rfc3986") & !is.na(a$raw_scheme) &
-    .ascii_tolower(a$raw_scheme) == "file" & is.na(a$final_host)
-  has_local_path <- rfc_file_bare & !is.na(a$raw_path) &
-    startsWith(a$raw_path, "/")
+  # them otherwise.
+  has_local_path <- facts$rfc_file_local
   # RFC 3986 section 3.3: without an authority the path cannot start with
   # "//". Dot removal can leave one (`file:/..//p`), so the source path stays,
   # as in the general serializer's branch below.
@@ -3191,7 +3156,7 @@ safe_parse_urls <- function(url,
     # RUL-016: `strip_default` keys the default-port table off the parsed
     # scheme, not the cased/upgraded one the string is rendered with.
     port_scheme = a$raw_scheme,
-    strip_root = index_slash_eligible,
+    strip_root = facts$semantic_transform_eligible,
     no_authority = has_local_path
   )
   # Stage A maps empty and absent queries to NA. A skipped query transform on
@@ -3292,7 +3257,7 @@ safe_parse_urls <- function(url,
       # non-drop modes, but filtering out the last parameter removes it.
       rfc_query <- gp_query
       rfc_kind <- gp_query_kind
-      apply_query <- elig$semantic_transform_eligible[gp]
+      apply_query <- facts$semantic_transform_eligible[gp]
       rfc_query[apply_query] <- clean_query[gp][apply_query]
       removed <- !nzchar(rfc_query) &
         (rfc_kind == "present" | opts$query_handling == "drop")
@@ -3355,7 +3320,7 @@ safe_parse_urls <- function(url,
     # status. It is an L2 policy note, so it is an input to the
     # layers and reaches the status only through pi (RURL-pnprjiis).
     scheme_less_userinfo = a$scheme_less_userinfo,
-    file_without_path = rfc_file_bare & !has_local_path
+    file_without_path = facts$rfc_file_bare & !has_local_path
   )
   parse_status <- .project_parse_status_vec(verdicts)
 

@@ -18,6 +18,7 @@
 ^CLAUDE\.md$
 ^AGENTS\.md$
 ^ARCHITECTURE\.md$
+^GLOSSARY\.md$
 ^design$
 ^\.claude$
 ^\.fp$

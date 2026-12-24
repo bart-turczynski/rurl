@@ -349,7 +349,10 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
   host encoding, www/subdomain policy, path normalization/encoding, query
   filtering, port rendering, and the final `clean_url` assembly. It never
-  parses: the kinds it dispatches on come from `parse_state`. Stage B is
+  parses: the kinds it dispatches on come from `parse_state`. It starts with
+  the row facts (`.row_facts_vec()`, `R/parse-state.R`): each row's route, path
+  kind, host kind and eligibility, derived once from Stage A's columns, so no
+  later step works out again which options may touch a row. Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.
