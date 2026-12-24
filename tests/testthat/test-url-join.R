@@ -356,6 +356,31 @@ test_that("fragment and userinfo are invisible to matching (Q5)", {
   expect_identical(res$vy, c("hit", "hit"))
 })
 
+test_that("the joins read a `//` host as they read one behind a scheme (#43)", {
+  host <- c("a%7eb.com/p", "a~b.com/p", "A%2Db.com/p", "A-b.com/p")
+  side <- function(lead) {
+    data.frame(URL = paste0(lead, host), row = 1:4, stringsAsFactors = FALSE)
+  }
+  rfc <- url_key_policy("rfc3986")
+  # On identity keys the four spellings are four hosts, behind either lead.
+  for (lead in c("//", "http://")) {
+    out <- url_inner_join(side(lead), side(lead), by = "URL", policy = rfc)
+    expect_identical(out$row.x, 1:4)
+    expect_identical(out$row.y, 1:4)
+  }
+  # canonical_join() matches on clean_url, which decodes unreserved triplets
+  # (RFC 3986 section 6.2.2.2) behind `//` and behind `http:` alike.
+  pairs <- function(lead) {
+    out <- cj_legacy(canonical_join(
+      side(lead), side(lead), collision = "all",
+      join_parse_status = "ok_or_warning", profile = "rfc-syntax"
+    ))
+    out[order(out$row_A, out$row_B), c("JoinKey", "row_A", "row_B")]
+  }
+  expect_identical(pairs("//"), pairs("http://"))
+  expect_identical(pairs("//")$row_A, c(1L, 1L, 2L, 2L, 3L, 3L, 4L, 4L))
+})
+
 test_that("the family has no presentation dials to forward", {
   # Non-interference is STRUCTURAL here: unlike canonical_join()'s unrestricted
   # `...`, the engine has no `...` and no cleaning or display formal, so a

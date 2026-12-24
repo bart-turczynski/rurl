@@ -119,6 +119,7 @@
 - `serialize_url()`, `format_url()` and `get_url_key()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#33).
 - Under a UTF-8 locale, one URL with an invalid byte in its port gives `NA` instead of aborting `rfc3986` `serialize_url()` or `get_url_key()` (#34).
 - Under `"rfc3986"` with `scheme_acceptance = "web"`, hostless `http:example.com/a`, `ftp:example.com`, `ws:example.com` and `file:80` now fail and `file:/etc/hosts` parses (RFC 9110 §4.2.1, RFC 1738 §3.1, RFC 8089 §2) (#37).
+- The `rfc3986` URL key and the `url_*_join()` family read a `//host` reference's host as written: `//a%7eb.com/p` and `//a~b.com/p` no longer match (RFC 3986 §4.2) (#43).
 
 ### Deprecated
 

@@ -170,15 +170,22 @@
   hier <- body
   hier[qhit] <- .bytes_cut(body[qhit], 1L, qmark[qhit] - 1L)
 
-  # Authority payload: everything after `scheme://` up to the path start. The
+  # Authority payload: everything after the `//` up to the path start. The
   # userinfo is what precedes the LAST "@" in it -- last, not first, because
   # "@" is legal (percent-encoded or not) inside a userinfo but terminates it
   # only once, at the host boundary.
   # Byte mode (ADR 0019): `[^/]` takes every byte but "/", as ICU's negated
   # class took every code point but "/", line terminators included.
-  authority <- .bytes_capture(
-    hier, "\\A[A-Za-z][A-Za-z0-9+.\\-]*+://([^/]*+)"
-  )[, 2L]
+  # Under `rfc3986` a leading `//` opens an authority too: a network-path
+  # reference is `"//" authority path-abempty` (RFC 3986 section 4.2), so its
+  # host is read as spelled, like the host behind a scheme (#43). WHATWG has no
+  # authority there without a base (no scheme state).
+  lead <- if (.is_whatwg(url_standard)) {
+    "\\A[A-Za-z][A-Za-z0-9+.\\-]*+://"
+  } else {
+    "\\A(?:[A-Za-z][A-Za-z0-9+.\\-]*+:)?+//"
+  }
+  authority <- .bytes_capture(hier, paste0(lead, "([^/]*+)"))[, 2L]
   # A source led by U+FEFF has no scheme: a scheme starts with an ASCII letter
   # (RFC 3986 section 3.1; WHATWG scheme start state), and neither standard
   # strips the mark. The byte-mode capture reads `hier`, after the WHATWG
@@ -243,7 +250,8 @@
   list(
     query_kind = .presence_kind(query),
     fragment_kind = .presence_kind(fragment),
-    # Whether `scheme://` leads the source. Read after the backslash rewrite:
+    # Whether `scheme://`, or `//` under `rfc3986`, leads the source. Read
+    # after the backslash rewrite:
     # WHATWG's special-authority-ignore-slashes state accepts a "\"-bearing run
     # as the authority introducer, so `https:/\/\/\github.com/foo/bar` HAS an
     # authority although it carries no literal "://".
@@ -327,9 +335,9 @@
     authority_delimiter_present[gp] <- state$authority_delimiter_present[gp]
   }
   # A `//` row's authority delimiter is the `//` that starts it (RFC 3986
-  # section 4.2, `"//" authority path-abempty`). The lexer looks for
-  # `scheme://`, which a scheme-less row never spells, so without this every
-  # `//host` row would have no authority (RURL-ozpxupgq).
+  # section 4.2, `"//" authority path-abempty`). The lexer reads it under
+  # `rfc3986`; the parse flag is the authority for every posture
+  # (RURL-ozpxupgq).
   scheme_relative <- a$is_scheme_relative
   authority_delimiter_present[scheme_relative] <- TRUE
 
