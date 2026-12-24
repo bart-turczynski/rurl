@@ -104,6 +104,13 @@ Default-port normalization occurs **before** optional scheme collapsing and uses
 each row's own explicit recognized scheme. `—` means the relaxed scheme mode
 does not widen that scheme family.
 
+The two "missing scheme" port rows (`:80`, `:443`) are for `whatwg`, whose key
+infers a scheme and reads `h.com:80/` as host `h.com`, port 80. Under `rfc3986`
+the same text has the written scheme `h.com` and the path `80/` (RFC 3986 §3.1;
+RUL-014, RUL-038), so its key says `explicit` and holds no port (#60). A host
+that cannot be a scheme, such as `u@h.com:80/`, is a missing-scheme row under
+both.
+
 | left state | right state | `exact` | `http_https` | `http_https_missing` | owner_decision_ref | status |
 |---|---|---:|---:|---:|---|---|
 | HTTP absent port | HTTP `:80` | equal | equal | equal | P3.1@3b89b94 (D-B) | SETTLED |

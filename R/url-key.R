@@ -156,10 +156,16 @@
 # `looks_like_host_port` is REQUIRED, not an optimization. The lexical regex
 # below cannot tell a scheme from a host:port: `h.com` satisfies RFC 3986's
 # `scheme` production, so `h.com:80/` matches `^[A-Za-z][A-Za-z0-9+.-]*:` and
-# reads as an explicit scheme. The truth table settles what it actually is --
-# row 9's left state is labeled literally "missing scheme `:80`"
-# (`contracts/key-join-contracts.md:113`) -- so the Stage-A flag that exists for
-# exactly this shape (RURL-aldwnots) overrides the regex.
+# reads as an explicit scheme. Under `whatwg` the key's inference reads that row
+# as host `h.com`, port 80, and the truth table calls it "missing scheme `:80`"
+# (row 9), so the Stage-A flag that exists for exactly this shape
+# (RURL-aldwnots) overrides the regex.
+#
+# Under `rfc3986` the regex is right and the flag is not consulted: inference
+# does not reach the shape, which parses as the written scheme `h.com` and the
+# path `80/` (RFC 3986 section 3.1; RUL-014, RUL-038). Calling that scheme
+# inferred also split `tel:1` from `tel:1#f`, although a fragment is no part of
+# the key: the flag's `(/|end)` anchor misses the second spelling (#60).
 #
 # Getting this wrong was NOT harmless. Misreading presence as `explicit` also
 # makes `.url_key_port()` eligible to normalize the row's `:80` away under the
@@ -188,8 +194,10 @@
   out[!is.na(rel) & rel] <- "scheme-relative"
   explicit <- .bytes_detect(u, "^[A-Za-z][A-Za-z0-9+.\\-]*:")
   out[!is.na(explicit) & explicit] <- "explicit"
-  hp <- !is.na(looks_like_host_port) & looks_like_host_port
-  out[hp & out == "explicit"] <- "inferred"
+  if (.is_whatwg(url_standard)) {
+    hp <- !is.na(looks_like_host_port) & looks_like_host_port
+    out[hp & out == "explicit"] <- "inferred"
+  }
   out
 }
 

@@ -121,6 +121,7 @@
 - Under `"rfc3986"` with `scheme_acceptance = "web"`, hostless `http:example.com/a`, `ftp:example.com`, `ws:example.com` and `file:80` now fail and `file:/etc/hosts` parses (RFC 9110 §4.2.1, RFC 1738 §3.1, RFC 8089 §2) (#37).
 - The `rfc3986` URL key and the `url_*_join()` family read a `//host` reference's host as written: `//a%7eb.com/p` and `//a~b.com/p` no longer match (RFC 3986 §4.2) (#43).
 - The same holds for a host without a scheme: under the `rfc3986` policy, `a%7eb.com/p` and `a~b.com/p` no longer share a key (RFC 3986 §3.2.2) (#59).
+- Under the `rfc3986` policy, a URL key records the scheme of `h.com:80/p` or `tel:1` as written, not inferred, so `tel:1` and `tel:1#f` now match (RFC 3986 §3.1) (#60).
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
 - `get_url_diagnostics()` and the other host helpers no longer slow down sharply on vectors with many unusual numeric hosts such as `0x7f.1` (#50).
 - `resolve_url()` is faster on many links, most of all when they share one base URL: each distinct base is prepared once per call (#51).
