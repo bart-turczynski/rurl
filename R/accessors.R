@@ -528,10 +528,12 @@ get_clean_url <- function(url,
   cleaned <- .cleaned_host_vec(a, facts, opts)
   moved <- which(!is.na(a$final_host) & a$final_host != cleaned)
   if (length(moved) > 0L) {
-    clean_host <- .render_host_vec(cleaned, a, facts, opts$case_handling, opts)
+    is_ip_host <- a$is_ip_host[moved]
+    clean_host <- .render_host_vec(
+      cleaned[moved], is_ip_host, TRUE, opts$case_handling, opts
+    )
     .check_host_component(
-      host[moved], domain[moved], clean_host[moved], cleaned[moved],
-      a$is_ip_host[moved], opts
+      host[moved], domain[moved], clean_host, cleaned[moved], is_ip_host, opts
     )
   }
   invisible(NULL)

@@ -5,12 +5,12 @@
 
 # --- Building a row ----------------------------------------------------------
 
-# The Stage A columns the clean URL reads. With the row facts, the `domain`
-# column and the parse status, they are all it knows: it never sees a value the
-# parsed columns were rendered from.
+# What the clean URL reads of a row: Stage A's columns and the two renderings
+# made from them for both sides (`.rendered_parts_vec()`, R/parse.R). With the
+# row facts, the `domain` column and the parse status, that is all it knows.
 .CLEAN_URL_COLUMNS <- c(
   "raw_scheme", "final_scheme", "final_host", "is_ip_host", "raw_path",
-  "raw_query", "raw_port"
+  "raw_query", "raw_port", "rendered_host", "rendered_path"
 )
 
 # The rows `at` of a list of columns, the row facts' nested state included.
@@ -20,10 +20,10 @@
   })
 }
 
-# The `clean_url` column. `a` holds Stage A's columns, `facts` the row facts
-# (`.row_facts_vec()`), `domain` the column of that name and `parse_status` the
-# finished status, since a failed row has no canonical spelling to emit
-# (RURL-pjqchuqs).
+# The `clean_url` column. `a` holds the columns named above, `facts` the row
+# facts (`.row_facts_vec()`), `domain` the column of that name and
+# `parse_status` the finished status, since a failed row has no canonical
+# spelling to emit (RURL-pjqchuqs).
 #
 # Each row is written once, by the route that owns it: the web builder, the
 # selected standard's serializer, or neither, which leaves NA. Besides a failed
@@ -73,7 +73,7 @@
     .apply_case_policy_vec(
       NA_character_, NA_character_, a$final_scheme, fold
     )$scheme,
-    .render_host_vec(.cleaned_host_vec(a, facts, opts), a, facts, fold, opts),
+    .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
     query = .clean_query_vec(a$raw_query, semantic, opts),
@@ -86,6 +86,25 @@
   empty <- which(!semantic & !is.na(out) & facts$state$query_kind == "empty")
   out[empty] <- paste0(out[empty], "?")
   out
+}
+
+# The host a web row is written with. Only a row that cleaning changed is
+# rendered here, or every row where the clean URL folds case its own way.
+.clean_rendered_host_vec <- function(a, facts, case_handling, opts) {
+  host <- a$rendered_host
+  cleaned <- .cleaned_host_vec(a, facts, opts)
+  at <- if (identical(case_handling, opts$case_handling)) {
+    which(!is.na(cleaned) & cleaned != a$final_host)
+  } else {
+    seq_along(host)
+  }
+  if (length(at) > 0L) {
+    host[at] <- .render_host_vec(
+      cleaned[at], a$is_ip_host[at], facts$host_transform_eligible[at],
+      case_handling, opts
+    )
+  }
+  host
 }
 
 # Query options are semantic transforms, for HTTP(S) rows only (ADR 0012 D2).
@@ -103,14 +122,17 @@
 # path takes no hierarchical transform.
 .clean_web_path_vec <- function(a, facts, case_handling, opts) {
   as_is <- !facts$path_eligible
-  path <- .normalize_path_vec(
-    a$raw_path, opts$path_encoding, opts$path_normalization,
-    opts$index_page_handling, opts$trailing_slash_handling,
-    path_identity = opts$path_identity,
-    collapse_after_dots =
-      identical(opts$clean_only$path_normalization, "both"),
-    index_slash_eligible = facts$semantic_transform_eligible
-  )
+  collapse <- identical(opts$clean_only$path_normalization, "both")
+  path <- a$rendered_path
+  if (collapse || opts$index_page_handling != "keep" ||
+        opts$trailing_slash_handling != "none") {
+    path <- .normalize_path_vec(
+      a$raw_path, opts$path_encoding, opts$path_normalization,
+      opts$index_page_handling, opts$trailing_slash_handling,
+      path_identity = opts$path_identity, collapse_after_dots = collapse,
+      index_slash_eligible = facts$semantic_transform_eligible
+    )
+  }
   path <- .apply_case_policy_vec(
     NA_character_, path, NA_character_, case_handling
   )$path

@@ -2811,7 +2811,9 @@ safe_parse_urls <- function(url,
 # validated presentation options. It builds two siblings from Stage A's columns
 # and the row facts: the parsed columns (below) and the clean URL
 # (R/clean-url.R). Neither sees a value the other rendered, so an option meant
-# for one cannot leak into the other. The clean URL cannot be built from the
+# for one cannot leak into the other. Both start from the same rendered host and
+# path, which hold no cleaning option either (`.rendered_parts_vec()`). The
+# clean URL cannot be built from the
 # finished columns either: `http://a.com/café` has path `/caf%C3%A9`, and
 # its clean URL keeps the readable spelling (#4, ADR 0011).
 # Returns the columns named by .spu_result_fields, without `clean_url` where
@@ -2823,6 +2825,7 @@ safe_parse_urls <- function(url,
                                 with_clean_url = TRUE) {
   facts <- .row_facts_vec(a, web_ok, opts)
   spelled <- .spelled_domain_tld_vec(a, opts)
+  a <- c(a, .rendered_parts_vec(a, facts, opts))
   columns <- .parsed_columns_vec(a, facts, opts)
   .check_host_cleaning(columns$host, a, facts, spelled$domain, web_ok, opts)
   columns <- .with_escaped_host(columns, a, web_ok, opts)
@@ -2917,6 +2920,27 @@ safe_parse_urls <- function(url,
   )
 }
 
+# The two costly renderings both siblings need, done once: the host with its
+# encoding and case, and the web rows' path with its dot segments resolved and
+# its encoding, before any case fold. No cleaning option is read, so a caller
+# that sets none has its clean URL's host and path here.
+.rendered_parts_vec <- function(a, facts, opts) {
+  # RFC 3986 section 5.2 resolves references before removing dots, so an
+  # unresolved path stays out of every dot pass.
+  source <- a$raw_path
+  source[facts$route == "reference"] <- NA_character_
+  list(
+    rendered_host = .render_host_vec(
+      a$final_host, a$is_ip_host, facts$host_transform_eligible,
+      opts$case_handling, opts
+    ),
+    rendered_path = .normalize_path_vec(
+      source, opts$path_encoding, opts$path_normalization, "keep", "none",
+      path_identity = opts$path_identity
+    )
+  )
+}
+
 # The parsed columns (GLOSSARY.md) that Stage B renders: the input's own
 # components under the selected standard. No cleaning option is read here, so
 # none can change one. The scheme is the PARSED one, whatever
@@ -2936,9 +2960,7 @@ safe_parse_urls <- function(url,
       scheme = .apply_case_policy_vec(
         NA_character_, NA_character_, a$raw_scheme, opts$case_handling
       )$scheme,
-      host = .render_host_vec(
-        a$final_host, a, facts, opts$case_handling, opts
-      ),
+      host = a$rendered_host,
       is_ip_host = a$is_ip_host,
       # RUL-016: default-ness is judged on the PARSED scheme too.
       # `a$final_scheme` is already `https` under `protocol_handling =
@@ -2967,22 +2989,15 @@ safe_parse_urls <- function(url,
 .parsed_path_vec <- function(a, facts, opts) {
   general <- facts$route != "web"
   reference <- facts$route == "reference"
-  normalize <- function(path, path_normalization) {
-    .normalize_path_vec(
-      path, opts$path_encoding, path_normalization, "keep", "none",
-      path_identity = opts$path_identity
-    )
-  }
-  # RFC 3986 section 5.2 resolves references before removing dots, so an
-  # unresolved path stays out of every dot pass.
-  source <- a$raw_path
-  source[reference] <- NA_character_
-  path <- normalize(source, opts$path_normalization)
+  path <- a$rendered_path
   general_norm <- switch(opts$path_normalization,
     both = "dot_segments", collapse_slashes = "none", opts$path_normalization
   )
   if (general_norm != opts$path_normalization && any(general)) {
-    path[general] <- normalize(source[general], general_norm)
+    path[general] <- .normalize_path_vec(
+      a$raw_path[general], opts$path_encoding, general_norm, "keep", "none",
+      path_identity = opts$path_identity
+    )
   }
   as_is <- !facts$path_eligible
   path[as_is] <- a$raw_path[as_is]

@@ -2901,16 +2901,16 @@
 }
 
 # A host as a caller sees it: `host_encoding`, then the case rule. A row whose
-# host the options may not touch (ADR 0012 D2) keeps `host` as given.
-.render_host_vec <- function(host, a, facts, case_handling, opts) {
+# host the options may not touch (`eligible` is FALSE, ADR 0012 D2) keeps `host`
+# as given.
+.render_host_vec <- function(host, is_ip_host, eligible, case_handling, opts) {
   shown <- .apply_host_encoding_vec(
-    host, opts$host_encoding, a$is_ip_host, opts$url_standard
+    host, opts$host_encoding, is_ip_host, opts$url_standard
   )
   shown <- .apply_case_policy_vec(
     shown, NA_character_, NA_character_, case_handling
   )$host
-  as_is <- !facts$host_transform_eligible
-  shown[as_is] <- host[as_is]
+  shown[!eligible] <- host[!eligible]
   shown
 }
 
