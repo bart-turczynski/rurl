@@ -511,6 +511,28 @@ get_clean_url <- function(url,
   do.call(.extract_from_urls, extract_args)
 }
 
+# The host cleaning options shape `clean_url` only, so an accessor that returns
+# a host component stops when they would have changed its result for any row
+# (RUL-033). It needs the clean URL's host-cleaning step and nothing more of
+# that module. `host` is the column as rendered.
+.check_host_cleaning <- function(host, a, facts, domain, web_ok, opts) {
+  if (is.null(opts$host_component) || !.cleans_host(opts)) {
+    return(invisible(NULL))
+  }
+  a$domain <- domain
+  a$final_host[!web_ok] <- NA_character_
+  cleaned <- .cleaned_host_vec(a, facts, opts)
+  moved <- which(!is.na(a$final_host) & a$final_host != cleaned)
+  if (length(moved) > 0L) {
+    clean_host <- .render_host_vec(cleaned, a, facts, opts$case_handling, opts)
+    .check_host_component(
+      host[moved], domain[moved], clean_host[moved], cleaned[moved],
+      a$is_ip_host[moved], opts
+    )
+  }
+  invisible(NULL)
+}
+
 # A changed host need not change its registered domain or the labels
 # get_subdomain() returns. Compare only the requested component (RUL-033).
 .check_host_component <- function(host, domain, clean_host, policy_host,

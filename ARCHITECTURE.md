@@ -107,9 +107,14 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `authority_delimiter_present`, `authority_payload_kind` and `host_kind` are
   all retained. The vocabulary is internal state only — empty and absent hosts
   still both surface as `NA` publicly.
-- **R/clean-url.R** — the clean URL ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md))
-  and what only it uses: the host-cleaning policies, the query filter and the
-  builders, one per route and standard.
+- **R/clean-url.R** — the clean URL
+  ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md)).
+  `.clean_url_vec()` takes Stage A's columns, the row facts, the `domain`
+  column, the parse status and the options. It writes each row once, by the
+  route that owns it: the web builder, the selected standard's serializer, or
+  neither, which leaves `NA`. The policies only it uses live beside it:
+  `www_handling` and `subdomain_levels_to_keep` (`.cleaned_host_vec()`) and the
+  query filter.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
@@ -349,13 +354,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   `get_url_key()`) both use it, so either one warms the cache for the other
   where their Stage A options agree, as the default parse and the default
   `serialize_url()` do.
-- **Stage B (`._parse_stage_b_vec`)** — the presentation layer: case policy,
-  host encoding, www/subdomain policy, path normalization/encoding, query
-  filtering, port rendering, and the final `clean_url` assembly. It never
+- **Stage B (`._parse_stage_b_vec`)** — the presentation layer. It never
   parses: the kinds it dispatches on come from `parse_state`. It starts with
   the row facts (`.row_facts_vec()`, `R/parse-state.R`): each row's route, path
   kind, host kind and eligibility, derived once from Stage A's columns, so no
-  later step works out again which options may touch a row. Stage B is
+  later step works out again which options may touch a row. From these it
+  builds two siblings that never see each other's working values: the parsed
+  columns (`.parsed_columns_vec()`) and the clean URL (`.clean_url_vec()`), with
+  the parse status between them. A cleaning option is read on the clean URL's
+  side only, so it cannot change a column (`GLOSSARY.md`). Stage B is
   recomputed on every call and never cached, so editorial knobs
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.

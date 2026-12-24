@@ -2900,6 +2900,20 @@
   list(host = host_output, path = path_output, scheme = scheme_output)
 }
 
+# A host as a caller sees it: `host_encoding`, then the case rule. A row whose
+# host the options may not touch (ADR 0012 D2) keeps `host` as given.
+.render_host_vec <- function(host, a, facts, case_handling, opts) {
+  shown <- .apply_host_encoding_vec(
+    host, opts$host_encoding, a$is_ip_host, opts$url_standard
+  )
+  shown <- .apply_case_policy_vec(
+    shown, NA_character_, NA_character_, case_handling
+  )$host
+  as_is <- !facts$host_transform_eligible
+  shown[as_is] <- host[as_is]
+  shown
+}
+
 # Look up the WHATWG default port for a (possibly mixed-case) scheme vector
 # (PRD v2 D1, RURL-qdlvldts). Case-folds before the table lookup since `scheme`
 # may carry the caller's original casing (case_handling need not be
@@ -2934,6 +2948,35 @@
     scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
   out[elide] <- NA_integer_
   out
+}
+
+# The `/.` guard of #concept-url-serializer (ADR 0012 A.1), one element per row:
+# "/." where the URL has a null host and a list path that would begin with "//"
+# and so be misread as an authority, else "". An opaque path never takes it.
+# Both WHATWG serializers write it between the scheme and the path, each on its
+# own final path. An RFC 3986 row has no such escape and keeps its source path
+# instead.
+#
+# SEGMENT DERIVATION: rurl holds a list path as its serialized STRING (each
+# WHATWG path segment rendered as "/" + segment, so a rooted list path
+# always begins with "/"). On that rendering the standard's two path conditions
+# (size > 1, first segment empty) collapse into ONE string test: the first
+# segment is empty exactly when the string begins with "//", and any such
+# string holds at least two segments. "/bar" -> ["bar"]; "//bar" -> ["","bar"];
+# "//" -> ["",""]; "/" -> [""].
+#
+# Do NOT re-derive this by splitting on "/": `strsplit` drops a single
+# TRAILING "", so a path of exactly "//" (WHATWG list ["",""], size 2)
+# measures as size 1 and the guard misses -- emitting `non-spec://`, which
+# re-reads as an empty AUTHORITY rather than a path. That was a real defect
+# against WPT rows `non-spec:/.//`, `non-spec:/..//` and `non-spec:/a/..//`.
+.whatwg_path_guard_vec <- function(path, is_list, host_kind) {
+  # Every parsed record carries a host kind; an NA here would silently skip
+  # the guard and emit a `//` path as an authority, so fail loudly instead.
+  stopifnot(!anyNA(host_kind))
+  guard <- rep("", length(path))
+  guard[is_list & host_kind == "absent" & startsWith(path, "//")] <- "/."
+  guard
 }
 
 # Does the WHATWG serializer emit the `//` authority introducer for this row?
@@ -3074,7 +3117,6 @@
   cred_part[has_ui] <- cred_ui
 
   path_body <- character(n)
-  guard <- rep("", n)
   # An opaque path's trailing space is encoded only when a `?`/`#` actually
   # follows it. Unlike the clean serializer, the FSSS emits the fragment too,
   # so the fragment counts as a following delimiter here.
@@ -3086,16 +3128,7 @@
   list_rows <- !is.na(path) & !is.na(is_opaque) & !is_opaque
   path_body[list_rows] <- .whatwg_path_percent_encode(path[list_rows])
 
-  # Four-condition `/.` guard -- identical to the clean serializer's, but
-  # with no trailing-slash strip ahead of it, since that is a presentation
-  # dial this surface does not take. See .serialize_whatwg_vec for the
-  # segment-derivation reasoning, including why this must NOT be re-derived
-  # by splitting on "/".
-  # Every parsed record carries a host kind; an NA here would silently skip
-  # the guard and emit a `//` path as an authority, so fail loudly instead.
-  stopifnot(!anyNA(host_kind))
-  null_host <- host_kind == "absent"
-  guard[list_rows & null_host & startsWith(path, "//")] <- "/."
+  guard <- .whatwg_path_guard_vec(path, list_rows, host_kind)
 
   out <- character(n)
   out[is_opaque] <- paste0(scheme_prefix[is_opaque], path_body[is_opaque])

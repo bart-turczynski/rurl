@@ -3,7 +3,255 @@
 # that write a row. Stage B's parsed columns are built apart from it
 # (R/parse.R), and nothing here can change one.
 
+# --- Building a row ----------------------------------------------------------
+
+# The Stage A columns the clean URL reads. With the row facts, the `domain`
+# column and the parse status, they are all it knows: it never sees a value the
+# parsed columns were rendered from.
+.CLEAN_URL_COLUMNS <- c(
+  "raw_scheme", "final_scheme", "final_host", "is_ip_host", "raw_path",
+  "raw_query", "raw_port"
+)
+
+# The rows `at` of a list of columns, the row facts' nested state included.
+.take_rows <- function(cols, at) {
+  lapply(cols, function(col) {
+    if (is.list(col)) .take_rows(col, at) else col[at]
+  })
+}
+
+# The `clean_url` column. `a` holds Stage A's columns, `facts` the row facts
+# (`.row_facts_vec()`), `domain` the column of that name and `parse_status` the
+# finished status, since a failed row has no canonical spelling to emit
+# (RURL-pjqchuqs).
+#
+# Each row is written once, by the route that owns it: the web builder, the
+# selected standard's serializer, or neither, which leaves NA. Besides a failed
+# row, that is one whose userinfo came without a scheme (`user@example.com`):
+# rurl does not make up a canonical URL for an ambiguous, email-shaped string.
+# Under `credential_handling = "reject"` it is also one whose authority held
+# any userinfo delimiter (`user@`, `:@`, a bare `@`), instead of a URL that
+# silently lost it (RUL-001; RFC 3986 sections 3.2.1, 7.5 and 7.6).
+.clean_url_vec <- function(a, facts, domain, parse_status, opts) {
+  out <- rep(NA_character_, length(parse_status))
+  build <- parse_status != "error" & !a$scheme_less_userinfo
+  if (identical(opts$credential_handling, "reject")) {
+    build <- build & !a$authority_userinfo
+  }
+  cols <- c(a[.CLEAN_URL_COLUMNS], list(domain = domain))
+  is_web <- facts$route == "web"
+  web <- which(build & is_web)
+  if (length(web) > 0L) {
+    all_web <- length(web) == length(out)
+    out[web] <- .clean_url_web_vec(
+      if (all_web) cols else .take_rows(cols, web),
+      if (all_web) facts else .take_rows(facts, web), opts
+    )
+  }
+  general <- which(build & !is_web)
+  if (length(general) > 0L) {
+    out[general] <- .clean_url_general_vec(
+      .take_rows(cols, general), .take_rows(facts, general), opts
+    )
+  }
+  out
+}
+
+# The case rule the clean URL follows: under `whatwg`, a value the caller set
+# that the standard does not allow for the columns (ADR 0020 D4a).
+.clean_case_handling <- function(opts) {
+  .if_null(opts$clean_only$case_handling, opts$case_handling)
+}
+
+# The web route's rows. `port_scheme`: `strip_default` judges a port by the
+# parsed scheme, not by the one the string is written with (RUL-016). The query
+# is never case-folded, since its values are case-sensitive.
+.clean_url_web_vec <- function(a, facts, opts) {
+  fold <- .clean_case_handling(opts)
+  semantic <- facts$semantic_transform_eligible
+  out <- .build_clean_url_vec(
+    .apply_case_policy_vec(
+      NA_character_, NA_character_, a$final_scheme, fold
+    )$scheme,
+    .render_host_vec(.cleaned_host_vec(a, facts, opts), a, facts, fold, opts),
+    .clean_web_path_vec(a, facts, fold, opts),
+    opts$trailing_slash_handling,
+    query = .clean_query_vec(a$raw_query, semantic, opts),
+    port = a$raw_port, port_handling = opts$port_handling,
+    url_standard = opts$url_standard, port_scheme = a$raw_scheme,
+    strip_root = semantic, no_authority = facts$rfc_file_local
+  )
+  # Stage A's column is NA for an empty query too. A row the query options do
+  # not touch keeps the "?" the parser recorded.
+  empty <- which(!semantic & !is.na(out) & facts$state$query_kind == "empty")
+  out[empty] <- paste0(out[empty], "?")
+  out
+}
+
+# Query options are semantic transforms, for HTTP(S) rows only (ADR 0012 D2).
+# Any other row keeps its query as written.
+.clean_query_vec <- function(raw_query, semantic, opts) {
+  query <- raw_query
+  query[is.na(query)] <- ""
+  query[semantic] <- .filter_query_vec(raw_query[semantic], opts)
+  query
+}
+
+# The path a web row is written with. Under `whatwg`, `path_normalization =
+# "both"` collapses slashes here only, on the path whose dot segments are gone
+# and before index-page and trailing-slash handling (ADR 0020 D4a). An opaque
+# path takes no hierarchical transform.
+.clean_web_path_vec <- function(a, facts, case_handling, opts) {
+  as_is <- !facts$path_eligible
+  path <- .normalize_path_vec(
+    a$raw_path, opts$path_encoding, opts$path_normalization,
+    opts$index_page_handling, opts$trailing_slash_handling,
+    path_identity = opts$path_identity,
+    collapse_after_dots =
+      identical(opts$clean_only$path_normalization, "both"),
+    index_slash_eligible = facts$semantic_transform_eligible
+  )
+  path <- .apply_case_policy_vec(
+    NA_character_, path, NA_character_, case_handling
+  )$path
+  path[as_is] <- a$raw_path[as_is]
+  # RFC 3986 section 3.3: without an authority the path cannot start with
+  # "//". Dot removal can leave one (`file:/..//p`), so the source path stays.
+  names_a_host <- facts$rfc_file_local & !is.na(path) & startsWith(path, "//")
+  path[names_a_host] <- a$raw_path[names_a_host]
+  path
+}
+
+# The general route's rows, written by the selected standard's serializer. A
+# hostless `http:` row may have its scheme stripped; the serializers cannot
+# take an absent one there, so they get the parsed scheme, and it comes off
+# again afterwards (RURL-uxkksgtu).
+.clean_url_general_vec <- function(a, facts, opts) {
+  scheme <- .apply_case_policy_vec(
+    NA_character_, NA_character_, a$final_scheme, .clean_case_handling(opts)
+  )$scheme
+  stripped <- is.na(scheme) & !is.na(a$raw_scheme)
+  scheme[stripped] <- a$raw_scheme[stripped]
+  # Stage A's column is NA for an empty query too.
+  a$raw_query[facts$state$query_kind == "empty"] <- ""
+  out <- if (.is_whatwg(opts$url_standard)) {
+    .clean_url_whatwg_vec(scheme, a, facts$state, opts)
+  } else {
+    .clean_url_rfc_vec(scheme, a, facts, opts)
+  }
+  out[stripped] <- .without_scheme(out[stripped], scheme[stripped])
+  out
+}
+
+# `url` without its `scheme:`. RFC 3986 section 4.2: a relative reference whose
+# first segment holds a ":" would read as a scheme (`http:javascript:alert(1)`
+# as `javascript:alert(1)`), so it takes the section's "./" prefix.
+.without_scheme <- function(url, scheme) {
+  url <- substring(
+    url, nchar(scheme, type = "bytes") + 2L, .Machine$integer.max
+  )
+  reads_as_scheme <- .bytes_detect(url, "^[^/?#]*:")
+  url[reads_as_scheme] <- sprintf("./%s", url[reads_as_scheme])
+  url
+}
+
+# The WHATWG path state removes dot segments from every list path while
+# parsing, whatever `path_normalization` says, and `raw_path` is the source.
+# No other path option reaches a non-special path (ADR 0012 D2).
+.clean_url_whatwg_vec <- function(scheme, a, state, opts) {
+  path <- a$raw_path
+  is_list <- !is.na(state$path_kind) & state$path_kind != "opaque"
+  path[is_list] <- .normalize_path_vec(
+    path[is_list], "keep", "dot_segments", "keep", "none",
+    path_identity = ".whatwg_preserve"
+  )
+  .serialize_whatwg_vec(
+    scheme = scheme, host = a$final_host, host_kind = state$host_kind,
+    authority_delimiter_present = state$authority_delimiter_present,
+    path = path, path_kind = state$path_kind, query = a$raw_query,
+    query_kind = state$query_kind, port = state$port,
+    port_handling = opts$port_handling, port_scheme = a$raw_scheme,
+    trailing_slash_handling = "none"
+  )
+}
+
+# The query options still apply to a hostless HTTP(S) row. A bare "?" survives
+# them unless the query is dropped; filtering out the last parameter takes the
+# "?" with it.
+.clean_url_rfc_vec <- function(scheme, a, facts, opts) {
+  state <- facts$state
+  semantic <- facts$semantic_transform_eligible
+  query <- a$raw_query
+  query_kind <- state$query_kind
+  query[semantic] <- .filter_query_vec(query[semantic], opts)
+  removed <- semantic & !nzchar(query) &
+    (query_kind == "present" | opts$query_handling == "drop")
+  query_kind[removed] <- "absent"
+  .serialize_rfc_generic_vec(
+    scheme = scheme, host = a$final_host, host_kind = state$host_kind,
+    authority_delimiter_present = state$authority_delimiter_present,
+    path = .clean_rfc_path_vec(a$raw_path, facts, opts),
+    rfc_path_form = state$rfc_path_form, query = query,
+    query_kind = query_kind, port = state$port,
+    port_handling = opts$port_handling, port_scheme = a$raw_scheme
+  )
+}
+
+# `path_normalization` governs this path (RURL-rwlrcvnh): the `rfc3986` bundle
+# decodes the section 6.2.2.2 triplets and then removes dot segments, a
+# rootless path's included (`foo:a/../b` is `foo:/b`), and `rfc-syntax` keeps
+# the source. Slash collapsing and the other path options stay off (ADR 0012
+# D2). An unresolved reference keeps its dot segments.
+.clean_rfc_path_vec <- function(path, facts, opts) {
+  reference <- facts$route == "reference"
+  if (opts$path_identity == ".rfc3986_unreserved" && any(reference)) {
+    path[reference] <- .rfc_reference_path_normalize(path[reference])
+  }
+  if (!opts$path_normalization %in% c("dot_segments", "both")) {
+    return(path)
+  }
+  at <- which(!reference & !is.na(path) & nzchar(path))
+  dotless <- .normalize_path_vec(
+    path[at], "keep", "dot_segments", "keep", "none",
+    path_identity = opts$path_identity
+  )
+  # Where the result would start with "//" on a row with no authority, the
+  # source path stays: section 3.3 forbids that path, RFC 3986 has no `/.`
+  # escape for it, and `foo://p` would name a host.
+  delimited <- facts$state$authority_delimiter_present[at]
+  hostless <- is.na(delimited) | !delimited
+  names_a_host <- hostless & startsWith(dotless, "//")
+  dotless[names_a_host] <- path[at][names_a_host]
+  path[at] <- dotless
+  path
+}
+
 # --- Host cleaning -----------------------------------------------------------
+
+# Does the caller ask for a cleaned host at all?
+.cleans_host <- function(opts) {
+  opts$www_handling != "none" || !is.null(opts$subdomain_levels_to_keep)
+}
+
+# The host after `www_handling` and then `subdomain_levels_to_keep`, before it
+# is rendered. Only the web route's HTTP(S) rows with a DNS host have one to
+# clean (ADR 0012 D2; ADR 0017 D2 row 4). This step is all of the clean URL
+# that `get_host()`, `get_domain()` and `get_subdomain()` ever need
+# (`.check_host_cleaning()`, R/accessors.R).
+.cleaned_host_vec <- function(a, facts, opts) {
+  host <- a$final_host
+  if (!.cleans_host(opts)) {
+    return(host)
+  }
+  at <- facts$route == "web" & facts$host_transform_eligible &
+    facts$semantic_transform_eligible
+  host[at] <- .clean_host_vec(
+    host[at], a$domain[at], a$is_ip_host[at],
+    opts$www_handling, opts$subdomain_levels_to_keep, opts$tld_source,
+    opts$engine, opts$url_standard
+  )
+  host
+}
 
 # The host the www and subdomain policies read (RURL-fobwctml). Under
 # `whatwg` that is the host the WHATWG host parser defines: its domain to
@@ -452,10 +700,9 @@
   port_part <- .build_port_part_vec(port_scheme, port, port_handling, "whatwg")
   is_opaque <- path_kind == "opaque"
 
-  # Body encoding + the `/.` guard, by mask: the byte encoders are vectorized
-  # (R/path-query.R), so each path kind is one encoder call.
+  # Body encoding, by mask: the byte encoders are vectorized (R/path-query.R),
+  # so each path kind is one encoder call.
   path_body <- character(n)
-  guard <- rep("", n)
   # Opaque path: WHATWG C0-control percent-encode set (empty extra set ->
   # encodes only C0/DEL/non-ASCII). No `/.` guard for opaque paths.
   opaque_rows <- !is.na(path) & !is.na(is_opaque) & is_opaque
@@ -476,30 +723,7 @@
   }
   path_body[list_rows] <- .whatwg_path_percent_encode(p_render)
 
-  # Four-condition `/.` guard (ADR 0012 A.1 #concept-url-serializer): fires
-  # when host is null (host_kind "absent"), the path is a list (not opaque),
-  # its size is > 1, and its FIRST segment is empty -- i.e. the serialized
-  # path would begin with "//" and be misread as an authority.
-  #
-  # SEGMENT DERIVATION: rurl holds a list path as its serialized STRING (each
-  # WHATWG path segment rendered as "/" + segment, so a rooted list path
-  # always begins with "/"). On that rendering the two path conditions
-  # collapse into ONE string test: the first segment is empty exactly when
-  # the string begins with "//", and any such string carries at least two
-  # "/" -- hence at least two segments -- so `size > 1` is implied and need
-  # not be tested separately. "/bar" -> ["bar"]; "//bar" -> ["","bar"];
-  # "//" -> ["",""]; "/" -> [""].
-  #
-  # Do NOT re-derive this by splitting on "/": `strsplit` drops a single
-  # TRAILING "", so a path of exactly "//" (WHATWG list ["",""], size 2)
-  # measures as size 1 and the guard misses -- emitting `non-spec://`, which
-  # re-reads as an empty AUTHORITY rather than a path. That was a real defect
-  # against WPT rows `non-spec:/.//`, `non-spec:/..//` and `non-spec:/a/..//`.
-  # Every parsed record carries a host kind; an NA here would silently skip
-  # the guard and emit a `//` path as an authority, so fail loudly instead.
-  stopifnot(!anyNA(host_kind))
-  null_host <- host_kind == "absent"
-  guard[list_rows & null_host & startsWith(path, "//")] <- "/."
+  guard <- .whatwg_path_guard_vec(path, list_rows, host_kind)
 
   query_suffix <- .whatwg_query_suffix_vec(query, query_kind, scheme)
 
