@@ -29,7 +29,7 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → utils.R → strings-base.R →
 percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
+parse-phases.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
@@ -63,9 +63,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   helpers `.prepare_urls_for_parse_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
-  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`),
-  and the `clean_url` assembler (`.build_clean_url_vec()` /
-  `.build_port_part_vec()`). The libcurl **compensation layer** that used to sit
+  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`)
+  and the two full-string serializers. The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
   each is now a dial on `.parse_web_url_one()` (R/parse-web.R), mapped from
@@ -93,20 +92,24 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   WHATWG IPv4 reading is `raddr::addr_whatwg()` behind `.whatwg_ipv4_read()`
   (ADR 0018, amended 2026-10-09).
 - **R/parse-state.R** — the non-web parse routes and the state model they share
-  (ADR 0012 Layers 3a/3c/4a/4b). Six sections: the internal enum vocabularies
+  (ADR 0012 Layers 3a/3c/4a/4b). Its sections: the internal enum vocabularies
   (`.PATH_KIND`, `.HOST_KIND`, `.AUTHORITY_KIND`, `.WHATWG_HOST_FORM`,
   `.RFC_HOST_FORM`, …) and their pure classifiers; the Stage-B eligibility
   matrix (`.stage_b_eligibility()`); the RFC 3986 generic-URI grammar gate
   (`.RFC3986_*` regex constants, `.rfc3986_generic_uri_ok()`,
   `.rfc3986_uniform_gate_ok()`); the posture host/opaque parsers
-  (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); and the
-  general-acceptance router (`.general_parse_vec()`); and the recorded parse
-  state (`.pack_parse_state()`, `.unpack_parse_state()`). Why the vocabulary is
+  (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); the
+  general-acceptance router (`.general_parse_vec()`); the recorded parse
+  state (`.pack_parse_state()`, `.unpack_parse_state()`); and the row facts
+  (`.row_facts_vec()`). Why the vocabulary is
   richer than one `opaque` flag: ADR 0012 D2 shows a single boolean cannot
   round-trip `foo:bar` / `foo:/bar` / `foo:///bar` / `foo://[::1]/bar`, so
   `authority_delimiter_present`, `authority_payload_kind` and `host_kind` are
   all retained. The vocabulary is internal state only — empty and absent hosts
   still both surface as `NA` publicly.
+- **R/clean-url.R** — the clean URL ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md))
+  and what only it uses: the host-cleaning policies, the query filter and the
+  builders, one per route and standard.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
