@@ -244,7 +244,7 @@
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
   # The host as the `host` column has it, in the clean URL's letter case: an IP
-  # literal, and the name of a `file:` URL (#88). Any other name stays as parsed.
+  # literal, and the name of a `file:` URL (#88). Other names stay as parsed.
   host <- .clean_rendered_host_vec(a, facts, .clean_case_handling(opts), opts)
   .serialize_rfc_generic_vec(
     scheme = scheme, host = host, host_kind = state$host_kind,
@@ -302,6 +302,26 @@
     opts$www_handling, opts$subdomain_levels_to_keep, opts$tld_source,
     opts$engine, opts$url_standard
   )
+  # The host `localhost` of a `file:` URL is this machine (WHATWG URL section
+  # 4.4, file host state; RFC 8089 section 2), so another host never becomes it,
+  # nor it another host.
+  changed <- which(
+    host != a$final_host & .is(.ascii_tolower(a$raw_scheme), "file")
+  )
+  is_local <- function(x) {
+    .is(.ascii_tolower(.unreserved_host_vec(x[changed])), "localhost")
+  }
+  undo <- changed[is_local(host) | is_local(a$final_host)]
+  host[undo] <- a$final_host[undo]
+  host
+}
+
+# The host with its unreserved triplets decoded, to compare it with a name: the
+# host of an `rfc3986` `file:` URL holds them as written, and `%64e` is `de`
+# (RFC 3986 section 6.2.2.2).
+.unreserved_host_vec <- function(host) {
+  at <- which(.bytes_detect(host, "%", fixed = TRUE))
+  host[at] <- vapply(host[at], .web_host_pct_unreserved, "", USE.NAMES = FALSE)
   host
 }
 
@@ -329,8 +349,9 @@
 # as ASCII letter classes (ADR 0019); ICU folds no other code point to "w".
 # ICU's `.*` stops at the first line terminator, so the capture is cut there.
 # Both steps are single scans, linear in the host.
+.WWW_PREFIX <- "^[Ww][Ww][Ww][0-9]*\\."
 .www_bare_host <- function(x) {
-  pre_end <- .bytes_locate(x, "^[Ww][Ww][Ww][0-9]*\\.")[, "end"]
+  pre_end <- .bytes_locate(x, .WWW_PREFIX)[, "end"]
   rest <- .bytes_cut(x, pre_end + 1L, .Machine$integer.max)
   stop <- .bytes_locate(rest, .ICU_TERMINATOR)[, "start"]
   cut <- !is.na(stop)
@@ -338,8 +359,30 @@
   rest
 }
 
+# Whether the "www." or "www2." that starts a host is the first label of its
+# registered domain (`www.de`, `www2.com`, `www.github.io`), and so no prefix:
+# without it the host is a public suffix or somebody else's name (#90). The
+# whole suffix list decides, whatever `tld_source` says. Nor is it one where the
+# rest is no name: nothing at all, which makes `file://www./a` the local
+# `file:///a`, or an IPv4 address.
+.www_is_registered_vec <- function(host, elig, engine) {
+  own <- rep(FALSE, length(host))
+  at <- which(elig & .bytes_detect(host, .WWW_PREFIX))
+  if (length(at) > 0L) {
+    rest <- .www_bare_host(.unreserved_host_vec(host[at]))
+    decomp <- .psl_suffix_extract(
+      .psl_annotation_host_vec(host[at]), "all", engine
+    )
+    own[at] <- .bytes_detect(rest, .NO_NAME_LEFT) |
+      (!is.na(decomp$registrable_domain) &
+         nzchar(decomp$registrable_domain) & .is(decomp$subdomain, ""))
+  }
+  own
+}
+.NO_NAME_LEFT <- "^(?:\\.*|[0-9]+(?:\\.[0-9]+){3}\\.?)\\z"
+
 # Both engines apply www first. Trimming tests for a registrable domain
-# on that intermediate host, which may have lost or gained one (www.com).
+# on that intermediate host, which may have gained one (`www.` before `com`).
 # Keep that lookup local to the projection and off the default path.
 .clean_host_vec <- function(host, domain, is_ip_host, www_handling,
                             subdomain_levels_to_keep, tld_source, engine,
@@ -358,7 +401,8 @@
   )
 }
 
-# Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts.
+# Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts. A host whose
+# registered domain starts with the prefix stays (`.www_is_registered_vec()`).
 # Under `whatwg` every policy but "none" reads the UTS-46-mapped host
 # (`.policy_host_vec()`, RURL-fobwctml).
 .apply_www_policy_vec <- function(raw_host, www_handling, is_ip_host,
@@ -370,14 +414,13 @@
   }
   raw_host <- .policy_host_vec(raw_host, elig, url_standard)
   final_host <- raw_host
+  elig <- elig & !.www_is_registered_vec(raw_host, elig, engine)
 
   if (www_handling == "strip") {
     # Was the ICU caseless `^(www[0-9]*\.)(.*)` -> `$2`, which drops the
     # prefix and keeps the rest whatever ICU's `.` stopped at. Byte mode
     # spells the case (ADR 0019); ICU folds no non-ASCII code point to "w".
-    final_host[elig] <- .bytes_replace(
-      raw_host[elig], "^[Ww][Ww][Ww][0-9]*\\.", ""
-    )
+    final_host[elig] <- .bytes_replace(raw_host[elig], .WWW_PREFIX, "")
   } else if (www_handling == "keep") {
     lower <- .ascii_tolower(raw_host)
     has_www <- .bytes_detect(lower, "^www[0-9]*\\.")

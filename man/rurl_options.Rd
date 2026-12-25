@@ -93,7 +93,8 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
-addresses stay as they are.}
+addresses stay as they are, and so do hosts such as \code{www.de}, where
+\code{www.} belongs to the registered domain.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registered domain. It works after
 \code{www_handling}, and a \code{www.} that is still there stays.}

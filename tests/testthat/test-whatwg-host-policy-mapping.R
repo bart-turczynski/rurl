@@ -49,7 +49,7 @@ test_that("whatwg: the mapped twins keep their policy output", {
   expected <- list(
     none = c("www.com", "www.example.com", "www.a.example.com",
              "example.com", "a.b.example.com", "www.example.com"),
-    strip = c("com", "example.com", "a.example.com", "example.com",
+    strip = c("www.com", "example.com", "a.example.com", "example.com",
               "a.b.example.com", "example.com"),
     keep = c("www.com", "www.example.com", "www.a.example.com",
              "www.example.com", "www.a.b.example.com", "www.example.com"),
@@ -69,7 +69,6 @@ test_that("whatwg: the mapped twins keep their policy output", {
       expect_identical(p$host, expected$none, label = lab)
       expect_identical(p$clean_url, paste0("http://", expected[[policy]], "/"),
                        label = lab)
-      # Stripping www from www.com leaves com only in clean_url.
       status <- rep("ok", length(urls))
       expect_identical(p$parse_status, status, label = lab)
     }

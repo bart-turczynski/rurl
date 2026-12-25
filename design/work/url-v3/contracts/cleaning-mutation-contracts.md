@@ -108,7 +108,7 @@ OPEN (CLEAN-O1).
 | # | dial (shipped) | governance | lossy? | key-affecting? | owner_decision_ref | status |
 |---|---|---|---|---|---|---|
 | 1 | `protocol_handling` | clean/presentation (emits scheme presentation after inference; the inference itself is Stage-A input, P2.1 stage 3) | no | no (P3.1 D-A.3) | P2.2@8292c7f (§5.3); P3.1@3b89b94 (D-A.3) | SETTLED |
-| 2 | `www_handling` | clean/presentation (PSL-derived subdomain edit) | no | no (`www`/subdomain excluded from default key) | P2.2@8292c7f (§5.3); P3.1@3b89b94 (D-A.3, D-B host row) | SETTLED |
+| 2 | `www_handling` | clean/presentation (PSL-derived subdomain edit; a `www.` that starts the registered domain is no subdomain and stays, rurl#90) | no | no (`www`/subdomain excluded from default key) | P2.2@8292c7f (§5.3); P3.1@3b89b94 (D-A.3, D-B host row) | SETTLED |
 | 3 | `source` (PSL section) | clean/presentation input (suffix rules → domain/suffix/subdomain boundaries) | no | no | P2.2@8292c7f (§5.3); P3.1@3b89b94 (D-A.3) | SETTLED |
 | 4 | `tld_source` (row 3's dial, spelled for the parse surface) | clean/presentation input (same suffix-rule role as row 3; `source` is the accessor formal, `tld_source` the `safe_parse_url(s)` formal, and the accessors forward `source` as `tld_source`) — **both live; neither is deprecated** | no | no | P2.2@8292c7f (§5.3) | SETTLED |
 | 5 | `case_handling` | clean/presentation (host-only default; query exempt) | can be (whole-string lower/upper) | no (key compares normalized identity, not display case) | P2.2@8292c7f (§5.3); P3.1@3b89b94 (D-A.3, scheme-case row D-B) | SETTLED |

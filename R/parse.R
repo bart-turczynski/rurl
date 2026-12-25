@@ -31,7 +31,8 @@
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
-#'   domain such as `example.com` only.
+#'   domain such as `example.com` only. A `www.` that belongs to the registered
+#'   domain, as in `www.de`, always stays.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count. `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).

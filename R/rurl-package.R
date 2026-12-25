@@ -121,7 +121,8 @@ NULL
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
 #'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
-#'     addresses stay as they are.}
+#'     addresses stay as they are, and so do hosts such as `www.de`, where
+#'     `www.` belongs to the registered domain.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registered domain. It works after
 #'     `www_handling`, and a `www.` that is still there stays.}
