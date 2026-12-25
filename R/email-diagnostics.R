@@ -125,13 +125,15 @@
 }
 
 # RFC 5321 address-literal body (surrounding brackets already stripped): IPv4
-# dotted-quad or an "IPv6:"-tagged literal. Bounded, not a full validator.
+# dotted-quad or an "IPv6:"-tagged literal. Bounded, not a full validator. The
+# dots separate the four numbers and never end them, which strsplit() alone does
+# not see (section 4.1.3, #115).
 .email_valid_address_literal <- function(inner) {
   if (startsWith(inner, "IPv6:")) {
     v6 <- substring(inner, 6L, .Machine$integer.max)
     return(grepl(":", v6, fixed = TRUE) && grepl("^[0-9A-Fa-f:.]+$", v6))
   }
-  oct <- strsplit(inner, ".", fixed = TRUE)[[1L]]
+  oct <- .bytes_split_fixed(inner, ".", keep_trailing_empty = TRUE)[[1L]]
   length(oct) == 4L && all(grepl("^[0-9]{1,3}$", oct)) &&
     all(suppressWarnings(as.integer(oct)) <= 255L)
 }

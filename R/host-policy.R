@@ -63,7 +63,8 @@
 # c(web=, dns=) logicals; both FALSE for an absent/empty host. A single trailing
 # root dot is stripped first (a legal FQDN spelling). Length rules: each label
 # 1-63 octets, no empty label, and the whole name (labels + separating dots)
-# <= 253.
+# <= 253. The split keeps an empty last label: `a.com..` has one after the root
+# dot is gone, and strsplit() drops it (RFC 1035 section 2.3.4, #115).
 .host_label_shape <- function(h) {
   if (is.na(h) || !nzchar(h)) {
     return(c(web = FALSE, dns = FALSE))
@@ -72,7 +73,7 @@
   if (!nzchar(h)) {
     return(c(web = FALSE, dns = FALSE))
   }
-  labels <- strsplit(h, ".", fixed = TRUE)[[1]]
+  labels <- .split_host_labels(h)[[1L]]
   lens <- nchar(labels)
   len_ok <- length(labels) >= 1L &&
     all(lens >= 1L & lens <= 63L) &&

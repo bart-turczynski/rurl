@@ -110,6 +110,35 @@ test_that("a trailing root dot (FQDN) does not fail the hostname rules", {
   expect_true(is_valid_host("http://example.com.", rule = "registrable"))
 })
 
+test_that("only one dot at the end stands for the root (#115)", {
+  # RFC 1035 section 2.3.4: a label has 1 to 63 octets; only the root is empty.
+  for (name in c("a.com", "localhost", "xn--mller-kva.de", "a_b.com")) {
+    for (standard in c("whatwg", "rfc3986")) {
+      urls <- paste0("http://", name, c("", ".", "..", "..."), "/")
+      expected <- c(TRUE, TRUE, FALSE, FALSE)
+      info <- paste(name, standard)
+      told <- check_hosts(urls, url_standard = standard)
+      expect_identical(told$dns, expected, info = info)
+      expect_identical(
+        told$web, expected & name != "a_b.com", info = info
+      )
+      expect_identical(
+        is_valid_host(urls, rule = "web", url_standard = standard), told$web,
+        info = info
+      )
+      expect_identical(
+        vapply(told$reasons, function(r) "domain-empty-label" %in% r, NA,
+               USE.NAMES = FALSE),
+        !expected, info = info
+      )
+    }
+  }
+  expect_identical(
+    is_valid_host(c("http://a..com/", "http://a.com../", "http://a.com.../")),
+    c(FALSE, FALSE, FALSE)
+  )
+})
+
 # --- host_type is (host, standard)-dependent; so is the verdict --------------
 
 test_that("verdict depends on url_standard for a numeric host", {

@@ -162,6 +162,8 @@
 - Under `"whatwg"`, a Unicode host of a web address fails if an `xn--` label in it decodes to another one, as in browsers: `http://xn--xn---ooa.ß/`; 3.1.0 took it (UTS #46 §4.1) (#103).
 - `get_url_diagnostics()` and `check_hosts()` give `domain-empty-label` for a label of invisible characters alone, such as U+200B, if the installed punycoder accepts the host; 3.1.0 did not (UTS #46 §4) (#100).
 - Under `"whatwg"`, `get_url_diagnostics()` and `check_hosts()` judge an `xn--` label as it maps, not as typed: `http://xn--bcher－kva.example.com/` no longer gets `domain-invalid-ace-label` (UTS #46 §4) (#104).
+- `is_valid_host()` and `check_hosts()` fail a host with two dots at the end: `http://a.com../` passed `web` and `dns`, in 3.1.0 too (RFC 1035 §2.3.4) (#115).
+- `get_mailto_recipients()` calls `[192.0.2.1.]` `invalid`, not an `address-literal`: no dot ends an IPv4 literal; 3.1.0 took it (RFC 5321 §4.1.3) (#115).
 - `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
