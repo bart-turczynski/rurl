@@ -89,11 +89,16 @@
   out
 }
 
-# Split one path that is not plain UTF-8 by its own encoding mark.
+# Split one path that is not plain UTF-8 by its own encoding mark. Before
+# R 4.3.0, strsplit() drops the mark "bytes". No input carries it this far:
+# `.prepare_url_input()` turns such an element into NA.
 .split_marked_path <- function(x) {
   segs <- strsplit(paste0(x, "/"), "/", fixed = TRUE)[[1L]]
   if (anyNA(segs)) {
     stop("invalid multibyte string in a path", call. = FALSE)
+  }
+  if (Encoding(x) == "bytes") {
+    Encoding(segs) <- "bytes"
   }
   segs
 }

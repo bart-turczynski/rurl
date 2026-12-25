@@ -1,7 +1,18 @@
 # Parity of the dot-segment removers with the ones they replaced (#30). The
 # rules did not move, only the mechanism: the former removers tried up to eight
 # regexes per segment and re-cut the rest of the path each time. They are kept
-# here, verbatim but for the name, as the reference.
+# here as the reference, verbatim but for the name and `dot_ref_pop()`.
+
+# The former removers called sub() here. Before R 4.3.0, sub() drops the mark
+# "bytes", and in a UTF-8 session the next call read those octets as UTF-8:
+# `\xe9` came back as six other octets.
+dot_ref_pop <- function(output) {
+  popped <- sub("/?[^/]*$", "", output)
+  if (Encoding(output) == "bytes") {
+    Encoding(popped) <- "bytes"
+  }
+  popped
+}
 
 dot_ref_rfc <- function(path) {
   if (is.na(path) || !nzchar(path)) {
@@ -22,10 +33,10 @@ dot_ref_rfc <- function(path) {
       input <- "/"
     } else if (startsWith(input, "/../")) {
       input <- paste0("/", substring(input, 5L, .Machine$integer.max))
-      output <- sub("/?[^/]*$", "", output)
+      output <- dot_ref_pop(output)
     } else if (identical(input, "/..")) {
       input <- "/"
-      output <- sub("/?[^/]*$", "", output)
+      output <- dot_ref_pop(output)
     } else if (identical(input, ".") || identical(input, "..")) {
       input <- ""
     } else {
@@ -80,13 +91,13 @@ dot_ref_whatwg <- function(path) {
     len <- match_len(paste0("^/", dotdot, "/"), input)
     if (!is.na(len)) {
       input <- paste0("/", substring(input, len + 1L, .Machine$integer.max))
-      output <- sub("/?[^/]*$", "", output)
+      output <- dot_ref_pop(output)
       next
     }
     len <- match_len(paste0("^/", dotdot, "$"), input)
     if (!is.na(len)) {
       input <- "/"
-      output <- sub("/?[^/]*$", "", output)
+      output <- dot_ref_pop(output)
       next
     }
     len <- match_len(paste0("^", dot, "$"), input)
