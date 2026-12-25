@@ -64,17 +64,16 @@ library(rurl)
 urls <- c(
   "HTTP://www.Example.com/shop/index.html?utm_source=news#top",
   "https://example.com/shop/",
-  "https://example.com:8080/shop/"
+  "https://example.com/shop/shoes"
 )
 get_clean_url(urls, profile = "seo")
-#> [1] "https://example.com/shop"      "https://example.com/shop"
-#> [3] "https://example.com:8080/shop"
+#> [1] "https://example.com/shop"       "https://example.com/shop"
+#> [3] "https://example.com/shop/shoes"
 ```
 
 `profile = "seo"` is a ready-made set of options, and the only argument
 most people need: `https`, no `www.`, no trailing slash, no index page,
-no query, no `#fragment`. The third address stays apart, because another
-port is another site.
+no query, no port, no `#fragment`.
 
 ## What do you want to do?
 
@@ -117,7 +116,7 @@ u <- "https://User:pw@EXAMPLE.com:8080/%7Ea?q=1#f"
 serialize_url(u)                   # what is this address, by the standard?
 #> [1] "https://User:pw@example.com:8080/%7Ea?q=1#f"
 get_clean_url(u, profile = "seo")  # which page is it, for a report?
-#> [1] "https://example.com:8080/%7Ea"
+#> [1] "https://example.com/%7Ea"
 get_url_key(u) == get_url_key("https://example.com:8080/%7Ea?q=1") # the same?
 #> [1] TRUE
 ```
@@ -158,9 +157,18 @@ Use them only for a list of web addresses. Among links taken from a
 page, `page.php?id=1` would become `https://page.php`.
 
 `url_profile("seo")` lists what the profile sets. Without a profile,
-`get_clean_url()` changes less, but it drops the query of http and https
-addresses and every port, `:8080` included. If you set the options one
-by one, add `port_handling = "strip_default"` to keep such a port.
+`get_clean_url()` changes less, but it still drops every port and the
+query of http and https addresses.
+
+`example.com:8080` can be another site than `example.com`, and nothing
+warns you when both become one address. If your list holds such ports,
+keep them. An http address then stays http:
+
+``` r
+u <- c("http://example.com/a", "http://example.com:8080/a")
+get_clean_url(u, profile = "seo", port_handling = "strip_default")
+#> [1] "https://example.com/a"     "http://example.com:8080/a"
+```
 
 Not sure which parameters matter? Count them first. `would_drop` marks
 what `"filter"` removes:

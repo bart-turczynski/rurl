@@ -212,16 +212,18 @@
 # The finished options: every row of `.OPTIONS`, valid, with its default where
 # `...` does not give it, and what the selected standard sets.
 #
-# `profile_authorized` and `clean_only` are no options of a caller. The first is
-# the named profile's exceptions to the standard (`.merge_profile_args()`, ADR
-# 0012 D6): it wins over the standard's values below. The second holds the
-# values of governed knobs that shape `clean_url` alone (`.apply_clean_only()`,
-# ADR 0020 D4a); Stage B applies them after the record took the governed value.
-# NULL means clean_url is built from the record's own values.
+# The last three are no options of a caller. `profile_authorized` is the named
+# profile's exceptions to the standard (`.merge_profile_args()`, ADR 0012 D6):
+# it wins over the standard's values below. `clean_only` holds the values of
+# governed knobs that shape `clean_url` alone (`.apply_clean_only()`, ADR 0020
+# D4a); Stage B applies them after the record took the governed value. NULL
+# means clean_url is built from the record's own values. `http_with_port` is for
+# clean_url too (`.resolve_profile()`).
 #
 # Each option is evaluated when its row is checked, so the first bad one is the
 # error and nothing after it is evaluated.
-.parse_options <- function(..., profile_authorized = NULL, clean_only = NULL) {
+.parse_options <- function(..., profile_authorized = NULL, clean_only = NULL,
+                           http_with_port = FALSE) {
   given <- ...names()
   stopifnot(all(given %in% names(.OPTIONS)))
   # `opts[name] <- list()` keeps an element whose value is NULL.
@@ -247,6 +249,7 @@
   opts$path_normalization <- standard$path_normalization
   opts[names(profile_authorized)] <- profile_authorized
   opts["clean_only"] <- list(clean_only)
+  opts$http_with_port <- http_with_port
   opts
 }
 
@@ -429,14 +432,11 @@
     # leaving it here made `profile = "seo"` LESS clean on parameters than
     # passing no profile at all -- the surface's own default is "drop".
     query_handling = "drop",
-    # RUL-016 (ADR 0017 D2 row 9, amended): drop the DEFAULT port, keep a
-    # non-default one. RFC 3986 sec 6.2.3 and the WHATWG port state make the
-    # default port equivalent to no port; nothing sanctions dropping a
-    # non-default port, which names a different origin (RFC 6454 sec 4).
-    # Inheriting the surface default "exclude" folded `http://host:8080/a`
-    # into `https://host/a`. Pinned here, not changed globally: the surface
-    # default stays "exclude", byte-identical.
-    port_handling = "strip_default",
+    # RUL-045 (ADR 0017 D2 row 9, amended for #107): every port goes, as the
+    # query does. That is editorial, since `:8080` can be another site (RFC 6454
+    # sec 4). A caller who keeps ports keeps http with them: see
+    # `http_with_port` in `.resolve_profile()`.
+    port_handling = "exclude",
     # ADR 0017 row 12 / RUL-001: every bundle keeps the surface default. The
     # dial is caller-pickable (iron rule) and never a bundle's opinion.
     credential_handling = "strip"
@@ -493,6 +493,12 @@
 # of knobs the caller EXPLICITLY supplied (already resolved to canonical
 # spellings); for each such knob that the bundle also sets, the caller's value
 # OVERRIDES the profile (iron rule) and the resolution is marked `customized`.
+#
+# `http_with_port`: whether an http URL that shows a port stays http, although
+# the bundle says https (RUL-045, #107). A port that served http seldom serves
+# https too, so `https://example.com:8080/a` would be an address nobody gave.
+# The https has to be the bundle's own: a `protocol_handling` that the caller
+# names holds for every URL.
 # Alias names (canonical) are resolved first. Single source of truth shared by
 # the parse wrappers and the url_profile() inspector so they cannot diverge.
 .resolve_profile <- function(profile, supplied = list()) {
@@ -545,6 +551,8 @@
     profile = name,
     opts = bundle,
     confined = confined,
+    http_with_port = identical(bundle$protocol_handling, "https") &&
+      is.null(supplied$protocol_handling),
     customized = length(overrides) > 0L
   )
 }
@@ -563,6 +571,7 @@
   if (!is.null(res$opts$fixup_posture)) {
     args$fixup_posture <- res$opts$fixup_posture
   }
+  args$http_with_port <- res$http_with_port
   # Governed knobs that passed the standard's check: what they may still change
   # is clean_url. Even an empty list means no path exception can bypass the
   # standard's expansion.

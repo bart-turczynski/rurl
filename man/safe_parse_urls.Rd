@@ -127,7 +127,8 @@ escape, as in \verb{100\%+x}, stays as written.}
 \verb{https://example.com:8080/} and \verb{https://example.com/} become one although
 they are two sites. \code{"strip_default"} removes only a port that the scheme
 implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
-\code{profile = "seo"} uses \code{"strip_default"}.}
+With \code{profile = "seo"}, an http URL that shows a port stays http, unless
+you name \code{protocol_handling} too.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -150,11 +151,10 @@ An engine works only in the R process that made it.}
 
 \item{profile}{\strong{Start here.} A named set of options. \code{"seo"} (or
 \code{"canonical"}) gives one tidy URL per page: https, no \code{www.}, no trailing
-slash, no index page, no query, and a port only where it names another
-site. \code{"browser"} also reads what people type into an address bar,
-\code{"whatwg"} is the default reading, and \code{"rfc-syntax"} reads by RFC 3986 and
-changes nothing. An option you name wins over the profile. \code{\link[=url_profile]{url_profile()}}
-lists what a profile sets.}
+slash, no index page, no query and no port. \code{"browser"} also reads what
+people type into an address bar, \code{"whatwg"} is the default reading, and
+\code{"rfc-syntax"} reads by RFC 3986 and changes nothing. An option you name
+wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a profile sets.}
 
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
 (\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}

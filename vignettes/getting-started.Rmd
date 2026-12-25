@@ -27,14 +27,13 @@ A page is often listed under several addresses. `profile = "seo"` gives it one:
 urls <- c(
   "HTTP://www.Example.com/shop/index.html?utm_source=news#top",
   "https://example.com/shop/",
-  "https://example.com:8080/shop/"
+  "https://example.com/shop/shoes"
 )
 get_clean_url(urls, profile = "seo")
 ```
 
 The profile writes `https`, and removes `www.`, a trailing slash, an index page,
-the query and the `#fragment`. It keeps a port such as `:8080`, because another
-port is another site.
+the query, the port and the `#fragment`.
 
 If your paths hold accents, add `path_encoding = "decode"`. Without it, `/café` and
 `/caf%C3%A9` stay two addresses:
@@ -50,6 +49,23 @@ page: some sites need the `www.`, the slash or the query.
 
 `get_clean_url()` returns one address per row. Wrap it in `unique()` for a list of
 pages.
+
+## Keep a port that matters
+
+`example.com:8080` can be another site than `example.com`, for example a test
+server. The profile gives both the same address, and nothing warns you. If your
+list holds such ports, keep them:
+
+```{r ports}
+u <- c("http://example.com/a", "http://example.com:8080/a",
+       "https://example.com:443/a")
+get_clean_url(u, profile = "seo")
+get_clean_url(u, profile = "seo", port_handling = "strip_default")
+```
+
+`"strip_default"` still drops a port that the scheme implies, such as `:443` on
+https. An http address that keeps its port also stays http, because such a port
+seldom answers https as well.
 
 ## Keep the query, drop the trackers
 
@@ -100,7 +116,7 @@ for `//example.com/b`.
 
 Use them only for a list of web addresses, not for links taken from a page. There
 `page.php?id=1` would become `https://page.php`, and `tel:123` would become
-`https://tel:123`. For links, see [Relative links](#relative-links).
+`https://tel`. For links, see [Relative links](#relative-links).
 
 ## Change one thing at a time
 
@@ -115,9 +131,7 @@ get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 0)
 ```
 
 Without a profile, `get_clean_url()` keeps `http`, `www.`, slashes and index
-pages. It drops the query of http and https addresses and every port, `:8080`
-included. Add
-`port_handling = "strip_default"` to keep a port that names another site.
+pages. It still drops every port, and the query of http and https addresses.
 
 # The parts of an address
 
@@ -274,7 +288,8 @@ To match addresses that differ in more than spelling, such as `www.` or a traili
 slash, clean both columns first and merge on the result. Two things to watch for:
 
 - `profile = "seo"` drops the query. If `?id=1` and `?id=2` are different pages, add
-  `query_handling = "filter"`, or they all match each other.
+  `query_handling = "filter"`, or they all match each other. It drops the port too:
+  see [Keep a port that matters](#keep-a-port-that-matters).
 - `merge()` gives every pair, so clicks repeat if a clean address occurs twice in
   the other table. Check with `anyDuplicated()`.
 

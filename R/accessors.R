@@ -125,7 +125,7 @@ get_parse_status <- function(url,
 #'
 #' Gives each URL one tidy form, for a report, for grouping or for a list of
 #' pages. Start with `profile = "seo"`: https, no `www.`, no trailing slash, no
-#' index page, no query, no fragment.
+#' index page, no query, no port, no fragment.
 #'
 #' For another question use another function:
 #'
@@ -143,9 +143,11 @@ get_parse_status <- function(url,
 #'   such rows give `NA`.
 #' * Add `path_encoding = "decode"` if paths hold accents. Without it `/café`
 #'   and `/caf%C3%A9` stay two URLs.
-#' * If you set the options one by one instead, add
-#'   `port_handling = "strip_default"`. The default removes every port, and
-#'   `example.com:8080` is another site than `example.com`.
+#' * Add `port_handling = "strip_default"` if your list holds ports that matter.
+#'   `example.com:8080` can be another site than `example.com`. Every port is
+#'   removed unless you say so, with a profile and without, and nothing warns
+#'   you: two sites can become one address. With `profile = "seo"`, an http URL
+#'   that keeps its port also stays http.
 #'
 #' Each argument starts with its group. **Cleaning** changes the clean URL
 #' only, **What to let in** decides which strings are read at all, **Display**
@@ -159,8 +161,9 @@ get_parse_status <- function(url,
 #'
 #' Some steps never change where a URL leads: lower case in the host, resolved
 #' `..` steps, no `:443` on https. Others are a guess about the site: https, no
-#' `www.`, no trailing slash, no index page, no query. Different pages can
-#' therefore get the same clean URL.
+#' `www.`, no trailing slash, no index page, no query, no `:8080`. Different
+#' pages, and even different sites, can therefore get the same clean URL. To
+#' join or count by address without such guesses, use [get_url_key()].
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -204,6 +207,11 @@ get_parse_status <- function(url,
 #' # Keep something the profile removes.
 #' get_clean_url("https://www.example.com/a/", profile = "seo",
 #'   trailing_slash_handling = "none")
+#'
+#' # Keep a port that can be another site. It keeps http beside it.
+#' u <- c("http://example.com/a", "http://example.com:8080/a")
+#' get_clean_url(u, profile = "seo")
+#' get_clean_url(u, profile = "seo", port_handling = "strip_default")
 #'
 #' # Without a profile, less changes, but the query and every port go.
 #' get_clean_url(urls)

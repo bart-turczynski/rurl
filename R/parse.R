@@ -95,7 +95,8 @@
 #'   `https://example.com:8080/` and `https://example.com/` become one although
 #'   they are two sites. `"strip_default"` removes only a port that the scheme
 #'   implies, such as `:443` on https. `"keep"` leaves the port as written.
-#'   `profile = "seo"` uses `"strip_default"`.
+#'   With `profile = "seo"`, an http URL that shows a port stays http, unless
+#'   you name `protocol_handling` too.
 #' @param scheme_policy **What to let in.** What to do with `example.com/a`,
 #'   which has no scheme. `"require"` (default) reads it as the standard does:
 #'   WHATWG refuses it, and RFC 3986 finds a path and no host. `"infer"` reads
@@ -113,11 +114,10 @@
 #'   An engine works only in the R process that made it.
 #' @param profile **Start here.** A named set of options. `"seo"` (or
 #'   `"canonical"`) gives one tidy URL per page: https, no `www.`, no trailing
-#'   slash, no index page, no query, and a port only where it names another
-#'   site. `"browser"` also reads what people type into an address bar,
-#'   `"whatwg"` is the default reading, and `"rfc-syntax"` reads by RFC 3986 and
-#'   changes nothing. An option you name wins over the profile. [url_profile()]
-#'   lists what a profile sets.
+#'   slash, no index page, no query and no port. `"browser"` also reads what
+#'   people type into an address bar, `"whatwg"` is the default reading, and
+#'   `"rfc-syntax"` reads by RFC 3986 and changes nothing. An option you name
+#'   wins over the profile. [url_profile()] lists what a profile sets.
 #' @param credential_handling **Cleaning.** A user name or password in the URL
 #'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
 #'   (default) removes it. `"reject"` gives `NA` for such a URL.

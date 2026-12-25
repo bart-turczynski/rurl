@@ -9,7 +9,9 @@ cok_postures <- list(
   rfc3986_web = list(url_standard = "rfc3986", scheme_acceptance = "web",
                      scheme_policy = "infer"),
   whatwg = list(profile = "whatwg"), browser = list(profile = "browser"),
-  seo = list(profile = "seo"), rfc_syntax = list(profile = "rfc-syntax")
+  seo = list(profile = "seo"), rfc_syntax = list(profile = "rfc-syntax"),
+  # No profile keeps a port by itself, so "strip_all" needs one that does.
+  seo_ports = list(profile = "seo", port_handling = "keep")
 )
 
 cok_options <- list(
@@ -41,7 +43,7 @@ cok_whatwg_options <- list(
   list(path_normalization = "both")
 )
 cok_whatwg_postures <- c(
-  "whatwg_general", "whatwg_web", "whatwg", "browser", "seo"
+  "whatwg_general", "whatwg_web", "whatwg", "browser", "seo", "seo_ports"
 )
 
 cok_urls <- unique(c(
@@ -60,7 +62,8 @@ cok_urls <- unique(c(
 
 cok_parsed <- function(posture, option = list()) {
   # An option the bundle sets too is given by the caller, who wins.
-  out <- do.call(safe_parse_urls, c(list(cok_urls), posture, option))
+  args <- utils::modifyList(posture, option)
+  out <- do.call(safe_parse_urls, c(list(cok_urls), args))
   list(columns = out[setdiff(names(out), "clean_url")], clean = out$clean_url)
 }
 

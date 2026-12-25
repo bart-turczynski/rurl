@@ -76,9 +76,7 @@
   fold <- .clean_case_handling(opts)
   semantic <- facts$semantic_transform_eligible
   out <- .build_clean_url_vec(
-    .apply_case_policy_vec(
-      NA_character_, NA_character_, a$final_scheme, fold
-    )$scheme,
+    .clean_scheme_vec(a, fold, opts),
     .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
@@ -92,6 +90,22 @@
   empty <- which(!semantic & !is.na(out) & facts$state$query_kind == "empty")
   out[empty] <- paste0(out[empty], "?")
   out
+}
+
+# The scheme a row is written with: the one `protocol_handling` asks for, but
+# http where the URL was http and shows a port, if https is only what the
+# profile says (`http_with_port`, #107).
+.clean_scheme_vec <- function(a, case_handling, opts) {
+  scheme <- a$final_scheme
+  if (opts$http_with_port) {
+    port <- .build_port_part_vec(
+      a$raw_scheme, a$raw_port, opts$port_handling, opts$url_standard
+    )
+    scheme[nzchar(port) & .is(.ascii_tolower(a$raw_scheme), "http")] <- "http"
+  }
+  .apply_case_policy_vec(
+    NA_character_, NA_character_, scheme, case_handling
+  )$scheme
 }
 
 # The host a web row is written with: the shared rendering, folded again where
@@ -183,9 +197,7 @@
 # take an absent one there, so they get the parsed scheme, and it comes off
 # again afterwards (RURL-uxkksgtu).
 .clean_url_general_vec <- function(a, facts, opts) {
-  scheme <- .apply_case_policy_vec(
-    NA_character_, NA_character_, a$final_scheme, .clean_case_handling(opts)
-  )$scheme
+  scheme <- .clean_scheme_vec(a, .clean_case_handling(opts), opts)
   stripped <- is.na(scheme) & !is.na(a$raw_scheme)
   scheme[stripped] <- a$raw_scheme[stripped]
   # Stage A's column is NA for an empty query too.

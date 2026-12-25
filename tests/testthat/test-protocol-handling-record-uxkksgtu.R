@@ -105,14 +105,14 @@ test_that("http/https presentation still applies to http and https rows", {
   expect_identical(http$scheme, c("http", "https"))
 })
 
-test_that("the seo bundle's clean_url is unchanged for http and https input", {
+test_that("the seo bundle writes http and https input as https", {
   x <- c("http://www.Example.com/a/", "HTTPS://example.com:443/index.html?q=1",
          "http://example.com:443/a", "http://example.com:80/a",
          "http://bücher.example/p/", "example.com/x", "//host.example/p")
   expect_identical(
     safe_parse_urls(x, profile = "seo")$clean_url,
     c("https://example.com/a", "https://example.com",
-      "https://example.com:443/a", "https://example.com/a",
+      "https://example.com/a", "https://example.com/a",
       "https://bücher.example/p", NA,
       NA_character_) # SEO's HTTPS presentation cannot supply a missing base.
   )

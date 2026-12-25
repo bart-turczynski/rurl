@@ -24,6 +24,7 @@ likely to affect you, and **most of them give no error and no warning**.
 | `mailto:`, `javascript:` and other schemes | mostly `NA` | read | `scheme_acceptance = "web"` |
 | `bücher.example.com`, `/école` | as written | `xn--bcher-kva.example.com`, `/%C3%A9cole` | `host_encoding = "unicode"`, `path_encoding = "decode"` |
 | cleaning options, then a part such as `$scheme` or `$path` | the part is cleaned | only `clean_url` is cleaned | take the part from `clean_url` |
+| `http://example.com:8080/a` with `profile = "seo"` | `https://example.com:8080/a` | `https://example.com/a` | `port_handling = "strip_default"` |
 | `canonical_join()` | joins by clean URL | gone | `url_left_join()` and its siblings, or `merge()` |
 | `?sale=100%&city=rome`, a stray `%` | `City=rome` | `city=rome` | nothing, but remake stored results |
 
@@ -150,6 +151,27 @@ get_scheme(clean)
 get_host(clean)
 get_path(clean)
 ```
+
+# The seo profile drops every port
+
+3.1.0 turned http into https and kept the port, which mostly gave an address that
+doesn't open. Now the port goes, as the query does:
+
+| Call | 3.1.0 | 4.0.0 |
+|---|---|---|
+| `get_clean_url("http://example.com:8080/a", profile = "seo")` | `https://example.com:8080/a` | `https://example.com/a` |
+| `get_clean_url("https://example.com:8443/a", profile = "seo")` | `https://example.com:8443/a` | `https://example.com/a` |
+
+`example.com:8080` can be another site than `example.com`, so two sites can now
+get one address, without a warning. To keep such ports, write:
+
+```{r seo-port}
+u <- c("http://example.com:8080/a", "https://example.com:8443/a")
+get_clean_url(u, profile = "seo", port_handling = "strip_default")
+```
+
+An http address that keeps its port stays http. If you name `protocol_handling`
+too, your value holds.
 
 # canonical_join() is gone
 

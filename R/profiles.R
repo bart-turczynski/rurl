@@ -11,8 +11,8 @@
 #' the options that a profile sets. It doesn't read any URL.
 #'
 #' * `"seo"` cleans addresses for a report: https, no `www.`, trailing slash,
-#'   index page or query, and no port if it is the scheme's own. The letter case
-#'   of the path stays. It lets in http, https, ftp, ftps and file.
+#'   index page, query or port. The letter case of the path stays. It lets in
+#'   http, https, ftp, ftps and file.
 #'   `"canonical"` is another name for it.
 #' * `"browser"` reads what a person types into an address bar: it adds the
 #'   missing `http://`, and takes a string that starts with one `/` for a file
@@ -24,12 +24,20 @@
 #' An option you give yourself wins over the profile.
 #'
 #' @section What the "seo" profile assumes:
-#' Some of its steps don't change where a URL leads: lower case in the host,
-#' resolved `..` steps, no default port. The others are guesses about the site:
-#' that https works, that `www.` leads to the same place, and that the trailing
-#' slash, index page and query don't matter. Turn one off by setting that option
-#' yourself, for example `query_handling = "filter"`. To find out whether two
-#' URLs are the same without guesses, use [get_url_key()].
+#' Some of its steps don't change where a URL leads: lower case in the host and
+#' resolved `..` steps. The others are guesses about the site: that https works,
+#' that `www.` leads to the same place, and that the trailing slash, index page,
+#' query and port don't matter. Turn one off by setting that option yourself,
+#' for example `query_handling = "filter"`. To find out whether two URLs are the
+#' same without guesses, use [get_url_key()].
+#'
+#' The port is the guess to check first. `example.com:8080` can be another site
+#' than `example.com`, and this profile gives both the same address, without a
+#' warning. Add `port_handling = "strip_default"` to keep such a port. An http
+#' address that shows a port then stays http, because a port that answers http
+#' seldom answers https as well. That exception isn't in the list this function
+#' returns, which says `protocol_handling = "https"`. If you name
+#' `protocol_handling` yourself, your value holds for every address.
 #'
 #' @param profile `"seo"`, `"canonical"`, `"browser"`, `"whatwg"` or
 #'   `"rfc-syntax"`.

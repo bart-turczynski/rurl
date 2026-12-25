@@ -50,7 +50,7 @@ result is still a clean URL. For the whole URL use \code{\link[=serialize_url]{s
 path without a host. \code{"infer"} puts \verb{http://} in front of a string that
 looks like a host. That includes \code{example.com:8080} and also \code{tel:123},
 so use it only for a list of web addresses. With \code{profile = "seo"} the
-clean URL then has \code{https}.}
+clean URL then has \code{https}, unless it shows a port.}
 \item{\code{scheme_relative_handling}}{What to do with \verb{//example.com/a}.
 \code{"keep"} (default) supplies no scheme, so WHATWG refuses the string and
 RFC 3986 reads the host. \code{"http"} and \code{"https"} supply that scheme, and
@@ -101,7 +101,9 @@ addresses stay as they are, and so do hosts such as \code{www.de}, where
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}
-keeps the port as written.}
+keeps the port as written. \code{example.com:8080} can be another site than
+\code{example.com}. With \code{profile = "seo"}, an http URL that shows a port
+stays http, unless you name \code{protocol_handling}.}
 \item{\code{credential_handling}}{\code{"strip"} (default) removes a user name and
 password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}

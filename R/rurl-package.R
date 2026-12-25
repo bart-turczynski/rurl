@@ -82,7 +82,7 @@ NULL
 #'     path without a host. `"infer"` puts `http://` in front of a string that
 #'     looks like a host. That includes `example.com:8080` and also `tel:123`,
 #'     so use it only for a list of web addresses. With `profile = "seo"` the
-#'     clean URL then has `https`.}
+#'     clean URL then has `https`, unless it shows a port.}
 #'   \item{`scheme_relative_handling`}{What to do with `//example.com/a`.
 #'     `"keep"` (default) supplies no scheme, so WHATWG refuses the string and
 #'     RFC 3986 reads the host. `"http"` and `"https"` supply that scheme, and
@@ -129,7 +129,9 @@ NULL
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
-#'     keeps the port as written.}
+#'     keeps the port as written. `example.com:8080` can be another site than
+#'     `example.com`. With `profile = "seo"`, an http URL that shows a port
+#'     stays http, unless you name `protocol_handling`.}
 #'   \item{`credential_handling`}{`"strip"` (default) removes a user name and
 #'     password. `"reject"` gives `NA` for a URL that has them, because
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
