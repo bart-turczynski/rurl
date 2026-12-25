@@ -107,13 +107,9 @@
   i <- 1L
   while (i <= n) {
     if (b[i] == 92L) {
-      i <- i + 2L
-      next
-    }
-    if (in_class) {
-      if (b[i] == 93L) {
-        in_class <- FALSE
-      }
+      i <- i + 1L # the escaped byte
+    } else if (in_class) {
+      in_class <- b[i] != 93L
     } else if (b[i] == 36L) {
       return(TRUE)
     } else if (b[i] == 91L) {
@@ -128,6 +124,11 @@
     i <- i + 1L
   }
   FALSE
+}
+
+# Whether `x` is one non-empty string.
+.is_one_string <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
 }
 
 #' Check a pattern for the byte layer
@@ -151,8 +152,7 @@
 #' @return `TRUE`, invisibly.
 #' @noRd
 .bytes_check_pattern <- function(pattern, fixed, what = "pattern") {
-  if (!is.character(pattern) || length(pattern) != 1L || is.na(pattern) ||
-        !nzchar(pattern)) {
+  if (!.is_one_string(pattern)) {
     stop(sprintf("internal: `%s` must be one non-empty string", what),
          call. = FALSE)
   }
