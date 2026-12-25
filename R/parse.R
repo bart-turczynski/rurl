@@ -62,7 +62,8 @@
 #' @param host_encoding **Display.** How to write an international host, in the
 #'   clean URL and in the host, domain and suffix columns. `"keep"` (default) is
 #'   the standard's own form: `xn--mnchen-3ya.de` under WHATWG. `"unicode"`
-#'   gives `münchen.de`, and `"idna"` the `xn--` form.
+#'   gives `münchen.de`, and `"idna"` the `xn--` form. A host with no valid
+#'   Unicode form stays as it is: `xn--evil-.test` never becomes `evil.test`.
 #' @param path_encoding **Display.** How to write escapes in the path. `"keep"`
 #'   (default) leaves them. `"decode"` makes the path readable, except where
 #'   that would change its meaning: `%2F` stays. `"encode"` escapes accents and

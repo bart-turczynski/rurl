@@ -771,7 +771,9 @@
     relaxed <- .normalize_without_dns_length(decoded[check])
     same <- !is.na(relaxed) & startsWith(relaxed, "xn--") &
       !grepl(".", relaxed, fixed = TRUE)
-    same[same] <- decode(relaxed[same]) == decoded[check][same]
+    # A label that comes back as written needs no second decode.
+    other <- same & relaxed != folded[check]
+    same[other] <- decode(relaxed[other]) == decoded[check][other]
     bad[check] <- !same
   }
   good <- decoded[!bad]
@@ -783,4 +785,73 @@
 .invalid_ace_label_any <- function(
     labels_list, invalid = .ace_label_table(labels_list)$invalid) {
   vapply(labels_list, function(labels) any(labels %in% invalid), logical(1))
+}
+
+# TRUE for each host for which UTS #46 processing (section 4, steps 1 to 4)
+# records an error under the flags of the WHATWG URL Standard (section 3.3:
+# CheckHyphens and UseSTD3ASCIIRules false, CheckBidi and CheckJoiners true). It
+# is the part ToASCII and ToUnicode share, so it says when either one fails.
+#
+# Each `xn--` label is judged by `.ace_label_table()`. The decoded host then
+# goes through the relaxed normalization as a whole, which finds what no label
+# shows alone: a label that breaks the Bidi rule only because another one makes
+# the name a Bidi domain name (section 4.1, criterion 9; `1a.xn--4dbrk0ce`), and
+# an error in a label written in Unicode. A host that is all ASCII once decoded
+# has neither.
+#
+# Empty labels are left out: without VerifyDnsLength they are no error (section
+# 4.2 step 4), and punycoder up to 1.3.0 refuses them. An `xn--` label past
+# punycoder's ceiling counts as an error, since nothing could read its decoded
+# form back; it is not decoded, which takes time quadratic in its length.
+.uts46_error_vec <- function(host) {
+  error <- rep(FALSE, length(host))
+  asked <- which(
+    .bytes_detect(host, .NON_ASCII_BYTE) | .host_is_ace_vec(host)
+  )
+  if (length(asked) == 0L) {
+    return(error)
+  }
+  distinct <- unique(host[asked])
+  parts <- .split_host_labels(.bytes_replace(
+    distinct, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  ))
+  label <- unlist(parts, use.names = FALSE)
+  row <- rep(seq_along(parts), lengths(parts))
+
+  too_long <- .byte_length(label) > .ACE_LABEL_MAX_OCTETS &
+    .bytes_detect(label, "^[Xx][Nn]--")
+  table <- .ace_label_table(label[!too_long])
+  failed <- seq_along(parts) %in% row[too_long | label %in% table$invalid]
+
+  at <- match(label, names(table$decoded))
+  label[!is.na(at)] <- table$decoded[at[!is.na(at)]]
+  written <- nzchar(label) & !failed[row]
+  whole <- vapply(
+    split(label[written], row[written]), paste, "", collapse = "."
+  )
+  mixed <- which(.bytes_detect(whole, .NON_ASCII_BYTE))
+  refused <- mixed[is.na(.normalize_without_dns_length(unname(whole[mixed])))]
+  failed[as.integer(names(whole))[refused]] <- TRUE
+
+  error[asked] <- failed[match(host[asked], distinct)]
+  error
+}
+
+# The longest `xn--` label `punycoder::host_normalize()` reads or writes, in
+# octets, with its label cap off (`.normalize_without_dns_length()`).
+.ACE_LABEL_MAX_OCTETS <- 16384L
+
+# WHATWG "domain to Unicode" (URL Standard, section 3.3) for hosts that are not
+# IP literals: the decoded host, or `unchanged` where UTS #46 ToUnicode records
+# an error. A label such as `xn--evil-` decodes to `evil`, which names another
+# host; the standard returns the domain as it is, so that the Unicode form
+# always parses back to the same host (#83).
+#
+# The decoding is the ADR 0002 helper's, which keeps the case of a host that
+# `profile = "rfc-syntax"` reads as written.
+.host_to_unicode_vec <- function(host, unchanged = host) {
+  shown <- unchanged
+  fine <- which(!.uts46_error_vec(host))
+  shown[fine] <- .punycode_to_unicode_vec(host[fine])
+  shown
 }

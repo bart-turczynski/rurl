@@ -43,7 +43,8 @@ count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk})
 \item{host_encoding}{\strong{Display.} How to write an international host, in the
 clean URL and in the host, domain and suffix columns. \code{"keep"} (default) is
 the standard's own form: \verb{xn--mnchen-3ya.de} under WHATWG. \code{"unicode"}
-gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form.}
+gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form. A host with no valid
+Unicode form stays as it is: \code{xn--evil-.test} never becomes \code{evil.test}.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:

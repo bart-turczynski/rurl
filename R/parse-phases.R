@@ -2065,10 +2065,10 @@
 # Phase 9 (vector): re-encode (non-IP) hosts to IDNA/Punycode or Unicode on
 # request. The Punycode round-trip semantics are owned by the DO-NOT-ALTER
 # helpers .normalize_and_punycode_vec()/.punycode_to_unicode_vec() (domain.R);
-# this phase only selects the eligible rows and applies the scalar fallback
-# rule (keep the pre-encode host when the encode returns NA, or when the decode
-# returns NA / ""). Under `whatwg` the default ("keep") presentation is NOT a
-# no-op: it returns the host as the WHATWG host parser records it, the
+# this phase only selects the eligible rows and keeps the pre-encode host when
+# the encode returns NA, or when ToUnicode records an error
+# (`.host_to_unicode_vec()`). Under `whatwg` the default ("keep") presentation
+# is NOT a no-op: it returns the host as the WHATWG host parser records it, the
 # UTS-46-mapped ASCII form (RUL-002, RUL-034; see
 # .whatwg_host_presentation_vec()).
 .apply_host_encoding_vec <- function(final_host, host_encoding, is_ip_host,
@@ -2104,7 +2104,8 @@
   # `.rfc_host_decode_for_presentation()`. A host that still holds a triplet
   # after it (a reserved, `%25` or control octet, or a run that is not UTF-8)
   # has no other spelling, so it keeps its source spelling, as "keep" gives;
-  # so does a host whose IDNA encode fails.
+  # so does a host whose IDNA encode fails, or whose ToUnicode records an error
+  # (`.host_to_unicode_vec()`, #83).
   src <- subset
   held <- rep(FALSE, length(subset))
   if (identical(url_standard, "rfc3986")) {
@@ -2123,10 +2124,7 @@
     encoded[keep_orig] <- src[todo][keep_orig]
     subset[todo] <- encoded
   } else {
-    decoded <- .punycode_to_unicode_vec(subset[todo])
-    keep_orig <- is.na(decoded) | decoded == ""
-    decoded[keep_orig] <- subset[todo][keep_orig]
-    subset[todo] <- decoded
+    subset[todo] <- .host_to_unicode_vec(subset[todo], src[todo])
   }
   host_for_clean[elig] <- subset
   host_for_clean
@@ -2168,7 +2166,8 @@
 #   keep    -> ToASCII(host): the host as parsed, whatever spelling the input
 #              used (RUL-034, superseding RUL-002's keep clause); Stage B picks
 #              the ASCII `domain`/`tld` for it too, so host and domain agree.
-#   unicode -> ToUnicode(ToASCII(host)), the display form (ADR 0020 D5).
+#   unicode -> ToUnicode(ToASCII(host)), the display form (ADR 0020 D5), or the
+#              ASCII host where ToUnicode records an error (#83).
 # The mapped form is computed once via `punycoder::host_normalize()`
 # (`.whatwg_domain_to_ascii()`) -- the call the `idna` branch already made,
 # never the ADR 0002 helpers, which stay the reversible (unmapped) renderers of
@@ -2187,15 +2186,11 @@
   }
   # Only an ACE label decodes to anything other than itself; skip the
   # Punycode pass (and its cache) for the all-ASCII majority.
-  decoded <- mapped
   ace_mapped <- .host_is_ace_vec(mapped)
   if (any(ace_mapped)) {
-    dec <- .punycode_to_unicode_vec(mapped[ace_mapped])
-    keep_mapped <- is.na(dec) | dec == ""
-    dec[keep_mapped] <- mapped[ace_mapped][keep_mapped]
-    decoded[ace_mapped] <- dec
+    mapped[ace_mapped] <- .host_to_unicode_vec(mapped[ace_mapped])
   }
-  decoded
+  mapped
 }
 
 # Unicode case mapping, pinned to .ASCII_SAFE_ICU_LOCALE, that keeps a leading

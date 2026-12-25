@@ -88,3 +88,15 @@ transcoded it. A differential over the WPT inputs, the determinism corpus and a 
 fuzz (Punycode, U+FEFF, U+3002, empty labels), in the C and UTF-8 locales,
 moved no value and no encoding mark. **The standing rule holds**: no label
 changes case, and nothing tolerated is rejected.
+
+## Note: the Unicode host asks for a UTS #46 error before the helper decodes
+
+*Added in #83, 2026-12-25. Appended so no line citation moves.*
+
+The WHATWG URL Standard's "domain to Unicode" (section 3.3) returns the domain
+unchanged where UTS #46 ToUnicode records an error. `host_encoding = "unicode"`
+follows it under both standards: `.host_to_unicode_vec()` asks
+`.uts46_error_vec()` first and calls `.punycode_to_unicode_vec()` only for a
+host without an error. Before, `xn--evil-.test` was shown as `evil.test`,
+another host. **The standing rule holds:** the helpers themselves neither
+change case nor reject a host they tolerated.

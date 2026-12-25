@@ -85,7 +85,8 @@ front is not counted; \code{www_handling} decides about it.}
 \item{host_encoding}{\strong{Display.} How to write an international host, in the
 clean URL and in the host, domain and suffix columns. \code{"keep"} (default) is
 the standard's own form: \verb{xn--mnchen-3ya.de} under WHATWG. \code{"unicode"}
-gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form.}
+gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form. A host with no valid
+Unicode form stays as it is: \code{xn--evil-.test} never becomes \code{evil.test}.}
 
 \item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
 (default) leaves them. \code{"decode"} makes the path readable, except where

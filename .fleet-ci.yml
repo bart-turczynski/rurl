@@ -89,6 +89,7 @@ gate_locale_tests:
   - tests/testthat/test-diagnostics-cache.R
   - tests/testthat/test-file-drive-letter-root.R
   - tests/testthat/test-host-depends-on-parser.R
+  - tests/testthat/test-host-to-unicode.R
   - tests/testthat/test-inferred-scheme-backslash.R
   - tests/testthat/test-one-reader.R
   - tests/testthat/test-raw-line-separators.R

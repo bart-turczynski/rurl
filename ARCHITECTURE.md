@@ -352,6 +352,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   Unicode (lenient `puny_decode` + `iconv` sanitization; `host_encoding =
   "unicode"` and `get_host()`). See ADR 0002 for why these two helpers are
   kept rather than replaced by `punycoder::host_normalize()`.
+- `.uts46_error_vec()` / `.host_to_unicode_vec()` (R/domain.R) — whether UTS
+  #46 processing records an error for a host, and the Unicode host, which is
+  the ASCII one where it does (WHATWG "domain to Unicode").
 - `.psl_registered_domain()` / `.psl_public_suffix()` (R/domain.R) — thin
   wrappers over `pslr::registrable_domain()` / `pslr::public_suffix()`.
 - `.psl_suffix_extract()` (R/domain.R) — full canonical decomposition

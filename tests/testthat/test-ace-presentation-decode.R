@@ -32,7 +32,9 @@ test_that("a non-LDH A-label renders in Unicode under every arm", {
 test_that("the fallback decodes exactly what punycoder 1.2.1 decoded", {
   # The signature the fix stays inside (ADR 0016): an `xn--` label (any ASCII
   # case) that punycoder rejects is decoded by `.rfc3492_decode()`, keeping
-  # the case of its basic string, as 1.2.1 did.
+  # the case of its basic string, as 1.2.1 did. The helper only decodes: a
+  # caller that shows a host asks `.uts46_error_vec()` first, so `a_.example`
+  # is never shown for `xn--a_-.example` (#83, test-host-to-unicode.R).
   decoded <- rurl:::.punycode_to_unicode_vec(c(
     "xn--a_-wia.example", "XN--A_-wia.example", "xn--a~b-wia.example",
     "xn--a$-wia.example", "xn--a_-.example", "xn--mnchen-3ya.xn--a!-wia"
