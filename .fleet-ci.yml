@@ -92,6 +92,7 @@ gate_locale_tests:
   - tests/testthat/test-diagnostics-cache.R
   - tests/testthat/test-diagnostics-ignored-label.R
   - tests/testthat/test-file-drive-letter-root.R
+  - tests/testthat/test-host-cleaning-encoded-suffix.R
   - tests/testthat/test-host-delimiter-lookalikes.R
   - tests/testthat/test-host-depends-on-parser.R
   - tests/testthat/test-host-to-unicode.R
