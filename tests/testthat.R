@@ -6,7 +6,11 @@
 # * https://r-pkgs.org/testing-design.html#sec-tests-files-overview
 # * https://testthat.r-lib.org/articles/special-files.html
 
-try(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"), silent = TRUE)
+# UTF-8 wherever the machine has it, except where LC_ALL=C asks for C: the
+# weekly t2-locale job runs the whole suite there (.fleet-ci.yml).
+if (Sys.getenv("LC_ALL") != "C") {
+  try(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"), silent = TRUE)
+}
 
 library(testthat)
 library(rurl)

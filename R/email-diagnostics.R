@@ -43,11 +43,17 @@
   out
 }
 
+# Whether `x` has something on both sides of every dot: not empty, and no
+# leading, trailing or double dot.
+.email_dots_separate <- function(x) {
+  nzchar(x) && !startsWith(x, ".") && !endsWith(x, ".") &&
+    !grepl("..", x, fixed = TRUE)
+}
+
 # dot-atom-text = 1*atext *("." 1*atext): no leading/trailing/double dot, every
 # non-dot character an atext.
 .email_valid_dot_atom_text <- function(x) {
-  if (!nzchar(x) || startsWith(x, ".") || endsWith(x, ".") ||
-    grepl("..", x, fixed = TRUE)) {
+  if (!.email_dots_separate(x)) {
     return(FALSE)
   }
   ch <- strsplit(x, "", fixed = TRUE)[[1L]]
@@ -67,32 +73,26 @@
   if (anyNA(code)) {
     return(FALSE)
   }
-  lower <- if (smtp) 32L else 33L
-  i <- 1L
   n <- length(code)
-  while (i <= n) {
-    x <- code[i]
-    if (x == 92L) {
-      if (i == n) {
-        return(FALSE) # dangling escape
-      }
-      y <- code[i + 1L]
-      ok <- (y >= lower && y <= 126L) || (!smtp && y == 0L)
-      if (!ok) {
-        return(FALSE)
-      }
-      i <- i + 2L
-    } else if (x == 34L) {
-      return(FALSE) # bare quote inside content
-    } else {
-      ok <- (x >= lower && x <= 126L) || (smtp && x >= 128L)
-      if (!ok) {
-        return(FALSE)
-      }
-      i <- i + 1L
-    }
+  escaped <- .email_escaped_codes(code)
+  if (escaped[n + 1L]) {
+    return(FALSE) # dangling escape
   }
-  TRUE
+  escaped <- escaped[seq_len(n)]
+  lower <- if (smtp) 32L else 33L
+  ok <- code >= lower & code <= 126L & (escaped | code != 34L)
+  all(ok | if (smtp) code >= 128L & !escaped else code == 0L & escaped)
+}
+
+# Which code points a backslash escapes, for the content's positions and the
+# one after its end (TRUE there: a last backslash with nothing to escape).
+.email_escaped_codes <- function(code) {
+  escaped <- logical(length(code) + 1L)
+  for (i in which(code == 92L)) {
+    # A backslash that is itself escaped escapes nothing.
+    escaped[i + 1L] <- !escaped[i]
+  }
+  escaped
 }
 
 # The string form of the check above. Percent-decoded mailto content is UTF-8
@@ -106,8 +106,7 @@
 # SMTPUTF8 dot-atom: like dot-atom-text but non-ASCII scalar values are admitted
 # alongside ASCII atext (RFC 6531 extends atext with UTF8-non-ascii).
 .email_valid_smtputf8_dot_atom <- function(x) {
-  if (!nzchar(x) || startsWith(x, ".") || endsWith(x, ".") ||
-    grepl("..", x, fixed = TRUE)) {
+  if (!.email_dots_separate(x)) {
     return(FALSE)
   }
   ch <- strsplit(x, "", fixed = TRUE)[[1L]]
@@ -118,8 +117,7 @@
 # RFC 5321 sub-domain labels: Let-dig [*Ldh-str Let-dig], ASCII, no
 # leading/trailing hyphen, dot-separated.
 .email_valid_smtp_domain <- function(x) {
-  if (!nzchar(x) || isTRUE(.email_has_non_ascii(x)) || startsWith(x, ".") ||
-    endsWith(x, ".") || grepl("..", x, fixed = TRUE)) {
+  if (isTRUE(.email_has_non_ascii(x)) || !.email_dots_separate(x)) {
     return(FALSE)
   }
   labels <- strsplit(x, ".", fixed = TRUE)[[1L]]
@@ -192,16 +190,24 @@
   role
 }
 
-# Positions of the units with role `target` that stand outside quote and
-# bracket context. Inside quotes a backslash escapes the next unit, whatever
-# its role. Only structural units can change the context, so the loop visits
-# those alone and the scan stays linear in the input.
+# The context after each structural role that stands outside both contexts, and
+# the role that ends each context. A bracket inside quotes and a quote inside
+# brackets are text.
+.EMAIL_CONTEXT_OPENED <- c(
+  quote = "quotes", bopen = "brackets", bclose = "outside",
+  bslash = "outside", comma = "outside", at = "outside"
+)
+.EMAIL_CONTEXT_CLOSER <- c(quotes = "quote", brackets = "bclose")
+
+# Positions of the units with role `target` ("comma" or "at") that stand
+# outside quote and bracket context. Inside quotes a backslash escapes the next
+# unit, whatever its role. Only structural units can change the context, so the
+# loop visits those alone and the scan stays linear in the input.
 .email_structural_positions <- function(units, target) {
   role <- .email_unit_role(units)
   idx <- which(role != "other")
   hit <- logical(length(idx))
-  in_quote <- FALSE
-  in_bracket <- FALSE
+  context <- "outside"
   escaped <- 0L
   for (k in seq_along(idx)) {
     i <- idx[k]
@@ -209,16 +215,13 @@
       next
     }
     r <- role[i]
-    if (in_quote && r == "bslash") {
+    if (context == "outside") {
+      hit[k] <- r == target
+      context <- .EMAIL_CONTEXT_OPENED[[r]]
+    } else if (r == .EMAIL_CONTEXT_CLOSER[[context]]) {
+      context <- "outside"
+    } else if (r == "bslash" && context == "quotes") {
       escaped <- i + 1L
-    } else if (r == "quote" && !in_bracket) {
-      in_quote <- !in_quote
-    } else if (r == "bopen" && !in_quote) {
-      in_bracket <- TRUE
-    } else if (r == "bclose" && !in_quote) {
-      in_bracket <- FALSE
-    } else if (r == target && !in_quote && !in_bracket) {
-      hit[k] <- TRUE
     }
   }
   idx[hit]
@@ -342,19 +345,24 @@
 # (RURL-mxsyzrho). dot-atom-text has no obsolete form here (item 2 forbids
 # RFC 5322's obs-local-part).
 .email_classify_local_codes <- function(code) {
+  if (length(code) == 0L || anyNA(code)) {
+    return("invalid")
+  }
+  if (.email_codes_quoted(code)) {
+    content <- code[-c(1L, length(code))]
+    form <- "quoted-string"
+    ok <- .email_valid_quoted_codes(content, smtp = FALSE)
+  } else {
+    form <- "dot-atom-text"
+    ok <- !any(code == 0L) && .email_valid_dot_atom_text(intToUtf8(code))
+  }
+  if (ok) form else "invalid"
+}
+
+# Whether the code points stand between double quotes.
+.email_codes_quoted <- function(code) {
   n <- length(code)
-  if (n == 0L || anyNA(code)) {
-    return("invalid")
-  }
-  if (n >= 2L && code[1L] == 34L && code[n] == 34L) {
-    ok <- .email_valid_quoted_codes(code[-c(1L, n)], smtp = FALSE)
-    return(if (ok) "quoted-string" else "invalid")
-  }
-  if (any(code == 0L)) {
-    return("invalid")
-  }
-  if (.email_valid_dot_atom_text(intToUtf8(code))) "dot-atom-text" else
-    "invalid"
+  n >= 2L && code[1L] == 34L && code[n] == 34L
 }
 
 .email_classify_mailto_domain <- function(dec) {

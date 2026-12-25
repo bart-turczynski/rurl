@@ -1,7 +1,9 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# bin/yaml2json FILE|-: print FILE's YAML as JSON on stdout.
+# bin/yaml2json [--once KEY] FILE|-: print FILE's YAML as JSON on stdout.
+# Of two equal keys the last one is printed, and of two documents the first;
+# with --once a top-level KEY that this would drop is an error.
 #
 # Python's standard library has no YAML parser, and bin/rules-sim,
 # bin/classify and bin/gate need one. This bridge uses Ruby's Psych, the
@@ -48,15 +50,30 @@ def check_tags(node, path)
   node.children.each { |c| check_tags(c, path) }
 end
 
+# How often KEY is a top-level mapping key, in all documents.
+def times_set(stream, key)
+  stream.children.sum do |doc|
+    root = doc.children.first
+    next 0 unless root.is_a?(Psych::Nodes::Mapping)
+
+    root.children.each_slice(2).count { |k, _| k.is_a?(Psych::Nodes::Scalar) && k.value == key }
+  end
+end
+
+once = ARGV.shift(2)[1] if ARGV.length == 3 && ARGV[0] == '--once'
 if ARGV.length != 1
-  warn 'usage: yaml2json FILE|-'
+  warn 'usage: yaml2json [--once KEY] FILE|-'
   exit 2
 end
 path = ARGV[0]
 begin
   text = path == '-' ? $stdin.read : File.read(path)
-  check_tags(YAML.parse_stream(text), path)
+  stream = YAML.parse_stream(text)
+  check_tags(stream, path)
   data = YAML.safe_load(text, permitted_classes: [FleetReference], aliases: true)
+  if once && times_set(stream, once) > (data.is_a?(Hash) && data.key?(once) ? 1 : 0)
+    raise "#{once} is set more than once, or below a ---; keep one"
+  end
   puts JSON.generate(convert(data))
 rescue Errno::ENOENT
   warn "yaml2json: #{path}: no such file"

@@ -213,7 +213,7 @@
 # this idiom generalizes to multi-column keying later by lengthening the vector,
 # without a signature break.
 .url_join_resolve_by <- function(by, x, y) {
-  if (!is.character(by) || length(by) != 1L || is.na(by) || !nzchar(by)) {
+  if (!.is_one_string(by)) {
     .url_join_abort(
       paste0(
         "`by` must be a length-one, non-NA, non-empty character vector: ",
@@ -224,7 +224,7 @@
     )
   }
   nm <- names(by)
-  x_col <- if (is.null(nm) || is.na(nm) || !nzchar(nm)) by[[1L]] else nm
+  x_col <- if (.is_one_string(nm)) nm else by[[1L]]
   y_col <- by[[1L]]
 
   .url_join_check_column(x, x_col, "x")
@@ -307,8 +307,7 @@
 # dropped.
 .url_join_finish_plan <- function(x_in, x_out, y_in, y_out, key_name) {
   if (!is.null(key_name)) {
-    if (!is.character(key_name) || length(key_name) != 1L ||
-          is.na(key_name) || !nzchar(key_name)) {
+    if (!.is_one_string(key_name)) {
       .url_join_abort(
         paste0(
           "`key_name` must be NULL (the key is hidden) or a length-one, ",

@@ -62,11 +62,12 @@ test_that("no surface reads the text behind the parser's back", {
 
 test_that("only parsers and the resolver call the functions that read text", {
   # `all.names()` sees a function handed to vapply() as well as one called.
-  # `resolve_url()` is a reader by its job: a reference is no URL yet.
+  # `.resolve_operands()` and `.resolve_raw_vec()`, both of `resolve_url()`,
+  # are readers by their job: a reference is no URL yet.
   allowed <- list(
     .route_text = ".route_urls",
     .strip_whatwg_control_chars_vec = c(
-      ".route_text", ".resolve_raw_vec", "resolve_url"
+      ".route_text", ".resolve_raw_vec", ".resolve_operands"
     ),
     .rewrite_whatwg_backslashes_vec = ".route_text",
     .rewrite_bare_backslashes_vec = ".route_text",
@@ -85,7 +86,7 @@ test_that("only parsers and the resolver call the functions that read text", {
       ".scheme_prefix", ".parse_opaque_urls_vec",
       ".rfc3986_generic_uri_ok_walk", ".rfc3986_uri_reference_ok"
     ),
-    .split_authority = c(".parse_opaque_url_one", ".parse_rfc_file_url_one"),
+    .split_authority = c(".general_authority", ".parse_rfc_file_url_one"),
     .split_query_fragment_vec = c(
       ".general_parse_vec", ".parse_opaque_urls_vec",
       ".parse_rfc_file_urls_vec", ".parse_whatwg_file_urls_vec",

@@ -19,9 +19,9 @@ Moved from `CONTRIBUTING.md` unchanged (SEOR-ogreubsr).
   `inst/WORDLIST`), `scripts/check-docs-drift.R` (fails when the committed
   `man/` or `NAMESPACE` differ from what the pinned roxygen2 regenerates;
   uncommitted edits do not count, and the fix is `devtools::document()` and a
-  commit), the NEWS heading, the URL check, the libidn2 assertion, the
-  test suite under `LC_ALL=C` (`tools/check-locale-tests.R`) and
-  `R CMD build` + `R CMD check --as-cran` on the built tarball.
+  commit), the NEWS heading, the URL check, the libidn2 assertion,
+  `R CMD build` + `R CMD check --as-cran` on the built tarball, and the test
+  files on `.fleet-ci.yml`'s `gate_locale_tests` again under `LC_ALL=C`.
   `Rscript tools/verify.R --gates` runs the manifest gates alone, as
   iteration feedback; `--release` adds the curl clean room.
 - Intermediate local commits may temporarily be red while a slice is being

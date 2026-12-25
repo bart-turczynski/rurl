@@ -118,9 +118,15 @@
 # Userinfo allowed ASCII set: printable ASCII except "@" (0x40).
 .WEB_USERINFO_ALLOWED_BYTES <- setdiff(seq.int(0x21L, 0x7EL), 0x40L)
 
+# A scheme starts with ALPHA; "+", "-", "." and digits may follow.
+.WEB_ALPHA_BYTES <- c(seq.int(0x41L, 0x5AL), seq.int(0x61L, 0x7AL))
+.WEB_SCHEME_BYTES <- c(
+  .WEB_ALPHA_BYTES, seq.int(0x30L, 0x39L), 0x2BL, 0x2DL, 0x2EL
+)
+
 # A path holding a dot segment, plain or percent-encoded ("." or "%2e", either
 # case, once or twice, between slashes or at an end), in byte mode. Gates the
-# dot-segment removal in `.parse_web_url_one()`.
+# dot-segment removal in `.web_read_path()`.
 .WEB_DOT_SEGMENT_RE <- "(?:\\A|/)(?:\\.|%2[Ee]){1,2}(?:/|\\z)"
 
 # Host and userinfo accept raw bytes >= 0x80 only as well-formed UTF-8:
@@ -621,8 +627,15 @@
 
 .web_ipv4_normalize <- function(host, ipv4) {
   if (identical(ipv4, "whatwg")) {
-    return(.web_ipv4_whatwg(host))
+    .web_ipv4_whatwg(host)
+  } else {
+    .web_ipv4_narrow(host)
   }
+}
+
+# The narrow flavor: one to four numbers, each but the last below 256, the
+# last filling the octets that are left.
+.web_ipv4_narrow <- function(host) {
   parts <- strsplit(host, ".", fixed = TRUE)[[1L]]
   # `strsplit` drops a trailing empty field, so a trailing dot is detected from
   # the string, not from `parts` -- under `narrow`, `1.2.3.4.` must stay a name.
@@ -631,26 +644,13 @@
     return(host)
   }
   numbers <- vapply(parts, .web_ipv4_number, numeric(1), USE.NAMES = FALSE)
-  if (anyNA(numbers)) {
-    return(host)
-  }
   k <- length(numbers)
-  if (k > 1L && any(numbers[-k] > 255)) {
+  if (anyNA(numbers) || any(numbers[-k] > 255) ||
+        numbers[k] > 256^(5L - k) - 1) {
     return(host)
   }
-  if (numbers[k] > 256^(5L - k) - 1) {
-    return(host)
-  }
-  value <- numbers[k]
-  if (k > 1L) {
-    for (i in seq_len(k - 1L)) {
-      value <- value + numbers[i] * 256^(4L - i)
-    }
-  }
-  octets <- vapply(3L:0L, function(pow) {
-    floor(value / 256^pow) %% 256
-  }, numeric(1), USE.NAMES = FALSE)
-  paste(octets, collapse = ".")
+  value <- sum(numbers[-k] * 256^(4L - seq_len(k - 1L)), numbers[k])
+  paste(floor(value / 256^(3L:0L)) %% 256, collapse = ".")
 }
 
 # The WHATWG flavor at the parser seam, with the narrow flavor's contract: the
@@ -725,7 +725,8 @@
 .web_ipv6_serialize <- function(inner) {
   # ASCII guard: an IPv6 literal is ASCII by construction. It also keeps the
   # byte-mode capture and cuts below on text where a byte is a character.
-  if (any(.web_bytes(inner) >= 0x80L)) {
+  b <- .web_bytes(inner)
+  if (any(b >= 0x80L)) {
     return(NULL)
   }
   # A "%" anywhere inside the brackets REJECTS (RURL-ezhzpkhg). This seam used
@@ -738,43 +739,69 @@
   # host gate, which was already rejecting every one of these rows. That gate
   # is what made the widening invisible; a seam whose acceptance is wider than
   # every gate behind it is one refactor away from becoming user-visible.
-  if (any(.web_bytes(inner) == 0x25L)) {
+  if (any(b == 0x25L)) {
     return(NULL)
   }
-  # The source text, kept for the length comparison and the verbatim return at
-  # the end -- `inner` itself is consumed by the quad split below.
-  src_inner <- inner
-  quad <- NA_character_
+  cut <- .web_ipv6_cut_quad(inner)
+  words <- .web_ipv6_words(cut$hextets, cut$quad)
+  if (is.null(words)) {
+    return(NULL)
+  }
+  norm <- .web_ipv6_ntop(words)
+  # THE decisive clause, and the reason libcurl's IPv6 output looks
+  # value-dependent when it is not: libcurl adopts the normalized spelling only
+  # when it is STRICTLY SHORTER than what was written --
+  #   `if(Curl_inet_ntop(...) && (strlen(norm) < hlen)) strcpy(hostname, norm);`
+  # -- otherwise the source text stands, case and all. So `[::0001:0002]`
+  # becomes `[::0.1.0.2]` (11 chars -> 9) while the SAME ADDRESS written
+  # `[::1:2]` is left alone (5 chars; the dotted form would be longer), and
+  # `[AB::CD]` keeps its uppercase because `ab::cd` is exactly as long.
+  if (nchar(norm) < nchar(inner)) {
+    return(paste0("[", norm, "]"))
+  }
+  paste0("[", inner, "]")
+}
+
+# `inner` cut into its hextets and its dotted-quad tail; `quad` is NA, and
+# `hextets` the whole text, where it ends in none.
+.web_ipv6_cut_quad <- function(inner) {
+  none <- list(hextets = inner, quad = NA_character_)
   # The prefix runs through the last ":"; the quad is what follows it.
   plen <- .last_byte_index(inner, ":")
-  quad_tail <- if (plen > 0L) .bytes_cut(inner, plen + 1L, .Machine$integer.max)
-  prefix <- if (plen > 0L) .bytes_cut(inner, 1L, plen)
-  if (plen > 0L &&
-        grepl(.WEB_IPV6_QUAD_RE, quad_tail, perl = TRUE, useBytes = TRUE) &&
-        !grepl("[\\n\\x0b\\x0c\\r]", prefix, perl = TRUE, useBytes = TRUE)) {
-    quad <- quad_tail
-    # The prefix always ends in the ":" that separated the quad, and that colon
-    # is dropped -- UNLESS it is the second colon of a "::", which belongs to
-    # the compression marker and must survive. Without this, `[::127.0.0.1]` had
-    # its
-    # "::" cut down to a lone ":" and was rejected as malformed.
-    if (!endsWith(prefix, "::")) {
-      prefix <- .bytes_cut(prefix, 1L, nchar(prefix, type = "bytes") - 1L)
-    }
-    inner <- prefix
+  if (plen == 0L) {
+    return(none)
   }
-  # `strsplit("::", "::")` yields character(0); `strsplit("a::", "::")` yields
-  # "a". Detect the "::" and the empty sides from the string itself.
-  has_dc <- grepl("::", inner, fixed = TRUE, useBytes = TRUE)
-  if (has_dc) {
-    dc <- .bytes_locate(inner, "::", fixed = TRUE)[1L, 1L]
-    left_s <- .bytes_cut(inner, 1L, dc - 1L)
-    right_s <- .bytes_cut(inner, dc + 2L, .Machine$integer.max)
+  quad <- .bytes_cut(inner, plen + 1L, .Machine$integer.max)
+  prefix <- .bytes_cut(inner, 1L, plen)
+  if (!grepl(.WEB_IPV6_QUAD_RE, quad, perl = TRUE, useBytes = TRUE) ||
+        grepl("[\\n\\x0b\\x0c\\r]", prefix, perl = TRUE, useBytes = TRUE)) {
+    return(none)
+  }
+  # The prefix always ends in the ":" that separated the quad, and that colon
+  # is dropped -- UNLESS it is the second colon of a "::", which belongs to
+  # the compression marker and must survive. Without this, `[::127.0.0.1]` had
+  # its "::" cut down to a lone ":" and was rejected as malformed.
+  if (!endsWith(prefix, "::")) {
+    prefix <- .bytes_cut(prefix, 1L, nchar(prefix, type = "bytes") - 1L)
+  }
+  list(hextets = prefix, quad = quad)
+}
+
+# The hextets on each side of the "::", which `compressed` says is there.
+# Without one they are all on the left. NULL where a side is malformed.
+.web_ipv6_sides <- function(hextets) {
+  # `strsplit("::", "::")` yields one empty piece and `strsplit("a::", "::")`
+  # only "a". Detect the "::" and the empty sides from the string itself.
+  compressed <- grepl("::", hextets, fixed = TRUE, useBytes = TRUE)
+  if (compressed) {
+    dc <- .bytes_locate(hextets, "::", fixed = TRUE)[1L, 1L]
+    left_s <- .bytes_cut(hextets, 1L, dc - 1L)
+    right_s <- .bytes_cut(hextets, dc + 2L, .Machine$integer.max)
     if (grepl("::", right_s, fixed = TRUE, useBytes = TRUE)) {
       return(NULL) # more than one "::"
     }
   } else {
-    left_s <- inner
+    left_s <- hextets
     right_s <- ""
   }
   split_side <- function(x) {
@@ -791,97 +818,89 @@
   if (is.null(left) || is.null(right)) {
     return(NULL)
   }
-  quad_len <- if (is.na(quad)) 0L else 2L
-  total <- length(left) + length(right) + quad_len
-  if (has_dc) {
-    if (total >= 8L) {
-      return(NULL)
-    }
-  } else if (total != 8L) {
+  list(left = left, right = right, compressed = compressed)
+}
+
+# The eight 16-bit words of an address, or NULL where it is not one.
+.web_ipv6_words <- function(hextets, quad) {
+  side <- .web_ipv6_sides(hextets)
+  if (is.null(side)) {
     return(NULL)
   }
-  pieces <- c(left, right)
-  if (length(pieces) > 0L &&
-      !all(grepl("\\A[0-9A-Fa-f]{1,4}\\z", pieces, perl = TRUE))) {
-    return(NULL)
-  }
-  fill <- if (has_dc) 8L - total else 0L
-  # The eight 16-bit words. A dotted-quad tail contributes the last two.
-  words <- c(
-    strtoi(left, base = 16L), rep(0L, fill), strtoi(right, base = 16L)
-  )
-  if (!is.na(quad)) {
+  # A dotted-quad tail contributes the last two words.
+  tail <- if (is.na(quad)) {
+    integer(0)
+  } else {
     o <- as.integer(strsplit(quad, ".", fixed = TRUE)[[1L]])
-    words <- c(words, o[1L] * 256L + o[2L], o[3L] * 256L + o[4L])
+    c(o[1L] * 256L + o[2L], o[3L] * 256L + o[4L])
   }
-  if (length(words) != 8L || anyNA(words)) {
+  # A "::" stands for at least one word; without one, all eight are written.
+  fill <- 8L - length(side$left) - length(side$right) - length(tail)
+  fits <- if (side$compressed) fill >= 1L else fill == 0L
+  if (!fits) {
     return(NULL)
   }
-
-  # Leftmost-LONGEST run of zero words, minimum length 2 (a single zero is never
-  # compressed). Returns c(start, length), or c(0, 0) when there is none.
-  r <- rle(words == 0L)
-  ends <- cumsum(r$lengths)
-  starts <- ends - r$lengths + 1L
-  best <- c(0L, 1L)
-  for (i in seq_along(r$values)) {
-    if (r$values[i] && r$lengths[i] > best[2L]) {
-      best <- c(starts[i], r$lengths[i])
-    }
+  pieces <- c(side$left, side$right)
+  if (!all(grepl("\\A[0-9A-Fa-f]{1,4}\\z", pieces, perl = TRUE))) {
+    return(NULL)
   }
+  c(
+    strtoi(side$left, base = 16L), rep(0L, fill),
+    strtoi(side$right, base = 16L), tail
+  )
+}
 
-  # libcurl's inet_ntop. LOWERCASE, and with a dotted-quad rule NARROWER than
-  # the BSD/glibc original it derives from: only
-  # `best.base == 0 &&
-  #  (best.len == 6 || (best.len == 5 && words[5] == 0xffff))`.
-  # The `best.len == 7` clause is absent, which is why `[::0:2]` comes back
-  # `[::2]` and not `[::0.0.0.2]`.
-  norm <- if (best[1L] == 1L &&
-                (best[2L] == 6L ||
-                   (best[2L] == 5L && words[6L] == 0xffffL))) {
-    tail4 <- c(
+# The leftmost-LONGEST run of zero words, at least two of them (a single zero
+# is never compressed): c(start, length), or c(0, 0) without one.
+.ipv6_zero_run <- function(words) {
+  r <- rle(words == 0L)
+  runs <- which(r$values & r$lengths > 1L)
+  if (length(runs) == 0L) {
+    return(c(0L, 0L))
+  }
+  best <- runs[which.max(r$lengths[runs])]
+  c(sum(r$lengths[seq_len(best - 1L)]) + 1L, r$lengths[best])
+}
+
+# The eight words in lower-case hexadecimal, `run` (`.ipv6_zero_run()`)
+# written as "::".
+#
+# sprintf(), not as.character(as.hexmode()): before R 4.2.0 the hexmode method
+# zero-padded every element to the widest one, so a vector holding 0x7f00
+# rendered 1 as "0001" and broke WHATWG's shortest-hex form.
+.ipv6_text <- function(words, run) {
+  toks <- sprintf("%x", words)
+  if (run[1L] == 0L) {
+    return(paste(toks, collapse = ":"))
+  }
+  after <- run[1L] + run[2L]
+  paste0(
+    paste(toks[seq_len(run[1L] - 1L)], collapse = ":"), "::",
+    paste(toks[seq_len(9L - after) + after - 1L], collapse = ":")
+  )
+}
+
+# libcurl's inet_ntop. LOWERCASE, and with a dotted-quad rule NARROWER than
+# the BSD/glibc original it derives from: only
+# `best.base == 0 &&
+#  (best.len == 6 || (best.len == 5 && words[5] == 0xffff))`.
+# The `best.len == 7` clause is absent, which is why `[::0:2]` comes back
+# `[::2]` and not `[::0.0.0.2]`.
+.web_ipv6_ntop <- function(words) {
+  run <- .ipv6_zero_run(words)
+  dotted <- run[1L] == 1L &&
+    (run[2L] == 6L || (run[2L] == 5L && words[6L] == 0xffffL))
+  if (!dotted) {
+    return(.ipv6_text(words, run))
+  }
+  quad <- paste(
+    c(
       words[7L] %/% 256L, words[7L] %% 256L,
       words[8L] %/% 256L, words[8L] %% 256L
-    )
-    head_toks <- if (best[2L] < 6L) {
-      sprintf("%x", words[(best[2L] + 1L):6L])
-    } else {
-      character(0)
-    }
-    paste0(
-      "::", paste(c(head_toks, paste(tail4, collapse = ".")), collapse = ":")
-    )
-  } else {
-    toks <- sprintf("%x", words)
-    if (best[1L] == 0L) {
-      paste(toks, collapse = ":")
-    } else {
-      head_toks <- if (best[1L] > 1L) {
-        toks[seq_len(best[1L] - 1L)]
-      } else {
-        character(0)
-      }
-      tail_idx <- best[1L] + best[2L]
-      tail_toks <- if (tail_idx <= 8L) toks[tail_idx:8L] else character(0)
-      paste0(
-        paste(head_toks, collapse = ":"), "::",
-        paste(tail_toks, collapse = ":")
-      )
-    }
-  }
-
-  # THE decisive clause, and the reason libcurl's IPv6 output looks
-  # value-dependent when it is not: libcurl adopts the normalized spelling only
-  # when it is STRICTLY SHORTER than what was written --
-  #   `if(Curl_inet_ntop(...) && (strlen(norm) < hlen)) strcpy(hostname, norm);`
-  # -- otherwise the source text stands, case and all. So `[::0001:0002]`
-  # becomes `[::0.1.0.2]` (11 chars -> 9) while the SAME ADDRESS written
-  # `[::1:2]` is left alone (5 chars; the dotted form would be longer), and
-  # `[AB::CD]` keeps its uppercase because `ab::cd` is exactly as long.
-  if (nchar(norm) < nchar(src_inner)) {
-    return(paste0("[", norm, "]"))
-  }
-  paste0("[", src_inner, "]")
+    ),
+    collapse = "."
+  )
+  paste0("::", if (run[2L] == 5L) "ffff:", quad)
 }
 
 # Host parse: bracketed IPv6 literal, or a percent-decoded registered name /
@@ -898,20 +917,30 @@
     return(NULL)
   }
   if (hb[1L] == 0x5BL) {
-    if (hb[length(hb)] != 0x5DL) {
-      return(NULL)
-    }
-    # An IPvFuture literal is stored as written (`ip_future`). No IPv6 address
-    # starts with "v", so the two productions cannot both match.
-    if (identical(rules$ip_future, "accept") &&
-          .state_bytes_test(.web_chr(hb), .RFC3986_BRACKET_IPVFUTURE_RE)) {
-      return(.web_chr(hb))
-    }
-    return(.web_ipv6_serialize(.web_chr(hb[-c(1L, length(hb))])))
+    .web_parse_bracketed(hb, rules)
+  } else if (any(hb == 0x5DL)) {
+    NULL
+  } else {
+    .web_parse_name(host, hb, rules)
   }
-  if (any(hb == 0x5DL)) {
+}
+
+# A host that starts with "[": an IP literal, from its bytes `hb`.
+.web_parse_bracketed <- function(hb, rules) {
+  if (hb[length(hb)] != 0x5DL) {
     return(NULL)
   }
+  # An IPvFuture literal is stored as written (`ip_future`). No IPv6 address
+  # starts with "v", so the two productions cannot both match.
+  if (identical(rules$ip_future, "accept") &&
+        .state_bytes_test(.web_chr(hb), .RFC3986_BRACKET_IPVFUTURE_RE)) {
+    return(.web_chr(hb))
+  }
+  .web_ipv6_serialize(.web_chr(hb[-c(1L, length(hb))]))
+}
+
+# Any other host: a registered name or an IPv4 address. `hb` is its bytes.
+.web_parse_name <- function(host, hb, rules) {
   # The RAW token is validated too, not just the decoded result, and the two
   # sets are NOT the same. A literal DEL is rejected, but "%7F" decodes to one
   # and is KEPT. Under `rfc3986` the gap runs the other way: " ` { }" are
@@ -949,7 +978,7 @@
   # otherwise renders the S6.2.2.2 spelling, decoding only `unreserved`. Since
   # `unreserved` bytes are all in the literal set, that decode can never
   # introduce a byte the raw gate above just rejected, so nothing is skipped.
-  # Returning here also matches the `any(hb == 0x25L)` early return below: a
+  # Returning here also matches the `any(hb == 0x25L)` test at the end: a
   # host holding a "%" never takes the IPv4 reading, under any profile.
   #
   # Deliberately NOT reached by widening `.web_host_percent_decode()`: that
@@ -964,7 +993,7 @@
   # pre-parse mask this replaces blanked every triplet, so it widened ACCEPTANCE
   # as a side effect of wanting a different SPELLING.
   decoded <- .web_host_percent_decode(host)
-  if (is.null(decoded) || !nzchar(decoded)) {
+  if (is.null(decoded)) {
     return(NULL)
   }
   # Both literal sets admit the full 15 after decoding. RFC 3986's
@@ -987,9 +1016,10 @@
   # rewrite's own gate (`.host_ends_in_number_vec()`, still the WHATWG host
   # model's trigger) never matched a token holding a "%" either.
   if (any(hb == 0x25L)) {
-    return(decoded)
+    decoded
+  } else {
+    .web_ipv4_normalize(decoded, rules$host_ipv4)
   }
-  .web_ipv4_normalize(decoded, rules$host_ipv4)
 }
 
 # The seam. One prepared URL in; libcurl's field list out, or NULL.
@@ -1041,39 +1071,63 @@
     return(NULL)
   }
   b <- .web_bytes(url)
-  n <- length(b)
-
-  is_alpha <- function(x) {
-    (x >= 0x41L & x <= 0x5AL) | (x >= 0x61L & x <= 0x7AL)
-  }
-  is_digit <- function(x) x >= 0x30L & x <= 0x39L
-
-  # scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"
-  if (n < 2L || !is_alpha(b[1L])) {
+  colon <- .web_scheme_colon(b)
+  if (colon == 0L) {
     return(NULL)
   }
-  i <- 2L
-  while (i <= n && (is_alpha(b[i]) || is_digit(b[i]) ||
-                      b[i] == 0x2BL || b[i] == 0x2DL || b[i] == 0x2EL)) {
-    i <- i + 1L
-  }
-  if (i > n || b[i] != 0x3AL) {
+  parts <- .web_cut_parts(b, colon + 3L)
+  authority <- .web_read_authority(parts$authority, rules)
+  if (is.null(authority)) {
     return(NULL)
   }
-  scheme <- .ascii_tolower(.web_chr(b[seq_len(i - 1L)]))
-  pos <- i + 1L
-
-  # Two slashes, which the router gives every web row. A third one starts the
-  # path behind an empty authority, which fails below.
-  if (pos >= n || b[pos] != 0x2FL || b[pos + 1L] != 0x2FL) {
+  path <- .web_read_path(parts$path, rules)
+  if (is.null(path)) {
     return(NULL)
   }
-  pos <- pos + 2L
+  query <- .web_read_slice(parts$query, rules)
+  if (!query$ok) {
+    return(NULL)
+  }
+  fragment <- .web_read_slice(parts$fragment, rules)
+  if (!fragment$ok) {
+    return(NULL)
+  }
 
-  # Remaining byte range [pos, end]; "#" then "?" trim it from the right.
-  end <- n
-  fragment <- NULL
-  query <- NULL
+  out <- list(
+    url = url, scheme = .ascii_tolower(.web_chr(b[seq_len(colon - 1L)])),
+    host = authority$host, port = authority$port, path = path$path,
+    query = query$value, fragment = fragment$value,
+    user = authority$user, password = authority$password,
+    host_token = authority$host_token, port_token = authority$port_token,
+    userinfo = authority$userinfo, raw_path = path$raw
+  )
+  if (observe_presence) {
+    # The cut slices still tell empty ("") from absent (NULL); the values above
+    # are NULL for both.
+    out$query_kind <- .web_slice_kind(parts$query)
+    out$fragment_kind <- .web_slice_kind(parts$fragment)
+  }
+  out
+}
+
+# The position of the ":" in `scheme "://"`, or 0L where `b` does not start so.
+# scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
+#
+# Two slashes, which the router gives every web row. A third one starts the
+# path behind an empty authority, which fails later.
+.web_scheme_colon <- function(b) {
+  colon <- match(0x3AL, b, nomatch = 0L)
+  found <- colon > 1L && b[1L] %in% .WEB_ALPHA_BYTES &&
+    all(b[seq_len(colon - 1L)] %in% .WEB_SCHEME_BYTES) &&
+    identical(b[colon + 1:2], c(0x2FL, 0x2FL))
+  if (found) colon else 0L
+}
+
+# The bytes from `pos` on, behind the "//", cut into the authority's bytes, the
+# path ("" where none is written) and the query and fragment, each NULL where
+# it is absent. "#" then "?" trim the range from the right.
+.web_cut_parts <- function(b, pos) {
+  end <- length(b)
   cut_at <- function(byte) {
     if (pos > end) {
       return(0L)
@@ -1081,6 +1135,8 @@
     hit <- which(b[pos:end] == byte)
     if (length(hit) == 0L) 0L else pos + hit[1L] - 1L
   }
+  fragment <- NULL
+  query <- NULL
   h <- cut_at(0x23L)
   if (h > 0L) {
     fragment <- .web_chr(b[seq_len(end - h) + h])
@@ -1091,215 +1147,205 @@
     query <- .web_chr(b[seq_len(end - q) + q])
     end <- q - 1L
   }
-
+  path <- ""
   s <- cut_at(0x2FL)
   if (s > 0L) {
-    auth_end <- s - 1L
     path <- .web_chr(b[s:end])
-  } else {
-    auth_end <- end
-    path <- ""
+    end <- s - 1L
   }
-  if (auth_end < pos) {
-    return(NULL) # empty authority
-  }
-  ab <- b[pos:auth_end]
+  list(
+    authority = b[seq_len(end - pos + 1L) + (pos - 1L)],
+    path = path, query = query, fragment = fragment
+  )
+}
 
-  user <- NULL
-  password <- NULL
-  userinfo <- NULL
-  ats <- which(ab == 0x40L)
-  if (length(ats) > 1L && !rules$last_at_userinfo) {
-    return(NULL) # no recovery: a repeated raw "@" is not a valid authority
+# The authority's bytes read: `user`, `password` and `port`, the `host` as
+# `.web_parse_host()` gives it, and the spellings `userinfo`, `host_token` and
+# `port_token`. NULL where the parse must fail, as for an empty authority.
+.web_read_authority <- function(ab, rules) {
+  if (length(ab) == 0L) {
+    return(NULL)
   }
-  hb <- ab
-  if (length(ats) >= 1L) {
-    # The LAST "@" is the delimiter; everything before it is userinfo, and the
-    # earlier "@" bytes become "%40" there -- the spelling WHATWG stores, and
-    # the same bytes the deleted pre-parse repair used to write.
-    at <- ats[length(ats)]
-    ub <- if (at > 1L) ab[seq_len(at - 1L)] else integer(0)
-    hb <- if (at < length(ab)) {
-      ab[(at + 1L):length(ab)]
-    } else {
-      integer(0)
-    }
-    # Before the allowed-byte check, because "@" is not in the allowed set and
-    # before the ":" split, because "%40" can neither create nor destroy a ":".
-    userinfo <- .web_chr(ub)
-    if (length(ats) > 1L) {
-      ub <- .web_encode_at(ub)
-    }
-    if (length(ub) > 0L &&
-          !.web_high_bytes_ok(.web_chr(ub), .WEB_USERINFO_ALLOWED_BYTES)) {
-      return(NULL)
-    }
-    # Keep both slices as written after the earlier "@" escapes.
-    c1 <- which(ub == 0x3AL)
-    if (length(c1) > 0L) {
-      user <- .web_chr(ub[seq_len(c1[1L] - 1L)])
-      password <- .web_chr(ub[seq_len(length(ub) - c1[1L]) + c1[1L]])
-    } else {
-      user <- .web_chr(ub)
-    }
+  credentials <- .web_cut_userinfo(ab, rules)
+  if (is.null(credentials)) {
+    return(NULL)
   }
-
-  port <- NULL
-  if (length(hb) > 0L && hb[1L] == 0x5BL) {
-    rb <- which(hb == 0x5DL)
-    if (length(rb) == 0L) {
-      return(NULL)
-    }
-    rb <- rb[1L]
-    host_token <- .web_chr(hb[seq_len(rb)])
-    after <- hb[seq_len(length(hb) - rb) + rb]
-    if (length(after) > 0L) {
-      if (after[1L] != 0x3AL) {
-        return(NULL)
-      }
-      port <- .web_chr(after[-1L])
-    }
-  } else {
-    c2 <- which(hb == 0x3AL)
-    if (length(c2) > 0L) {
-      host_token <- .web_chr(hb[seq_len(c2[1L] - 1L)])
-      port <- .web_chr(hb[seq_len(length(hb) - c2[1L]) + c2[1L]])
-    } else {
-      host_token <- .web_chr(hb)
-    }
+  token <- .web_cut_port(credentials$host_port)
+  if (is.null(token)) {
+    return(NULL)
   }
-  port_token <- port
-  if (!is.null(port)) {
-    pbytes <- .web_bytes(port)
-    port_ceiling <- if (identical(rules$port_range, "u16")) {
-      65535
-    } else {
-      .Machine$integer.max
-    }
-    if (length(pbytes) == 0L) {
-      port <- NULL
-    } else if (!all(is_digit(pbytes))) {
-      return(NULL)
-    } else if (suppressWarnings(as.numeric(port)) > port_ceiling) {
-      # The "unbounded" ceiling is `.Machine$integer.max`, NOT another transport
-      # bound: the identity record types its port `integer(1)` (see the field
-      # registry in R/utils.R), so a longer digit run has no lossless
-      # representation in it. Accepting one anyway made the parse `ok` while the
-      # port vanished from the round-trip -- measured:
-      # `https://example.com:99999999999999999999/p` serialized back as
-      # `https://example.com/p`, SILENTLY dropping a component the source wrote.
-      # A lossy identity is a worse defect than the strictness this ticket
-      # removes, and the conformance sweep cannot see it because it compares no
-      # port column.
-      #
-      # So this is a REPRESENTATION limit, honestly labeled as one, and it is
-      # not the u16 gate wearing a bigger number: every port a transport can
-      # actually carry, and five more orders of magnitude besides, now parse.
-      # Admitting the remainder needs a character-typed syntactic port threaded
-      # through the record, which is a change to `raw_port`'s type contract and
-      # not this ticket's business.
-      return(NULL)
-    } else {
-      # Strip leading zeros over the BYTES, not via `as.numeric()`. The numeric
-      # round-trip was safe only because the u16 gate above capped the digit
-      # run at five: under `port_range = "unbounded"` RFC 3986 admits runs of
-      # any length, and `format(as.numeric("99999999999999999999"))` returns
-      # "100000000000000000000" -- a silent CORRUPTION of the source digits by
-      # double-precision rounding. This is byte-identical to the old expression
-      # for every value the u16 range admits ("080" -> "80", "0" -> "0",
-      # "00" -> "0") and exact for the ones it does not.
-      nz <- which(pbytes != 0x30L)
-      port <- if (length(nz) == 0L) {
-        "0"
-      } else {
-        .web_chr(pbytes[seq(nz[1L], length(pbytes))])
-      }
-    }
-  }
-
-  host <- .web_parse_host(host_token, rules)
+  port <- .web_read_port(token$port, rules)
+  host <- if (port$ok) .web_parse_host(token$host, rules)
   if (is.null(host)) {
     return(NULL)
   }
+  list(
+    user = credentials$user, password = credentials$password, host = host,
+    port = port$value, userinfo = credentials$userinfo,
+    host_token = token$host, port_token = token$port
+  )
+}
 
-  had_path <- nzchar(path)
-  written_path <- path
-  if (had_path) {
-    path <- .web_normalize_component(path, rules$pqf_bytes)
-    if (is.null(path)) {
+# The authority's bytes cut at the "@": the bytes of the host and port, the
+# userinfo as written, and its user and password. The last three are NULL
+# without an "@". NULL where the authority is not one.
+.web_cut_userinfo <- function(ab, rules) {
+  ats <- which(ab == 0x40L)
+  if (length(ats) == 0L) {
+    return(list(host_port = ab))
+  }
+  if (length(ats) > 1L && !rules$last_at_userinfo) {
+    return(NULL) # no recovery: a repeated raw "@" is not a valid authority
+  }
+  # The LAST "@" is the delimiter; everything before it is userinfo, and the
+  # earlier "@" bytes become "%40" there -- the spelling WHATWG stores, and
+  # the same bytes the deleted pre-parse repair used to write.
+  at <- ats[length(ats)]
+  ub <- ab[seq_len(at - 1L)]
+  # Before the allowed-byte check, because "@" is not in the allowed set and
+  # before the ":" split, because "%40" can neither create nor destroy a ":".
+  userinfo <- .web_chr(ub)
+  if (length(ats) > 1L) {
+    ub <- .web_encode_at(ub)
+  }
+  if (length(ub) > 0L &&
+        !.web_high_bytes_ok(.web_chr(ub), .WEB_USERINFO_ALLOWED_BYTES)) {
+    return(NULL)
+  }
+  # Keep both slices as written after the earlier "@" escapes.
+  colon <- match(0x3AL, ub, nomatch = 0L)
+  list(
+    host_port = ab[seq_len(length(ab) - at) + at],
+    userinfo = userinfo,
+    user = .web_chr(if (colon > 0L) ub[seq_len(colon - 1L)] else ub),
+    password = if (colon > 0L) {
+      .web_chr(ub[seq_len(length(ub) - colon) + colon])
+    }
+  )
+}
+
+# The bytes behind the userinfo cut into the host and the port's digits, both
+# as written: `port` is "" behind a bare ":" and NULL without one. NULL where
+# a bracketed host does not close or something else than a port follows it.
+.web_cut_port <- function(hb) {
+  if (length(hb) > 0L && hb[1L] == 0x5BL) {
+    end <- match(0x5DL, hb, nomatch = 0L)
+    if (end == 0L || (end < length(hb) && hb[end + 1L] != 0x3AL)) {
       return(NULL)
     }
-    # `.web_normalize_component()` has percent-encoded every byte >= 0x80, so
-    # `path` is pure ASCII. Byte mode (ADR 0019), with the hex digit's case
-    # spelled as a class, since byte mode refuses `(?i)`; on ASCII text that
-    # is what the caseless match did. `grepl()` directly, not
-    # `.bytes_detect()`: this runs once per row, and `.WEB_DOT_SEGMENT_RE` is
-    # a constant that test-stringi-bool-state-diag.R checks with
-    # `.bytes_check_pattern()`.
-    if (grepl(.WEB_DOT_SEGMENT_RE, path, perl = TRUE, useBytes = TRUE)) {
-      path <- ._remove_dot_segments_whatwg(path)
-    }
+  } else {
+    end <- match(0x3AL, hb, nomatch = length(hb) + 1L) - 1L
   }
-  # Two different empty paths, and only one of them is `empty_path`'s question.
-  # An ABSENT path is the `path-abempty` empty match the policy above governs. A
-  # path that dot-segment resolution EMPTIED is not: something was written
-  # there, every profile roots the result, and RFC 3986's own sec 5.2.4 does the
-  # same (its "/.." rule outputs "/"). So the policy is consulted only for
-  # `!had_path`.
-  if (!nzchar(path) && (had_path || identical(rules$empty_path, "slash"))) {
+  list(
+    host = .web_chr(hb[seq_len(end)]),
+    port = if (end < length(hb)) {
+      .web_chr(hb[seq_len(length(hb) - end - 1L) + end + 1L])
+    }
+  )
+}
+
+# The port of `token`, the digits as written: `ok` is FALSE where the parse
+# must fail, and `value` NULL where the URL names no port.
+.web_read_port <- function(token, rules) {
+  if (is.null(token) || !nzchar(token)) {
+    return(list(ok = TRUE, value = NULL))
+  }
+  pbytes <- .web_bytes(token)
+  port_ceiling <- if (identical(rules$port_range, "u16")) {
+    65535
+  } else {
+    .Machine$integer.max
+  }
+  if (!all(pbytes >= 0x30L & pbytes <= 0x39L) ||
+        suppressWarnings(as.numeric(token)) > port_ceiling) {
+    # The "unbounded" ceiling is `.Machine$integer.max`, NOT another transport
+    # bound: the identity record types its port `integer(1)` (see the field
+    # registry in R/utils.R), so a longer digit run has no lossless
+    # representation in it. Accepting one anyway made the parse `ok` while the
+    # port vanished from the round-trip -- measured:
+    # `https://example.com:99999999999999999999/p` serialized back as
+    # `https://example.com/p`, SILENTLY dropping a component the source wrote.
+    # A lossy identity is a worse defect than the strictness this ticket
+    # removes, and the conformance sweep cannot see it because it compares no
+    # port column.
+    #
+    # So this is a REPRESENTATION limit, honestly labeled as one, and it is
+    # not the u16 gate wearing a bigger number: every port a transport can
+    # actually carry, and five more orders of magnitude besides, now parse.
+    # Admitting the remainder needs a character-typed syntactic port threaded
+    # through the record, which is a change to `raw_port`'s type contract and
+    # not this ticket's business.
+    return(list(ok = FALSE, value = NULL))
+  }
+  # Strip leading zeros over the BYTES, not via `as.numeric()`. The numeric
+  # round-trip was safe only because the u16 gate above capped the digit
+  # run at five: under `port_range = "unbounded"` RFC 3986 admits runs of
+  # any length, and `format(as.numeric("99999999999999999999"))` returns
+  # "100000000000000000000" -- a silent CORRUPTION of the source digits by
+  # double-precision rounding. This is byte-identical to the old expression
+  # for every value the u16 range admits ("080" -> "80", "0" -> "0",
+  # "00" -> "0") and exact for the ones it does not.
+  nz <- match(TRUE, pbytes != 0x30L, nomatch = length(pbytes))
+  list(ok = TRUE, value = .web_chr(pbytes[nz:length(pbytes)]))
+}
+
+# The path in both spellings: `path` with its dot segments removed and `raw`
+# as written, bytes no path may hold escaped in both. `written` is "" where
+# the URL writes none. NULL where the parse must fail.
+.web_read_path <- function(written, rules) {
+  if (!nzchar(written)) {
+    # An ABSENT path is the `path-abempty` empty match `empty_path` governs.
+    path <- if (identical(rules$empty_path, "slash")) "/" else ""
+    return(list(path = path, raw = path))
+  }
+  path <- .web_normalize_component(written, rules$pqf_bytes)
+  if (is.null(path)) {
+    return(NULL)
+  }
+  # `.web_normalize_component()` has percent-encoded every byte >= 0x80, so
+  # `path` is pure ASCII. Byte mode (ADR 0019), with the hex digit's case
+  # spelled as a class, since byte mode refuses `(?i)`; on ASCII text that
+  # is what the caseless match did. `grepl()` directly, not
+  # `.bytes_detect()`: this runs once per row, and `.WEB_DOT_SEGMENT_RE` is
+  # a constant that test-stringi-bool-state-diag.R checks with
+  # `.bytes_check_pattern()`.
+  if (grepl(.WEB_DOT_SEGMENT_RE, path, perl = TRUE, useBytes = TRUE)) {
+    path <- ._remove_dot_segments_whatwg(path)
+  }
+  # A path that dot-segment resolution EMPTIED is not an absent one: something
+  # was written there, every profile roots the result, and RFC 3986's own sec
+  # 5.2.4 does the same (its "/.." rule outputs "/").
+  if (!nzchar(path)) {
     path <- "/"
   }
-  raw_path <- if (had_path) {
-    .web_escape_pqf_bytes(written_path, rules$pqf_bytes)
+  list(path = path, raw = .web_escape_pqf_bytes(written, rules$pqf_bytes))
+}
+
+# A query or fragment slice under the same byte policy, its triplets' case
+# kept: `ok` is FALSE where the parse must fail, and `value` NULL where the
+# component is empty or absent.
+.web_read_slice <- function(x, rules) {
+  if (is.null(x) || !nzchar(x)) {
+    return(list(ok = TRUE, value = NULL))
+  }
+  v <- .web_escape_pqf_bytes(x, rules$pqf_bytes)
+  if (is.null(v)) {
+    return(list(ok = FALSE, value = NULL))
+  }
+  if (identical(rules$pqf_source, "preserve")) {
+    # Declared UTF-8 like the host (`.mark_host_utf8()`): the slice was cut
+    # byte-wise, so a raw byte >= 0x80 it now keeps (RUL-015) would otherwise
+    # carry the session locale's mark and compare unequal to the same bytes
+    # under LC_ALL=C.
+    Encoding(v) <- "UTF-8"
   } else {
-    path
+    # Pure ASCII afterwards, so no encoding mark to declare.
+    v <- .web_escape_high_bytes(v)
   }
+  list(ok = TRUE, value = v)
+}
 
-  # The slices still tell empty ("") from absent (NULL) here; `norm_opt()`
-  # below returns NULL for both.
-  presence <- if (observe_presence) {
-    # `.presence_kind()` for one slice; this runs once per row.
-    slice_kind <- function(x) {
-      if (is.null(x)) "absent" else if (nzchar(x)) "present" else "empty"
-    }
-    list(query_kind = slice_kind(query), fragment_kind = slice_kind(fragment))
-  }
-
-  # Apply the same byte policy to both spellings, keeping triplet case.
-  norm_opt <- function(x) {
-    if (is.null(x) || !nzchar(x)) {
-      return(list(ok = TRUE, value = NULL))
-    }
-    v <- .web_escape_pqf_bytes(x, rules$pqf_bytes)
-    if (is.null(v)) {
-      return(list(ok = FALSE, value = NULL))
-    }
-    if (identical(rules$pqf_source, "preserve")) {
-      # Declared UTF-8 like the host (`.mark_host_utf8()`): the slice was cut
-      # byte-wise, so a raw byte >= 0x80 it now keeps (RUL-015) would otherwise
-      # carry the session locale's mark and compare unequal to the same bytes
-      # under LC_ALL=C.
-      Encoding(v) <- "UTF-8"
-    } else {
-      # Pure ASCII afterwards, so no encoding mark to declare.
-      v <- .web_escape_high_bytes(v)
-    }
-    list(ok = TRUE, value = v)
-  }
-  qn <- norm_opt(query)
-  if (!qn$ok) {
-    return(NULL)
-  }
-  fn <- norm_opt(fragment)
-  if (!fn$ok) {
-    return(NULL)
-  }
-
-  out <- list(
-    url = url, scheme = scheme, host = host, port = port, path = path,
-    query = qn$value, fragment = fn$value, user = user, password = password,
-    host_token = host_token, port_token = port_token, userinfo = userinfo,
-    raw_path = raw_path
-  )
-  if (observe_presence) c(out, presence) else out
+# `.presence_kind()` for one slice; this runs once per row.
+.web_slice_kind <- function(x) {
+  if (is.null(x)) "absent" else if (nzchar(x)) "present" else "empty"
 }

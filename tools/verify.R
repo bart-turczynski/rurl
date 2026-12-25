@@ -19,11 +19,9 @@
 # That gate runs lint, spelling, docs drift and the check itself, and runs
 # this script as one of its cheap gates (`Rscript tools/verify.R --gates`) for
 # the part only rurl has: the gates `tools/verify-manifest.yml` declares and
-# their self-tests. The locale cell became `tools/check-locale-tests.R`,
-# another of those cheap gates: the whole suite under LC_ALL=C, with a
-# positive assertion over the locale-relevant tests. (fleet-ci's `t2-locale`
-# sets LC_ALL=C too, but its R CMD check runs `tests/testthat.R`, which
-# selects en_US.UTF-8, so its tests do not run under C.)
+# their self-tests. The locale cell became two runs: the test files
+# `.fleet-ci.yml` names in `gate_locale_tests`, under LC_ALL=C in every gate,
+# and the whole suite under C in fleet-ci's weekly `t2-locale` job.
 #
 # The gate runs it on an export of the pushed commit that has no `.git`, so
 # self-test selection cannot diff against main there and runs every
@@ -54,7 +52,7 @@
 #
 # WHAT IT DOES NOT COVER, stated so nobody reads a green run as more than it is:
 # everything but the manifest gates and their self-tests. Lint, spelling,
-# docs drift, `R CMD check` and the suite under LC_ALL=C are the fleet-ci
+# docs drift, `R CMD check` and the tests under LC_ALL=C are the fleet-ci
 # gate's (`.fleet-ci.yml`); the R-version matrix, the floor, the locale leg,
 # coverage and the OSV and OSS Index audits are its T2 jobs
 # (`.gitlab-ci.yml`, design/ci.md). `--release` adds the C7 curl clean room,

@@ -502,7 +502,7 @@ test_that("the per-label call may miss criterion 4 (decoded label is xn--)", {
     expect_identical(relaxed, "xn--xn---ooa")
   }
   # puny_decode() returns UTF-8 bytes without an encoding mark, so under a
-  # non-UTF-8 locale (the gate's LC_ALL=C cell) the strings compare unequal;
+  # non-UTF-8 locale (the weekly LC_ALL=C job) the strings compare unequal;
   # compare the bytes. The probe itself only tests the ASCII "xn--" prefix.
   decoded_bytes <- function(label) {
     charToRaw(punycoder::puny_decode(label, strict = FALSE))
@@ -581,6 +581,15 @@ test_that("rurl's own RFC 3492 decode is independent of punycoder", {
   for (bad in bad_payloads) {
     expect_true(is.na(rurl:::.rfc3492_decode(bad)), info = bad)
   }
+  # The ends of the code space: the last code point and the one past it, the
+  # neighbors of the surrogates, and a value above R's integers.
+  expect_silent({
+    expect_identical(decode_bytes("dn32g"), charToRaw(intToUtf8(0x10FFFF)))
+    expect_identical(decode_bytes("hb9b"), charToRaw(intToUtf8(0xD7FF)))
+    for (bad in c("en32g", "ib9b", "w416146o")) {
+      expect_true(is.na(rurl:::.rfc3492_decode(bad)), info = bad)
+    }
+  })
 })
 
 test_that("cross-label Bidi fails the whole host but not each label alone", {

@@ -17,9 +17,8 @@
 # It is EXCLUDED from the local gate (SEOR-fftbjnpl): the gate runs with
 # NOT_CRAN=true, so skip_on_cran() does not fire there, and a new upstream
 # advisory would block an unrelated push. `.fleet-ci.yml`'s `exclude_tests`
-# drops it from the gate's R CMD check, and `tools/check-locale-tests.R`
-# leaves it out. A plain `R CMD check --as-cran` skips it. Run it by hand
-# with `testthat::test_local(filter = "osv")`.
+# drops it from the gate. A plain `R CMD check --as-cran` skips it. Run it by
+# hand with `testthat::test_local(filter = "osv")`.
 
 test_that("runtime dependencies have no known OSV vulnerabilities", {
   skip_on_cran()

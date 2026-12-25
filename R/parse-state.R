@@ -415,7 +415,7 @@
 .RFC3986_QF_BAD_RE <- .rfc3986_class_bad_re(":@/?")
 # port = *DIGIT (empty port is legal); non-ASCII is NOT tolerated here (S3.2.3).
 .RFC3986_PORT_RE <- "\\A[0-9]*\\z"
-# A WHATWG non-null port: one or more ASCII digits (`.parse_opaque_url_one()`).
+# A WHATWG non-null port: one or more ASCII digits (`.whatwg_authority_ok()`).
 .WHATWG_PORT_RE <- "\\A[0-9]+\\z"
 
 # The forbidden HOST code points of `.WHATWG_FORBIDDEN_HOST_ONLY_CP`
@@ -984,154 +984,160 @@
 # `scheme` means the input had none.
 .parse_opaque_url_one <- function(scheme, remainder, rest, query, fragment,
                                   delimited, url_standard) {
-  na <- NA_character_
-  blank <- list(
-    ok = FALSE, scheme = na, host = na, port = na, path = na, query = na,
-    fragment = na, path_kind = na, rfc_path_form = na, host_kind = "absent",
-    authority_delimiter_present = FALSE, authority_payload_kind = na,
-    query_kind = "absent",
-    fragment_kind = "absent", host_form = na,
-    userinfo = na, userinfo_kind = na
-  )
   if (is.na(scheme)) {
-    return(blank) # not a scheme-bearing input -> cannot decompose
+    return(.GENERAL_BLANK_ROW) # not a scheme-bearing input
   }
   is_special <- .ascii_tolower(scheme) %in% .WHATWG_SPECIAL_SCHEMES
   is_whatwg <- identical(url_standard, "whatwg")
-
-  path_kind <- na
-  rfc_path_form <- na
-  host <- na
-  port <- na
-  # userinfo stays NA unless an authority actually supplies one. An opaque path
-  # and a scheme with no `//` have no authority to carry credentials at all.
-  userinfo <- na
-  is_v6 <- FALSE
-  is_v4 <- FALSE
-  ok <- TRUE
-
   # WHATWG opaque-path trigger: a non-special scheme whose remainder does not
   # begin `/` (checked on the pre-split remainder, per WHATWG). Opaque paths
   # carry no authority and host is absent. RFC has no opaque/list distinction.
-  if (is_whatwg) {
-    path_kind <- .whatwg_path_kind(is_special, remainder)
+  path_kind <- if (is_whatwg) {
+    .whatwg_path_kind(is_special, remainder)
+  } else {
+    NA_character_
   }
 
-  if (is_whatwg && identical(path_kind, "opaque")) {
+  if (identical(path_kind, "opaque")) {
     # WHATWG stores an opaque path ALREADY percent-encoded (opaque path state
     # encodes each code point with the C0-control set as it is consumed), so
     # this is parse-time identity, not `path_encoding` presentation: the
     # `pathname` getter returns the encoded spelling. `delimiter_follows` is the
     # `?`/`#` that ended the path, which decides the trailing-space rule.
     path <- .whatwg_opaque_path_encode(rest, delimited)
-    authority <- na
+    a <- .GENERAL_NO_AUTHORITY
   } else if (startsWith(rest, "//")) {
     after <- .bytes_cut(rest, 3L, .Machine$integer.max)
     spos <- .rfc3986_first_index(after, "/")
     if (spos > 0L) {
-      authority <- .bytes_cut(after, 1L, spos - 1L)
       path <- .bytes_cut(after, spos, .Machine$integer.max)
+      after <- .bytes_cut(after, 1L, spos - 1L)
     } else {
-      authority <- after
       path <- ""
     }
-    # P1.2 D-A: the delimiter fact is recorded from the source string
-    # (`authority` is non-NA exactly when `//` was seen) and the payload kind is
-    # classified from the authority substring, NOT from host emptiness.
-    # `foo:///bar` is delimiter-present + payload-empty, and so is the RFC
-    # `file:` overlay's `file:///bar` -- the two routes can no longer disagree
-    # about the same shape (S1-F5).
-    parts <- .split_authority(authority)
-    host <- parts$host
-    port <- parts$port
-    # `.split_authority()` has always computed this -- the WHATWG host-missing
-    # rule below reads it -- but the opaque parser used to drop it on the floor,
-    # so every general-routed row reported NA credentials while the web
-    # route reported them exactly (RURL-ovpguvva). Surfaced RAW here; the
-    # username/password split is `.general_credentials()`'s (R/route.R), which
-    # is where the file:-overlay exception lives; R/parse.R applies the WHATWG
-    # userinfo encode set.
-    userinfo <- parts$userinfo
-    if (is_whatwg) {
-      # WHATWG authority validation (ADR 0012 D2; #host-parser / #port-state).
-      # A non-null port (content after `:`) must be ASCII digits only and
-      # <= 65535; an empty port (`:` then end/`/`/`?`/`#`) is null -> legal.
-      # A non-digit (`-`, `+`, letters) or an out-of-range integer is failure.
-      # `\A`/`\z`, not `^`/`$`, for the reason recorded at the RFC 3986 grammar
-      # transcription above: ICU's `$` matches before a trailing line
-      # terminator, so `^[0-9]+$` admitted `80\v`, which `as.numeric()` then
-      # coerced to 80 -- a silent STRIP of a code point the WHATWG port state
-      # requires to be a failure (RURL-dergzwku). Tab/LF/CR never reach here;
-      # step 1 removes them.
-      has_port <- !is.na(port) && nzchar(port)
-      if (has_port &&
-        (!isTRUE(.state_bytes_test(port, .WHATWG_PORT_RE)) ||
-          suppressWarnings(as.numeric(port)) > 65535)) {
-        ok <- FALSE
-      }
-      # host-missing (RURL-jxvibxqq). A bare empty host is legal for a
-      # non-special scheme (`foo:///bar`), but only when the authority holds
-      # NOTHING ELSE. Two spec rules make an empty host a failure, and both key
-      # off a DELIMITER being present rather than off the port having content:
-      #   * authority state -- "if atSignSeen is true and buffer is the empty
-      #     string, host-missing validation error, return failure". So `sc://@/`
-      #     and `sc://te@s:t@/` fail: `@` was seen and the host after the LAST
-      #     `@` is empty.
-      #   * host state -- "if c is U+003A (:) and insideBrackets is false: if
-      #     buffer is the empty string, host-missing validation error, return
-      #     failure". So `sc://:/` fails on the `:` alone, BEFORE the port is
-      #     read -- which is why this tests `!is.na(port)` (a `:` was present)
-      #     and not `has_port` (the `:` was followed by digits). That
-      #     distinction is the bug: an empty port after an empty host passed.
-      # RFC 3986 is untouched: its `reg-name` and `port` are both
-      # `*`-quantified, so these are well-formed under the generic syntax.
-      if (!nzchar(host) && (!is.na(parts$userinfo) || !is.na(port))) {
-        ok <- FALSE
-      }
-    }
-    if (ok && nzchar(host)) {
-      hp <- if (is_whatwg) {
-        .whatwg_opaque_host_one(host)
-      } else {
-        .rfc_host_one(host)
-      }
-      ok <- hp$ok
-      host <- hp$host
-      is_v6 <- hp$is_v6
-      is_v4 <- hp$is_v4
-    }
-    if (!is_whatwg) {
-      rfc_path_form <- .rfc_path_form(TRUE, path)
-    }
+    a <- .general_authority(after, is_whatwg)
   } else {
-    authority <- na
     path <- rest
-    if (!is_whatwg) {
-      rfc_path_form <- .rfc_path_form(FALSE, path)
-    }
+    a <- .GENERAL_NO_AUTHORITY
   }
 
   host_form <- if (is_whatwg) {
-    .whatwg_host_form(host, is_v6, is_v4, is_special = is_special)
+    .whatwg_host_form(a$host, a$is_v6, a$is_v4, is_special = is_special)
   } else {
-    .rfc_host_form(host, is_v6, is_v4, resolve = TRUE)
+    .rfc_host_form(a$host, a$is_v6, a$is_v4, resolve = TRUE)
   }
+  # P1.2 D-A: the delimiter fact is recorded from the source string
+  # (`authority` is non-NA exactly when `//` was seen) and the payload kind is
+  # classified from the authority substring, NOT from host emptiness.
+  # `foo:///bar` is delimiter-present + payload-empty, and so is the RFC
+  # `file:` overlay's `file:///bar` -- the two routes can no longer disagree
+  # about the same shape (S1-F5).
+  has_authority <- !is.na(a$authority)
 
   list(
-    ok = ok, scheme = scheme, host = host, port = port, path = path,
+    ok = a$ok, scheme = scheme, host = a$host, port = a$port, path = path,
     query = query, fragment = fragment, path_kind = path_kind,
-    rfc_path_form = rfc_path_form, host_kind = .host_kind(host),
-    authority_delimiter_present = !is.na(authority),
-    authority_payload_kind = .authority_payload_kind(authority),
+    rfc_path_form = if (is_whatwg) {
+      NA_character_
+    } else {
+      .rfc_path_form(has_authority, path)
+    },
+    host_kind = .host_kind(a$host),
+    authority_delimiter_present = has_authority,
+    authority_payload_kind = .authority_payload_kind(a$authority),
     query_kind = .presence_kind(query),
     fragment_kind = .presence_kind(fragment), host_form = host_form,
-    userinfo = userinfo,
+    userinfo = a$userinfo,
     # WHATWG authority userinfo: splittable at the first ":" into
     # username/password. Distinguished from the RFC 8089 overlay's UNDIVIDED
     # `[ userinfo "@" ]` so the consumer never has to re-derive which parser a
     # row came from (RURL-ovpguvva).
-    userinfo_kind = if (is.na(userinfo)) na else "authority"
+    userinfo_kind = if (is.na(a$userinfo)) NA_character_ else "authority"
   )
+}
+
+# The row of an input that has no scheme, so that nothing can be read from it.
+.GENERAL_BLANK_ROW <- list(
+  ok = FALSE, scheme = NA_character_, host = NA_character_,
+  port = NA_character_, path = NA_character_, query = NA_character_,
+  fragment = NA_character_, path_kind = NA_character_,
+  rfc_path_form = NA_character_, host_kind = "absent",
+  authority_delimiter_present = FALSE, authority_payload_kind = NA_character_,
+  query_kind = "absent", fragment_kind = "absent", host_form = NA_character_,
+  userinfo = NA_character_, userinfo_kind = NA_character_
+)
+
+# `.general_authority()` for a URL that has none: an opaque path or a scheme
+# with no `//` has no authority to carry a host or credentials at all.
+.GENERAL_NO_AUTHORITY <- list(
+  ok = TRUE, authority = NA_character_, host = NA_character_,
+  port = NA_character_, userinfo = NA_character_, is_v6 = FALSE,
+  is_v4 = FALSE
+)
+
+# Read the text between the "//" and the path: its host, port and undivided
+# userinfo, what kind of address the host is, and whether the standard admits
+# it all (`ok`).
+.general_authority <- function(authority, is_whatwg) {
+  parts <- .split_authority(authority)
+  # `.split_authority()` has always computed `userinfo` -- the WHATWG
+  # host-missing rule reads it -- but the opaque parser used to drop it on the
+  # floor, so every general-routed row reported NA credentials while the web
+  # route reported them exactly (RURL-ovpguvva). Surfaced RAW here; the
+  # username/password split is `.general_credentials()`'s (R/route.R), which
+  # is where the file:-overlay exception lives; R/parse.R applies the WHATWG
+  # userinfo encode set.
+  out <- list(
+    ok = !is_whatwg || .whatwg_authority_ok(parts), authority = authority,
+    host = parts$host, port = parts$port, userinfo = parts$userinfo,
+    is_v6 = FALSE, is_v4 = FALSE
+  )
+  if (out$ok && nzchar(parts$host)) {
+    hp <- if (is_whatwg) {
+      .whatwg_opaque_host_one(parts$host)
+    } else {
+      .rfc_host_one(parts$host)
+    }
+    out[names(hp)] <- hp
+  }
+  out
+}
+
+# WHATWG authority validation (ADR 0012 D2; #host-parser / #port-state) of the
+# parts `.split_authority()` gives, save for what the host itself may hold.
+.whatwg_authority_ok <- function(parts) {
+  # A non-null port (content after `:`) must be ASCII digits only and
+  # <= 65535; an empty port (`:` then end/`/`/`?`/`#`) is null -> legal.
+  # A non-digit (`-`, `+`, letters) or an out-of-range integer is failure.
+  # `\A`/`\z`, not `^`/`$`, for the reason recorded at the RFC 3986 grammar
+  # transcription above: ICU's `$` matches before a trailing line
+  # terminator, so `^[0-9]+$` admitted `80\v`, which `as.numeric()` then
+  # coerced to 80 -- a silent STRIP of a code point the WHATWG port state
+  # requires to be a failure (RURL-dergzwku). Tab/LF/CR never reach here;
+  # step 1 removes them.
+  port <- parts$port
+  has_port <- !is.na(port) && nzchar(port)
+  port_ok <- !has_port ||
+    (isTRUE(.state_bytes_test(port, .WHATWG_PORT_RE)) &&
+       suppressWarnings(as.numeric(port)) <= 65535)
+  # host-missing (RURL-jxvibxqq). A bare empty host is legal for a
+  # non-special scheme (`foo:///bar`), but only when the authority holds
+  # NOTHING ELSE. Two spec rules make an empty host a failure, and both key
+  # off a DELIMITER being present rather than off the port having content:
+  #   * authority state -- "if atSignSeen is true and buffer is the empty
+  #     string, host-missing validation error, return failure". So `sc://@/`
+  #     and `sc://te@s:t@/` fail: `@` was seen and the host after the LAST
+  #     `@` is empty.
+  #   * host state -- "if c is U+003A (:) and insideBrackets is false: if
+  #     buffer is the empty string, host-missing validation error, return
+  #     failure". So `sc://:/` fails on the `:` alone, BEFORE the port is
+  #     read -- which is why this tests `!is.na(port)` (a `:` was present)
+  #     and not `has_port` (the `:` was followed by digits). That
+  #     distinction is the bug: an empty port after an empty host passed.
+  # RFC 3986 is untouched: its `reg-name` and `port` are both
+  # `*`-quantified, so these are well-formed under the generic syntax.
+  port_ok &&
+    (nzchar(parts$host) || (is.na(parts$userinfo) && is.na(port)))
 }
 
 # Vectorized posture opaque/host parser (ADR 0012 Layer 4b). See the column

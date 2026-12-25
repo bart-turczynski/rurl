@@ -280,7 +280,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   range matrices (`.FORMAT_IMMUTABLE_BLOCKS` / `.FORMAT_HAZARD_BLOCKS` /
   `.FORMAT_ESCAPE_BLOCKS`) with **no runtime Unicode general-category lookup**,
   so the rule is Unicode-version-invariant by construction; a test meta-guard
-  deparses the namespace objects to enforce it. `.format_render()` decodes UTF-8
+  deparses the namespace objects to enforce it. `.format_read_cp()` decodes UTF-8
   itself instead of handing the string to `stringi`, because an invalid octet
   must be *emitted* as `%XX` rather than throw or be replaced. It reads
   `serialize.R`'s record, so it is loaded after it.

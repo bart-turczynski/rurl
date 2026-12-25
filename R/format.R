@@ -113,10 +113,11 @@
 
 # --- Byte-level tables -------------------------------------------------------
 
-# Hex-digit lookup, indexed by byte + 1.
-.FORMAT_IS_HEX <- local({
-  v <- rep(FALSE, 256L)
-  v[c(0x30:0x39, 0x41:0x46, 0x61:0x66) + 1L] <- TRUE
+# The value of each hex digit, indexed by byte + 1; NA for every other byte.
+.FORMAT_HEX <- local({
+  v <- rep(NA_integer_, 256L)
+  v[(0x30:0x39) + 1L] <- 0:9
+  v[c(0x41:0x46, 0x61:0x66) + 1L] <- 10:15
   v
 })
 
@@ -191,48 +192,57 @@
   while (i <= n) {
     b <- vals[[i]]
     len <- .FORMAT_UTF8_LEN[[b + 1L]]
-    cp <- NA_integer_
-    if (len == 1L) {
-      cp <- b
-    } else if (len > 1L && i + len - 1L <= n) {
-      cont <- vals[(i + 1L):(i + len - 1L)]
-      lead_ok <- cont[[1L]] >= .FORMAT_CONT1_LO[[b + 1L]] &&
-        cont[[1L]] <= .FORMAT_CONT1_HI[[b + 1L]]
-      tail_ok <- all(cont[-1L] >= 0x80L & cont[-1L] <= 0xBFL)
-      if (lead_ok && tail_ok) {
-        cp <- bitwAnd(b, c(0L, 0x1FL, 0x0FL, 0x07L)[[len]])
-        for (c1 in cont) {
-          cp <- bitwOr(bitwShiftL(cp, 6L), bitwAnd(c1, 0x3FL))
-        }
-      }
-    }
-
+    cp <- if (len == 1L) b else .format_read_cp(vals, i, len)
     k <- k + 1L
     if (is.na(cp)) {
       # E3: not valid UTF-8. The byte is emitted, never decoded, never dropped.
       out[[k]] <- .format_pct(b)
       i <- i + 1L
-      next
-    }
-
-    encoded <- any(from_pct[i:(i + len - 1L)])
-    out[[k]] <- if (cp == .FORMAT_LT || cp == .FORMAT_GT) {
-      # E1: `<` and `>` are never emitted from data, in either direction. This
-      # is what makes every `<...>` in the output the FORMATTER's, and so what
-      # makes `<redacted>` unmistakable for a real credential.
-      if (encoded) .format_pct(cp) else .format_token(cp)
-    } else if (encoded && cp %in% delims) {
-      .format_pct(cp) # E4: decoding never fabricates structure.
-    } else if (.format_cp_escaped(cp)) {
-      .format_token(cp) # E2.
     } else {
-      intToUtf8(cp) # E5: the only place decoding happens.
+      encoded <- any(from_pct[i:(i + len - 1L)])
+      out[[k]] <- .format_cp(cp, encoded, delims)
+      i <- i + len
     }
-    i <- i + len
   }
   res <- paste(out[seq_len(k)], collapse = "")
   Encoding(res) <- "UTF-8"
   res
+}
+
+# The code point whose UTF-8 sequence of `len` bytes (`.FORMAT_UTF8_LEN` of
+# its lead byte, not 1) starts at `i`, NA where the bytes there are not UTF-8.
+.format_read_cp <- function(vals, i, len) {
+  if (len == 0L) {
+    return(NA_integer_)
+  }
+  b <- vals[[i]]
+  cont <- vals[i + seq_len(len - 1L)] # NA past the end
+  low <- c(.FORMAT_CONT1_LO[[b + 1L]], 0x80L, 0x80L)[seq_along(cont)]
+  high <- c(.FORMAT_CONT1_HI[[b + 1L]], 0xBFL, 0xBFL)[seq_along(cont)]
+  if (!isTRUE(all(cont >= low & cont <= high))) {
+    return(NA_integer_)
+  }
+  cp <- bitwAnd(b, c(0L, 0x1FL, 0x0FL, 0x07L)[[len]])
+  for (c1 in cont) {
+    cp <- bitwOr(bitwShiftL(cp, 6L), bitwAnd(c1, 0x3FL))
+  }
+  cp
+}
+
+# One code point as displayed. `encoded`: a byte of it arrived as a triplet.
+.format_cp <- function(cp, encoded, delims) {
+  if (cp == .FORMAT_LT || cp == .FORMAT_GT) {
+    # E1: `<` and `>` are never emitted from data, in either direction. This
+    # is what makes every `<...>` in the output the FORMATTER's, and so what
+    # makes `<redacted>` unmistakable for a real credential.
+    if (encoded) .format_pct(cp) else .format_token(cp)
+  } else if (encoded && cp %in% delims) {
+    .format_pct(cp) # E4: decoding never fabricates structure.
+  } else if (.format_cp_escaped(cp)) {
+    .format_token(cp) # E2.
+  } else {
+    intToUtf8(cp) # E5: the only place decoding happens.
+  }
 }
 
 # Tokenize one component into bytes, then render it. `decode = TRUE` recognizes
@@ -251,28 +261,28 @@
   # locale-invariance meta-guard; declaring reads the exact octets in every
   # locale (see `.pct_as_utf8()`).
   Encoding(s) <- "UTF-8"
-  raw_in <- charToRaw(s)
-  n <- length(raw_in)
-  vals <- integer(n)
-  from_pct <- logical(n)
-  k <- 0L
-  i <- 1L
-  while (i <= n) {
-    b <- as.integer(raw_in[[i]])
-    triplet <- decode && b == 0x25L && i + 2L <= n &&
-      .FORMAT_IS_HEX[[as.integer(raw_in[[i + 1L]]) + 1L]] &&
-      .FORMAT_IS_HEX[[as.integer(raw_in[[i + 2L]]) + 1L]]
-    k <- k + 1L
-    if (triplet) {
-      vals[[k]] <- strtoi(rawToChar(raw_in[(i + 1L):(i + 2L)]), base = 16L)
-      from_pct[[k]] <- TRUE
-      i <- i + 3L
-    } else {
-      vals[[k]] <- b
-      i <- i + 1L
-    }
+  vals <- as.integer(charToRaw(s))
+  from_pct <- logical(length(vals))
+  at <- if (decode) .format_triplets(vals) else integer(0)
+  if (length(at) > 0L) {
+    # Each triplet becomes its one byte, where its `%` stood.
+    vals[at] <- 16L * .FORMAT_HEX[vals[at + 1L] + 1L] +
+      .FORMAT_HEX[vals[at + 2L] + 1L]
+    from_pct[at] <- TRUE
+    digits <- c(at + 1L, at + 2L)
+    vals <- vals[-digits]
+    from_pct <- from_pct[-digits]
   }
-  .format_render(vals[seq_len(k)], from_pct[seq_len(k)], delims)
+  .format_render(vals, from_pct, delims)
+}
+
+# Where a `%XX` triplet starts in `vals`. Two never overlap: a hex digit is no
+# `%`.
+.format_triplets <- function(vals) {
+  at <- which(vals == 0x25L)
+  at <- at[at + 2L <= length(vals)]
+  at[!is.na(.FORMAT_HEX[vals[at + 1L] + 1L]) &
+       !is.na(.FORMAT_HEX[vals[at + 2L] + 1L])]
 }
 
 .format_escape <- function(x, delims = .FORMAT_DELIMITERS, decode = TRUE) {
