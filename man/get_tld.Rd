@@ -34,6 +34,8 @@ the WHATWG host parser records it, its ASCII form, so it equals \code{"idna"}
 (\code{BÜCHER.example} and \code{xn--bcher-kva.example} both give
 \code{xn--bcher-kva.example}; RUL-034), and \code{"unicode"} gives
 \code{bücher.example}. \code{get_host()} and \code{get_domain()} agree on the same row.
+The host of a scheme that is not special, such as \code{ftps}, is opaque: it
+stays as written, and no option respells or cleans it.
 \code{"rfc3986"} is unaffected.
 
 \code{"unicode"} is a display form. Under \code{url_standard = "rfc3986"} it can
@@ -69,7 +71,9 @@ Other schemes give \code{parse_status = "error"}. The \code{seo} profile
 selects this policy. Under RFC 3986 it also refuses an \code{http},
 \code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
 \verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted.}
+path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
+is no special scheme: a URL without a host is refused here
+(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
 \item{"general": (Default) Admit any syntactically valid scheme token.
 \code{url_standard} decides how to parse the URL. WHATWG opaque hosts
 receive no www-stripping, domain/TLD derivation or IDNA conversion.

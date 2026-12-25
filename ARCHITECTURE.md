@@ -80,7 +80,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   survivor — it writes the spelling WHATWG *stores*, which the parser cannot
   infer because `rfc3986` must stay source-preserving.
 - **R/parse-web.R** — the in-tree syntactic parser for the web/special-scheme
-  route (http/https/ftp/ftps, plus ws/wss under `whatwg`). `.parse_web_url_one()`
+  route (http/https/ftp, plus ws/wss under `whatwg` and ftps under `rfc3986`). `.parse_web_url_one()`
   is the drop-in replacement for the `curl::curl_parse_url()` call Phase 2 used
   to make: it takes ONE already-prepared URL and returns either `NULL` (parse
   error) or the nine components libcurl returned, so every downstream

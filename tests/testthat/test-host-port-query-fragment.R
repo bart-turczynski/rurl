@@ -54,12 +54,9 @@ test_that("a fragment does not move the whatwg key of host:port", {
 })
 
 test_that("without inference, ? and # after the digits change no verdict", {
-  # The web admission check looks at a scheme followed by digits too. `ftps:`
-  # is the one scheme where the verdict would show which rule it follows.
+  # `ftps:` and digits name no host, whatever follows them (#66).
   got <- get_parse_verdicts(c("ftps:80?q", "ftps:80#f", "ftps:80", "ftps:80/"),
                             scheme_acceptance = "web")
-  expect_identical(got$layer2_policy_verdict,
-                   rep(c("rejected-scheme", "admitted"), each = 2L))
-  expect_identical(got$layer1_syntax_verdict,
-                   rep(c("pass", "fail"), each = 2L))
+  expect_identical(got$layer2_policy_verdict, rep("rejected-scheme", 4L))
+  expect_identical(got$layer1_syntax_verdict, rep("pass", 4L))
 })

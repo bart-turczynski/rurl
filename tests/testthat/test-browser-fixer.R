@@ -224,7 +224,8 @@ test_that("step 3 leaves a host-less file: to the WHATWG path state", {
 # as Chromium's SegmentURLInternal() (components/url_formatter/url_fixer.cc)
 # picks `file:` for a leading separator on POSIX. `//` stays scheme-relative,
 # so does `/\` (#69), and `~` is left alone: expanding it needs the
-# caller's home directory. clean_url shows the path unencoded (ADR 0017).
+# caller's home directory. clean_url escapes the space, as in an `http:` path,
+# and leaves the dash readable (ADR 0017; #70).
 test_that("a leading single slash reads as a file path", {
   u <- c(
     "/Users/me/a.pdf", "/", "/a b/c \u2014 d.pdf", "//host/p", "/\\h/p",
@@ -240,7 +241,7 @@ test_that("a leading single slash reads as a file path", {
   expect_identical(
     safe_parse_urls(u, profile = "browser")$clean_url,
     c(
-      "file:///Users/me/a.pdf", "file:///", "file:///a b/c \u2014 d.pdf",
+      "file:///Users/me/a.pdf", "file:///", "file:///a%20b/c%20\u2014%20d.pdf",
       "http://host/p", "http://h/p", NA
     )
   )

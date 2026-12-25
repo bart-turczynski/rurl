@@ -237,10 +237,10 @@
 
 # Which of the `asked` rows have a registrable domain. Asked of pslr on every
 # call, not read off the cached `domain_ascii`: that one is as old as its cache
-# entry, and the answer must follow `pslr::psl_use()`. A host the general parser
-# read is no DNS name (ADR 0012 D2), so it has none under general acceptance.
+# entry, and the answer must follow `pslr::psl_use()`. An opaque host has none
+# (`.general_hosts_opaque()`).
 .has_registrable_domain <- function(a, asked, opts) {
-  if (identical(opts$scheme_acceptance, "general")) {
+  if (.general_hosts_opaque(opts)) {
     asked <- asked & !.is(a$route, "general")
   }
   out <- rep(FALSE, length(asked))

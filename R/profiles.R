@@ -34,7 +34,8 @@
 #' the identity underneath — which is also what resolves \code{.} and \code{..}
 #' folder segments — and \code{host_encoding = "unicode"}, so the host is
 #' canonical in one direction regardless of whether the input spelled it in
-#' Unicode or Punycode. The remaining knobs are the projection: https, strip
+#' Unicode or Punycode. (An \code{ftps:} host is opaque under WHATWG, so it
+#' stays as written.) The remaining knobs are the projection: https, strip
 #' www, trailing slash and index page, \strong{drop the whole query}, and
 #' drop a \emph{default} port only (\code{port_handling = "strip_default"}):
 #' a non-default port such as \code{:8080} names a different origin and

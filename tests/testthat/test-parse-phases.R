@@ -30,16 +30,23 @@ test_that("the raw path preserves dot segments and percent case", {
   expect_equal(ext("http://ex.com/a/%2e%2e/b"), "/a/%2e%2e/b")
   expect_equal(ext("http://ex.com/a%2fb"), "/a%2fb")
   expect_equal(ext("http://ex.com/a//b"), "/a//b")
-  # Empty-authority special schemes are reinterpreted by the parser as
-  # host-bearing URLs. Keep its coherent path so the promoted host is not
-  # duplicated.
-  expect_equal(ext("http:///evil.com"), "/")
-  expect_equal(ext("http:///a/../b"), "/b")
   # No path component: the parser's canonical "/".
   expect_equal(ext("http://ex.com"), "/")
   expect_equal(ext("http://ex.com?x=1"), "/")
   # Query/fragment slashes never leak into the path.
   expect_equal(ext("http://ex.com/p?x=/y#/z"), "/p")
+})
+
+test_that("the router, not the parser, reads a third slash", {
+  # WHATWG skips every slash in front of the host (section 4.4, special
+  # authority ignore slashes state). The router does that, so to the parser a
+  # third slash is an empty host (#70).
+  for (rules in .WEB_READING_RULES) {
+    expect_null(.parse_web_url_one("http:///evil.com", rules))
+  }
+  out <- safe_parse_urls(c("http:///evil.com", "http:///a/../b"))
+  expect_identical(out$host, c("evil.com", "a"))
+  expect_identical(out$path, c("/", "/b"))
 })
 
 test_that("Phase 3 applies decode, normalization, index, trailing", {

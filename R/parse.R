@@ -35,7 +35,8 @@
 #' @param www_handling A character string specifying how to handle "www"
 #'   and `www[number]` prefixes in `clean_url` only. Defaults to "none".
 #'   With `scheme_acceptance = "general"`, only HTTP(S) hosts receive
-#'   www and subdomain cleaning. The parsed host, domain, TLD and status
+#'   www and subdomain cleaning, and an opaque host never does. The parsed
+#'   host, domain, TLD and status
 #'   always describe the input.
 #'   `get_host()`, `get_domain()` and `get_subdomain()` error if the requested
 #'   cleaning would change the component they return for any input.
@@ -152,6 +153,8 @@
 #'   (`BÜCHER.example` and `xn--bcher-kva.example` both give
 #'   `xn--bcher-kva.example`; RUL-034), and `"unicode"` gives
 #'   `bücher.example`. `get_host()` and `get_domain()` agree on the same row.
+#'   The host of a scheme that is not special, such as `ftps`, is opaque: it
+#'   stays as written, and no option respells or cleans it.
 #'   `"rfc3986"` is unaffected.
 #'
 #'   `"unicode"` is a display form. Under `url_standard = "rfc3986"` it can
@@ -305,7 +308,9 @@
 #'     selects this policy. Under RFC 3986 it also refuses an `http`,
 #'     `https`, `ftp` or `ftps` URL without a host (`http:example.com/a`,
 #'     `http:///p`), and a `file` URL that has neither `//` nor an absolute
-#'     path (`file:p`); `file:/etc/hosts` is accepted.}
+#'     path (`file:p`); `file:/etc/hosts` is accepted. Under WHATWG, `ftps`
+#'     is no special scheme: a URL without a host is refused here
+#'     (`ftps:h.com/x`), and a host reads as it does under `"general"`.}
 #'     \item{"general": (Default) Admit any syntactically valid scheme token.
 #'     `url_standard` decides how to parse the URL. WHATWG opaque hosts
 #'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
@@ -1208,10 +1213,9 @@ safe_parse_urls <- function(url,
   # asserted to be a DNS name -- force its PSL input to NA so domain/tld resolve
   # to NA and the host never enters the pslr / punycode helpers (ADR 0002).
   # `psl_host` masks ONLY the general-routed rows; `final_host` (the public host
-  # column) keeps the opaque host verbatim. Not applied under "web", where a
-  # general-routed host such as `file://example.com/` keeps its domain.
+  # column) keeps the opaque host verbatim.
   psl_host <- model_host
-  if (identical(opts$scheme_acceptance, "general")) {
+  if (.general_hosts_opaque(opts)) {
     psl_host[general_route] <- NA_character_
   }
   dt_ascii <- .derive_domain_tld_vec(
@@ -1328,7 +1332,6 @@ safe_parse_urls <- function(url,
   # carried out of Stage B on an attribute so `get_parse_verdicts()` reads the
   # SAME derivation the status came from; the public parse frame is untouched
   # (ADR 0006 -- companion helpers never widen it).
-  general_acceptance <- identical(opts$scheme_acceptance, "general")
   verdicts <- .derive_verdict_layers_vec(
     web_ok = web_ok,
     final_host = a$final_host,
@@ -1343,7 +1346,7 @@ safe_parse_urls <- function(url,
     is_scheme_relative = a$is_scheme_relative,
     scheme_relative_handling = opts$scheme_relative_handling,
     scheme_acceptance = opts$scheme_acceptance,
-    is_general = if (general_acceptance) facts$route != "web" else NULL,
+    is_general = .general_hosts_opaque(opts) & .is(a$route, "general"),
     # D5 scheme-less userinfo used to overwrite the FINISHED status below,
     # which made the verdict layers not actually the locus that decided the
     # status. It is an L2 policy note, so it is an input to the

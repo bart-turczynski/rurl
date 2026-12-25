@@ -66,6 +66,9 @@
 - Under `"whatwg"`, `resolve_url()` reads `\` as `/` before it resolves `..`: against a `file:` base, `//good.com\a/../evil.com/` named host `good.comevil.com` (WHATWG URL §4.4) (#73).
 - Under `"whatwg"`, `resolve_url()` resolves `%2e%2e` and `..` in one pass: `a/%2e%2e/../x` no longer keeps the wrong folder (WHATWG URL §4.4) (#79).
 - Under `"whatwg"`, `resolve_url()` keeps the right drive letter: `//D:/x/../C:/../p` against `file:///` is `file:///D:/p`, not `file:///D:/C:/p` (WHATWG URL §4.4) (#80).
+- Under `"whatwg"` with `scheme_acceptance = "web"` (the `seo` profile), an `ftps:` URL reads as under `"general"`: opaque host, no domain, a missing path stays empty (WHATWG URL §3.5) (#70).
+- Under `"whatwg"`, `clean_url` percent-encodes a space or control character in a `file:` path, as in an `http:` one: `file://h/a ?q` lost the space when parsed again (WHATWG URL §4.4) (#70).
+- Under `"whatwg"` with `scheme_acceptance = "web"`, `ftps:///h` and `ftps:80/x` give the verdicts of `ftps:h.com/x`: valid syntax, scheme not admitted (WHATWG URL §4.4) (#66).
 - `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).

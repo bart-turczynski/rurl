@@ -146,12 +146,12 @@ test_that("the settings refuse a row before its route is picked", {
       "no: no-scheme", info = standard
     )
   }
-  # `ftps:80` has a supported scheme and no authority; under inference it is a
-  # host named "ftps".
+  # `ftps:80` is a URL without a host (#66); under inference it is a host named
+  # "ftps".
   ftps <- c("ftps:80/x", "ftps:80")
   expect_identical(
     rt_one(ftps, scheme_policy = "require", scheme_acceptance = "web"),
-    rep("no: no-authority", 2L)
+    rep("no: scheme", 2L)
   )
   expect_identical(
     rt_one(ftps, scheme_policy = "infer", scheme_acceptance = "web"),

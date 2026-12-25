@@ -1655,7 +1655,8 @@
 #
 # Eligibility is a fact about the PARSED scheme (RURL-uxkksgtu): the scheme
 # `protocol_handling` presents only reaches clean_url. Web acceptance restricts
-# nothing, so there every mask is TRUE and every path is a list.
+# nothing but an opaque host, so there every other mask is TRUE and every path
+# is a list.
 #
 # Returns a list of length-n columns, plus `state`:
 #   - route: which part of the engine renders the row. "web": the web parser's
@@ -1677,7 +1678,7 @@
 #   - rfc_file_local: the bare rows whose path is absolute, the only bare shape
 #     RFC 8089 section 2 admits (#37).
 #   - state: `.unpack_parse_state()` of the rows (#32), or NULL under web
-#     acceptance, which has no general rows.
+#     acceptance, whose clean URL needs none.
 .row_facts_vec <- function(a, web_ok, opts) {
   if (!identical(opts$scheme_acceptance, "general")) {
     return(.row_facts_web(a, web_ok, opts))
@@ -1710,6 +1711,16 @@
   )
 }
 
+# Whether the hosts the general parser read are no DNS names, so that they have
+# no domain and no option may respell them. General acceptance says so (ADR 0012
+# D2), and so does `whatwg` for any acceptance: its general rows have an opaque
+# host (WHATWG URL section 3.5), the `ftps:` rows web acceptance admits
+# included (#70). Under `rfc3986`, web acceptance keeps the domain of
+# `file://example.com/`.
+.general_hosts_opaque <- function(opts) {
+  identical(opts$scheme_acceptance, "general") || .is_whatwg(opts$url_standard)
+}
+
 # "refused" where no parser got the row, else "web".
 .rendered_route <- function(a) {
   ifelse(is.na(a$refusal), "web", "refused")
@@ -1725,13 +1736,17 @@
   }
   path_kind <- rep("list", n)
   host_kind <- .host_kind(a$final_host)
+  eligible <- .stage_b_eligibility(
+    "web", a$raw_scheme, opts$url_standard, path_kind, host_kind, a$is_ip_host
+  )
+  if (.general_hosts_opaque(opts)) {
+    eligible$host_transform_eligible <- !.is(a$route, "general")
+  }
   c(
     list(
       route = .rendered_route(a), path_kind = path_kind, host_kind = host_kind
     ),
-    .stage_b_eligibility(
-      "web", a$raw_scheme, opts$url_standard, path_kind, host_kind, a$is_ip_host
-    ),
+    eligible,
     list(
       rfc_file_bare = bare,
       rfc_file_local = bare & !is.na(a$raw_path) & startsWith(a$raw_path, "/"),

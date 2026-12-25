@@ -130,10 +130,15 @@
 # "both"` collapses slashes here only, on the path whose dot segments are gone
 # and before index-page and trailing-slash handling (ADR 0020 D4a). An opaque
 # path takes no hierarchical transform.
+#
+# The web parser has escaped the bytes no path may hold, but a `file:` or
+# `ftps:` row has its path as written. A space left at the end, where the query
+# was dropped, would be gone when the clean URL is parsed again (#70).
 .clean_web_path_vec <- function(a, facts, case_handling, opts) {
   as_is <- !facts$path_eligible
   collapse <- identical(opts$clean_only$path_normalization, "both")
-  path <- a$rendered_path
+  a$raw_path <- .escape_unwritable_bytes(a$raw_path)
+  path <- .escape_unwritable_bytes(a$rendered_path)
   # Dot removal makes no "//" that the source did not have, so only a source
   # with one has a slash to collapse.
   redo <- collapse & grepl("//", a$raw_path, fixed = TRUE, useBytes = TRUE)
@@ -269,9 +274,9 @@
 # The host after `www_handling` and then `subdomain_levels_to_keep`, before it
 # is rendered. Only the web route has one to clean: the HTTP(S) rows with a DNS
 # host under `general` acceptance, and those of every accepted scheme under
-# `web` (ADR 0012 D2; ADR 0017 D2 row 4). This step is all of the clean URL
-# that `get_host()`, `get_domain()` and `get_subdomain()` ever need
-# (`.check_host_cleaning()`, R/accessors.R).
+# `web`, but for an opaque `ftps:` host (ADR 0012 D2; ADR 0017 D2 row 4; #70).
+# This step is all of the clean URL that `get_host()`, `get_domain()` and
+# `get_subdomain()` ever need (`.check_host_cleaning()`, R/accessors.R).
 .cleaned_host_vec <- function(a, facts, opts) {
   host <- a$final_host
   at <- facts$route == "web" & facts$host_transform_eligible &

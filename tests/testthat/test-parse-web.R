@@ -122,16 +122,15 @@ test_that("the scheme is ASCII-lowercased and the grammar is enforced", {
   expect_null(p("h t://example.com/"))     # space is not a scheme character
 })
 
-test_that("1 to 3 slashes are accepted and 3 promotes a path segment to host", {
-  expect_identical(fp("http:/example.com/"), "http|example.com|-|/|-|-|-|-")
+test_that("two slashes introduce the authority, which is never empty", {
   expect_identical(fp("http://example.com/"), "http|example.com|-|/|-|-|-|-")
-  # Three slashes = EMPTY authority; libcurl slides the first path segment into
-  # the host. The path as written is then the parsed one.
-  expect_identical(fp("http:///a/b"), "http|a|-|/b|-|-|-|-")
-  expect_identical(fp("http:///a?q#f"), "http|a|-|/|q|f|-|-")
-  # No slash, or four or more, is a parse error.
+  # The router writes the two slashes where WHATWG reads another run. Three
+  # are an empty authority: no path segment is taken for the host (#70).
   expect_null(p("http:example.com/"))
-  expect_null(p("http:////a"))
+  expect_null(p("http:/example.com/"))
+  expect_null(p("http:///a/b"))
+  expect_null(p("http:"))
+  expect_null(p("http:/"))
   expect_null(p("http://///a"))
   expect_null(p("http:///"))    # empty authority with nothing to promote
   expect_null(p("http://"))     # empty authority
@@ -445,14 +444,10 @@ test_that("the host rules change the host alone, never the other components", {
 # of this mission. These are the shapes its gate could not reach, each of which
 # used to REJECT a host the profile plainly admits.
 test_that("literal host acceptance has no structural gate", {
-  # The shim's pattern hard-required a literal "//" after the scheme, so a 1- or
-  # 3-slash authority never qualified. The parser accepts 1..3.
-  expect_identical(p("http:/a!b.com/p")$host, "a!b.com")
-  expect_identical(p("http:///a!b.com/p")$host, "a!b.com")
-  expect_identical(r3("http:///a!b.com/p")$host, "a!b.com")
-  # It matched the post-authority remainder with an ICU ".", which excludes the
-  # Unicode line terminators -- so a raw VT or FF anywhere after the authority
-  # made the whole row ineligible and the host was rejected along with it.
+  # The shim's pattern matched the post-authority remainder with an ICU ".",
+  # which excludes the Unicode line terminators -- so a raw VT or FF anywhere
+  # after the authority made the whole row ineligible and the host was rejected
+  # along with it.
   vt <- p("http://a!b.com/p\u000bq")
   expect_identical(vt$host, "a!b.com")
   expect_identical(vt$path, "/p%0Bq")
@@ -689,11 +684,8 @@ test_that("the IPv4 answer does not depend on the rest of the URL", {
     expect_identical(r$host, "0.0.0.0")
     expect_bytes(r$path, tm$path)
   }
-  # (c) the pattern hard-required a literal "//", so a 1- or 3-slash authority
-  #     never qualified. The parser reads whatever authority it was handed.
-  expect_identical(p("http:/0x.0x.0/p")$host, "0.0.0.0")
+  # (c) the parser reads whatever authority it was handed.
   expect_identical(p("http://0x.0x.0/p")$host, "0.0.0.0")
-  expect_identical(p("http:///0x.0x.0/p")$host, "0.0.0.0")
   expect_identical(p("http://0x.0x.0:8080/p")$host, "0.0.0.0")
   expect_identical(p("http://u:pw@0x.0x.0/p")$host, "0.0.0.0")
   expect_identical(p("http://0x.0x.0")$host, "0.0.0.0")
