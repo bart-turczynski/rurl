@@ -85,7 +85,7 @@ test_that("only parsers and the resolver call the functions that read text", {
       ".scheme_prefix", ".parse_opaque_urls_vec",
       ".rfc3986_generic_uri_ok_walk", ".rfc3986_uri_reference_ok"
     ),
-    .split_authority = c(".parse_opaque_url_one", ".parse_rfc_file_url_one"),
+    .split_authority = c(".general_authority", ".parse_rfc_file_url_one"),
     .split_query_fragment_vec = c(
       ".general_parse_vec", ".parse_opaque_urls_vec",
       ".parse_rfc_file_urls_vec", ".parse_whatwg_file_urls_vec",
