@@ -236,13 +236,18 @@ test_that("a decoded label is validated as it stands, never after mapping", {
 test_that("criterion 4 co-fires with the strict hyphen fact", {
   # "xn--" + U+00E4 breaks criterion 2 (hyphens in positions 3-4, a
   # CheckHyphens rule, reported as domain-hyphen-violation) and criterion 4
-  # (its non-CheckHyphens counterpart, reported by this token).
+  # (its non-CheckHyphens counterpart, reported by this token). The hyphen fact
+  # needs a host whose relaxed processing succeeds, so a punycoder that applies
+  # criterion 4 itself leaves it out, as the help page allows (#75).
   expect_setequal(
     get_url_diagnostics(
       "http://xn--xn---ooa.example/",
       url_standard = "whatwg"
     ),
-    c("domain-hyphen-violation", "domain-invalid-ace-label")
+    c(
+      if (!punycoder_rejects_nested_ace()) "domain-hyphen-violation",
+      "domain-invalid-ace-label"
+    )
   )
 })
 
