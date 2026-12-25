@@ -106,9 +106,9 @@
 #           Both steps come before any scheme is known, so every route reads
 #           their output (RURL-lsgdeisl, RURL-vmsmlflr).
 #   web     `source` with the two rewrites WHATWG makes for a special scheme,
-#           written or assumed: a `\` read as `/`, with every separator in
-#           front of the host skipped, and a full-stop variant in the host read
-#           as `.`.
+#           written, assumed or inferred: a `\` read as `/`, with every
+#           separator in front of the host skipped, and a full-stop variant in
+#           the host read as `.`. A row inference reads has no separator there.
 #           They must not reach another scheme's string, so the general and
 #           WHATWG `file:` parsers read `source`. The same string under
 #           `rfc3986`.
@@ -121,10 +121,12 @@
   slashes <- .rewrite_whatwg_backslashes_vec(
     strip$url, std, .assumes_scheme(opts)
   )
+  bare <- .rewrite_bare_backslashes_vec(slashes$url, opts)
   list(
     source = strip$url,
-    web = .map_whatwg_domain_separators_vec(slashes$url, std)$url,
-    backslash_rewritten = slashes$backslash_rewritten,
+    web = .map_whatwg_domain_separators_vec(bare$url, std)$url,
+    backslash_rewritten = slashes$backslash_rewritten |
+      bare$backslash_rewritten,
     control_char_stripped = strip$control_char_stripped,
     leading_trailing_stripped = strip$leading_trailing_stripped
   )

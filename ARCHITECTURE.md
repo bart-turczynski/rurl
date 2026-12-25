@@ -63,6 +63,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   helpers `.classify_input_host_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
+  `.rewrite_bare_backslashes_vec()`,
   `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`).
   The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each

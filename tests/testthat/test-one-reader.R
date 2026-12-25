@@ -69,12 +69,15 @@ test_that("only parsers and the resolver call the functions that read text", {
       ".route_text", ".resolve_raw_vec", "resolve_url"
     ),
     .rewrite_whatwg_backslashes_vec = ".route_text",
+    .rewrite_bare_backslashes_vec = ".route_text",
     .map_whatwg_domain_separators_vec = ".route_text",
     .apply_browser_fixup_vec = ".route_text",
     .classify_input_host_vec = ".route_urls",
-    .host_port_shape_vec = ".route_scheme",
+    .host_port_shape_vec = c(".rewrite_bare_backslashes_vec", ".route_scheme"),
     .encode_userinfo_charset_vec = ".route_input",
-    .scheme_prefix = c(".route_scheme", ".general_parse_vec"),
+    .scheme_prefix = c(
+      ".rewrite_bare_backslashes_vec", ".route_scheme", ".general_parse_vec"
+    ),
     .scheme_prefix_len = c(
       ".scheme_prefix", ".parse_opaque_urls_vec",
       ".rfc3986_generic_uri_ok_walk", ".rfc3986_uri_reference_ok"

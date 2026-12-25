@@ -480,6 +480,35 @@
   list(url = url_out, backslash_rewritten = changed)
 }
 
+# The same reading for a row that inference puts `http://` in front of (#71): a
+# `\` before the query or fragment is a `/`, so the row reads as its twin with
+# forward slashes does. `good.com\@evil.com` names the host `good.com`, and
+# `\\h`, like `//h`, is a network-path reference and no bare host. Left alone,
+# the backslash passed for userinfo and the host became `evil.com`.
+#
+# Inference takes a row without a scheme, or one that reads as `host:port`; the
+# second is asked of the twin, since a `\` ends that port too. A special scheme
+# is .rewrite_whatwg_backslashes_vec()'s, and in any other `\` is data.
+.rewrite_bare_backslashes_vec <- function(url, opts) {
+  rewritten <- rep(FALSE, length(url))
+  if (.is_whatwg(opts$url_standard) && identical(opts$scheme_policy, "infer")) {
+    at <- which(.detects(url, "\\A[^?#\\\\]*+\\\\"))
+    before <- .bytes_capture(url[at], "\\A([^?#]*+)")[, 2L]
+    twin <- paste0(
+      .bytes_replace(before, "\\", "/", all = TRUE, fixed = TRUE),
+      .bytes_cut(url[at], nchar(before, type = "bytes") + 1L,
+                 .Machine$integer.max)
+    )
+    scheme <- .ascii_tolower(.scheme_prefix(url[at]))
+    bare <- is.na(scheme) | (
+      !(scheme %in% .WHATWG_SPECIAL_SCHEMES) & .host_port_shape_vec(twin)
+    )
+    url[at[bare]] <- twin[bare]
+    rewritten[at[bare]] <- TRUE
+  }
+  list(url = url, backslash_rewritten = rewritten)
+}
+
 # Whether each string starts with U+FEFF, matched as bytes with base R. Some
 # stringi functions read past a U+FEFF that starts their input, subject and
 # pattern alike, as a byte-order mark: on stringi 1.8.9 (ICU 71.1),
