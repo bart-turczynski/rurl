@@ -120,9 +120,10 @@ their order makes no difference. Default \code{FALSE}.}
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as search pages write it, and writes \verb{\%20}. \code{FALSE} (default) leaves the
-\code{+}.}
+\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the value of a
+parameter as a space, as search pages write it, and the clean URL has \verb{\%20}
+there. \code{FALSE} (default) leaves the \code{+}. A value with a \verb{\%} that starts no
+escape, as in \verb{100\%+x}, stays as written.}
 
 \item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
 (default) and \code{"strip_all"} remove every port, so that

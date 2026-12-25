@@ -58,8 +58,8 @@ their order makes no difference. Default \code{FALSE}.}
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{\code{TRUE} reads a \code{+} as a space, as search pages write it.
-Default \code{FALSE}.}
+\item{decode_plus}{\code{TRUE} reads a \code{+} in the value of a parameter as a space,
+as search pages write it. Default \code{FALSE}.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -102,11 +102,10 @@ removed unless you ask. They work on the query of any scheme.
 
 The list form decodes everything except \verb{\%00}, line breaks included. Bytes
 that are not UTF-8, such as \verb{\%E9} for the \code{é} of an old Latin-1 site, become
-the replacement character U+FFFD under WHATWG and stay escaped under RFC 3986.
-The
-string form can hold unusual Unicode line breaks. Both come from whoever
-wrote the URL, so escape them before you put them in a log, a page, a shell
-command or a database query.
+the replacement character U+FFFD under WHATWG and stay escaped under RFC
+3986. The string form can hold unusual Unicode line breaks. Both come from
+whoever wrote the URL, so escape them before you put them in a log, a page, a
+shell command or a database query.
 }
 
 \examples{

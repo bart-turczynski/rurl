@@ -34,9 +34,8 @@ Default \code{FALSE}.}
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as search pages write it, and writes \verb{\%20}. \code{FALSE} (default) leaves the
-\code{+}.}
+\item{decode_plus}{\code{TRUE} reads a \code{+} in the value of a parameter as a space,
+as search pages write it. Default \code{FALSE}.}
 }
 \value{
 A data frame.
