@@ -403,7 +403,10 @@ See \code{\link{resolve_url}} for \code{url_standard}-governed
 reference resolution. The selector does \strong{not} govern whether
 \code{port_handling} may be set (it is a standalone editorial knob), nor does it
 govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling.}
+on any profile), IDNA rendering, or query handling. Another program can
+read another host than the standard does: before you download a URL whose
+host you checked, see "Check the URL you download" in
+\code{vignette("url-standard")}.}
 
 \item{engine}{Optional \pkg{pslr} engine controlling which Public Suffix List
 backs domain / TLD / subdomain extraction: \code{NULL} (default) resolves

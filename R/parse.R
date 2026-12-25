@@ -353,7 +353,10 @@
 #'   reference resolution. The selector does **not** govern whether
 #'   `port_handling` may be set (it is a standalone editorial knob), nor does it
 #'   govern `path_encoding` (an orthogonal path-presentation knob that layers
-#'   on any profile), IDNA rendering, or query handling.
+#'   on any profile), IDNA rendering, or query handling. Another program can
+#'   read another host than the standard does: before you download a URL whose
+#'   host you checked, see "Check the URL you download" in
+#'   `vignette("url-standard")`.
 #' @param engine Optional \pkg{pslr} engine controlling which Public Suffix List
 #'   backs domain / TLD / subdomain extraction: `NULL` (default) resolves
 #'   against \pkg{pslr}'s session-global default list — exactly the historical

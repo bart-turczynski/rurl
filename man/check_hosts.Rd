@@ -22,7 +22,11 @@ each rule's meaning.}
 
 \item{url_standard}{Standard profile governing host interpretation:
 \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020).}
+\code{"whatwg"} (ADR 0020). Another program can read another host, and
+\code{reasons} does not say so (\code{\link{get_url_diagnostics}} has a
+token for one such shape). Before you download a URL whose host you
+checked, see \dQuote{Check the URL you download} in
+\code{vignette("url-standard")}.}
 
 \item{scheme_policy}{Whether to supply a scheme before parsing.
 \itemize{

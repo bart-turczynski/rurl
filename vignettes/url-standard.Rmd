@@ -113,6 +113,36 @@ The last URL carries no token: `[::1]` is loopback written canonically.
 Diagnostics flag alternate spellings and embedded IPv4 addresses. Whether
 the address itself may be fetched is a separate check.
 
+## Check the URL you download
+
+Programs disagree about some strings. RFC 3986 does not allow a `\`, and the
+WHATWG URL Standard reads it as `/`. So browsers, Node and rurl's default give
+the host `good.com` here, but curl connects to `evil.com`:
+
+```{r download-host}
+url <- "http://good.com\\@evil.com/"
+get_host(url)
+"host-depends-on-parser" %in% get_url_diagnostics(url)
+url_readings(url)[c("whatwg_host", "rfc3986_host", "differs")]
+```
+
+Before you download an `http`, `https` or `ftp` URL, check its host under the
+default standard. Then download the URL that `serialize_url()` returns, not the
+original text:
+
+```{r download-serialized}
+serialize_url(url)
+```
+
+For an address without a scheme, download what
+`get_clean_url(url, scheme_policy = "infer")` returns.
+
+Don't check with `url_standard = "rfc3986"` instead. It rejects every URL that
+contains a `\`, but it takes the host of `http://0x7f.1/` for a name, and curl
+connects to `127.0.0.1`. The diagnostic marks only the shape above, so its
+absence does not prove that another program reads the same host. To check
+downloads themselves, use the ssrfr package.
+
 ## Ports and backslashes
 
 `port_handling` controls whether the port appears in `clean_url`. It is a
@@ -130,7 +160,7 @@ get_clean_url("http://example.com:8080/p", port_handling = "keep",
 
 Under `"whatwg"`, a literal backslash is recognized as a path separator for the
 WHATWG-special schemes (`http`/`https`/`ftp`), as browsers do. `%5C` is never
-treated as a separator, and `"rfc3986"` leaves backslashes inert.
+treated as a separator, and `"rfc3986"` rejects a URL with a literal backslash.
 
 ```{r backslash}
 get_clean_url("http://example.com/a\\b", url_standard = "whatwg")
