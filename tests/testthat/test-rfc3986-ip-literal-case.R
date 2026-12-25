@@ -34,15 +34,16 @@ test_that("an IP literal has one case under every scheme and acceptance", {
 test_that("the clean URL of the general route leaves a name as parsed", {
   url <- c("file://H.TEST/A", "file://a%2fB/x", "foo://H.TEST/A")
   expect_identical(get_clean_url(url, url_standard = "rfc3986"), url)
-  # U+017F in capitals is "S", so the host options would name this machine.
-  long_s <- "file://localho%C5%BFt/a"
+  # Decoded, the first is the address 8.8.8.8. U+017F in capitals is "S", so the
+  # second would name this machine.
+  url <- c("file://8%2E8.8.8/", "file://localho%C5%BFt/a")
   for (encoding in c("keep", "idna", "unicode")) {
-    for (case in c("keep", "upper")) {
+    for (case in c("keep", "lower_host", "upper")) {
       clean <- get_clean_url(
-        long_s, url_standard = "rfc3986", host_encoding = encoding,
+        url, profile = "rfc-syntax", host_encoding = encoding,
         case_handling = case
       )
-      expect_identical(tolower(clean), tolower(long_s))
+      expect_identical(tolower(clean), tolower(url))
     }
   }
 })
