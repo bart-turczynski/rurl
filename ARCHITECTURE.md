@@ -27,17 +27,22 @@ that dependency is gone. `rurl` owns the normalization policy, the canonical
 The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 
 ```
-rurl-package.R → status-constants.R → utils.R → strings-base.R →
-percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → route.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
+rurl-package.R → status-constants.R → strings-base.R → input-boundary.R →
+cache.R → utils.R → percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
+parse-phases.R → route.R → clean-url.R → options.R → parse.R →
+verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
 ```
 
-Later files depend on earlier ones (e.g. `resolve.R` composes `parse.R`'s
+Most calls go to an earlier file (e.g. `resolve.R` composes `parse.R`'s
 `safe_parse_urls()` and `path-query.R`'s `._remove_dot_segments()`, and
-`format.R` reads the serializer-input record `serialize.R` builds). Keep
+`format.R` reads the serializer-input record `serialize.R` builds). The general
+text and cache helpers load before every file that calls them. A few parser
+functions do call a later file, such as `parse-state.R` calling
+`parse-phases.R`'s `.host_ends_in_number_vec()`; R looks a function up when it is
+called, so the order binds only what a file runs as it loads. Keep
 `Collate:` in sync when adding a file — it is hand-maintained, and
 `devtools::load_all()` ignores it, so an omitted file passes the test suite and
 fails `R CMD build`. This block is checked against `Collate:`, order included,
@@ -54,17 +59,16 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   overview examples. No code, and first in `Collate:` so the block is in place
   before anything documents against it.
 - **R/parse.R** / **R/parse-phases.R** — the parsing engine. `parse.R` holds
-  `safe_parse_url()` (scalar) and `safe_parse_urls()` (vector), option
-  validation, the `url_standard` profile/conflict machinery
-  (`.URL_STANDARD_PROFILES`, `.validate_url_standard()`,
-  `.check_url_standard_conflicts()`), and the Stage-A/Stage-B split
+  `safe_parse_url()` (scalar) and `safe_parse_urls()` (vector), and the
+  Stage-A/Stage-B split
   (`._parse_stage_a_vec` / `._parse_stage_b_vec`) plus the cache-key derivation
   (`.parse_cache_keys()`). `parse-phases.R` holds the decomposed per-phase
   helpers `.classify_input_host_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
-  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`)
-  and the two full-string serializers. The libcurl **compensation layer** that used to sit
+  `.rewrite_bare_backslashes_vec()`,
+  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`).
+  The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
   each is now a column of `.WEB_READING_RULES` (R/parse-web.R), which holds one
@@ -82,6 +86,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   error) or the nine components libcurl returned, so every downstream
   `.if_null(x, NA_character_)` keeps working. The selected standard governs
   component spelling. `$url` is the prepared input verbatim, unused by rurl.
+  Beside them stand the parts as written that the nine lose: the port
+  (`port_token`), the undivided credentials (`userinfo`) and the path before
+  its dot segments are resolved (`raw_path`).
   The file header carries the original comparison with libcurl. How each
   standard reads a web URL is one table, `.WEB_READING_RULES`: one complete row
   per standard, one column per question. `.read_web_rows()` (R/route.R) hands the
@@ -128,6 +135,16 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   neither, which leaves `NA`. The policies only it uses live beside it:
   `www_handling` and `subdomain_levels_to_keep` (`.cleaned_host_vec()`) and the
   query filter.
+- **R/options.R** — the parse options (#45). `.OPTIONS` is the one table of
+  them, with each option's allowed values and default; `.parse_options()` checks
+  a set of values against it and adds what the standard sets. `.caller_args()`
+  reads the arguments of `safe_parse_url()`, `safe_parse_urls()` and
+  `get_clean_url()` in their own frame: the British alias, which options were
+  supplied, the profile (`.URL_PROFILES`, `.resolve_profile()`) and the conflict
+  checks (`.URL_STANDARD_PROFILES`, `.check_url_standard_conflicts()`).
+  `.standard_parse_options()` gives the serializer and the key the posture of
+  their standard. A new option is a row of the table and an argument of the
+  functions that offer it.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
@@ -136,13 +153,14 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   status-deciding path and the companion cannot drift from the column.
 - **R/profiles.R** — the exported profile inspector `url_profile()` and nothing
   else (ADR 0012 Layer 6 / D6). The resolution machinery (`.URL_PROFILES`,
-  `.validate_profile()`, `.resolve_profile()`) stays in `parse.R` next to the
+  `.validate_profile()`, `.resolve_profile()`) stays in `options.R` next to the
   knobs it bundles; the inspector calls that same `.resolve_profile()`, so
   "what does this profile do" and "what does the parse path do" cannot diverge.
   Explicit arguments always override a profile (the iron rule), and the result
   is flagged `customized = TRUE` when they do.
 - **R/accessors.R** — public `get_*()` accessors, all built on the shared
-  `.extract_from_urls()` helper over `safe_parse_url()`.
+  `.extract_from_urls()` helper over the cached engine. It takes any option of
+  `.parse_options()` and passes it on.
 - **R/domain.R** — Punycode helpers (`.normalize_and_punycode()`,
   `.punycode_to_unicode()`) and the `pslr` query seam
   (`.psl_registered_domain()`, `.psl_public_suffix()`, `.psl_suffix_extract()`,
@@ -164,7 +182,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   strictly local improvements, are documented on each function). The escape set
   is a static 256-entry byte→chunk table, so it is not locale-dependent the way
   a naive `isalnum()` would be. These are **not** the WHATWG component
-  serializers — `.whatwg_component_percent_encode()` (R/path-query.R) preserves
+  serializers — `.whatwg_component_percent_encode()`, in the same file, preserves
   existing spellings and encodes a per-component set; these two are the plain
   RFC 3986 unreserved-set escape and the permissive decode rurl's presentation
   paths have always used. Do not merge them.
@@ -243,16 +261,16 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
 - **R/serialize.R** — output surface **(b)**, the full-string standard
   serializer: `serialize_url()` and `.fsss_record_vec()`, the *lossless*
   serializer-input record the two spec-exact serializers
-  (`.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`, in
-  `parse-phases.R`) consume. The record is deliberately not the 18-field public
+  (`.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`) take as their
+  one argument. The record is deliberately not the 18-field public
   projection, which `.blank_to_na()` has already collapsed. It is built from
-  Stage A's cached rows (`._stage_a_rows_cached()`) and never parses a URL whose
-  row is cached. A general-routed row's kinds come from `parse_state`.
-  `.fsss_source_lex()` reads the source for what no field records (the
-  userinfo, and the host and port as spelled) and for every row's query and
-  fragment kinds. The other rows' path kinds and `//` stay the record's own
-  readings, because the URL key frames them and the recorded ones differ
-  (WHATWG `file:\p` records no authority, and its key frames one).
+  Stage A's cached rows (`._stage_a_rows_cached()`): it never parses a URL whose
+  row is cached, and never reads the URL's text (`test-one-reader.R`). The query
+  and fragment kinds, the port's spelling and a general-routed row's other kinds
+  come from `parse_state`, the other spellings from the `source_*` columns.
+  `.fsss_encode_record_vec()` then percent-encodes the path and the query, once,
+  for the serializer and the URL key alike. The key frames an authority for a
+  WHATWG `file:\p`, which the parser records as having none.
 - **R/format.R** — output surface **(d)**, safe human display: `format_url()`
   and its escape engine. The escaped code-point set is enumerated as static
   range matrices (`.FORMAT_IMMUTABLE_BLOCKS` / `.FORMAT_HAZARD_BLOCKS` /
@@ -276,10 +294,17 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   invalid-UTF-8 row gets its own result, and positions and cuts are both in
   bytes. Each result is declared UTF-8 again. `.bytes_check_pattern()` refuses
   regex constructs whose byte-mode meaning depends on the locale.
+- **R/input-boundary.R** — how rurl reads a caller's string:
+  `.prepare_url_input()`, the one input boundary, and the helpers it is made of
+  (`.latin1_input_to_utf8()`, `.neutralize_bytes_input()`), plus
+  `.mark_host_utf8()`.
+- **R/cache.R** — the cache registry (`.CACHE_REGISTRY`), the memoization caches
+  and the internal helpers that read and write them, `.cache_key_ascii()`
+  included.
 - **R/query-denylist.R** — the built-in tracker-parameter denylist for
   `query_handling = "filter"`.
-- **R/zzz.R** — package init (`.onLoad`), the cache registry
-  (`.CACHE_REGISTRY`), the memoization caches, and the public cache API.
+- **R/zzz.R** — package init (`.onLoad`), the default cache bound and the public
+  cache API.
 
 ## Key internal functions
 
@@ -366,9 +391,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   One field, `parse_state`, records what the parser that owned the row knew
   and the other columns cannot say: the route, empty against absent query and
   fragment, the path and host kinds, whether a `//` introduces the authority,
-  and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
-  `.unpack_parse_state()` is its only reader; it is `NA` for a null row, whose
-  route or refusal has a field of its own.
+  and the port's spelling. `.pack_parse_state()` writes it for every route.
+  `.unpack_parse_state()` reads all of it and `.recorded_presence()` the query's
+  or the fragment's kind alone. It is `NA` for a null row, whose route or refusal
+  has a field of its own.
+  Three more fields keep how the source spelled a part, only where the parse
+  folded it: `source_scheme`, `source_host` (under `rfc3986`) and
+  `source_userinfo`. `NA` there means "as the parsed column says";
+  `.as_spelled()` puts the two together. `scheme_inferred` tells an `http`
+  that inference supplied from a written one, which the URL key frames.
   `._stage_a_rows_cached()` is the one door to the cached rows. The parse
   surface, the serializer record (`serialize_url()`, `format_url()`,
   `get_url_key()`) and the diagnostics all use it, so each one warms the cache
@@ -399,7 +430,7 @@ only under `port_handling != "exclude"`.
 
 - **Memoization**: Stage A and the Punycode encode/decode
   round-trips are cached in rurl; `pslr` caches its own PSL query results.
-- **Registry**: caches are registered in `.CACHE_REGISTRY` (R/zzz.R) and
+- **Registry**: caches are registered in `.CACHE_REGISTRY` (R/cache.R) and
   initialized in `.onLoad`; they persist for the R session.
 - **Public API**: `rurl_clear_caches()` frees memory; `rurl_cache_info()`
   inspects; `rurl_cache_config()` covers `full_parse`, `puny_encode`,

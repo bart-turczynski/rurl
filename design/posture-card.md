@@ -1,6 +1,6 @@
 # Posture card — read before touching parse behavior or a conformance test
 
-One page. Every recipe below was read from `R/parse.R` (`.URL_PROFILES`,
+One page. Every recipe below was read from `R/options.R` (`.URL_PROFILES`,
 `.URL_STANDARD_PROFILES`) on 2026-09-03; when a value here disagrees with the
 tree, the tree wins and this card is the file to fix.
 

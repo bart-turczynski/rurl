@@ -32,8 +32,8 @@ read_source_of_truth <- function(zzz_path) {
     stop("cannot find R/zzz.R at: ", zzz_path, call. = FALSE)
   }
   e <- new.env(parent = baseenv())
-  # Top-level of zzz.R only binds constants, registry lists, environments, and
-  # function definitions; nothing there executes cache work or touches Suggests.
+  # Top-level of zzz.R only binds constants and function definitions;
+  # nothing there executes cache work or touches Suggests.
   sys.source(zzz_path, envir = e)
   val <- e[[".FULL_PARSE_MAX_DEFAULT"]]
   if (is.null(val)) {

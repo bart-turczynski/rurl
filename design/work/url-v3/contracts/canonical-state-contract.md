@@ -140,7 +140,8 @@ is set across parse→present.
 | looks_like_protocol | logical | n/a | classifier | token looks like a scheme | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | refusal | enum (`.REFUSAL`, `R/route.R`) | n/a | classifier | why no parser got the row, NA where one did; the value `scheme` feeds L2 admission (#41, which removed `original_has_allowed_scheme` and `rfc3986_path_rootless`) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | is_scheme_relative | logical | n/a | classifier | scheme-relative input; feeds L2 `admitted-scheme-relative` | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
-| looks_like_host_port | logical | n/a | classifier | `host:port` form, read by `whatwg` keys and joins | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| looks_like_host_port | logical | n/a | classifier | `host:port` form, read by the host diagnostics | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| scheme_inferred | logical | n/a | classifier | inference supplied the scheme; read by keys and joins (#44) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 
 ## Scope boundaries
 

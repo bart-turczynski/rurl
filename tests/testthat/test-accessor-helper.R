@@ -19,9 +19,9 @@ test_that(".extract_from_urls returns null_value for unparseable URLs", {
   )
 })
 
-test_that(".extract_from_urls honors fun_value and transform (port path)", {
+test_that(".extract_from_urls applies null_value and transform (port path)", {
   res <- rurl:::.extract_from_urls("http://example.com:8080/", "port",
-    null_value = NA_integer_, fun_value = integer(1), transform = as.integer
+    null_value = NA_integer_, transform = as.integer
   )
   expect_type(res, "integer")
   expect_equal(unname(res), 8080L)

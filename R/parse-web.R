@@ -50,7 +50,7 @@
 #   slashes   1..3 "/" may follow the scheme; 0 or >=4 is a parse error. Three
 #             slashes means an EMPTY authority, and libcurl then promotes the
 #             first path segment into the host (`http:///a/b` -> host "a",
-#             path "/b") -- the shape `.extract_raw_path_vec()` documents.
+#             path "/b").
 #   authority up to the first "/" of what remains (after "#" and "?" are cut).
 #             An empty authority is a parse error.
 #   userinfo  split from the host at the "@"; `last_at_userinfo` says what a
@@ -241,8 +241,8 @@
 }
 
 # Apply the forbidden-byte policy to query and fragment without the path's
-# hex-case fold. The re-derived raw path (`.extract_raw_path_vec()`) also
-# uses the escaping step after the parser has accepted it.
+# hex-case fold. The path as written (`raw_path`) takes the escaping step too,
+# once the parser has accepted the path.
 #
 # A C0 control, SP or DEL returns NULL under `"reject"` and becomes an
 # escape under `"encode"`. Leave high bytes for `path_encoding` on the raw
@@ -283,7 +283,7 @@
 # reproduce the swallowed-"%" quirk with.
 #
 # Two consumers. `serialize_url(standard = "rfc3986", form = "normalized")`
-# (`.serialize_rfc_full_vec()`, R/parse-phases.R) percent-encodes a raw
+# (`.serialize_rfc_full_vec()`, R/serialize.R) percent-encodes a raw
 # non-ASCII byte in the query and fragment there. It was the `pqf_source =
 # "preserve"` record's own step from RUL-007 until RUL-015 moved it out of the
 # parse: RFC 3986 sec 2.1 makes the triplet a REPRESENTATION of the octet, so
@@ -1009,6 +1009,20 @@
 # RURL-bxrbpzet). The WHATWG authority state copies "%" unchanged. RFC 3986
 # sec 6.2.2.1 leaves hex-case folding to the normalized serializer.
 #
+# `host` and `path` are normalized. Beside them, and beside `user`, `password`
+# and `port`, the result says how the source spelled the part, so that no later
+# step has to read the URL again (#44):
+#
+#   host_token  the host before it was decoded, folded or reformatted
+#   port_token  the port's digits, "" behind a bare ":", NULL without one
+#   userinfo    the text before the "@", undivided and with every "@" in it.
+#               Under `whatwg` the octets the parser refuses are escapes by
+#               now (`.encode_userinfo_charset_vec()`)
+#   raw_path    the path with its dot segments and triplets as written. Bytes no
+#               path may hold are escaped, as in the query. It is `path` where
+#               none was written, and behind three slashes, where the source's
+#               own path starts with the host (only `ftps:///h` gets here: #70)
+#
 # `observe_presence` is no reading rule. TRUE adds `query_kind` and
 # `fragment_kind` to a SUCCESSFUL parse, read from this parser's own slices;
 # `$query` and `$fragment` are NULL for an empty component and an absent one
@@ -1090,6 +1104,7 @@
 
   user <- NULL
   password <- NULL
+  userinfo <- NULL
   ats <- which(ab == 0x40L)
   if (length(ats) > 1L && !rules$last_at_userinfo) {
     return(NULL) # no recovery: a repeated raw "@" is not a valid authority
@@ -1108,6 +1123,7 @@
     }
     # Before the allowed-byte check, because "@" is not in the allowed set and
     # before the ":" split, because "%40" can neither create nor destroy a ":".
+    userinfo <- .web_chr(ub)
     if (length(ats) > 1L) {
       ub <- .web_encode_at(ub)
     }
@@ -1149,6 +1165,7 @@
       host_token <- .web_chr(hb)
     }
   }
+  port_token <- port
   if (!is.null(port)) {
     pbytes <- .web_bytes(port)
     port_ceiling <- if (identical(rules$port_range, "u16")) {
@@ -1203,6 +1220,7 @@
   }
 
   had_path <- nzchar(path)
+  written_path <- path
   if (had_path) {
     path <- .web_normalize_component(path, rules$pqf_bytes)
     if (is.null(path)) {
@@ -1228,6 +1246,11 @@
   if (!nzchar(path) && (had_path || identical(rules$empty_path, "slash"))) {
     path <- "/"
   }
+  raw_path <- if (had_path && slashes < 3L) {
+    .web_escape_pqf_bytes(written_path, rules$pqf_bytes)
+  } else {
+    path
+  }
 
   # The slices still tell empty ("") from absent (NULL) here; `norm_opt()`
   # below returns NULL for both.
@@ -1249,10 +1272,10 @@
       return(list(ok = FALSE, value = NULL))
     }
     if (identical(rules$pqf_source, "preserve")) {
-      # Declared UTF-8 like the host (`.mark_host_utf8()`) and the re-derived
-      # path (stringi output): the slice was cut byte-wise, so a raw byte
-      # >= 0x80 it now keeps (RUL-015) would otherwise carry the session
-      # locale's mark and compare unequal to the same bytes under LC_ALL=C.
+      # Declared UTF-8 like the host (`.mark_host_utf8()`): the slice was cut
+      # byte-wise, so a raw byte >= 0x80 it now keeps (RUL-015) would otherwise
+      # carry the session locale's mark and compare unequal to the same bytes
+      # under LC_ALL=C.
       Encoding(v) <- "UTF-8"
     } else {
       # Pure ASCII afterwards, so no encoding mark to declare.
@@ -1271,8 +1294,9 @@
 
   out <- list(
     url = url, scheme = scheme, host = host, port = port, path = path,
-    host_token = host_token,
-    query = qn$value, fragment = fn$value, user = user, password = password
+    query = qn$value, fragment = fn$value, user = user, password = password,
+    host_token = host_token, port_token = port_token, userinfo = userinfo,
+    raw_path = raw_path
   )
   if (observe_presence) c(out, presence) else out
 }

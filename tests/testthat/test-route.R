@@ -193,10 +193,12 @@ test_that("the parser reads the source, plus the scheme a setting supplies", {
     scheme <- if (handling == "https") "https:" else "http:"
     # Under `whatwg` a relative reference needs a base, so "keep" refuses it.
     for (standard in c(if (handling != "keep") "whatwg", "rfc3986")) {
+      # `whatwg` skips the third slash (#69); in RFC 3986 it starts the path.
+      hostless <- if (standard == "whatwg") "//p" else "///p"
       expect_identical(
         input(c("//h.com/p", "///p"), url_standard = standard,
               scheme_relative_handling = handling),
-        paste0(scheme, c("//h.com/p", "///p")), info = handling
+        paste0(scheme, c("//h.com/p", hostless)), info = handling
       )
     }
   }
@@ -256,7 +258,8 @@ test_that("every parser fills the same columns, each for its own rows", {
   expect_identical(got$has_userinfo, c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE))
   expect_identical(got$host, c("h.com", "h.com", "h", NA, NA, NA))
   expect_identical(got$port, c(80L, NA, 80L, NA, NA, NA))
-  expect_identical(got$port_token, c(NA, NA, "080", NA, NA, NA))
+  expect_identical(got$port_token, c("80", NA, "080", NA, NA, NA))
+  expect_identical(got$userinfo, c("U:P", NA, "u:p:x", NA, NA, NA))
   expect_identical(got$path, c("/a/../b", "/p", "/p", "a@b.c", NA, NA))
   # An empty part and an absent one differ in the kind alone.
   expect_identical(got$query, c(NA, "q", NA, NA, NA, NA))

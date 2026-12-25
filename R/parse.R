@@ -1,4 +1,4 @@
-# URL parsing: public parse functions, options, and the two-stage engine.
+# URL parsing: public parse functions and the two-stage engine.
 
 #' Parse a URL comprehensively, extracting and deriving all relevant components.
 #'
@@ -600,15 +600,14 @@ safe_parse_url <- function(url,
                            profile = NULL,
                            credential_handling = c("strip", "reject"),
                            path_normalisation = NULL) {
-  # `path_normalisation` is the British-spelling alias (SEOR-oytkybis). The
-  # assignment clears missing(path_normalization), so the alias counts as
-  # explicitly supplied below, exactly like the US spelling.
-  if (!is.null(path_normalisation)) {
-    path_normalization <- .resolve_path_normalisation_alias(
-      !missing(path_normalization), path_normalisation
-    )
-  }
-  # Enforce scalar input to keep behavior explicit and predictable
+  opts <- do.call(
+    .parse_options, .caller_args(environment(), ready = .check_one_url(url))
+  )
+  ._safe_parse_url_scalar(url, opts)
+}
+
+# Enforce scalar input to keep behavior explicit and predictable.
+.check_one_url <- function(url) {
   if (length(url) != 1) {
     stop(
       "safe_parse_url() expects a single URL. Use safe_parse_urls() for",
@@ -616,112 +615,6 @@ safe_parse_url <- function(url,
       call. = FALSE
     )
   }
-
-  # url_standard (RURL-eqzkkohm): validate, then conflict-check the governed
-  # low-level knobs the caller EXPLICITLY supplied (missing() must be evaluated
-  # here, in the public frame). match.arg() resolves partial matches before the
-  # comparison so an abbreviated-but-compatible value is accepted.
-  url_standard_supplied <- !missing(url_standard)
-  url_standard <- .validate_url_standard(url_standard)
-  profile <- .validate_profile(profile)
-  # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # .resolve_profile() runs the same check on the profile path.
-  if (is.null(profile)) {
-    # ADR 0020 D4a: under "whatwg" a governed value that can be confined
-    # to clean_url comes back here and is applied below.
-    confined <- .check_url_standard_conflicts(
-      url_standard, .governed_supplied(
-      path_normalization = if (missing(path_normalization)) {
-        NULL
-      } else {
-        match.arg(path_normalization)
-      },
-      case_handling =
-        if (missing(case_handling)) NULL else match.arg(case_handling)
-    ))
-  }
-
-  # Validate and normalize options once (match.arg + subdomain check)
-  po_args <- list(
-    protocol_handling = protocol_handling,
-    www_handling = www_handling,
-    tld_source = tld_source,
-    case_handling = case_handling,
-    trailing_slash_handling = trailing_slash_handling,
-    index_page_handling = index_page_handling,
-    path_normalization = path_normalization,
-    scheme_relative_handling = scheme_relative_handling,
-    subdomain_levels_to_keep = subdomain_levels_to_keep,
-    host_encoding = host_encoding,
-    path_encoding = path_encoding,
-    query_handling = query_handling,
-    params_keep = params_keep,
-    params_drop = params_drop,
-    sort_params = sort_params,
-    empty_param_handling = empty_param_handling,
-    params_case_sensitive = params_case_sensitive,
-    decode_plus = decode_plus,
-    port_handling = port_handling,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    url_standard = url_standard,
-    engine = engine,
-    credential_handling = credential_handling
-  )
-  if (!is.null(profile)) {
-    po_args <- .merge_profile_args(po_args, .resolve_profile(profile, list(
-      # The profile's own standard holds unless the caller passed one; an
-      # explicit NULL is read as "whatwg" here too (ADR 0020 D4).
-      url_standard = if (url_standard_supplied) url_standard,
-      scheme_acceptance =
-        if (missing(scheme_acceptance)) NULL else match.arg(scheme_acceptance),
-      scheme_policy =
-        if (missing(scheme_policy)) NULL else match.arg(scheme_policy),
-      scheme_relative_handling = if (missing(scheme_relative_handling)) {
-        NULL
-      } else {
-        match.arg(scheme_relative_handling)
-      },
-      path_normalization = if (missing(path_normalization)) {
-        NULL
-      } else {
-        match.arg(path_normalization)
-      },
-      case_handling =
-        if (missing(case_handling)) NULL else match.arg(case_handling),
-      protocol_handling =
-        if (missing(protocol_handling)) NULL else match.arg(protocol_handling),
-      www_handling =
-        if (missing(www_handling)) NULL else match.arg(www_handling),
-      trailing_slash_handling = if (missing(trailing_slash_handling)) {
-        NULL
-      } else {
-        match.arg(trailing_slash_handling)
-      },
-      index_page_handling = if (missing(index_page_handling)) {
-        NULL
-      } else {
-        match.arg(index_page_handling)
-      },
-      host_encoding =
-        if (missing(host_encoding)) NULL else match.arg(host_encoding),
-      query_handling =
-        if (missing(query_handling)) NULL else match.arg(query_handling),
-      port_handling =
-        if (missing(port_handling)) NULL else match.arg(port_handling),
-      credential_handling = if (missing(credential_handling)) {
-        NULL
-      } else {
-        match.arg(credential_handling)
-      }
-    )))
-  }
-  if (is.null(profile)) {
-    po_args <- .apply_clean_only(po_args, confined)
-  }
-  opts <- do.call(.parse_options, po_args)
-
-  ._safe_parse_url_scalar(url, opts)
 }
 
 # Vectorized wrapper for safe_parse_url
@@ -788,115 +681,7 @@ safe_parse_urls <- function(url,
                             profile = NULL,
                             credential_handling = c("strip", "reject"),
                             path_normalisation = NULL) {
-  # `path_normalisation` is the British-spelling alias (SEOR-oytkybis). The
-  # assignment clears missing(path_normalization), so the alias counts as
-  # explicitly supplied below, exactly like the US spelling.
-  if (!is.null(path_normalisation)) {
-    path_normalization <- .resolve_path_normalisation_alias(
-      !missing(path_normalization), path_normalisation
-    )
-  }
-  # url_standard (RURL-eqzkkohm): validate + conflict-check the governed knobs
-  # the caller explicitly supplied (see safe_parse_url() for the rationale).
-  url_standard_supplied <- !missing(url_standard)
-  url_standard <- .validate_url_standard(url_standard)
-  profile <- .validate_profile(profile)
-  # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # .resolve_profile() runs the same check on the profile path.
-  if (is.null(profile)) {
-    # ADR 0020 D4a: under "whatwg" a governed value that can be confined
-    # to clean_url comes back here and is applied below.
-    confined <- .check_url_standard_conflicts(
-      url_standard, .governed_supplied(
-      path_normalization = if (missing(path_normalization)) {
-        NULL
-      } else {
-        match.arg(path_normalization)
-      },
-      case_handling =
-        if (missing(case_handling)) NULL else match.arg(case_handling)
-    ))
-  }
-
-  # Validate and normalize options once (match.arg + subdomain check)
-  po_args <- list(
-    protocol_handling = protocol_handling,
-    www_handling = www_handling,
-    tld_source = tld_source,
-    case_handling = case_handling,
-    trailing_slash_handling = trailing_slash_handling,
-    index_page_handling = index_page_handling,
-    path_normalization = path_normalization,
-    scheme_relative_handling = scheme_relative_handling,
-    subdomain_levels_to_keep = subdomain_levels_to_keep,
-    host_encoding = host_encoding,
-    path_encoding = path_encoding,
-    query_handling = query_handling,
-    params_keep = params_keep,
-    params_drop = params_drop,
-    sort_params = sort_params,
-    empty_param_handling = empty_param_handling,
-    params_case_sensitive = params_case_sensitive,
-    decode_plus = decode_plus,
-    port_handling = port_handling,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    url_standard = url_standard,
-    engine = engine,
-    credential_handling = credential_handling
-  )
-  if (!is.null(profile)) {
-    po_args <- .merge_profile_args(po_args, .resolve_profile(profile, list(
-      # The profile's own standard holds unless the caller passed one; an
-      # explicit NULL is read as "whatwg" here too (ADR 0020 D4).
-      url_standard = if (url_standard_supplied) url_standard,
-      scheme_acceptance =
-        if (missing(scheme_acceptance)) NULL else match.arg(scheme_acceptance),
-      scheme_policy =
-        if (missing(scheme_policy)) NULL else match.arg(scheme_policy),
-      scheme_relative_handling = if (missing(scheme_relative_handling)) {
-        NULL
-      } else {
-        match.arg(scheme_relative_handling)
-      },
-      path_normalization = if (missing(path_normalization)) {
-        NULL
-      } else {
-        match.arg(path_normalization)
-      },
-      case_handling =
-        if (missing(case_handling)) NULL else match.arg(case_handling),
-      protocol_handling =
-        if (missing(protocol_handling)) NULL else match.arg(protocol_handling),
-      www_handling =
-        if (missing(www_handling)) NULL else match.arg(www_handling),
-      trailing_slash_handling = if (missing(trailing_slash_handling)) {
-        NULL
-      } else {
-        match.arg(trailing_slash_handling)
-      },
-      index_page_handling = if (missing(index_page_handling)) {
-        NULL
-      } else {
-        match.arg(index_page_handling)
-      },
-      host_encoding =
-        if (missing(host_encoding)) NULL else match.arg(host_encoding),
-      query_handling =
-        if (missing(query_handling)) NULL else match.arg(query_handling),
-      port_handling =
-        if (missing(port_handling)) NULL else match.arg(port_handling),
-      credential_handling = if (missing(credential_handling)) {
-        NULL
-      } else {
-        match.arg(credential_handling)
-      }
-    )))
-  }
-  if (is.null(profile)) {
-    po_args <- .apply_clean_only(po_args, confined)
-  }
-  opts <- do.call(.parse_options, po_args)
+  opts <- do.call(.parse_options, .caller_args(environment()))
 
   # Coerce factors to their labels up front so factor input parses as the
   # character strings it represents rather than falling through to the
@@ -971,27 +756,6 @@ safe_parse_urls <- function(url,
   do.call(data.frame, cols)
 }
 
-# Declare (not convert) the parsed host as UTF-8. The web-route parser hands
-# back the host as raw bytes marked "unknown" (native), so under a non-UTF-8
-# LC_CTYPE (e.g. LC_ALL=C, which win-builder uses) downstream consumers --
-# `pslr` and `punycoder::host_normalize()` -- re-decode those bytes in the
-# session locale and disagree with a UTF-8 session: `pslr` returns NA (domain /
-# tld / *_ascii / *_unicode all NA) and `host_normalize()` flips the WHATWG
-# UTS-46 fatal gate. Marking the bytes UTF-8 makes the whole pipeline
-# locale-invariant. It must be `Encoding<-` and NOT `enc2utf8()`: `enc2utf8()`
-# *transcodes* from the session locale, which is the locale-sensitive step this
-# is fixing. Bytes are untouched; NA elements keep their NA-ness.
-.mark_host_utf8 <- function(x) {
-  if (length(x) == 0L) {
-    return(x)
-  }
-  ok <- !is.na(x)
-  if (any(ok)) {
-    Encoding(x[ok]) <- "UTF-8"
-  }
-  x
-}
-
 # Output-side counterpart of .mark_host_utf8(): declare (not convert) every
 # CHARACTER component of an assembled result as UTF-8, so what rurl RETURNS
 # carries the same encoding contract as what it parses. Without it, components
@@ -1042,788 +806,6 @@ safe_parse_urls <- function(url,
     return(as.character(u))
   }
   NA_character_
-}
-
-# Validate and normalize the parsing options shared by safe_parse_url() and
-# safe_parse_urls(). Runs every match.arg() once and validates
-# subdomain_levels_to_keep, returning a list keyed by option name. The formal
-# defaults below are the single source of the allowed choices, so match.arg()
-# resolves them here rather than in each public function.
-# Allowed choices for the parsing options. Hoisted to constants so the
-# .parse_options() signature does not need multi-line default vectors;
-# match.arg() resolves each formal's default to the matching constant.
-.opt_protocol_handling <- c("keep", "none", "strip", "http", "https")
-.opt_www_handling <- c("none", "strip", "keep", "if_no_subdomain")
-.opt_tld_source <- c("all", "private", "icann")
-.opt_case_handling <- c("lower_host", "keep", "lower", "upper")
-.opt_trailing_slash_handling <- c("none", "keep", "strip")
-.opt_index_page_handling <- c("keep", "strip")
-.opt_path_normalization <- c("none", "collapse_slashes", "dot_segments", "both")
-.opt_scheme_relative_handling <- c("keep", "http", "https", "error")
-# Inference is an explicit input repair. With no repair the selected
-# standard decides whether the input can be a reference (ADR 0010).
-.opt_scheme_policy <- c("require", "infer")
-# Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
-# and interpretation. Only explicit "web" or the SEO profile limits schemes.
-.opt_scheme_acceptance <- c("general", "web")
-# --- fixup_posture (RURL-jynceqrj, ADR 0012 Layer 6a) -----------------------
-# The input-repair axis: "none" (default) never touches the string; "browser"
-# runs the bounded, deterministic single-pass string fixer BEFORE the WHATWG
-# parser (outer C0/space trim, `;`->`:` for recognized special schemes, `://`
-# insertion for those but `file`, and `file://` before a leading single `/`).
-# The browser profile sets this internal option. The step-4 fallback
-# HTTP prepend uses the same seam as explicit inference (ADR 0012 D4).
-.opt_fixup_posture <- c("none", "browser")
-.opt_host_encoding <- c("keep", "idna", "unicode")
-.opt_path_encoding <- c("keep", "encode", "decode")
-.opt_query_handling <- c("drop", "filter", "allow", "keep")
-.opt_empty_param_handling <- c("keep", "drop")
-# Standalone, standard-independent editorial knob (PRD v2 D1, RURL-qdlvldts):
-# "exclude" (default) is today's only behavior -- port never appears in
-# clean_url. "keep" includes the port, subject to url_standard's own
-# syntactic default ports. "strip_default" keeps only non-default ports,
-# independent of url_standard, and is the spec-style port renderer for clean
-# URLs. "strip_all" is an explicit alias of "exclude". Lives alongside
-# www_handling/trailing_slash_handling in the cleanup-knob tier -- NOT part of
-# .URL_STANDARD_PROFILES.
-.opt_port_handling <- c("exclude", "keep", "strip_default", "strip_all")
-# credential_handling (RUL-001, ADR 0017 row 12): a policy dial on the clean
-# surface, not a standards axis, so it composes with every `url_standard`.
-# "strip" (default) is today's behavior byte-for-byte -- the
-# userinfo is dropped and the rest of the URL is emitted. "reject" sets
-# `clean_url` to NA whenever the parsed authority carried any userinfo
-# delimiter (RFC 3986 sec 3.2.1: "user:password" is deprecated and an
-# application may reject it; sec 7.5 / sec 7.6 for the leak and the semantic
-# attack it invites). Nothing else moves. There is deliberately no "keep":
-# serialize_url() already preserves credentials under both standards.
-.opt_credential_handling <- c("strip", "reject")
-
-# --- url_standard selector (RURL-eqzkkohm) -----------------------------------
-#
-# `url_standard` is the top-level coherent-profile selector: one of the two
-# governed standards, "whatwg" by default; NULL is accepted and reads as
-# "whatwg" (ADR 0020 D4). It is threaded through every public parse/accessor
-# function and stored on `opts` for Stage A/B.
-.url_standard_choices <- c("rfc3986", "whatwg")
-
-# Final conflict matrix (PRD §5, D3; amended by ADR 0011 / RURL-sjnqhwtl). For
-# each GOVERNED knob it records the value the selected profile "would choose".
-# `path_identity` is the profile's path IDENTITY-normalization mode (a
-# profile-internal sentinel with NO public enum equivalent) -- it is NOT a
-# public argument, so it is never conflict-checked. The public presentation
-# knob `path_encoding` (keep/encode/decode) is now ORTHOGONAL and un-governed:
-# it layers on any profile like `host_encoding` (ADR 0011). `path_normalization`
-# resolves dot segments under both profiles, so its value is "dot_segments"
-# (v1 profiles do not collapse slashes, so "both" conflicts).
-# `case_handling` (PRD v2 §5 D5, RURL-mevmyhxz): both profiles require
-# "lower_host" -- it already matches RFC 3986 sec 6.2.2.1 and WHATWG
-# scheme/host casing, and lowercases scheme+host only. "lower" also
-# lowercases the path (R/parse-phases.R .apply_case_policy_vec), which
-# neither spec sanctions, so it conflicts like "keep"/"upper" rather than
-# being treated as a superset of "lower_host". No new casing logic -- this
-# is a conflict-matrix entry only.
-# Host IPv4 behavior is governed too, but it is not exposed as a public knob, so
-# it contributes no conflict-checkable argument here.
-.URL_STANDARD_PROFILES <- list(
-  rfc3986 = list(
-    path_identity = ".rfc3986_unreserved",
-    path_normalization = "dot_segments",
-    case_handling = "lower_host"
-  ),
-  whatwg = list(
-    path_identity = ".whatwg_preserve",
-    path_normalization = "dot_segments",
-    case_handling = "lower_host"
-  )
-)
-
-# --- public named profiles (ADR 0012 Layer 6 / D6, RURL-djmgzjmr) -------------
-#
-# A `profile` is the public sugar that bundles the parser knobs the earlier
-# layers built (acceptance + interpretation + leniency + canonicalization) under
-# one inspectable name. It is SEPARATE from `url_standard` (merging them is a
-# category error): a profile RESOLVES to a bundle of knob->value pairs, expands
-# only into slots the caller did not explicitly supply (explicit args override
-# the profile -- iron rule), and is inspectable via `url_profile()`.
-#
-# `.URL_PROFILES` mirrors `.URL_STANDARD_PROFILES` in shape/placement: each
-# entry is the resolved knob->value set for that profile. Only knobs the profile
-# actually governs appear; everything else flows from the caller's arguments (or
-# their defaults). The four bundles keep the "<= 4 profiles" claim true; `seo`
-# is primary with `canonical` an ALIAS (one bundle, not a fifth).
-#
-# `fixup_posture` and `path_identity` are NOT public wrapper formals (ADR 0012
-# standing rule 2 / ADR 0011); a profile is the ONLY seam that may set them.
-.URL_PROFILES <- list(
-  # honest home for the historical http-prepending: browser-*like*, not
-  # Chrome-faithful. NO https_upgrade knob (navigation-layer, out of scope).
-  browser = list(
-    url_standard = "whatwg",
-    scheme_acceptance = "general",
-    scheme_policy = "infer",
-    scheme_relative_handling = "http",
-    fixup_posture = "browser",
-    credential_handling = "strip"
-  ),
-  # Absolute URL without a base, matching the default parse.
-  whatwg = list(
-    url_standard = "whatwg",
-    scheme_acceptance = "general",
-    scheme_policy = "require",
-    scheme_relative_handling = "error",
-    credential_handling = "strip"
-  ),
-  # Unicode-tolerant RFC-shaped generic syntax: PARSING, not normalization. The
-  # path_normalization/case_handling/path_identity entries are AUTHORIZED
-  # normalization exceptions (ADR 0012 lines 518-519), not conflicts with
-  # ADR 0007 -- they bypass the direct-user conflict matrix on the profile path
-  # only and win over the url_standard profile expansion in .parse_options().
-  # They hold under rfc3986 only: .resolve_profile() drops them when the
-  # caller overrides `url_standard` (RURL-wvqchweq).
-  `rfc-syntax` = list(
-    url_standard = "rfc3986",
-    scheme_acceptance = "general",
-    scheme_policy = "require",
-    scheme_relative_handling = "keep",
-    path_normalization = "none",
-    case_handling = "keep",
-    path_identity = "none",
-    credential_handling = "strip"
-  ),
-  # SEO explicitly keeps the five-scheme web policy (ADR 0012 D6).
-  #
-  # `url_standard` and `host_encoding` implement the clean-URL definition
-  # (RURL-hcntbqku, ADR 0017 D1): a clean URL is a lossy policy projection of
-  # a WHATWG-parsed URL, not a separate weaker construction and not "visual
-  # tweaks" -- the editorial knobs below can change the addressed resource,
-  # and RUL-017 keeps them here on purpose (an SEO bundle is a site policy).
-  # `url_standard = "whatwg"` puts a real
-  # standard parse underneath -- which is also what RESOLVES dot segments, via
-  # the .URL_STANDARD_PROFILES expansion in .parse_options() (path_identity +
-  # path_normalization = "dot_segments"). `host_encoding = "unicode"` makes the
-  # host canonical in the Unicode direction: under `whatwg` the default "keep"
-  # is the ASCII host the host parser records (RUL-034), and under `rfc3986`
-  # it echoes whichever spelling the input used (`xn--` from one row, Unicode
-  # from the next). Both live in the BUNDLE: `host_encoding =
-  # "unicode"` is the bundle's editorial choice, and the global default is
-  # already `url_standard = "whatwg"` (ADR 0020).
-  seo = list(
-    url_standard = "whatwg",
-    scheme_acceptance = "web",
-    protocol_handling = "https",
-    www_handling = "strip",
-    trailing_slash_handling = "strip",
-    index_page_handling = "strip",
-    host_encoding = "unicode",
-    # ADR 0017 D3: the WHOLE query goes. `filter` reads as a category and
-    # behaves as a name list (`utm=x` survives, `utm_source=x` does not), and
-    # leaving it here made `profile = "seo"` LESS clean on parameters than
-    # passing no profile at all -- the surface's own default is "drop".
-    query_handling = "drop",
-    # RUL-016 (ADR 0017 D2 row 9, amended): drop the DEFAULT port, keep a
-    # non-default one. RFC 3986 sec 6.2.3 and the WHATWG port state make the
-    # default port equivalent to no port; nothing sanctions dropping a
-    # non-default port, which names a different origin (RFC 6454 sec 4).
-    # Inheriting the surface default "exclude" folded `http://host:8080/a`
-    # into `https://host/a`. Pinned here, not changed globally: the surface
-    # default stays "exclude", byte-identical.
-    port_handling = "strip_default",
-    # ADR 0017 row 12 / RUL-001: every bundle keeps the surface default. The
-    # dial is caller-pickable (iron rule) and never a bundle's opinion.
-    credential_handling = "strip"
-  )
-)
-
-# Profile aliases: `canonical` resolves identically to `seo` (one bundle, keeps
-# the count at 4). This naming is a maintainer decision (RURL-djmgzjmr).
-.URL_PROFILE_ALIASES <- list(canonical = "seo")
-
-# Public choice set for the `profile` argument (bundle names + aliases).
-.url_profile_choices <- c(names(.URL_PROFILES), names(.URL_PROFILE_ALIASES))
-
-# Choice sets for the knobs a profile bundle may carry, keyed by knob name. Used
-# by url_profile() to validate/resolve caller-supplied overrides (the parse
-# wrappers validate via .parse_options()). `path_identity` and `fixup_posture`
-# are profile-internal / profile-only and are not caller-supplyable here.
-.profile_knob_choices <- list(
-  url_standard = .url_standard_choices,
-  scheme_acceptance = .opt_scheme_acceptance,
-  scheme_policy = .opt_scheme_policy,
-  scheme_relative_handling = .opt_scheme_relative_handling,
-  path_normalization = .opt_path_normalization,
-  case_handling = .opt_case_handling,
-  protocol_handling = .opt_protocol_handling,
-  www_handling = .opt_www_handling,
-  trailing_slash_handling = .opt_trailing_slash_handling,
-  index_page_handling = .opt_index_page_handling,
-  host_encoding = .opt_host_encoding,
-  query_handling = .opt_query_handling,
-  port_handling = .opt_port_handling,
-  credential_handling = .opt_credential_handling
-)
-
-# Validate `profile`: NULL (default) or one of the allowed profile/alias names.
-# Returns the value unchanged (NULL passes through) or errors.
-.validate_profile <- function(profile) {
-  if (is.null(profile)) {
-    return(NULL)
-  }
-  valid <- is.character(profile) &&
-    length(profile) == 1L &&
-    !is.na(profile) &&
-    profile %in% .url_profile_choices
-  if (!valid) {
-    stop(
-      "profile must be NULL or one of: ",
-      toString(.url_profile_choices),
-      ".",
-      call. = FALSE
-    )
-  }
-  profile
-}
-
-# Without a base, keeping the scheme absent fails in WHATWG's no scheme
-# state. RFC 3986 section 4.2 admits the reference. Explicit repairs supply
-# a scheme before parsing under either standard (ADR 0010).
-.resolve_scheme_relative <- function(handling, standard) {
-  if (handling == "keep" && standard == "whatwg") "error" else handling
-}
-
-# Resolve a profile to its final knob->value bundle. `supplied` is a named list
-# of knobs the caller EXPLICITLY supplied (already resolved to canonical
-# spellings); for each such knob that the bundle also sets, the caller's value
-# OVERRIDES the profile (iron rule) and the resolution is marked `customized`.
-# Alias names (canonical) are resolved first. Single source of truth shared by
-# the parse wrappers and the url_profile() inspector so they cannot diverge.
-.resolve_profile <- function(profile, supplied = list()) {
-  name <- profile
-  if (!is.null(.URL_PROFILE_ALIASES[[name]])) {
-    name <- .URL_PROFILE_ALIASES[[name]]
-  }
-  bundle <- .URL_PROFILES[[name]]
-  supplied <- supplied[!vapply(supplied, is.null, logical(1))]
-  # A name on a character scalar does not select a different standard.
-  if (!is.null(supplied$url_standard)) {
-    supplied$url_standard <- unname(supplied$url_standard)
-  }
-  standard <- .if_null(supplied$url_standard, bundle$url_standard)
-  own_standard <- identical(standard, bundle$url_standard)
-  governed <- names(.URL_STANDARD_PROFILES[[standard]])
-  # A bundle's governed knobs are exceptions authorized for the bundle's OWN
-  # standard (ADR 0012 D6), and only `rfc-syntax` has any. There the caller may
-  # set them freely. Everywhere else a profile is shorthand for its settings,
-  # so an explicit governed knob passes the check a direct call gets (ADR 0020
-  # D4a, #62). `confined` is NULL for the exception alone.
-  confined <- NULL
-  if (!own_standard || !any(governed %in% names(bundle))) {
-    confined <- .check_url_standard_conflicts(
-      standard, supplied[intersect(names(supplied), governed)],
-      profile = profile, standard_supplied = !is.null(supplied$url_standard)
-    )
-  }
-  if (!own_standard) {
-    # Under another standard the bundle's exceptions would rewrite that
-    # standard's record (`rfc-syntax` + "whatwg" kept `/a/../b`,
-    # RURL-wvqchweq), so drop the ones the caller did not supply.
-    bundle <- bundle[setdiff(names(bundle), setdiff(governed, names(supplied)))]
-    # The standards profiles' error/keep defaults follow the new selector.
-    # The browser profile's HTTP repair is independent of that choice.
-    if (name %in% c("whatwg", "rfc-syntax")) {
-      bundle$scheme_relative_handling <- "keep"
-    }
-  }
-  overrides <- supplied[intersect(names(supplied), names(bundle))]
-  for (knob in names(overrides)) {
-    bundle[[knob]] <- overrides[[knob]]
-  }
-  if (!is.null(bundle$scheme_relative_handling)) {
-    bundle$scheme_relative_handling <- .resolve_scheme_relative(
-      bundle$scheme_relative_handling, bundle$url_standard
-    )
-  }
-  list(
-    profile = name,
-    opts = bundle,
-    confined = confined,
-    customized = length(overrides) > 0L
-  )
-}
-
-# Merge a resolved profile bundle into a parse-argument list (the arg list a
-# public wrapper passes to .parse_options() or .extract_from_urls()). Bundle
-# knobs that are formals of the target overwrite their entry; `fixup_posture`
-# (browser) is threaded even though it is not a public wrapper formal; and the
-# authorized path exceptions (path_normalization / path_identity) are handed
-# over as `profile_authorized` so they SURVIVE the url_standard profile
-# expansion inside .parse_options() (localized to the profile path).
-.merge_profile_args <- function(args, res) {
-  for (knob in intersect(names(res$opts), names(args))) {
-    args[[knob]] <- res$opts[[knob]]
-  }
-  if (!is.null(res$opts$fixup_posture)) {
-    args$fixup_posture <- res$opts$fixup_posture
-  }
-  # Governed knobs that passed the standard's check: what they may still change
-  # is clean_url. Even an empty list means no path exception can bypass the
-  # standard's expansion.
-  if (!is.null(res$confined)) {
-    return(.apply_clean_only(args, res$confined))
-  }
-  # `res$opts` holds the caller's explicit path value where there is one.
-  auth <- res$opts[intersect(
-    names(res$opts), c("path_normalization", "path_identity")
-  )]
-  if (length(auth) > 0L) {
-    args$profile_authorized <- auth
-  }
-  args
-}
-
-# Public choice sets for the CONFLICT-CHECKABLE governed knobs, used to resolve
-# partial matches (e.g. path_normalization = "dot" -> "dot_segments") before the
-# conflict check so a legitimate abbreviated value is not mistaken for a
-# conflicting one. `path_identity` is absent: it is profile-internal, not a
-# public argument, so it is never supplied and never resolved here.
-.url_standard_governed_choices <- list(
-  path_normalization = .opt_path_normalization,
-  case_handling = .opt_case_handling
-)
-
-# Validate `url_standard` and return the standard it names. `NULL` stays
-# accepted and means "whatwg" (ADR 0020 D4): the frozen pre-selector profile
-# is retired, so this is the one place a `NULL` selector is read, and nothing
-# downstream of a public entry point ever sees one. Any other value must be
-# one of the allowed profile names, or it errors.
-.validate_url_standard <- function(url_standard) {
-  if (is.null(url_standard)) {
-    return("whatwg")
-  }
-  valid <- is.character(url_standard) &&
-    length(url_standard) == 1L &&
-    !is.na(url_standard) &&
-    url_standard %in% .url_standard_choices
-  if (!valid) {
-    stop(
-      "url_standard must be \"whatwg\", \"rfc3986\", or NULL ",
-      "(read as \"whatwg\").",
-      call. = FALSE
-    )
-  }
-  .url_standard_choices[[match(url_standard, .url_standard_choices)]]
-}
-
-# Validate the optional per-request pslr engine (RURL-mhibnqbd). NULL means the
-# session-global default (unchanged behavior); otherwise it must be a
-# `psl_engine` object from `pslr::psl_engine()`. Returned unchanged so callers
-# store it verbatim. NOTE (process-local hazard): a psl_engine holds a C++
-# external pointer that does NOT serialize across R sessions or parallel
-# workers; it must be built in the process that uses it, never cached to disk
-# or sent to a worker.
-.validate_engine <- function(engine) {
-  if (is.null(engine)) {
-    return(NULL)
-  }
-  if (!inherits(engine, "psl_engine")) {
-    stop(
-      "engine must be NULL or a `psl_engine` object from ",
-      "`pslr::psl_engine()`.",
-      call. = FALSE
-    )
-  }
-  engine
-}
-
-# Resolve the British-spelling alias `path_normalisation` (SEOR-oytkybis).
-# Every public function that takes `path_normalization` also takes
-# `path_normalisation = NULL` as its LAST formal, so no positional call shifts,
-# and calls this only when the alias is non-NULL, assigning the result to its
-# own `path_normalization`. `path_normalization_supplied` is the caller's
-# !missing(path_normalization) (or, across a `...` seam, whether the US name is
-# among the dots): the US formal defaults to a non-NULL choice vector, so only
-# the caller can tell whether it was passed. Supplying both spellings errors.
-.resolve_path_normalisation_alias <- function(path_normalization_supplied,
-                                              path_normalisation) {
-  if (isTRUE(path_normalization_supplied)) {
-    stop(
-      "Supply `path_normalization` or its alias `path_normalisation`, ",
-      "not both.",
-      call. = FALSE
-    )
-  }
-  path_normalisation
-}
-
-# Collect the governed knobs a caller EXPLICITLY supplied: each argument is
-# either the resolved value or NULL (not supplied). Drops the NULLs, leaving a
-# named list keyed by knob name.
-.governed_supplied <- function(...) {
-  args <- list(...)
-  args[!vapply(args, is.null, logical(1))]
-}
-
-# Resolve each supplied governed value against its public choice set so partial
-# matches compare as their canonical spelling. A value outside the set (or an
-# internal profile sentinel) is left untouched so it still registers as a
-# conflict.
-.resolve_governed_values <- function(supplied) {
-  for (knob in names(supplied)) {
-    choices <- .url_standard_governed_choices[[knob]]
-    if (!is.null(choices)) {
-      supplied[[knob]] <- tryCatch(
-        match.arg(supplied[[knob]], choices),
-        error = function(e) supplied[[knob]]
-      )
-    }
-  }
-  supplied
-}
-
-# Governed knob values that the `whatwg` arm confines to `clean_url`
-# (ADR 0020 D4a, RURL-mbhuhwzk). Under "whatwg" the parse record, the
-# components and every serialization keep the WHATWG values (`lower_host`,
-# dot segments resolved by the path state); an explicit value listed here
-# shapes only `clean_url`, which is cleaning policy (ADR 0017):
-#   * case_handling "lower" / "upper": a case fold applied to the projection
-#     of the parsed URL (the path's case is the record's otherwise).
-#   * path_normalization "both": slash collapsing applied to the projection,
-#     after the WHATWG path state has already removed the dot segments.
-# Every other non-governed value cannot be confined and keeps the conflict
-# error: `case_handling = "keep"` asks for the input's scheme and host case,
-# which the parsed URL no longer holds, and `path_normalization = "none"` or
-# `"collapse_slashes"` asks for the dot segments the parse removed.
-.WHATWG_CLEAN_ONLY_VALUES <- list(
-  case_handling = c("lower", "upper"),
-  path_normalization = "both"
-)
-
-# The same conflict beside a profile whose standard is "whatwg" (#62): who set
-# the standard, and only ways out that work in such a call. Adding
-# `url_standard = "rfc3986"` is not one, since that arm governs both knobs too,
-# and `profile = "rfc-syntax"` is one only without a `url_standard` that takes
-# its exceptions away.
-.whatwg_profile_conflict_message <- function(profile, knob, value,
-                                             standard_supplied) {
-  allowed <- c(
-    path_normalization = paste0(
-      "\"dot_segments\" (keeps double slashes), \"both\" (collapses them in ",
-      "clean_url)"
-    ),
-    case_handling = paste0(
-      "\"lower_host\" (folds scheme and host), \"lower\" or \"upper\" (fold ",
-      "clean_url)"
-    )
-  )
-  setter <- if (standard_supplied) {
-    "url_standard = \"whatwg\" governs"
-  } else {
-    sprintf("profile = \"%s\" sets url_standard = \"whatwg\", which governs",
-            profile)
-  }
-  sprintf(
-    paste0(
-      "%s `%s`: `%s = \"%s\"` would change the parsed components, not only ",
-      "clean_url. Use %s, or profile = \"rfc-syntax\"%s, which offers it. ",
-      "That profile parses under url_standard = \"rfc3986\" with ",
-      "scheme_policy = \"require\" and scheme_acceptance = \"general\" and ",
-      "accepts relative references. See url_profile()."
-    ),
-    setter, knob, knob, value, allowed[[knob]],
-    if (standard_supplied) " without `url_standard`" else ""
-  )
-}
-
-# The conflict error for a governed knob the selected standard cannot honor.
-# Every value is on offer under `profile = "rfc-syntax"`, which keeps the
-# conflict matrix off and lets an explicit knob override the bundle, so that
-# is the escape the message names (ADR 0020 D4a); dropping `url_standard` is
-# no escape any more, because the default is "whatwg". The message also says
-# what else that profile changes, since following it can drop rows.
-# `component` names the column an accessor without a `profile` argument
-# returns (get_host(), get_path()), so the message can point at
-# `safe_parse_urls(profile = "rfc-syntax")$<component>` instead.
-# `profile` is the profile the caller named, if any: under "whatwg" the
-# message then comes from .whatwg_profile_conflict_message().
-.url_standard_conflict_error <- function(url_standard, knob, value,
-                                         component = NULL, profile = NULL,
-                                         standard_supplied = TRUE) {
-  if (!is.null(profile) && identical(url_standard, "whatwg")) {
-    stop(
-      .whatwg_profile_conflict_message(profile, knob, value, standard_supplied),
-      call. = FALSE
-    )
-  }
-  why <- if (identical(url_standard, "whatwg") &&
-               value %in% .WHATWG_CLEAN_ONLY_VALUES[[knob]]) {
-    sprintf(
-      paste0(
-        "`%s = \"%s\"` shapes only clean_url under \"whatwg\", and this ",
-        "function returns a parsed component, not clean_url"
-      ),
-      knob, value
-    )
-  } else if (identical(url_standard, "whatwg")) {
-    sprintf(
-      paste0(
-        "`%s = \"%s\"` would change the parsed components, not only ",
-        "clean_url"
-      ),
-      knob, value
-    )
-  } else {
-    sprintf("the profile sets `%s`", knob)
-  }
-  escape <- if (is.null(component)) {
-    "parse with profile = \"rfc-syntax\""
-  } else {
-    sprintf(
-      "use safe_parse_urls(x, profile = \"rfc-syntax\", %s = \"%s\")$%s",
-      knob, value, component
-    )
-  }
-  stop(
-    sprintf(
-      paste0(
-        "url_standard = \"%s\" governs `%s`: %s. Remove the explicit `%s` ",
-        "argument, or %s (RFC 3986 syntax with no normalization), which ",
-        "offers it. That profile also parses under url_standard = ",
-        "\"rfc3986\" with scheme_policy = \"require\" and scheme_acceptance ",
-        "= \"general\" and accepts relative references. See url_profile()."
-      ),
-      url_standard, knob, why, knob, escape
-    ),
-    call. = FALSE
-  )
-}
-
-# Conflict check (PRD §5, D3; ADR 0020 D4a): every governed knob the caller
-# EXPLICITLY supplied must equal the value the selected profile would choose,
-# except that under "whatwg" a value in .WHATWG_CLEAN_ONLY_VALUES is accepted
-# and confined to `clean_url` when `clean_only` is TRUE (the wrapper returns
-# clean_url; get_host() and get_path() pass FALSE, since they return a
-# component). Any other value errors. `supplied` is a named list of resolved
-# governed values (from .governed_supplied()). Returns the named list of the
-# accepted clean_url-only values (empty when there are none), for the wrapper
-# to hand .parse_options() as `clean_only`. `component`, `profile` and
-# `standard_supplied` (whether the caller named the standard) are passed through
-# to the error (see .url_standard_conflict_error()).
-.check_url_standard_conflicts <- function(url_standard, supplied,
-                                          clean_only = TRUE,
-                                          component = NULL, profile = NULL,
-                                          standard_supplied = TRUE) {
-  confined <- list()
-  governed <- .URL_STANDARD_PROFILES[[url_standard]]
-  for (knob in names(supplied)) {
-    required <- governed[[knob]]
-    value <- supplied[[knob]]
-    if (is.null(required) || identical(value, required)) {
-      next
-    }
-    confinable <- identical(url_standard, "whatwg") &&
-      value %in% .WHATWG_CLEAN_ONLY_VALUES[[knob]]
-    if (isTRUE(clean_only) && confinable) {
-      confined[[knob]] <- value
-      next
-    }
-    .url_standard_conflict_error(url_standard, knob, value, component,
-                                 profile, standard_supplied)
-  }
-  confined
-}
-
-# Apply the clean_url-only values .check_url_standard_conflicts() accepted to
-# a parse-argument list: the record keeps the governed value and the caller's
-# value travels as `clean_only` (ADR 0020 D4a). A no-op for an empty list.
-.apply_clean_only <- function(args, confined) {
-  if (length(confined) == 0L) {
-    return(args)
-  }
-  for (knob in names(confined)) {
-    args[[knob]] <- .URL_STANDARD_PROFILES$whatwg[[knob]]
-  }
-  args$clean_only <- confined
-  args
-}
-
-# Check forwarded options before resolve_url() can return an empty result
-# or canonical_join() can warn. Return the standard for resolution as well.
-.check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
-  # The British alias reaches the governed check under its US name.
-  if (!is.null(dots$path_normalisation)) {
-    dots$path_normalization <- .resolve_path_normalisation_alias(
-      "path_normalization" %in% names(dots), dots$path_normalisation
-    )
-  }
-  url_standard <- .validate_url_standard(dots$url_standard)
-  governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
-  supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
-  if (!is.null(profile)) {
-    # A value outside the choice set is left for safe_parse_urls() to refuse:
-    # no profile offers it, so the conflict message would be false.
-    supplied <- supplied[vapply(names(supplied), function(knob) {
-      length(supplied[[knob]]) == 1L &&
-        supplied[[knob]] %in% .url_standard_governed_choices[[knob]]
-    }, logical(1))]
-    # An omitted standard keeps the profile's; an explicit NULL is "whatwg".
-    if ("url_standard" %in% names(dots)) {
-      supplied$url_standard <- url_standard
-    }
-    return(.resolve_profile(profile, supplied)$opts$url_standard)
-  }
-  .check_url_standard_conflicts(url_standard, supplied)
-  url_standard
-}
-
-# Validate a params_keep / params_drop argument: NULL or a character vector of
-# glob patterns. Returns it unchanged (NULL passes through) or errors.
-.validate_param_patterns <- function(x, arg_name) {
-  if (is.null(x)) {
-    return(NULL)
-  }
-  if (!is.character(x)) {
-    stop(arg_name, " must be NULL or a character vector.", call. = FALSE)
-  }
-  x
-}
-
-# Validate a scalar logical flag (sort_params / params_case_sensitive /
-# decode_plus). Returns it unchanged or errors.
-.validate_flag <- function(x, arg_name) {
-  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
-    stop(arg_name, " must be a single logical (TRUE or FALSE).", call. = FALSE)
-  }
-  x
-}
-
-.parse_options <- function(protocol_handling = .opt_protocol_handling,
-                           www_handling = .opt_www_handling,
-                           tld_source = .opt_tld_source,
-                           case_handling = .opt_case_handling,
-                           trailing_slash_handling =
-                             .opt_trailing_slash_handling,
-                           index_page_handling = .opt_index_page_handling,
-                           path_normalization = .opt_path_normalization,
-                           scheme_relative_handling =
-                             .opt_scheme_relative_handling,
-                           subdomain_levels_to_keep = NULL,
-                           host_encoding = .opt_host_encoding,
-                           path_encoding = .opt_path_encoding,
-                           query_handling = .opt_query_handling,
-                           params_keep = NULL,
-                           params_drop = NULL,
-                           sort_params = FALSE,
-                           empty_param_handling = .opt_empty_param_handling,
-                           params_case_sensitive = FALSE,
-                           decode_plus = FALSE,
-                           port_handling = .opt_port_handling,
-                           scheme_policy = .opt_scheme_policy,
-                           scheme_acceptance = .opt_scheme_acceptance,
-                           fixup_posture = .opt_fixup_posture,
-                           url_standard = "whatwg",
-                           engine = NULL,
-                           profile_authorized = NULL,
-                           credential_handling = .opt_credential_handling,
-                           clean_only = NULL) {
-  # match.arg first (matches the original error precedence), then validate
-  # subdomain_levels_to_keep and the query options.
-  opts <- list(
-    protocol_handling = match.arg(protocol_handling),
-    www_handling = match.arg(www_handling),
-    tld_source = match.arg(tld_source),
-    case_handling = match.arg(case_handling),
-    trailing_slash_handling = match.arg(trailing_slash_handling),
-    index_page_handling = match.arg(index_page_handling),
-    path_normalization = match.arg(path_normalization),
-    scheme_relative_handling = match.arg(scheme_relative_handling),
-    host_encoding = match.arg(host_encoding),
-    path_encoding = match.arg(path_encoding),
-    # Internal path IDENTITY mode (ADR 0011). "none" unless a url_standard
-    # profile sets it below; never a public argument. Kept distinct from the
-    # public presentation knob `path_encoding`.
-    path_identity = "none",
-    query_handling = match.arg(query_handling),
-    empty_param_handling = match.arg(empty_param_handling),
-    port_handling = match.arg(port_handling),
-    scheme_policy = match.arg(scheme_policy),
-    scheme_acceptance = match.arg(scheme_acceptance),
-    fixup_posture = match.arg(fixup_posture),
-    # Stage-B policy dial (RUL-001): excluded from the Stage-A cache key like
-    # every other presentation option.
-    credential_handling = match.arg(credential_handling),
-    params_keep = .validate_param_patterns(params_keep, "params_keep"),
-    params_drop = .validate_param_patterns(params_drop, "params_drop"),
-    sort_params = .validate_flag(sort_params, "sort_params"),
-    params_case_sensitive = .validate_flag(
-      params_case_sensitive, "params_case_sensitive"
-    ),
-    decode_plus = .validate_flag(decode_plus, "decode_plus")
-  )
-
-  valid_subdomain_value <- is.numeric(subdomain_levels_to_keep) &&
-    length(subdomain_levels_to_keep) == 1L &&
-    !is.na(subdomain_levels_to_keep) &&
-    subdomain_levels_to_keep >= 0 &&
-    subdomain_levels_to_keep %% 1 == 0
-  invalid_subdomain_levels <-
-    !is.null(subdomain_levels_to_keep) && !valid_subdomain_value
-  if (invalid_subdomain_levels) {
-    stop(
-      "subdomain_levels_to_keep must be NULL or a non-negative integer.",
-      call. = FALSE
-    )
-  }
-  # Single-bracket list() assignment keeps the element when the value is NULL
-  # ($<- NULL would drop it).
-  opts["subdomain_levels_to_keep"] <- list(subdomain_levels_to_keep)
-  # url_standard (RURL-eqzkkohm): validated + stored on opts for Stage A/B.
-  # Re-validated defensively; the public wrappers already validate (and run
-  # the missing()-based conflict check they alone can see). A NULL reads as
-  # "whatwg" (ADR 0020 D4), so opts$url_standard always names a standard.
-  opts$url_standard <- .validate_url_standard(url_standard)
-  opts$scheme_relative_handling <- .resolve_scheme_relative(
-    opts$scheme_relative_handling, opts$url_standard
-  )
-  # engine (RURL-mhibnqbd): the optional per-request pslr snapshot threaded into
-  # the domain/PSL derivation. NULL (the default) means "use pslr's session-
-  # global default engine" and keeps every call path byte-identical. Validated
-  # + stored with single-bracket assignment so a NULL element is retained. Its
-  # identity also enters the Stage-A cache key (.parse_cache_keys) so two calls
-  # under different engines never share a memoized domain/TLD.
-  opts["engine"] <- list(.validate_engine(engine))
-  # Apply the selected profile's governed values (PRD S5, D3). The conflict
-  # checkers above (run by the public wrappers, before this function is
-  # called) already guarantee any EXPLICIT governed knob equals what the
-  # profile requires, so this cannot silently override a caller's conflicting
-  # choice -- it only fills in the profile value when the caller left the
-  # knob at its default. The profile sets the internal path IDENTITY mode
-  # (`path_identity`) -- ".rfc3986_unreserved" (RURL-gjltzwmp) or
-  # ".whatwg_preserve" (RURL-bbmuehsx) -- which .normalize_path_vec() applies
-  # BEFORE the orthogonal public `path_encoding` presentation step. Presentation
-  # is un-governed (ADR 0011 / RURL-sjnqhwtl), so the profile never touches
-  # `opts$path_encoding`.
-  profile <- .URL_STANDARD_PROFILES[[opts$url_standard]]
-  opts$path_identity <- profile$path_identity
-  opts$path_normalization <- profile$path_normalization
-  # Profile-authorized normalization exceptions (ADR 0012 D6, lines 518-519):
-  # a named profile (e.g. `rfc-syntax`) may authorize keeping the path verbatim
-  # even under a url_standard that would normally govern it. These win over the
-  # expansion above, under the bundle's own standard only (.resolve_profile()
-  # drops them under a different one). Only the profile path passes this
-  # argument, so the direct-user conflict matrix (ADR 0007) is untouched for
-  # scheme-selector calls -- the localization is that `profile_authorized` is
-  # NULL unless a named profile set it.
-  if (!is.null(profile_authorized)) {
-    for (knob in names(profile_authorized)) {
-      opts[[knob]] <- profile_authorized[[knob]]
-    }
-  }
-  # clean_url-only values of the governed knobs (ADR 0020 D4a): accepted by
-  # .check_url_standard_conflicts() under "whatwg" and applied in Stage B to
-  # clean_url alone, after the record took the governed value. NULL (the
-  # default) means clean_url is built from the record's own values. Single-
-  # bracket assignment keeps a NULL element.
-  opts["clean_only"] <- list(clean_only)
-  opts
 }
 
 # Build Stage A memoization cache keys for a vector of URLs from validated
@@ -1907,8 +889,8 @@ safe_parse_urls <- function(url,
   # so the same URL could yield a different key under LC_ALL=C than under a
   # UTF-8 session. The ASCII-safe, locale-invariant, injective rendering of a
   # cache key is derived once in the cache layer itself (.cache_key_ascii(),
-  # zzz.R), which is the single seam every cache accessor goes through — so this
-  # key is returned as-is and never used as an environment name directly.
+  # cache.R), which is the single seam every cache accessor goes through — so
+  # this key is returned as-is and never used as an environment name directly.
   cache_key
 }
 
@@ -1944,9 +926,10 @@ safe_parse_urls <- function(url,
 # Shared cached vector parse path for safe_parse_url() (n = 1) and
 # safe_parse_urls(). `parse_input` is a character vector (NA marks elements the
 # caller could not coerce to a parseable string). Returns the list of 14 columns
-# named by .spu_result_fields (canonical order) plus two logical attributes:
-# `null_row`, the rows the scalar pipeline would have returned NULL for, and the
-# row fact `semantic_transform_eligible`.
+# named by .spu_result_fields (canonical order) plus three attributes:
+# `null_row`, the rows the scalar pipeline would have returned NULL for, the
+# row fact `semantic_transform_eligible`, and the recorded `parse_state`, which
+# tells an empty query or fragment from an absent one.
 #
 # `with_clean_url = FALSE` leaves the `clean_url` column out, for the callers
 # that return something else (ADR 0003, amendment for #39). Their results have
@@ -2007,6 +990,7 @@ safe_parse_urls <- function(url,
   attr(cols, "null_row") <- null_uniq[pos]
   attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
   attr(cols, "semantic_transform_eligible") <- eligible_uniq[pos]
+  attr(cols, "parse_state") <- rows$columns$parse_state[pos]
   cols
 }
 
@@ -2110,170 +1094,31 @@ safe_parse_urls <- function(url,
   cells
 }
 
-# Neutralize bytes-marked input to NA before it can reach any string operation.
-#
-# `Encoding(x) <- "bytes"` is R's declaration that a value is NOT text, and
-# stringi honors it by refusing such a string WHOLESALE: `stri_escape_unicode()`
-# inside `.cache_key_ascii()` throws "bytes encoding is not supported by this
-# function" before the parse has even begun. That throw took the entire
-# vectorized call with it -- `get_host()` over 1000 URLs lost all 1000 because
-# one row carried a bytes mark (RURL-jttoigtc). Same broken promise as
-# RURL-kmpnbvdl, at a different seam and with a different trigger: kmpnbvdl's
-# guards scope on `validUTF8()` and on `Encoding()` being "UTF-8"/"latin1", and
-# a "bytes" mark is neither, so they never see this row.
-#
-# NA, not a repair. There is no locale-free reading of a value whose author has
-# declared it is not text, so `error` is the correct VERDICT here -- it is only
-# the THROW that is wrong. Mapping to NA puts the row on the existing null-row
-# path, where it reports `parse_status` "error" exactly like NA and "" input,
-# and it costs no new column or field (ADR 0006).
-#
-# Deliberately NOT applied to `original_url`: safe_parse_urls() restores that
-# column from the untouched input vector, so the caller still gets their own
-# bytes back in the echo and can see WHICH row was refused.
-#
-# Reached through .prepare_url_input(), the one input boundary, below.
-# Idempotent and O(n) in C, so calling it at more than one seam is cheap. Every
-# function that reads the string itself calls it: a sibling reader of the same
-# vector that skipped it threw on a bytes row even with the funnel guarded. The
-# measured case was a `mailto:` row AND a bytes row under
-# `scheme_acceptance = "general"` in one safe_parse_urls() call, through a
-# parse-table mask that RURL-ezzhzoyf has since removed;
-# test-locale-invariance.R keeps that batch.
-.neutralize_bytes_input <- function(url) {
-  bytes <- Encoding(url) == "bytes"
-  if (any(bytes)) {
-    url[bytes] <- NA_character_
-  }
-  url
+# What the cache records of a part's spelling (#44): `written`, only where it is
+# not `parsed` already, which is a column of its own, and only on the rows in
+# `ok`. Most URLs spell most parts as they parse, and an NA costs the cache
+# nothing (`.shared_cells()`). `.as_spelled()` puts the two back together.
+.spelling_to_record <- function(written, parsed, ok) {
+  same <- is.na(written) | (!is.na(parsed) & written == parsed)
+  written[same | !ok] <- NA_character_
+  written
 }
 
-# Re-spell latin1-marked input as UTF-8 before anything reads it
-# (RURL-buemdwcq).
-#
-# A latin1 mark declares that octet 0xNN is the character U+00NN, so
-# "http://h/?\xfc" marked latin1 IS "http://h/?\u00fc": R compares the two
-# equal, `unique()` folds them, and the parse cache keys them alike. The parse
-# did not read them alike. Only the whatwg web route's encoders honored the
-# mark; elsewhere the octet went through as a byte, so under `NULL` the query
-# became `%FC` where the twin's is `%C3%BC`, under `rfc3986` a UTF-8-marked
-# string holding the lone, invalid octet 0xFC, and a non-ASCII host or any
-# general-routed row failed. The shared cache key then served whichever twin
-# was parsed first to the other, so a row's value depended on call order.
-#
-# The conversion is the exact ISO 8859-1 map, in base R (RURL-yyeohqah, ADR
-# 0019): octet 0xNN becomes code point U+00NN, so 0x80-0x9F are the C1
-# controls U+0080-U+009F, as the whatwg route reads them. It never consults
-# the session locale. `enc2utf8()` and `iconv(from = "latin1")` are not used:
-# R's own translation reads 0x80-0x9F as CP1252 on Windows (see
-# test-locale-invariance.R, section 5).
-#
-# Called by .prepare_url_input(), below, which every entry point goes
-# through, by the cache key (.cache_key_ascii()), and by the parameter-name
-# globs (.compile_param_matcher() for the patterns, .param_matches() for the
-# names).
-.latin1_input_to_utf8 <- function(url) {
-  latin1 <- !is.na(url) & Encoding(url) == "latin1"
-  if (any(latin1)) {
-    url[latin1] <- vapply(
-      url[latin1], function(s) intToUtf8(as.integer(charToRaw(s))),
-      character(1L), USE.NAMES = FALSE
-    )
-  }
-  url
+.as_spelled <- function(recorded, parsed) {
+  own <- which(!is.na(recorded))
+  parsed[own] <- recorded[own]
+  parsed
 }
 
-# The one input boundary (RURL-cwzickqy). R hands rurl a string in one of four
-# representations -- UTF-8, latin1, bytes, or unmarked native bytes that may
-# not be valid UTF-8 -- and every entry point that reshapes a URL string used
-# to prepare them itself. The copies drifted: the parse seams ran both helpers
-# above, serialize_url(), the host helpers, get_mailto_recipients() and
-# resolve_url() copied only the latin1 half, and check_schemes() scanned the raw
-# string. A bytes row then threw out of the whole call at every entry point but
-# the parse, and resolve_url() read an invalid-UTF-8 row by the session locale.
-#
-# Returns `list(url, decodable)`:
-#
-#   * `url`: the input with a bytes-marked element as NA
-#     (.neutralize_bytes_input()), a latin1 element re-spelled as UTF-8
-#     (.latin1_input_to_utf8()), and an unmarked element declared UTF-8 with
-#     `Encoding<-`, never `enc2utf8()`, which would transcode from the session
-#     locale. The bytes do not move, only the reading of them stops depending
-#     on LC_CTYPE (the rule .rfc3986_declare_native_utf8() and
-#     .mark_host_utf8() already apply further in). An element already marked
-#     UTF-8 is untouched.
-#   * `decodable`: per element, whether `url` is valid UTF-8 (TRUE for NA, which
-#     has nothing to decode). The boundary reports the verdict and does not act
-#     on it: whether an undecodable string is an error, or is read with
-#     U+FFFD replacement, is the parser's question under each standard, and
-#     the parsers answer it today (the whatwg arm replaces, the rfc3986 arm
-#     rejects). An entry point that cannot hand the row to a parser acts on
-#     the verdict itself, as that parser would: resolve_url() reshapes both
-#     operands as strings first, so it reads an undecodable one as U+FFFD
-#     under whatwg and as NA under rfc3986.
-#
-# Ownership. The function that READS a URL string calls this, not its caller:
-# the parse funnel (._stage_a_rows_cached()) and the scalar and vector parse
-# entries, the serializer record (.fsss_record_vec(), behind serialize_url(),
-# format_url() and the key), the key state, and every export that reads the
-# string itself before or beside those (resolve_url(),
-# get_mailto_recipients()). A wrapper that only forwards the
-# string to one of them is prepared by it and cannot skip it. It is idempotent,
-# so a string prepared twice is the string prepared once. What an output
-# ECHOES (safe_parse_urls()'s `original_url`, check_schemes()'s `url`, the
-# recipient table's `url`) is the caller's own element, never this one.
-# test-input-boundary.R holds every export to it.
-#
-# ASCII fast path: a vector with no non-ASCII element (nearly every call)
-# returns as it came, with an unnamed verdict. Base `Encoding()` reads the
-# marks (RURL-yyeohqah, ADR 0019). It reports an ASCII element and an unmarked
-# non-ASCII one alike as "unknown", so the unmarked elements are told apart by
-# a byte-mode scan for an octet at or above 0x80. A non-character `url` (a
-# number, a logical NA) has no marks and returns as it came.
-.prepare_url_input <- function(url) {
-  if (!is.character(url)) {
-    return(list(url = url, decodable = rep(TRUE, length(url))))
-  }
-  enc <- Encoding(url)
-  native <- enc == "unknown"
-  if (any(native)) {
-    high <- .bytes_detect(url[native], "[\\x80-\\xff]")
-    native[native] <- !is.na(high) & high
-  }
-  if (!any(native) && all(enc == "unknown")) {
-    return(list(url = url, decodable = rep(TRUE, length(url))))
-  }
-  url <- .latin1_input_to_utf8(.neutralize_bytes_input(url))
-  if (any(native)) {
-    Encoding(url[native]) <- "UTF-8"
-  }
-  list(url = url, decodable = is.na(url) | validUTF8(url))
-}
-
-# The scheme as the prepared input SPELLS it, for the rows where that token is
-# the scheme the parse settled on (RURL-gkmwqpos, RUL-007). `raw_scheme` is
-# the ASCII-lowercased classification token; this is its source spelling,
-# which RFC 3986 sec 6.2.2.1 treats as un-normalized and which only
-# `serialize_url(form = "source")` renders. Falls back to `raw_scheme` where
-# the prepared input carries no scheme token, where the token differs from the
-# settled scheme other than by case (a fabricated `http://` prefix over a
-# host-port input, a scheme-relative rewrite), or where `raw_scheme` is NA --
-# so the spelling can never name a scheme the parse did not find. It is
-# handed the PARSED scheme, never the one `protocol_handling` presents
-# (RURL-uxkksgtu).
-.source_scheme_spelling_vec <- function(prepared, raw_scheme) {
-  out <- raw_scheme
-  ok <- !is.na(raw_scheme) & !is.na(prepared)
-  if (!any(ok)) {
-    return(out)
-  }
-  # Byte mode (ADR 0019): the pattern is ASCII, so it reads valid UTF-8 as
-  # ICU did, and a leading U+FEFF, which stringi read past, is data that no
-  # scheme starts with.
-  token <- .bytes_capture(prepared[ok], "^([A-Za-z][A-Za-z0-9+.\\-]*):")[, 2L]
-  same <- !is.na(token) & .ascii_tolower(token) == raw_scheme[ok]
-  idx <- which(ok)[same]
-  out[idx] <- token[same]
+# The undivided userinfo the user and password columns give, NA where the
+# authority had no "@". The columns hold NA for an empty part, so `u:@` reads
+# as `u` here and `:@` as "".
+.joined_userinfo <- function(has_userinfo, user, password) {
+  out <- user
+  out[is.na(user)] <- ""
+  split <- which(!is.na(password))
+  out[split] <- paste0(out[split], ":", password[split])
+  out[!has_userinfo] <- NA_character_
   out
 }
 
@@ -2300,11 +1145,6 @@ safe_parse_urls <- function(url,
   # The one point at which the host's encoding is declared for all downstream
   # consumers (`pslr`, `punycoder::host_normalize()`), whichever parser read it.
   raw_host <- .mark_host_utf8(row$host)
-  # The web parser's own token, kept where it holds a triplet. The general
-  # parser already keeps the spelling of an RFC reg-name.
-  escaped_host <- row$host_token
-  escaped_host[.is_whatwg(opts$url_standard) |
-                 !.detects(escaped_host, "%")] <- NA_character_
   # `host-charset-shimmed` (ADR 0006, ADR 0013): TRUE where a WHATWG parse gave
   # a host carrying one of the 15 `.WEB_HOST_GAP_BYTES` code points
   # (R/parse-web.R). It describes the resulting host, so it covers both
@@ -2326,18 +1166,6 @@ safe_parse_urls <- function(url,
     opts$protocol_handling, row$looks_like_protocol, row$scheme_inferred,
     raw_scheme
   )
-  # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). The web parser folds
-  # `raw_scheme` to lower case at its scheme production; the general parser does
-  # not, so a classifier that reads its rows folds first. RFC 3986 sec 6.2.2.1
-  # makes scheme case folding a NORMALIZATION, which
-  # `serialize_url(form = "source")` must not apply; it reads the spelling back
-  # from here, the same way the host's source spelling is carried since
-  # RURL-xkhbhaje. Read off the prepared input, and only where the token there
-  # IS the scheme the parse settled on (a fabricated `http://` prefix or a
-  # demoted token falls back to `raw_scheme`), so a disagreeing pair never
-  # emits a scheme the parse did not find.
-  source_scheme <- .source_scheme_spelling_vec(row$input, raw_scheme)
-
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
   is_ip_host <- .detect_ip_host_vec(raw_host)
@@ -2406,18 +1234,38 @@ safe_parse_urls <- function(url,
     port = row$port_token, raw_port = row$port
   )
 
+  # The parts as the source SPELLED them, read off the parser that owned the row
+  # (#44). RFC 3986 section 6.2.2 makes case folding and the decoding of
+  # unreserved triplets normalizations, which `serialize_url(form = "source")`
+  # must not apply (RUL-007, RURL-xkhbhaje). Where inference supplied the
+  # `http://`, the written "scheme" is a host (`H.com:80`). The WHATWG record
+  # has no other host than the parsed one, and the general parser keeps the
+  # spelling of an RFC host itself.
+  parsed <- !null_row
+  source_scheme <- .spelling_to_record(
+    row$written_scheme, raw_scheme, parsed & !row$scheme_inferred
+  )
+  source_host <- .spelling_to_record(
+    row$host_token, model_host, parsed & !.is_whatwg(opts$url_standard)
+  )
+  source_userinfo <- .spelling_to_record(
+    row$userinfo,
+    .joined_userinfo(row$has_userinfo, row$user, row$password), parsed
+  )
+
   cols <- list(
     final_scheme = final_scheme,
     source_scheme = source_scheme,
     raw_scheme = raw_scheme,
     final_host = model_host,
-    escaped_host = escaped_host,
+    source_host = source_host,
     is_ip_host = is_ip_host,
     raw_path = row$path,
     raw_query = row$query,
     raw_fragment = row$fragment,
     raw_user = row$user,
     raw_password = row$password,
+    source_userinfo = source_userinfo,
     general_userinfo_split = row$userinfo_split,
     authority_userinfo = row$has_userinfo,
     parse_state = parse_state,
@@ -2432,6 +1280,7 @@ safe_parse_urls <- function(url,
     looks_like_protocol = row$looks_like_protocol,
     is_scheme_relative = row$is_scheme_relative,
     looks_like_host_port = row$looks_like_host_port,
+    scheme_inferred = row$scheme_inferred,
     scheme_less_userinfo = row$scheme_less_userinfo,
     # With `route`, the facts only the diagnostics read (#40).
     input_host = row$input_host,
@@ -2471,7 +1320,7 @@ safe_parse_urls <- function(url,
   a <- c(a, .rendered_parts_vec(a, facts, opts))
   columns <- .parsed_columns_vec(a, facts, opts)
   .check_host_cleaning(columns$host, a, facts, spelled$domain, web_ok, opts)
-  columns <- .with_escaped_host(columns, a, web_ok, opts)
+  columns <- .with_host_as_spelled(columns, a, web_ok, opts)
 
   # Phase 12: the three independent verdict layers (R/verdicts.R), then the
   # legacy parse_status as their projection pi. Use the parsed host even
@@ -2708,12 +1557,14 @@ safe_parse_urls <- function(url,
 # normalization, and only rfc-syntax permits keeping the host as spelled. There
 # the `host` column shows the source's escapes; the clean URL and the explicit
 # renderings do not. Only a reg-name admits triplets, even if decoding gives a
-# dotted quad (section 3.2.2), so such a host is no IP address.
-.with_escaped_host <- function(columns, a, web_ok, opts) {
+# dotted quad (section 3.2.2), so such a host is no IP address. The general
+# parser's hosts are as spelled already.
+.with_host_as_spelled <- function(columns, a, web_ok, opts) {
   if (identical(opts$url_standard, "rfc3986") &&
         opts$case_handling == "keep" && opts$host_encoding == "keep") {
-    escaped <- web_ok & !is.na(a$escaped_host)
-    columns$host[escaped] <- a$escaped_host[escaped]
+    spelled <- .as_spelled(a$source_host, a$final_host)
+    escaped <- web_ok & .is(a$route, "web") & .detects(spelled, "%")
+    columns$host[escaped] <- spelled[escaped]
     columns$is_ip_host[escaped] <- FALSE
   }
   columns

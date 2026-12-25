@@ -20,16 +20,12 @@ test_that("the parser gives the raw query verbatim", {
   }
 })
 
-test_that(".extract_raw_path_vec preserves dot segments and percent case", {
-  # Raw path comes from the prepared input, not the parser's normalized $path,
-  # so RFC
-  # 3986 dot segments (and encoded %2e forms) survive to path_normalization;
-  # percent-triplet case is preserved for the later presentation phase.
+test_that("the raw path preserves dot segments and percent case", {
+  # The path as written stands beside the parser's normalized $path, so that
+  # RFC 3986 dot segments (and encoded %2e forms) survive to
+  # path_normalization, and percent-triplet case to the presentation phase.
   rules <- .WEB_READING_RULES$whatwg
-  ext <- function(prepared) {
-    engine_path <- .parse_web_url_one(prepared, rules)$path
-    .extract_raw_path_vec(prepared, engine_path, rules$pqf_bytes)
-  }
+  ext <- function(url) .parse_web_url_one(url, rules)$raw_path
   expect_equal(ext("http://ex.com/a/../b"), "/a/../b")
   expect_equal(ext("http://ex.com/a/%2e%2e/b"), "/a/%2e%2e/b")
   expect_equal(ext("http://ex.com/a%2fb"), "/a%2fb")
@@ -39,16 +35,11 @@ test_that(".extract_raw_path_vec preserves dot segments and percent case", {
   # duplicated.
   expect_equal(ext("http:///evil.com"), "/")
   expect_equal(ext("http:///a/../b"), "/b")
-  # No path component -> fall back to the parser's canonical "/".
+  # No path component: the parser's canonical "/".
   expect_equal(ext("http://ex.com"), "/")
   expect_equal(ext("http://ex.com?x=1"), "/")
   # Query/fragment slashes never leak into the path.
   expect_equal(ext("http://ex.com/p?x=/y#/z"), "/p")
-  # Vectorized, NA-safe.
-  expect_equal(
-    .extract_raw_path_vec(c(NA, "http://ex.com/a"), c(NA, "/a"), "reject"),
-    c(NA, "/a")
-  )
 })
 
 test_that("Phase 3 applies decode, normalization, index, trailing", {

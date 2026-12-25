@@ -32,22 +32,21 @@
   "(?!(?<=\\r)\\n)"
 )
 
-# ICU's `.` matches any code point but the seven terminators above (LF, VT,
-# FF, CR, U+0085, U+2028, U+2029; measured against stringi), so its `.*`
-# stops at the first one. Byte mode's `.` is any byte but LF, and ICU's `.`
-# cannot be spelled in bytes without a group repeated per multibyte
-# character, which hits PCRE's match limit on a multi-megabyte row (`sub()`
-# then only warns and leaves the row uncut). So no pattern here spells it.
-# The sites that cut with ICU's `.*` first split the row at its terminators
-# (`.icu_split_lines()`), and then cut a part that holds none, where ICU's
-# `.` is byte mode's `(?s:.)`. PCRE's match limit also counts each retry of
-# a group or an assertion after a repeat gives back a byte, so a repeat here
-# is possessive, or is followed by a literal its class excludes (PCRE then
-# makes it possessive), or ends the match; a repeat that may give back must
-# not be retried at every byte. Each iteration of a repeated group counts
-# too, so a group is not repeated once per delimiter of the row. Every cut and
-# test below is linear in the row and stays under the limit at any length
-# (RURL-atlidhyh).
+# Only tests of a HOST read a line terminator that way. In the rest of a URL a
+# raw U+000B, U+000C, U+0085, U+2028 or U+2029 is data like any other code
+# point: WHATWG percent-encodes it in a path and in an opaque host, and fails
+# it in the host of a special scheme (WHATWG URL sections 3.5 and 4.4; #68). So
+# the cuts between its parts and the tests of a path run to the true end, with
+# `(?s)`, a negated class or `\z`, and never with a `.` or a `$` that stops at
+# a line.
+#
+# PCRE's match limit counts each retry of a group or an assertion after a repeat
+# gives back a byte, so a repeat here is possessive, or is followed by a literal
+# its class excludes (PCRE then makes it possessive), or ends the match; a
+# repeat that may give back must not be retried at every byte. Each iteration of
+# a repeated group counts too, so a group is not repeated once per delimiter of
+# the row. Every cut and test below is linear in the row and stays under the
+# limit at any length (RURL-atlidhyh).
 
 # A line terminator, and the same at the true end.
 .ICU_TERMINATOR <- paste0(
@@ -62,16 +61,29 @@
   "(?>\\r\\n?|[\\n\\x0b\\x0c]|\\xc2\\x85|\\xe2\\x80[\\xa8\\xa9])(?!\\z)"
 )
 
-# On a part with no terminator: from the first "/", "?" or "#" to the end;
-# through the last "@"; a leading "[" through the first "]". The cut through
-# the last "@" ends where this match starts: the only "@" from which "@"-free
-# bytes run to the end is the last one. The anchored `\A(?s:.)*@` ran to the
-# end and gave the row back byte by byte to reach that "@", and past ~1e7
-# bytes hit PCRE's match limit (RURL-atlidhyh); unanchored, each start is a
-# fresh match and the possessive run gives nothing back.
-.ICU_FROM_PATH_DELIM <- "(?s)[/?#].*\\z"
-.ICU_THROUGH_LAST_AT <- "@[^@]*+\\z"
+# Where an authority ends: the first "/", "?" or "#", to the end of the row.
+.FROM_PATH_DELIM <- "(?s)[/?#].*\\z"
+
+# The last "@" and what follows it. The only "@" from which "@"-free bytes run
+# to the end is the last one. An anchored `\A(?s:.)*@` ran to the end and gave
+# the row back byte by byte to reach that "@", and past ~1e7 bytes hit PCRE's
+# match limit (RURL-atlidhyh); unanchored, each start is a fresh match and the
+# possessive run gives nothing back.
+.FROM_LAST_AT <- "@[^@]*+\\z"
+
+# A leading "[" through the first "]".
 .ICU_BRACKET_HEAD <- "\\A\\[[^\\]]*+\\]"
+
+# What follows the last "@" of each authority: its host and port. All of it
+# where there is no "@".
+.after_last_at <- function(authority) {
+  at <- .bytes_locate(authority, .FROM_LAST_AT)[, "start"]
+  has <- which(!is.na(at))
+  authority[has] <- .bytes_cut(
+    authority[has], at[has] + 1L, .Machine$integer.max
+  )
+  authority
+}
 
 # A whole run of C0 controls and spaces, for a trailing trim: the pattern
 # appends the end it means. The lookbehind lets the run start only where a
@@ -83,79 +95,6 @@
 # quadratic in the run and over PCRE's match limit past ~1e7 bytes
 # (RURL-atlidhyh), this is tried once per run and gives nothing back.
 .C0_SPACE_RUN <- "(?<![\\x00-\\x20])[\\x00-\\x20]++"
-
-# Split each row into `head` (through its last inner terminator, or ""),
-# `line` (the rest, without the final terminator; it holds no terminator)
-# and `final` (the final terminator, or ""). For non-NA rows. Every
-# terminator is found in one left-to-right scan, a CRLF taken whole; the
-# last one is final when it ends the row.
-.icu_split_lines <- function(x) {
-  nb <- nchar(x, type = "bytes")
-  g <- gregexpr(.ICU_TERMINATOR, x, perl = TRUE, useBytes = TRUE)
-  body_end <- nb
-  head_end <- integer(length(x))
-  for (i in seq_along(x)) {
-    s <- g[[i]]
-    if (s[1L] < 0L) {
-      next
-    }
-    e <- s + attr(s, "match.length") - 1L
-    k <- length(s)
-    if (e[k] == nb[i]) {
-      body_end[i] <- s[k] - 1L
-      k <- k - 1L
-    }
-    if (k > 0L) {
-      head_end[i] <- e[k]
-    }
-  }
-  list(
-    head = .bytes_cut(x, 1L, head_end),
-    line = .bytes_cut(x, head_end + 1L, body_end),
-    final = .bytes_cut(x, body_end + 1L, nb)
-  )
-}
-
-# The ICU `sub("[/?#].*$", "", x)`: the path, query and fragment cut. ICU's
-# `.*` cannot cross a terminator and its `$` needs the true end or the final
-# terminator, so the cut can only start on the last line: there it is the
-# first `[/?#]`, and the final terminator stays after it. A row with no
-# terminator is all last line. Finding the last line first, rather than
-# retrying the cut at every earlier delimiter, keeps this linear.
-.icu_cut_tail <- function(x) {
-  .bytes_check_input(x)
-  out <- .bytes_utf8(sub(.ICU_FROM_PATH_DELIM, "", x, perl = TRUE,
-                         useBytes = TRUE))
-  multi <- grepl(.ICU_TERMINATOR, x, perl = TRUE, useBytes = TRUE)
-  if (any(multi)) {
-    p <- .icu_split_lines(x[multi])
-    line <- .bytes_utf8(sub(.ICU_FROM_PATH_DELIM, "", p$line, perl = TRUE,
-                            useBytes = TRUE))
-    out[multi] <- .bytes_utf8(paste0(p$head, line, p$final))
-  }
-  out
-}
-
-# The ICU `sub("^.*@", "", x)`: drop everything through the last "@" before
-# the first terminator, the userinfo of an authority.
-.icu_cut_through_last_at <- function(x) {
-  .bytes_check_input(x)
-  out <- x
-  todo <- which(!is.na(x))
-  if (!length(todo)) {
-    return(out)
-  }
-  y <- x[todo]
-  first <- regexpr(.ICU_TERMINATOR, y, perl = TRUE, useBytes = TRUE)
-  line1_end <- ifelse(first > 0L, first - 1L, nchar(y, type = "bytes"))
-  line1 <- .bytes_cut(y, 1L, line1_end)
-  # `m` is the byte of the last "@" in line 1, so the cut keeps what follows.
-  m <- regexpr(.ICU_THROUGH_LAST_AT, line1, perl = TRUE, useBytes = TRUE)
-  hit <- m > 0L
-  y[hit] <- .bytes_cut(y[hit], m[hit] + 1L, .Machine$integer.max)
-  out[todo] <- y
-  .bytes_utf8(out)
-}
 
 # The ICU `sub("^(\\[[^\\]]*\\]).*$", "\\1", x)`: a bracketed host, without
 # what follows it on its line. `[^\]]*` may cross a terminator; `.*$` then
@@ -176,38 +115,6 @@
     out[hit] <- xs
   }
   .bytes_utf8(out)
-}
-
-# The ICU capture `stri_match_first_regex(x, paste0(prefix, "(.*)$"))`, in
-# bytes (RURL-yqmoztoj). `prefix` is start-anchored and holds its own groups;
-# the last column is the `(.*)` group. Byte mode runs `prefix` then the rest
-# of the row to the true end, so `prefix` takes the span ICU's first attempt
-# gave it. ICU's `.*$` then needs that rest to hold no terminator but a final
-# one, which it leaves out of the group and the match. Giving `prefix` back a
-# byte only lengthens the rest, so a row that fails there fails everywhere:
-# it is no match, all NA. The rest is split once at its terminators, so the
-# check is linear. A row led by U+FEFF is read as data, where stringi read
-# past the mark, so the prefix does not match there. No caller masks such a
-# row: byte mode reads the mark as data, so the prefix finds no scheme on it
-# (RURL-dddxutjf removed the masks). `.parse_whatwg_file_urls_vec()`'s only
-# caller hands it no such row, since the `^[Ff][Ii][Ll][Ee]:` test that
-# selects its rows is byte mode too.
-.icu_capture_to_end <- function(x, prefix) {
-  m <- .bytes_capture(x, paste0(prefix, "((?s:.*))\\z"))
-  last <- ncol(m)
-  multi <- !is.na(m[, last]) &
-    grepl(.ICU_TERMINATOR, m[, last], perl = TRUE, useBytes = TRUE)
-  if (any(multi)) {
-    p <- .icu_split_lines(m[multi, last])
-    whole <- m[multi, 1L]
-    keep <- nchar(whole, type = "bytes") - nchar(p$final, type = "bytes")
-    rows <- m[multi, , drop = FALSE]
-    rows[, 1L] <- .bytes_cut(whole, 1L, keep)
-    rows[, last] <- p$line
-    rows[p$head != "", ] <- NA_character_
-    m[multi, ] <- rows
-  }
-  m
 }
 
 # The WHATWG forbidden domain code points (`.WHATWG_FORBIDDEN_HOST_CP`,
@@ -232,9 +139,9 @@
 # optional trailing "/": the rows `index_page_handling = "strip"` hands to
 # `._strip_index_page()`. Was the ICU `(?i)/(index|default)\.[^/]+/?$`; ICU
 # folds no non-ASCII code point to these letters, so the classes lose no
-# match, and `$` stays ICU's.
+# match. A raw line separator in the path is data (#68), so the end is `\z`.
 .INDEX_PAGE_TAIL <- paste0(
-  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?", .ICU_END
+  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?\\z"
 )
 
 # A host bracketed end to end: the ICU `^\[.*\]$`, with ICU's `.` and `$`
@@ -352,12 +259,12 @@
 .classify_input_host_vec <- function(url) {
   # Strip a leading "scheme://" or scheme-relative "//", then the path/query/
   # fragment, to isolate the authority (userinfo + host + port).
-  # Byte mode (ADR 0019). ICU's `.` and `$` are kept (`.icu_cut_tail()`,
-  # `.icu_cut_through_last_at()`), so an interior line terminator still ends the
-  # cut as before.
+  # The first of those ends the authority, whatever stands behind it: a raw line
+  # separator in a path is path text (WHATWG URL section 4.4, path state; #68).
+  # Byte mode (ADR 0019).
   s <- .bytes_replace(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://", "")
   s <- .bytes_replace(s, "^//", "")
-  authority <- .icu_cut_tail(s)
+  authority <- .bytes_replace(s, .FROM_PATH_DELIM, "")
 
   has_userinfo <- .bytes_detect(authority, "@", fixed = TRUE)
   has_userinfo[is.na(has_userinfo)] <- FALSE
@@ -367,7 +274,7 @@
   # stri_startswith_fixed(), which reads past a U+FEFF that starts its input
   # (see .starts_with_bom()): a host led by the mark is not bracketed
   # (RURL-opwjlnla).
-  host_ui <- .icu_cut_through_last_at(authority)
+  host_ui <- .after_last_at(authority)
   bracketed <- startsWith(host_ui, "[")
   bracketed[is.na(bracketed)] <- FALSE
   # `[^:]*` takes every line terminator, so `\z` reads as ICU's `$` did. The
@@ -468,7 +375,14 @@
 # ALREADY all forward slashes (a plain "http://", or the spec-accurate
 # multi-slash collapse of e.g. "http:///host") changes no backslash, so it does
 # NOT set this flag even though the string may still be rewritten.
-.rewrite_whatwg_backslashes_vec <- function(url, url_standard) {
+#
+# `scheme_assumed` says that the caller supplies an `http:` or `https:` to a row
+# without a scheme that starts with two separators. Such a row takes the same
+# two states, relative slash and special authority ignore slashes, so its run
+# and its later backslashes are read the same way (#69): `///h`, `/\h` and `\\h`
+# name the host `h`, and `//h\@x` does too, not `x`.
+.rewrite_whatwg_backslashes_vec <- function(url, url_standard,
+                                            scheme_assumed = FALSE) {
   n <- length(url)
   no_op <- list(url = url, backslash_rewritten = rep(FALSE, n))
   if (!.is_whatwg(url_standard)) {
@@ -480,15 +394,19 @@
   # (RURL-iiehsbfg); the close-out removed it (RURL-dddxutjf).
   scheme_match <- .bytes_capture(url, "^([a-zA-Z][a-zA-Z0-9+.-]*):")
   scheme_lower <- .ascii_tolower(scheme_match[, 2L])
-  eligible <- !is.na(scheme_lower) &
-    scheme_lower %in% .WHATWG_SPECIAL_SCHEMES
+  relative <- scheme_assumed & .detects(url, "\\A[/\\\\]{2}")
+  eligible <- relative | (
+    !is.na(scheme_lower) & scheme_lower %in% .WHATWG_SPECIAL_SCHEMES
+  )
   if (!any(eligible)) {
     return(no_op)
   }
 
-  # `nchar(NA, type = "bytes")` is 2 by default; `keepNA = TRUE` keeps a row
-  # with no scheme NA.
-  colon_len <- nchar(scheme_match[, 1L], type = "bytes", keepNA = TRUE)
+  # What stands in front of the run: "scheme:", or nothing. `nchar(NA, type =
+  # "bytes")` is 2 by default; `keepNA = TRUE` keeps a row with neither NA.
+  prefix <- scheme_match[, 1L]
+  prefix[relative] <- ""
+  colon_len <- nchar(prefix, type = "bytes", keepNA = TRUE)
 
   # Every span below is located in and cut from `url` itself, which starts with
   # the scheme, in bytes from locator to cut (ADR 0019). Some stringi
@@ -507,10 +425,10 @@
     is.na(qf_start), "", .bytes_cut(url, qf_start, .Machine$integer.max)
   )
 
-  # Leading run of one or more '/'/'\' right after "scheme:" -- the
+  # Leading run of one or more '/'/'\' right after `prefix` -- the
   # authority-introducing marker, of any length/composition. Neither character
   # is '?' or '#', so the run always lies inside `before`.
-  run <- .bytes_capture(url, "^[^:]*:([/\\\\]+)")[, 2L]
+  run <- .bytes_capture(before, "\\A([/\\\\]+)")[, 2L]
   has_run <- !is.na(run)
 
   run_len <- ifelse(has_run, nchar(run, type = "bytes"), 0L)
@@ -557,10 +475,39 @@
 
   url_out <- url
   url_out[eligible] <- paste0(
-    scheme_match[eligible, 1L], rewritten_before[eligible], after[eligible]
+    prefix[eligible], rewritten_before[eligible], after[eligible]
   )
 
   list(url = url_out, backslash_rewritten = changed)
+}
+
+# The same reading for a row that inference puts `http://` in front of (#71): a
+# `\` before the query or fragment is a `/`, so the row reads as its twin with
+# forward slashes does. `good.com\@evil.com` names the host `good.com`, and
+# `\\h`, like `//h`, is a network-path reference and no bare host. Left alone,
+# the backslash passed for userinfo and the host became `evil.com`.
+#
+# Inference takes a row without a scheme, or one that reads as `host:port`; the
+# second is asked of the twin, since a `\` ends that port too. A special scheme
+# is .rewrite_whatwg_backslashes_vec()'s, and in any other `\` is data.
+.rewrite_bare_backslashes_vec <- function(url, opts) {
+  rewritten <- rep(FALSE, length(url))
+  if (.is_whatwg(opts$url_standard) && identical(opts$scheme_policy, "infer")) {
+    at <- which(.detects(url, "\\A[^?#\\\\]*+\\\\"))
+    before <- .bytes_capture(url[at], "\\A([^?#]*+)")[, 2L]
+    twin <- paste0(
+      .bytes_replace(before, "\\", "/", all = TRUE, fixed = TRUE),
+      .bytes_cut(url[at], nchar(before, type = "bytes") + 1L,
+                 .Machine$integer.max)
+    )
+    scheme <- .ascii_tolower(.scheme_prefix(url[at]))
+    bare <- is.na(scheme) | (
+      !(scheme %in% .WHATWG_SPECIAL_SCHEMES) & .host_port_shape_vec(twin)
+    )
+    url[at[bare]] <- twin[bare]
+    rewritten[at[bare]] <- TRUE
+  }
+  list(url = url, backslash_rewritten = rewritten)
 }
 
 # Whether each string starts with U+FEFF, matched as bytes with base R. Some
@@ -737,10 +684,9 @@
   # A row led by U+FEFF has neither a scheme nor "//": the byte-mode capture
   # reads the mark as data and finds neither (ADR 0019), so the mask the
   # stringi match needed is gone (RURL-dddxutjf).
-  m <- .icu_capture_to_end(
-    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)?(//)([^/?#]*)"
-  )
-  authority <- m[, 4L]
+  authority <- .bytes_capture(
+    url, "^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//([^/?#]*+)"
+  )[, 2L]
   eligible <- !is.na(authority) &
     .bytes_detect(authority, .UTS46_FULL_STOP_VARIANTS)
   eligible[is.na(eligible)] <- FALSE
@@ -752,7 +698,7 @@
   # fixed locators and stri_sub() read past a U+FEFF that starts their input,
   # so splitting `authority` once dropped a mark that starts the userinfo
   # (RURL-exdlurql). The authority ends at the first "/", "?" or "#"; userinfo
-  # runs through the LAST "@" in it, where `.ICU_THROUGH_LAST_AT` starts in
+  # runs through the LAST "@" in it, where `.FROM_LAST_AT` starts in
   # the authority's bytes. A greedy `[^/?#]*@` backtracked byte by byte from
   # the end of the authority and hit PCRE's match limit on a long one
   # (RURL-yqmoztoj); the possessive `(?:[^/?#@]*+@)++` that replaced it still
@@ -764,7 +710,7 @@
   prefix_end <- .bytes_locate(url, prefix)[, "end"]
   authority_end <- .bytes_locate(url, paste0(prefix, "[^/?#]*+"))[, "end"]
   userinfo_at <- .bytes_locate(
-    .bytes_cut(url, prefix_end + 1L, authority_end), .ICU_THROUGH_LAST_AT
+    .bytes_cut(url, prefix_end + 1L, authority_end), .FROM_LAST_AT
   )[, "start"]
   host_start <- prefix_end + ifelse(is.na(userinfo_at), 0L, userinfo_at) + 1L
   before_host <- .bytes_cut(url, 1L, host_start - 1L)
@@ -820,8 +766,8 @@
     return(no_op)
   }
 
-  m <- .icu_capture_to_end(
-    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)(//)([^/?#]*)"
+  m <- .bytes_capture(
+    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)(//)([^/?#]*+)((?s:.*))\\z"
   )
   authority <- m[, 4L]
   # A row led by U+FEFF has no scheme, so the byte-mode capture finds none
@@ -855,10 +801,10 @@
     # Byte-indexed for the same reason as the shim's slice (RURL-kmpnbvdl):
     # `authority` is a capture, so it is declared UTF-8 no matter what
     # octets it holds, and `substr()` threw on `http://a@@<80>b/`. The last
-    # "@" is where `.ICU_THROUGH_LAST_AT` starts. (`.last_byte_index()` is
+    # "@" is where `.FROM_LAST_AT` starts. (`.last_byte_index()` is
     # linear too since RURL-rweowcfz; this one regex was the RURL-atlidhyh
     # fix and stays.)
-    last <- regexpr(.ICU_THROUGH_LAST_AT, a, perl = TRUE, useBytes = TRUE)[1L]
+    last <- regexpr(.FROM_LAST_AT, a, perl = TRUE, useBytes = TRUE)[1L]
     paste0(
       .percent_encode_userinfo_charset(.bytes_cut(a, 1L, last - 1L)),
       .bytes_cut(a, last, .Machine$integer.max)
@@ -921,40 +867,6 @@
 # encoded.
 .pct_hex_upper <- function(x) {
   .gsub_decodable("%([0-9a-f]{2})", "%\\U\\1", x, perl = TRUE)
-}
-
-# Split one `file:` rest into path, query and fragment, located and cut in
-# BYTES (ADR 0019). `rest` is a byte-mode
-# capture, declared UTF-8 whatever its octets, and `nchar()`/`substr()` threw
-# `invalid multibyte string` on one holding invalid octets, which aborted the
-# whole vector (RURL-yqmoztoj). The delimiters are ASCII, so a byte cut gives
-# the same substrings as a character cut on every decodable rest.
-.whatwg_file_split_rest <- function(rest) {
-  hash <- .bytes_locate(rest, "#", fixed = TRUE)[[1L, "start"]]
-  qmark <- .bytes_locate(rest, "?", fixed = TRUE)[[1L, "start"]]
-  n_bytes <- nchar(rest, type = "bytes")
-
-  end_path <- n_bytes
-  if (!is.na(qmark)) {
-    end_path <- min(end_path, qmark - 1L)
-  }
-  if (!is.na(hash)) {
-    end_path <- min(end_path, hash - 1L)
-  }
-  path <- if (end_path > 0L) .bytes_cut(rest, 1L, end_path) else ""
-
-  query <- NA_character_
-  if (!is.na(qmark) && (is.na(hash) || qmark < hash)) {
-    query_end <- if (!is.na(hash)) hash - 1L else n_bytes
-    query <- .bytes_cut(rest, qmark + 1L, query_end)
-  }
-
-  fragment <- NA_character_
-  if (!is.na(hash)) {
-    fragment <- .bytes_cut(rest, hash + 1L, n_bytes)
-  }
-
-  c(path = path, query = query, fragment = fragment)
 }
 
 # WHATWG domain to ASCII (UTS #46 ToASCII with CheckHyphens, UseSTD3ASCIIRules
@@ -1055,39 +967,39 @@
 }
 
 .whatwg_file_drive_path <- function(path) {
-  .bytes_replace(
-    path, paste0("^/([A-Za-z])\\|(?=/|", .ICU_END, ")"), "/\\1:"
-  )
+  .bytes_replace(path, "^/([A-Za-z])\\|(?=/|\\z)", "/\\1:")
 }
 
-# WHATWG "path state" for a `file:` path rooted at a normalized Windows drive
-# letter (RURL-msefniuz). The standard's `..` step calls "shorten a URL's
-# path", which returns WITHOUT removing anything when "url's scheme is 'file',
-# path's size is 1, and path[0] is a normalized Windows drive letter" -- so
+# WHATWG "path state" for a `file:` path that a Windows drive letter can root
+# (RURL-msefniuz). The standard's `..` step calls "shorten a URL's path", which
+# returns WITHOUT removing anything when "url's scheme is 'file', path's size
+# is 1, and path[0] is a normalized Windows drive letter" -- so
 # `file:///C:/../` is `file:///C:/`, and `file:///C:/a/../..` is `file:///C:/`.
 # The dot-segment resolution every other row gets, Phase 3's
 # `._remove_dot_segments_whatwg()` (`.normalize_path_vec()` below), is RFC 3986
 # section 5.2.4's algorithm and knows no drive letter: it shortened past `C:`
 # and produced `file:///`.
 #
-# Phase 3 receives the path but not the scheme, and `http://h/C:/..` MUST
-# still shorten to `/` -- the drive-letter clause is `file:`-only -- so the
-# rule lives here, in the one parser that only ever sees `file:` rows, and is
-# scoped to the rows where section 5.2.4 gives the wrong answer: a path whose
-# FIRST segment is a normalized drive letter and which carries a dot segment.
-# Every other `file:` path still reaches Phase 3 with its dots intact, exactly
-# as before. The resolver's `.whatwg_file_remove_dot_segments()` (R/resolve.R,
-# the same "shorten" rule for a relative reference) does the walk; WHATWG's
-# dot segments are ATOMS (`.`, `%2e`, case-insensitive; a double-dot is any two
-# of them), and that routine reads only the literal spellings, so whole
-# encoded dot segments are folded to literals first. Phase 3 then finds no dot
-# segment in these rows and leaves them untouched.
+# Phase 3 receives the path but not the scheme, and `http://h/C:/..` MUST still
+# shorten to `/` -- the drive-letter clause is `file:`-only -- so the rule
+# lives here, in the one parser that only ever sees `file:` rows, and is scoped
+# to the rows where section 5.2.4 can give the wrong answer: a path that holds
+# a segment spelled as a drive letter and a dot segment. The letter need not
+# come first: `/x/../C:/../p` is `/C:/p`, because the first `..` leaves `C:` at
+# the root (#78). Every other `file:` path still reaches Phase 3 with its dots
+# intact, exactly as before. The resolver's
+# `.whatwg_file_remove_dot_segments()` (R/resolve.R, the same "shorten" rule
+# for a relative reference) does the walk; WHATWG's dot segments are ATOMS
+# (`.`, `%2e`, case-insensitive; a double-dot is any two of them), and that
+# routine reads only the literal spellings, so whole encoded dot segments are
+# folded to literals first. Phase 3 then finds no dot segment in these rows and
+# leaves them untouched.
 .whatwg_file_shorten_drive_path <- function(path) {
   # Byte mode (ADR 0019): `%2e` either case is spelled `%2[eE]`, which loses
-  # no fold (ICU folds nothing else to "e"), and `$` is ICU's (`.ICU_END`).
-  end <- paste0("(?:/|", .ICU_END, ")")
+  # no fold (ICU folds nothing else to "e").
+  end <- "(?:/|\\z)"
   mask <- !is.na(path) &
-    .bytes_detect(path, paste0("^/[A-Za-z]:(?=/|", .ICU_END, ")")) &
+    .bytes_detect(path, "/[A-Za-z][:|](?=/|\\z)") &
     .bytes_detect(path, paste0("/(?:\\.|%2[eE]){1,2}", end))
   if (!any(mask)) {
     return(path)
@@ -1118,16 +1030,14 @@
     return(out)
   }
 
-  m <- .icu_capture_to_end(url, "^[Ff][Ii][Ll][Ee]:")
-  rest <- m[, 2L]
+  rest <- .bytes_capture(url, "^[Ff][Ii][Ll][Ee]:((?s:.*))\\z")[, 2L]
   ok <- !is.na(rest)
   if (!any(ok)) {
     return(out)
   }
 
-  split <- lapply(rest[ok], .whatwg_file_split_rest)
-  parts <- do.call(rbind, split)
-  file_path_raw <- parts[, "path"]
+  parts <- .split_query_fragment_vec(rest[ok])
+  file_path_raw <- parts$rest
   # Byte mode (ADR 0019): a host-less path led by U+FEFF keeps the mark. The
   # stringi fixed replace read past it and lost it (RURL-rjpljsui), so those
   # rows took a spliced "/", which the close-out removed (RURL-dddxutjf).
@@ -1165,9 +1075,7 @@
     # the empty string the file state set. `file://C:/` is `file:///C:/`
     # exactly as `file://C|/` is (RURL-ufsltsit: the `:` spelling was missed,
     # so `file://C:/` was rejected outright).
-    drive_authority <- .bytes_detect(
-      authority, paste0("^[A-Za-z][:|]", .ICU_END)
-    )
+    drive_authority <- .bytes_detect(authority, "^[A-Za-z][:|]\\z")
     drive_authority[is.na(drive_authority)] <- FALSE
     if (any(drive_authority)) {
       # The buffer IS the first path segment, so a slash-less `file://d:` has
@@ -1213,10 +1121,10 @@
   out$ok[ok] <- TRUE
   out$host[ok] <- host
   out$path[ok] <- path
-  out$query[ok] <- .blank_to_na(parts[, "query"])
-  out$fragment[ok] <- .blank_to_na(parts[, "fragment"])
-  out$query_kind[ok] <- .presence_kind(parts[, "query"])
-  out$fragment_kind[ok] <- .presence_kind(parts[, "fragment"])
+  out$query[ok] <- .blank_to_na(parts$query)
+  out$fragment[ok] <- .blank_to_na(parts$fragment)
+  out$query_kind[ok] <- .presence_kind(parts$query)
+  out$fragment_kind[ok] <- .presence_kind(parts$fragment)
   out$authority_delimiter_present[ok] <- has_authority
   out
 }
@@ -1274,11 +1182,10 @@
   }
 
   # Step 1: outer C0/space trim (U+0000..U+0020 at either end). NA passes
-  # through unchanged. Byte mode (ADR 0019). The end is ICU's `$`, which the
-  # trim has always used: the class takes every ASCII line terminator, but not
-  # a final U+0085, U+2028 or U+2029, before which the run is still trimmed.
+  # through unchanged. Byte mode (ADR 0019). A final U+0085, U+2028 or U+2029
+  # is no space, and keeps the run in front of it (#68).
   url <- .bytes_replace(url, "^[\\x00-\\x20]+", "")
-  url <- .bytes_replace(url, paste0(.C0_SPACE_RUN, .ICU_END), "")
+  url <- .bytes_replace(url, paste0(.C0_SPACE_RUN, "\\z"), "")
 
   # Recognized-scheme set = .WHATWG_SPECIAL_SCHEMES; authority table =
   # .SPECIAL_AUTHORITY_SCHEMES, the same set minus `file`. Schemes are ASCII
@@ -1324,84 +1231,6 @@
   }
 
   url
-}
-
-# Recover the raw request path from the prepared URL string (the exact bytes
-# the parser was handed), rather than `parsed_web$path`. Its `$path` applies
-# two normalizations even under `decode = FALSE`: it uppercases percent-hex and
-# resolves RFC 3986 dot segments, INCLUDING percent-encoded ones
-# (`/a/%2e%2e/b` -> `/b`). Both are profile/presentation decisions, so raw
-# extraction stays byte-faithful and later phases apply the selected rules.
-# Extracting from the input lets rurl own dot-segment resolution
-# (`._remove_dot_segments`, literal `.`/`..` only, per RFC 3986 section 5.2.4 --
-# an encoded `%2e` is NOT a dot segment), gated by `path_normalization`.
-#
-# Extraction (every parseable prepared row carries an explicit `scheme://`
-# authority -- opaque/unsupported schemes are rejected upstream): strip the
-# scheme, then the path is the run from the first literal `/` (after the
-# authority, which cannot contain one) up to the first `?`/`#`. If the body
-# starts with `/`, the prepared URL had an empty authority (`scheme:///...`) and
-# the parser may have promoted the following segment into `$host`; in that shape
-# the path from the prepared string is no longer the fetched path, so keep its
-# coherent `$path` instead of duplicating the promoted host into the path. When
-# the authority is followed directly by `?`, `#`, or end-of-string there is no
-# path, so fall back to the parser's `$path` (the canonical "/" trailing-slash
-# expects).
-.extract_raw_path_vec <- function(prepared, engine_path, pqf_bytes) {
-  out <- engine_path
-  ok <- !is.na(prepared) & !is.na(engine_path)
-  if (!any(ok)) {
-    return(out)
-  }
-  # Positions are found in `body` but every cut is made in `p`, which starts
-  # with the scheme, all in bytes (ADR 0019). Under stringi, stri_locate_*()
-  # counted a U+FEFF that starts its input while stri_sub() read past it, so
-  # cutting a body led by one (a host that starts with U+FEFF) took the path
-  # one character off (RURL-vhionecz).
-  p <- prepared[ok]
-  prefix <- .bytes_locate(p, "^[a-zA-Z][a-zA-Z0-9+.-]*://")[, "end"]
-  prefix[is.na(prefix)] <- 0L
-  body <- .bytes_replace(p, "^[a-zA-Z][a-zA-Z0-9+.-]*://", "")
-  first <- .bytes_locate(body, "[/?#]")[, "start"]
-  empty_authority <- .bytes_cut(p, prefix + 1L, prefix + 1L) == "/"
-  empty_authority[is.na(empty_authority)] <- FALSE
-  has_path <- !is.na(first) &
-    .bytes_cut(p, prefix + first, prefix + first) == "/" &
-    !empty_authority
-  has_path[is.na(has_path)] <- FALSE
-  raw <- engine_path[ok]
-  if (any(has_path)) {
-    pp <- p[has_path]
-    start <- prefix[has_path] + first[has_path]
-    tail <- .bytes_cut(pp, start, .Machine$integer.max)
-    stop_rel <- .bytes_locate(tail, "[?#]")[, "start"]
-    # A path running to the end of the input is cut to the last byte. Under
-    # stringi the bound was `to = -1L`, not `stri_length()`, which THROWS on an
-    # element holding invalid octets and aborted the whole batch
-    # (RURL-otrpfhmq); the byte layer is total over such elements.
-    end <- start + stop_rel - 2L
-    end[is.na(stop_rel)] <- .Machine$integer.max
-    raw[has_path] <- .bytes_cut(pp, start, end)
-  }
-  # No path reaching here holds an octet that is not valid UTF-8: the
-  # `rfc3986` grammar gate rejects such a row before its path is read, and
-  # `whatwg` input already reads the octet as U+FFFD. The escape the frozen
-  # `url_standard = NULL` profile ran here (RURL-yarkccco, RUL-029) went with
-  # that profile (ADR 0020).
-  # This slice bypasses the parser's component pass by design (dot segments must
-  # survive to `path_normalization`), so under `pqf_bytes = "encode"` it is also
-  # the one place a C0/SP/DEL byte could reach a public surface UNESCAPED --
-  # while `query` and `fragment`, which come straight off the parser, are
-  # escaped. That asymmetry is not a spelling preference; it would put a literal
-  # space in `clean_url()` and a raw control byte in `path`.
-  if (identical(pqf_bytes, "encode")) {
-    raw <- vapply(
-      raw, .web_escape_pqf_bytes, character(1), pqf_bytes,
-      USE.NAMES = FALSE
-    )
-  }
-  out[ok] <- raw
-  out
 }
 
 # Phase 3 (vector): path decoding, slash/dot normalization, index stripping,
@@ -1487,11 +1316,11 @@
       ._remove_dot_segments
     }
     # Byte mode (ADR 0019): `%2e` either case is `%2[eE]`, which loses no fold
-    # (ICU folds nothing else to "e"), and `$` is ICU's (`.ICU_END`).
+    # (ICU folds nothing else to "e").
     detect_pattern <- if (is_whatwg) {
-      paste0("(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|", .ICU_END, ")")
+      "(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|\\z)"
     } else {
-      paste0("(?:^|/)\\.{1,2}(?:/|", .ICU_END, ")")
+      "(?:^|/)\\.{1,2}(?:/|\\z)"
     }
     mask <- !is.na(path_work) & nzchar(path_work) &
       .bytes_detect(path_work, detect_pattern)
@@ -2554,320 +2383,6 @@
     suffix[present] <- paste0("?", encoded)
   }
   suffix
-}
-
-# ---------------------------------------------------------------------------
-# FSSS -- the full-string standard serializers (output surface (b)).
-#
-# These are the STANDARD serializers. The two in R/clean-url.R are
-# the CLEAN serializers (surface c): they implement rurl's `clean_url` product
-# contract, which excludes the fragment and credentials by design. The two are
-# separate surfaces, not versions of one thing (output-contracts.md, C-04).
-#
-# Three properties distinguish the FSSS, all contractual:
-#
-#   1. FULL-STRING. Credentials and the fragment are emitted, and a delimiter
-#      that was present with an empty value survives as a trailing `?` / `#`
-#      (ADR 0012 D2).
-#   2. IDENTITY, NOT PRESENTATION. They take NO presentation dial -- no
-#      `port_handling`, no `trailing_slash_handling`, no `path_encoding`. The
-#      path is rendered by the selected standard's own percent-encode set and
-#      `path_encoding` is never consulted (output-contracts.md, C-05; ADR 0011).
-#      Passing one would be a category error, so there is no argument to pass.
-#   3. LOSSLESS RECORD IN. They consume the lossless serializer-input record
-#      (the R/parse-state.R vocabulary), never the 18-field public projection
-#      and never a cleaned or formatted component (S3-F2).
-#
-# `port` is the identity port and is emitted whenever it is non-NA. The
-# public projection's default-port nulling is a projection policy applied
-# downstream; it is not this surface's business.
-
-# WHATWG full-string serializer (#concept-url-serializer, ADR 0012 A.1 + D2).
-#
-# CREDENTIALS ARE SPEC-EXACT, WHICH MEANS LOSSY, AND THAT IS CORRECT HERE.
-# WHATWG appends credentials iff the URL "includes credentials" -- username or
-# password non-empty -- so a bare `http://@h/` serializes as `http://h/` and
-# `http://u:@h/` as `http://u@h/`, both pinned by WPT. The undivided source
-# userinfo is NOT used: this serializer emits the standard's own serialization
-# of the parsed state, and WHATWG's state is the username/password split. The
-# LOSSLESSNESS the contract requires lives in the RECORD (which keeps the
-# undivided slice), not in this serializer's output; the RFC source-preserving
-# form below is where the undivided spelling is rendered verbatim.
-#
-# Round-tripping is unaffected: the identity oracle is idempotence of
-# parse -> serialize -- serialize(parse(serialize(parse(x)))) equals
-# serialize(parse(x)) -- not recovery of the input bytes, which is surface (a).
-.serialize_whatwg_full_vec <- function(scheme, userinfo, host, host_kind,
-                                       authority_delimiter_present, path,
-                                       path_kind, query, query_kind,
-                                       fragment, fragment_kind, port) {
-  # Not consulted; see .serialize_whatwg_vec(). The `//` introducer follows the
-  # parsed host, which is what #concept-url-serializer names.
-  force(authority_delimiter_present)
-  n <- max(
-    length(scheme), length(userinfo), length(host), length(host_kind),
-    length(authority_delimiter_present), length(path), length(path_kind),
-    length(query), length(query_kind), length(fragment), length(fragment_kind)
-  )
-  scheme <- rep_len(scheme, n)
-  userinfo <- rep_len(userinfo, n)
-  host <- rep_len(host, n)
-  host_kind <- rep_len(host_kind, n)
-  authority_delimiter_present <- rep_len(authority_delimiter_present, n)
-  path <- rep_len(path, n)
-  path_kind <- rep_len(path_kind, n)
-  query <- rep_len(query, n)
-  query_kind <- rep_len(query_kind, n)
-  fragment <- rep_len(fragment, n)
-  fragment_kind <- rep_len(fragment_kind, n)
-  port <- if (is.null(port)) rep(NA_character_, n) else rep_len(port, n)
-
-  scheme_prefix <- paste0(scheme, ":")
-  is_opaque <- path_kind == "opaque"
-
-  # Identity port: emitted whenever present. No `port_handling`.
-  port_part <- rep("", n)
-  has_port <- !is.na(port)
-  port_part[has_port] <- paste0(":", port[has_port])
-
-  # Credentials: split the recorded userinfo at the FIRST ":" into the WHATWG
-  # username/password pair, then apply #concept-url-serializer. The split is
-  # on bytes: `:` is ASCII, so it never sits inside a multi-byte sequence and
-  # the first `:` octet is the first `:` code point.
-  cred_part <- character(n)
-  has_ui <- !is.na(userinfo)
-  ui <- userinfo[has_ui]
-  has_colon <- grepl(":", ui, fixed = TRUE, useBytes = TRUE)
-  username <- sub("(?s):.*", "", ui, perl = TRUE, useBytes = TRUE)
-  password <- rep("", length(ui))
-  password[has_colon] <- sub(
-    "(?s)^[^:]*:", "", ui[has_colon], perl = TRUE, useBytes = TRUE
-  )
-  # "includes credentials" is false when both halves are empty: WHATWG then
-  # drops the whole userinfo, delimiter included.
-  includes <- nzchar(username) | nzchar(password)
-  out_cred <- .whatwg_userinfo_percent_encode(username)
-  with_pw <- nzchar(password)
-  out_cred[with_pw] <- paste0(
-    out_cred[with_pw], ":", .whatwg_userinfo_percent_encode(password[with_pw])
-  )
-  cred_ui <- rep("", length(ui))
-  cred_ui[includes] <- paste0(out_cred[includes], "@")
-  cred_part[has_ui] <- cred_ui
-
-  path_body <- character(n)
-  # An opaque path's trailing space is encoded only when a `?`/`#` actually
-  # follows it. Unlike the clean serializer, the FSSS emits the fragment too,
-  # so the fragment counts as a following delimiter here.
-  opaque_rows <- !is.na(path) & !is.na(is_opaque) & is_opaque
-  delimiter_follows <- query_kind != "absent" | fragment_kind != "absent"
-  path_body[opaque_rows] <- .whatwg_opaque_path_encode(
-    path[opaque_rows], delimiter_follows[opaque_rows]
-  )
-  list_rows <- !is.na(path) & !is.na(is_opaque) & !is_opaque
-  path_body[list_rows] <- .whatwg_path_percent_encode(path[list_rows])
-
-  guard <- .whatwg_path_guard_vec(path, list_rows, host_kind)
-
-  out <- character(n)
-  out[is_opaque] <- paste0(scheme_prefix[is_opaque], path_body[is_opaque])
-
-  delim <- .whatwg_authority_emitted(host_kind)
-  auth <- !is_opaque & delim
-  host_str <- ifelse(is.na(host), "", host)
-  out[auth] <- paste0(
-    scheme_prefix[auth], "//", cred_part[auth], host_str[auth],
-    port_part[auth], path_body[auth]
-  )
-
-  noauth <- !is_opaque & !delim
-  out[noauth] <- paste0(
-    scheme_prefix[noauth], guard[noauth], path_body[noauth]
-  )
-
-  paste0(
-    out,
-    .whatwg_query_suffix_vec(query, query_kind, scheme),
-    .whatwg_fragment_suffix_vec(fragment, fragment_kind)
-  )
-}
-
-# WHATWG fragment suffix (ADR 0012 D2), mirroring .whatwg_query_suffix_vec:
-# present -> "#" + fragment-set encode; empty -> bare "#"; absent -> nothing.
-# The empty case is the whole point -- `http://h/#` must not collapse to
-# `http://h/`.
-.whatwg_fragment_suffix_vec <- function(fragment, fragment_kind) {
-  n <- length(fragment_kind)
-  suffix <- rep("", n)
-  suffix[!is.na(fragment_kind) & fragment_kind == "empty"] <- "#"
-  present <- which(fragment_kind == "present")
-  if (length(present) > 0L) {
-    encoded <- .whatwg_fragment_percent_encode(fragment[present])
-    encoded[is.na(encoded)] <- ""
-    suffix[present] <- paste0("#", encoded)
-  }
-  suffix
-}
-
-# RFC 3986 full-string serializer (section 5.3 component recomposition), in
-# BOTH postures the contract leaves open (OUT-O3):
-#
-#   form = "source"     -- rfc-syntax. No normalization of any kind: source
-#                          bytes are preserved, the undivided userinfo slice is
-#                          emitted verbatim (RFC 3986 has no credential concept
-#                          to be spec-exact about, so nothing is dropped), and
-#                          the query/fragment are appended without an encoder.
-#                          This is the posture round-trip fidelity needs.
-#   form = "normalized" -- section 6.2.2 syntax-based normalization plus the
-#                          section 6.2.3 default-port removal: case
-#                          normalization of scheme and host, percent-encoding
-#                          normalization (triplets upper-cased, unreserved
-#                          octets decoded), and path segment normalization.
-#                          This is the posture a conformance claim needs.
-#
-# Both are exposed rather than one being chosen, because choosing forfeits
-# either the round-trip oracle or the claim substrate.
-.serialize_rfc_full_vec <- function(scheme, userinfo, host, host_kind,
-                                    authority_delimiter_present, path,
-                                    rfc_path_form, query, query_kind,
-                                    fragment, fragment_kind, port,
-                                    form = "source") {
-  force(rfc_path_form)
-  force(host_kind)
-  n <- max(
-    length(scheme), length(userinfo), length(host),
-    length(authority_delimiter_present), length(path), length(query),
-    length(query_kind), length(fragment), length(fragment_kind)
-  )
-  scheme <- rep_len(scheme, n)
-  userinfo <- rep_len(userinfo, n)
-  host <- rep_len(host, n)
-  authority_delimiter_present <- rep_len(authority_delimiter_present, n)
-  path <- rep_len(path, n)
-  query <- rep_len(query, n)
-  query_kind <- rep_len(query_kind, n)
-  fragment <- rep_len(fragment, n)
-  fragment_kind <- rep_len(fragment_kind, n)
-  port <- if (is.null(port)) rep(NA_character_, n) else rep_len(port, n)
-
-  normalized <- identical(form, "normalized")
-
-  if (normalized) {
-    scheme <- .ascii_tolower(scheme)
-    # The host takes all three rules, in the order the section states them:
-    # 6.2.2.2 decodes the triplets encoding an unreserved octet, 6.2.2.1
-    # case-folds the reg-name (including any octet that decoding just
-    # revealed), and the hex digits of every triplet that survived are rendered
-    # uppercase. The last step is separate because case folding lowercases the
-    # triplet too, so the host was the one component whose triplets escaped the
-    # hex normalization the path/query/fragment below already get
-    # (RURL-savatsuc); the first is here rather than in the parse because
-    # 6.2.2.2 is normalization, and applying it during the parse made the
-    # decoding depend on the SCHEME instead of the requested form
-    # (RURL-xkhbhaje).
-    host <- .pct_hex_upper(.ascii_tolower(.rfc_pct_normalize(host)))
-    path <- .rfc_pct_normalize(path)
-    # A raw byte >= 0x80 in the query or fragment is percent-encoded HERE, not
-    # on the parse record (RUL-015): section 2.1 makes the triplet a
-    # representation of the octet, so the `source` form hands the octet back
-    # as written and the `normalized` form renders it as the ASCII grammar
-    # requires. Before RUL-015 the web-route record already carried the
-    # encoding, so for that route this is byte-identical; the general route
-    # (`foo://h/p?q=<C3><BC>`) never encoded, and now agrees with it. The path
-    # is deliberately not touched: its raw byte has always been rendered raw
-    # in both forms, and moving it is not this ruling's question.
-    query <- .rfc_pct_normalize(.rfc_pct_encode_high(query))
-    fragment <- .rfc_pct_normalize(.rfc_pct_encode_high(fragment))
-    userinfo <- .rfc_pct_normalize(userinfo)
-    # Path segment normalization (section 6.2.2.3) applies to every non-empty
-    # path, rootless included (RUL-028): section 5.2.2 runs remove_dot_segments
-    # on any reference that has a scheme, and Appendix D.2 applies it "to all
-    # URI reference paths". So `foo:a/../b` -> `foo:/b`, as resolve_url() and
-    # the rfc3986 bundle's general-route clean_url (RUL-027) render it. That is
-    # generic equivalence only; a scheme may disagree (section 6.1).
-    #
-    # Only a path holding a dot segment is handed to the remover: on any other
-    # path it is the identity, and it splits the path into segments, which a
-    # large rootless `data:` URI would otherwise pay. A `%2E` spelling was
-    # decoded to "." by the 6.2.2.2 step above.
-    seg_norm <- !is.na(path) & grepl("(^|/)\\.\\.?(/|$)", path)
-    if (any(seg_norm)) {
-      dotless <- ._remove_dot_segments(path[seg_norm])
-      # Section 3.3: "When authority is not present, the path cannot begin
-      # with two slash characters". Removing dots can produce one
-      # (`foo:/a/..//p` -> "//p"), and RFC 3986 has no escape for it, so
-      # `foo://p` came out, naming a host the URI never had (RURL-dsjqseap).
-      # Such a path keeps its dot segments, as the clean_url does
-      # (RURL-rwlrcvnh).
-      adp <- authority_delimiter_present[seg_norm]
-      hostless <- is.na(adp) | !adp
-      names_a_host <- hostless & startsWith(dotless, "//")
-      dotless[names_a_host] <- path[seg_norm][names_a_host]
-      path[seg_norm] <- dotless
-    }
-    # Section 6.2.3, verbatim: "a URI that uses the generic syntax for
-    # authority with an empty path should be normalized to a path of '/'".
-    # This is the ONLY home for that "/" -- the parse leaves `path-abempty`'s
-    # empty match empty (RURL-epoinamh), so without this step the normalized
-    # form would lose a normalization the RFC states.
-    #
-    # Keyed on the AUTHORITY delimiter rather than on the scheme, because that
-    # is what the sentence is keyed on: it fires on a non-special scheme too,
-    # and not at all on a URI with no authority, which has no `path-abempty`
-    # and so no sentence to apply. `urn://:443` therefore normalizes to
-    # `urn://:443/`, and that is deliberate -- ADR 0012 rules that
-    # scheme-specific restrictions are overlays, not generic parse gates, so a
-    # string being an invalid URN (RFC 8141) does not change its RFC 3986
-    # generic-normalization spelling. Reporting that violation is the
-    # RURL-eqrpggvz reader's job, not this dial's.
-    empty_abempty <- !is.na(authority_delimiter_present) &
-      authority_delimiter_present & (is.na(path) | !nzchar(path))
-    path[empty_abempty] <- "/"
-  }
-
-  scheme_prefix <- paste0(scheme, ":")
-
-  port_part <- rep("", n)
-  has_port <- !is.na(port)
-  if (normalized) {
-    # Section 6.2.3: a port equal to the scheme's default is elided.
-    default_port <- .scheme_default_port_vec(scheme)
-    has_port <- has_port & !(!is.na(default_port) & port == default_port)
-  }
-  port_part[has_port] <- paste0(":", port[has_port])
-
-  # RFC has no username/password split: the undivided slice is the component,
-  # so every delimiter state (`u@`, `u:@`, `:p@`, `@`) survives verbatim.
-  cred_part <- rep("", n)
-  has_cred <- !is.na(userinfo)
-  cred_part[has_cred] <- paste0(userinfo[has_cred], "@")
-
-  path_body <- ifelse(is.na(path), "", path)
-
-  out <- character(n)
-  auth <- !is.na(authority_delimiter_present) & authority_delimiter_present
-  host_str <- ifelse(is.na(host), "", host)
-  out[auth] <- paste0(
-    scheme_prefix[auth], "//", cred_part[auth], host_str[auth],
-    port_part[auth], path_body[auth]
-  )
-  out[!auth] <- paste0(scheme_prefix[!auth], path_body[!auth])
-
-  query_suffix <- rep("", n)
-  is_present <- query_kind == "present"
-  query_suffix[is_present] <- paste0("?", ifelse(
-    is.na(query[is_present]), "", query[is_present]
-  ))
-  query_suffix[query_kind == "empty"] <- "?"
-
-  fragment_suffix <- rep("", n)
-  frag_present <- fragment_kind == "present"
-  fragment_suffix[frag_present] <- paste0("#", ifelse(
-    is.na(fragment[frag_present]), "", fragment[frag_present]
-  ))
-  fragment_suffix[fragment_kind == "empty"] <- "#"
-
-  paste0(out, query_suffix, fragment_suffix)
 }
 
 # Normalize unreserved escapes without creating a traversal segment in a

@@ -42,9 +42,8 @@ Most important, in order:
   the WHATWG IPv4 reading `.whatwg_ipv4_read()` over `raddr::addr_whatwg()`, and the
   table of settings per standard, `.WEB_READING_RULES`.
 - `R/parse-phases.R`: the WHATWG pre-parse rewrites (backslash to slash, C0/space strip,
-  domain-separator mapping), the host model `.apply_host_standard_model_vec()`, the
-  host/address boundary `.host_ends_in_number_vec()` (ADR 0018 D2), and the two
-  spec serializers `.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`.
+  domain-separator mapping), the host model `.apply_host_standard_model_vec()`,
+  and the host/address boundary `.host_ends_in_number_vec()` (ADR 0018 D2).
 - `R/parse.R`: option and profile resolution, the Stage A cache key
   `.parse_cache_keys()` (two inputs or two postures that share a key would return each
   other's parse), and the Stage A / Stage B split.

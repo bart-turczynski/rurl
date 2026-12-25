@@ -18,7 +18,7 @@
 # THE FOUR POSTURES, and where each argument set comes from:
 #   whatwg      profile = "whatwg"        -- expanded from `.URL_PROFILES` at
 #                                            run time, so the printout cannot
-#                                            drift from R/parse.R
+#                                            drift from R/options.R
 #   rfc3986     url_standard = "rfc3986", scheme_policy = "require",
 #               scheme_acceptance = "general"   (the normalizing RFC posture;
 #                                            no profile bundles exactly this)

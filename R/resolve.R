@@ -87,27 +87,6 @@
   )
 }
 
-# Split a path[?query][#fragment] tail -- the Appendix B grammar with BOTH the
-# scheme and the authority productions removed. Used only by
-# `.split_after_scheme()` below, which has already decided both.
-.split_ref_tail <- function(rest) {
-  # ^([^?#]*)(\?([^#]*))?(#(.*))?
-  # Groups: 1 path, 2 "?query", 3 query, 4 "#fragment", 5 fragment.
-  m <- regmatches(
-    rest,
-    regexec("^([^?#]*)(\\?([^#]*))?(#(.*))?$", rest, perl = TRUE)
-  )[[1]]
-  if (length(m) < 6L) {
-    # Unreachable in practice (every group is optional); stay defensive.
-    return(list(path = rest, query = NA_character_, fragment = NA_character_))
-  }
-  list(
-    path = m[[2L]],
-    query = if (startsWith(m[[3L]], "?")) m[[4L]] else NA_character_,
-    fragment = if (startsWith(m[[5L]], "#")) m[[6L]] else NA_character_
-  )
-}
-
 # Split the portion of a reference that follows an already-consumed SPECIAL
 # scheme, as a relative reference. Returns the same five-field list
 # `.split_uri_ref()` does, with `scheme` always NA.
@@ -161,13 +140,13 @@
     )
   )[[1]]
   if (length(auth) == 3L) {
-    tail <- .split_ref_tail(auth[[3L]])
+    tail <- .split_query_fragment_vec(auth[[3L]])
     return(list(
-      scheme = NA_character_, authority = auth[[2L]], path = tail$path,
+      scheme = NA_character_, authority = auth[[2L]], path = tail$rest,
       query = tail$query, fragment = tail$fragment
     ))
   }
-  tail <- .split_ref_tail(rest)
+  tail <- .split_query_fragment_vec(rest)
   list(
     scheme = NA_character_, authority = NA_character_,
     # One leading `\` roots the path exactly as `/` does (WHATWG "relative slash
@@ -176,7 +155,7 @@
     # rewritten: the rest of the path is left for the serializer's own
     # special-scheme backslash recognition, and `\` inside a query or fragment
     # is not a separator at all, so neither may be touched here.
-    path = sub("^\\\\", "/", tail$path, perl = TRUE),
+    path = sub("^\\\\", "/", tail$rest, perl = TRUE),
     query = tail$query, fragment = tail$fragment
   )
 }
@@ -290,34 +269,38 @@
     return(path)
   }
   rooted <- startsWith(path, "/")
-  body <- if (rooted) substring(path, 2L, .Machine$integer.max) else path
+  body <- if (rooted) .bytes_cut(path, 2L, .Machine$integer.max) else path
   segs <- .bytes_split_fixed(body, "/", keep_trailing_empty = TRUE)[[1L]]
-  out <- character(0)
-  n <- length(segs)
-  for (i in seq_len(n)) {
-    s <- segs[[i]]
-    last <- i == n
+  # The path so far is the first `depth` elements of `out`. Growing and cutting
+  # a vector instead copied it at every segment.
+  out <- character(length(segs))
+  depth <- 0L
+  for (s in segs) {
     if (identical(s, "..")) {
-      keep_drive <- length(out) == 1L &&
-        grepl("^[A-Za-z]:$", out[[1L]], perl = TRUE)
-      if (!keep_drive && length(out) > 0L) {
-        out <- out[-length(out)]
+      depth <- .whatwg_file_shortened(depth, out[[1L]])
+    } else if (!identical(s, ".")) {
+      if (depth == 0L) {
+        s <- .bytes_replace(s, "^([A-Za-z])\\|\\z", "\\1:")
       }
-      if (last) {
-        out <- c(out, "")
-      }
-    } else if (identical(s, ".")) {
-      if (last) {
-        out <- c(out, "")
-      }
-    } else {
-      if (length(out) == 0L) {
-        s <- sub("^([A-Za-z])\\|$", "\\1:", s, perl = TRUE)
-      }
-      out <- c(out, s)
+      depth <- depth + 1L
+      out[[depth]] <- s
     }
   }
-  paste0(if (rooted) "/" else "", paste(out, collapse = "/"))
+  # A final dot segment leaves an empty one. `s` is the last segment here.
+  if (s %in% c(".", "..")) {
+    depth <- depth + 1L
+    out[[depth]] <- ""
+  }
+  paste0(if (rooted) "/" else "", paste(out[seq_len(depth)], collapse = "/"))
+}
+
+# "Shorten a URL's path" for a `file:` path of `depth` segments, `first` the
+# first of them: how many are left.
+.whatwg_file_shortened <- function(depth, first) {
+  if (depth == 1L && .bytes_detect(first, "^[A-Za-z]:\\z")) {
+    return(depth)
+  }
+  max(depth - 1L, 0L)
 }
 
 # RFC 3986 section 5.2.3: merge a relative-reference path with the base path.
@@ -443,7 +426,7 @@
 # dot-segment section 5.2.4 removes again on the next parse, and the guard the
 # WHATWG URL serializer emits for the same four conditions (host null, path a
 # list, size > 1, first segment empty) -- which `serialize_url()` already
-# implements (`.serialize_whatwg_full_vec`, R/parse-phases.R) and was LOSING
+# implements (`.serialize_whatwg_full_vec()`, R/serialize.R) and was LOSING
 # here because it was handed the unguarded string.
 #
 # It applies under both standards: it is RFC 3986's own section 3.3
@@ -939,7 +922,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     }
   }
   # The standard the RESOLUTION reads (RURL-nwujwmft). A named profile bundles
-  # a `url_standard` (`.URL_PROFILES`, R/parse.R) and the parse below reads it
+  # a `url_standard` (`.URL_PROFILES`, R/options.R) and the parse below reads it
   # through `...`; the rules that run before the parse -- the undecodable-octet
   # reading, the rfc3986 URI-reference gate, the refused-base rule and the
   # merge -- must read the same one, or `profile = "rfc-syntax"` parses as

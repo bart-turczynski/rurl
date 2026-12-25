@@ -66,13 +66,12 @@ test_that("the UTS-46 full-stop mapping cuts the host at the same bytes", {
     "http://a@b@c\u3002d:80#f", "http:a\u3002b"
   ))
   r <- rurl:::.map_whatwg_domain_separators_vec(url, "whatwg")
-  # An inner terminator after the authority leaves ICU's `(.*)$` unmatched,
-  # so the row is not mapped; a final one is kept after the rebuilt host.
+  # A line terminator behind the host keeps no row from being mapped (#68).
   expect_same_bytes(r$url, c(
     "http://a.b/p\u3002q", "http://u\u3002i@h.x/p", "\u00e9\u4f8b://a\u3002b/",
     "//a.b?q", "http://\ufeffu@h.x/", "http://\u200bu@h.x/",
     "http://[a\u3002b]/", "\ufeffhttp://a\u3002b/", "http://a.b\n/p",
-    "http://a\u3002b/p\nq", "http://a.b/p\u2028", "http://a.b/p\r\n",
+    "http://a.b/p\nq", "http://a.b/p\u2028", "http://a.b/p\r\n",
     "http://x\ny@a.b/p", NA, "", "http://a.b/",
     off_inv(c(charToRaw("http://a.b/"), 0xff)), "http://a@b@c.d:80#f",
     "http:a\u3002b"
@@ -89,12 +88,11 @@ test_that("the userinfo charset encoding rebuilds from the same captures", {
     "http://a b@h\r\n"
   ))
   r <- rurl:::.encode_userinfo_charset_vec(url, "whatwg")
-  # ICU's `(.*)$` leaves a final terminator out of the last capture, so a
-  # rebuilt row drops it; an inner one after the authority is no match.
+  # A line terminator behind the authority is data (#68).
   expect_same_bytes(r$url, c(
     "http://a%20b@h/p", "http://\u00e9%20x@h/p?q#f", "http://a%01b@c%20d@h/",
-    "http://ab@h/", "http://a%20b@h/p", "http://a b@h/p\nq",
-    "http://a%20b@h/p", "http://a%0Ab@h/p", "\ufeffhttp://a b@h/",
+    "http://ab@h/", "http://a%20b@h/p\n", "http://a%20b@h/p\nq",
+    "http://a%20b@h/p\u2028", "http://a%0Ab@h/p", "\ufeffhttp://a b@h/",
     "http://\ufeffa%20b@h/", "http://\u200ba%20b@h/", NA, "", "//a b@h/",
     off_inv(c(charToRaw("http://a%20"), 0xff, charToRaw("@h/"))),
     "http://a%20b@h\r\n"
@@ -111,18 +109,16 @@ test_that("the WHATWG file parser cuts host and path at the same bytes", {
     "file://h/q"
   ))
   r <- rurl:::.parse_whatwg_file_urls_vec(url)
-  expect_identical(r$ok, c(
-    TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE,
-    FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE
-  ))
+  # The host `h\n` comes back as U+0001, which the host model fails.
+  expect_identical(r$ok, rep(TRUE, 21L))
   expect_same_bytes(r$host, c(
-    "", "host", "srv", "", "", "", "", "h", "xn--9ca4731b", "h", "h", NA, NA,
-    "", "h", "h", "h", "", "h", "", "h"
+    "", "host", "srv", "", "", "", "", "h", "xn--9ca4731b", "h", "h", "h",
+    "\u0001", "", "h", "h", "h", "", "h", "", "h"
   ))
   expect_same_bytes(r$path, c(
     "/C:/x", "/share/p", "/s/p", "/C:/p", "/c:", "/p", "/", "/p", "/p",
-    "/\u00e9", "/p", NA, NA, "/p", "/p", "/p", "/p", "/\ufeff/p", "/", "//p",
-    "/q"
+    "/\u00e9", "/p\n", "/p\nx", "/p", "/p\u2028", "/p\r\n", "/p", "/p",
+    "/\ufeff/p", "/", "//p", "/q"
   ))
   expect_same_bytes(r$query, c(
     NA, NA, NA, NA, NA, "q", NA, NA, NA, "\u4f8b", rep(NA, 11)
@@ -132,20 +128,19 @@ test_that("the WHATWG file parser cuts host and path at the same bytes", {
   ))
 })
 
-test_that("the raw path is cut from the prepared row at the same bytes", {
-  prepared <- off_u(c(
-    "http://h/p/q?x#y", "http://\u00e9\u4f8b/p\u00e9?q", "http://\ufeffh/p",
+test_that("the path as written is cut from the row at the same bytes", {
+  url <- off_u(c(
+    "http://h/p/q?x#y", "http://\u00e9\u4f8b/p\u00e9?q",
     "http://\u200bh/p", "http:///p", "http://h", "http://h?q/x",
-    "http://h/p#f?x", "h/p", "http://h/p\n", "http://h/\u2028/x",
-    off_inv(c(charToRaw("http://h/caf"), 0xe9, charToRaw("?q"))),
-    "http://h/\ufeffp", NA
+    "http://h/p#f?x", "http://h/a/../\u2028/x", "http://h/\ufeffp",
+    "http://\ufeffh/p", "http://h/p\n", NA
   ))
-  engine <- c(rep("/E", 13), NA)
-  # The undecodable row keeps its octets: the escape the frozen NULL profile
-  # ran here went with it (ADR 0020).
-  expect_same_bytes(rurl:::.extract_raw_path_vec(prepared, engine, "reject"), c(
-    "/p/q", "/p\u00e9", "/p", "/p", "/E", "/E", "/E", "/p", "/p", "/p\n",
-    "/\u2028/x", off_inv(c(charToRaw("/caf"), 0xe9)), "/\ufeffp", NA
+  # A line separator ends no path (WHATWG URL, path state), and behind three
+  # slashes the first segment is the host.
+  got <- rurl:::.read_components(url, rurl:::.parse_options())
+  expect_same_bytes(got$path, c(
+    "/p/q", "/p\u00e9", "/p", "/", "/", "/", "/p", "/a/../\u2028/x",
+    "/\ufeffp", "/p", "/p", NA
   ))
 })
 
@@ -379,17 +374,4 @@ test_that("a U+FEFF-led file: row stays off the WHATWG file parser", {
   # stringi read past the mark and parsed these rows.
   expect_identical(rurl:::.parse_whatwg_file_urls_vec(url)$ok,
                    rep(FALSE, 3))
-})
-
-test_that("the raw path of a U+FEFF-led prepared row is cut where located", {
-  # Unreachable from the public API: Phase 1 prefixes "http://" to every row
-  # led by U+FEFF, so no prepared row starts with the mark. Under stringi the
-  # locate counted the mark and the cut read past it, landing one character
-  # late; in bytes the locate and the cut both count it, so the path starts
-  # at the located "/". The byte value is the consistent one.
-  prepared <- off_u(c("\ufeffhttp://h/p/q?x", "\ufeffhttp://\u00e9/p#f"))
-  expect_same_bytes(
-    rurl:::.extract_raw_path_vec(prepared, c("/E", "/E"), "reject"),
-    c("//h/p/q", "//\u00e9/p")
-  )
 })

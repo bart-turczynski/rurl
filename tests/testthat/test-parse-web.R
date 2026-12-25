@@ -126,7 +126,7 @@ test_that("1 to 3 slashes are accepted and 3 promotes a path segment to host", {
   expect_identical(fp("http:/example.com/"), "http|example.com|-|/|-|-|-|-")
   expect_identical(fp("http://example.com/"), "http|example.com|-|/|-|-|-|-")
   # Three slashes = EMPTY authority; libcurl slides the first path segment into
-  # the host. This is the shape `.extract_raw_path_vec()` compensates for.
+  # the host. The path as written is then the parsed one.
   expect_identical(fp("http:///a/b"), "http|a|-|/b|-|-|-|-")
   expect_identical(fp("http:///a?q#f"), "http|a|-|/|q|f|-|-")
   # No slash, or four or more, is a parse error.

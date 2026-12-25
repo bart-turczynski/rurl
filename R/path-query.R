@@ -211,16 +211,14 @@
 # `(?i)^(.*)/(index|default)\.[^/]+/?$`, run behind a spliced "x" because
 # stringi reads past a U+FEFF that starts its input (RURL-zxnxczsw). The page
 # part is `.INDEX_PAGE_TAIL` (R/parse-phases.R): the letters as ASCII case
-# classes (ICU folds no non-ASCII code point to them) and ICU's `$`. Its
+# classes (ICU folds no non-ASCII code point to them) and the true end. Its
 # `[^/]+/?` admits no "/" but one just before the end, so at most one "/" in
 # a path can start a match, and the unanchored search finds it in linear time
-# with no `.*` to give bytes back. ICU's greedy `(.*)` took everything before
-# that "/", and matched only when that stretch held no line terminator
-# (ICU's `.` stops at LF, VT, FF, CR, U+0085, U+2028 and U+2029); the kept
-# directory is that stretch, cut in bytes, and a terminator in it means no
-# match, as before. A leading U+FEFF is data, so no splice is needed. The
-# pattern is a constant held to `.bytes_check_pattern()` by
-# test-offsets-query-accessors.R, so this per-row call runs base R directly.
+# with no `.*` to give bytes back. The kept directory is everything before that
+# "/", cut in bytes. A leading U+FEFF is data, so no splice is needed, and so is
+# a raw line separator (#68). The pattern is a constant held to
+# `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
+# call runs base R directly.
 ._strip_index_page <- function(path) {
   if (is.na(path) || !nzchar(path)) {
     return(path)
@@ -231,16 +229,6 @@
     return(path)
   }
   base <- .bytes_cut(path, 1L, m - 1L)
-  # A terminator is LF, VT, FF or CR (0x0A-0x0D), or a sequence led by 0xC2
-  # (U+0085) or 0xE2 (U+2028, U+2029); the regex runs only on a directory
-  # holding one of those lead bytes, as compiling it costs more per row than
-  # the page search.
-  b <- charToRaw(base)
-  if (any(b >= as.raw(0x0a) & b <= as.raw(0x0d)) ||
-        (any(b == as.raw(0xc2) | b == as.raw(0xe2)) &&
-           grepl(.ICU_TERMINATOR, base, perl = TRUE, useBytes = TRUE))) {
-    return(path)
-  }
   if (base == "") {
     return("/")
   }
@@ -260,10 +248,7 @@
   # The test is base R in byte mode (ADR 0019), inlined rather than through
   # .bytes_detect() because this runs once per row and the pattern is a
   # constant that test-stringi-bool-key-query.R holds to .bytes_check_pattern().
-  # `base` is a byte cut declared UTF-8, never latin1 or bytes. The end anchor
-  # is `\z`, not ICU's `$`, which also matched before a final CR, LF, U+0085,
-  # U+2028 or U+2029; the two agree here, because the capture's ICU `.` stops
-  # at those terminators, so `base` never holds one.
+  # `base` is a byte cut declared UTF-8, never latin1 or bytes.
   if (grepl(.DOT_SEGMENT_TAIL_RE, base, perl = TRUE, useBytes = TRUE)) {
     base <- ._remove_dot_segments(base)
     if (!nzchar(base)) {
@@ -271,140 +256,6 @@
     }
   }
   base
-}
-
-# WHATWG component serializer core: encode C0 controls, non-ASCII UTF-8 bytes,
-# and the component-specific encode set, while preserving every existing
-# percent sign spelling so `%2e`, `%2E`, `%`, and `%2z` do not get decoded,
-# hex-normalized, or double-encoded.
-#
-# ONE TOKEN PER OCTET. The output is a pure function of each input octet on
-# its own: C0 controls (0x00-0x1F), DEL and every octet >= 0x80 become an
-# uppercase `%XX` triplet, so do the members of `encode_set`, and every other
-# printable ASCII octet passes through. `%` and the hex digits are printable
-# ASCII and no WHATWG encode set names them, so an existing triplet (`%2e`) and
-# a malformed one (`%`, `%2z`) both pass through verbatim -- which is what the
-# former per-byte loop's special `%XX` re-emit branch did, and why that branch
-# never changed a byte. `.whatwg_encode_table()` refuses a set that would break
-# this (one naming `%` or a hex digit), because the re-emit rule would then
-# disagree with a plain lookup.
-#
-# That makes the encoder a table lookup, and the lookup vectorizes: one
-# `grepl()` finds the rows holding an octet that changes, and those rows go
-# through ONE `paste()` / `charToRaw()` / table index / `rawToChar()` /
-# `substring()` pass together, instead of an R-level loop per octet per row
-# (RURL-khcicsca: about 1 us per byte before). Rows with nothing to change, NA
-# and "" come back as they went in.
-#
-# The byte extraction is the INPUT-side counterpart of the host chokepoint's
-# `.mark_host_utf8()`. This used to read `charToRaw(enc2utf8(x))`, and that
-# `enc2utf8()` was the locale sensitivity: a path/query/fragment carrying
-# non-ASCII arrives here marked "unknown" (native bytes -- the host chokepoint
-# covers the host only), so under `LC_ALL=C` `enc2utf8()` RE-DECODES those UTF-8
-# bytes as single native characters and `/école` serialized as
-# `/%3Cc3%3E%3Ca9%3Ecole` instead of `/%C3%A9cole`. `.mark_host_utf8()` DECLARES
-# instead (`Encoding<-`, bytes untouched) and `charToRaw()` then reads the exact
-# UTF-8 octets WHATWG's percent-encode set is defined over, in every locale. In
-# a UTF-8 session this is byte-for-byte the old behavior (`enc2utf8()` on
-# already-UTF-8 bytes is the identity).
-#
-# The declaration is also what makes the batched `paste()` safe: it gives
-# every non-ASCII row the SAME mark (ASCII rows carry none), so `paste()` has
-# nothing to translate and concatenates the octets as they are. With mixed
-# marks it would transcode a latin1-marked row to UTF-8 first and change its
-# octets. The output is ASCII by construction, so it carries no mark.
-#
-# Vectorized over `x`; the scalar call `(x, integer(0))` the opaque-host parser
-# makes (R/parse-state.R) is the length-one case. `batch_bytes` exists so a
-# test can force several batches; callers leave it alone.
-.whatwg_component_percent_encode <- function(x, encode_set,
-                                             batch_bytes = 4194304) {
-  out <- x
-  todo <- which(!is.na(x) & grepl(
-    .whatwg_encode_pattern(encode_set), x, perl = TRUE, useBytes = TRUE
-  ))
-  if (length(todo) == 0L) {
-    return(out)
-  }
-  tab <- .whatwg_encode_table(encode_set)
-  s <- .mark_host_utf8(x[todo])
-  n_bytes <- nchar(s, type = "bytes")
-  # Batches of about `batch_bytes` input octets bound the transient index
-  # vectors (two integers per output octet). Ordinary input is one batch.
-  batch <- cumsum(as.numeric(n_bytes)) %/% batch_bytes
-  for (b in unique(batch)) {
-    rows <- which(batch == b)
-    out[todo[rows]] <- .whatwg_encode_batch(s[rows], n_bytes[rows], tab)
-  }
-  out
-}
-
-# Encode a batch of non-empty, same-mark rows: one octet pass, then cut the
-# concatenated ASCII output back into rows. Octet `b` emits the first
-# `tab$width[b + 1]` octets of column `b + 1` of `tab$octets`, so a row's
-# output length is its octet count plus two per octet that became a triplet.
-.whatwg_encode_batch <- function(s, n_bytes, tab) {
-  bytes <- as.integer(charToRaw(paste(s, collapse = "")))
-  width <- tab$width[bytes + 1L]
-  octets <- tab$octets[rep.int(bytes * 3L, width) + sequence(width)]
-  out_end <- cumsum(width)[cumsum(n_bytes)]
-  out_start <- c(1L, out_end[-length(out_end)] + 1L)
-  substring(rawToChar(octets), out_start, out_end)
-}
-
-# Encode tables and prefilter patterns, built once per distinct encode set.
-.whatwg_encode_cache <- new.env(parent = emptyenv())
-
-.whatwg_encode_key <- function(encode_set) {
-  paste(sort(unique(as.integer(encode_set))), collapse = ",")
-}
-
-# The octet -> output table for one encode set: `octets` is a 3 x 256 raw
-# matrix whose column `b + 1` holds octet `b`'s output -- `%` and two uppercase
-# hex digits, or the octet itself in row 1 -- and `width` says how many of
-# those three rows it uses (3, or 1 for a pass-through octet).
-.whatwg_encode_table <- function(encode_set) {
-  key <- paste0("tab:", .whatwg_encode_key(encode_set))
-  tab <- .whatwg_encode_cache[[key]]
-  if (!is.null(tab)) {
-    return(tab)
-  }
-  passthrough <- c(0x25L, 0x30:0x39, 0x41:0x46, 0x61:0x66)
-  if (any(encode_set %in% passthrough)) {
-    stop(
-      "internal error: a WHATWG encode set may not name `%` or a hex digit; ",
-      "the table lookup relies on both passing through.",
-      call. = FALSE
-    )
-  }
-  hex <- charToRaw("0123456789ABCDEF")
-  octets <- rbind(
-    rep(charToRaw("%"), 256L), hex[0:255 %/% 16L + 1L], hex[0:255 %% 16L + 1L]
-  )
-  keep <- setdiff(0x20:0x7e, encode_set)
-  octets[1L, keep + 1L] <- as.raw(keep)
-  width <- rep(3L, 256L)
-  width[keep + 1L] <- 1L
-  tab <- list(octets = octets, width = width)
-  assign(key, tab, envir = .whatwg_encode_cache)
-  tab
-}
-
-# PCRE byte-mode class matching any octet the table changes: C0, DEL, every
-# octet >= 0x80, and the encode set.
-.whatwg_encode_pattern <- function(encode_set) {
-  key <- paste0("pat:", .whatwg_encode_key(encode_set))
-  pat <- .whatwg_encode_cache[[key]]
-  if (!is.null(pat)) {
-    return(pat)
-  }
-  pat <- paste0(
-    "[\\x00-\\x1f\\x7f-\\xff",
-    paste(sprintf("\\x%02x", unique(as.integer(encode_set))), collapse = ""),
-    "]"
-  )
-  assign(key, pat, envir = .whatwg_encode_cache)
-  pat
 }
 
 # WHATWG percent-encode sets, as octet values beyond the C0-control set that

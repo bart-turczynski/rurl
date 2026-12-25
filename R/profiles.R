@@ -1,6 +1,6 @@
 # Public named-profile inspector (ADR 0012 Layer 6 / D6, RURL-djmgzjmr).
 # The resolution machinery (.URL_PROFILES, .validate_profile, .resolve_profile)
-# lives in R/parse.R alongside the parser knobs it bundles; this file only holds
+# lives in R/options.R beside the options it bundles; this file only holds
 # the exported inspector, which runs the SAME .resolve_profile() the parse
 # wrappers use, so the inspector and the parse path cannot diverge.
 
@@ -122,29 +122,21 @@ url_profile <- function(profile = NULL, ...) {
       supplied["path_normalization"] <- list(alias_value)
       nms <- names(supplied)
     }
-    unknown <- setdiff(nms, names(.profile_knob_choices))
+    unknown <- setdiff(nms, .PROFILE_KNOBS)
     if (length(unknown) > 0L) {
       stop(
         "url_profile() does not recognize override(s): ",
         toString(unknown),
         ". Recognized knobs: ",
-        toString(names(.profile_knob_choices)),
+        toString(.PROFILE_KNOBS),
         ".",
         call. = FALSE
       )
     }
-    # url_standard is validated as at every entry point: NULL means "whatwg"
-    # (ADR 0020 D4), and a partial or multi-valued string is an error, where
-    # match.arg() would pick the first choice or partial-match.
-    if ("url_standard" %in% nms) {
-      supplied["url_standard"] <- list(
-        .validate_url_standard(supplied$url_standard)
-      )
-    }
-    for (knob in nms) {
-      supplied[[knob]] <- match.arg(
-        supplied[[knob]], .profile_knob_choices[[knob]]
-      )
+    # `url_standard` first, as at every entry point; its NULL means "whatwg"
+    # (ADR 0020 D4), and it is never matched by its first letters.
+    for (knob in union(intersect("url_standard", nms), nms)) {
+      supplied[[knob]] <- .option_value(knob, supplied[[knob]])
     }
   }
   res <- .resolve_profile(profile, supplied)

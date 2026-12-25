@@ -658,19 +658,14 @@
   }
   rest <- .bytes_cut(x[go], scheme_len[go] + 2L, .Machine$integer.max)
   ok <- rep(TRUE, length(go))
-  # fragment = everything after the FIRST "#" (S3.5), then query = everything
-  # after the FIRST "?" in what remains (S3.4).
-  for (delim in c("#", "?")) {
-    pos <- .bytes_locate(rest, delim, fixed = TRUE)[, "start"]
-    hit <- ok & !is.na(pos)
-    if (any(hit)) {
-      ok[hit] <- .rfc3986_class_ok(
-        .bytes_cut(rest[hit], pos[hit] + 1L, .Machine$integer.max),
-        .RFC3986_QF_BAD_RE
-      )
-      rest[hit] <- .bytes_cut(rest[hit], 1L, pos[hit] - 1L)
-    }
+  # The query and the fragment go first (S3.4, S3.5), so the hier-part is what
+  # is left.
+  parts <- .split_query_fragment_vec(rest)
+  for (part in parts[c("fragment", "query")]) {
+    hit <- ok & !is.na(part)
+    ok[hit] <- .rfc3986_class_ok(part[hit], .RFC3986_QF_BAD_RE)
   }
+  rest <- parts$rest
   if (any(ok)) {
     ok[ok] <- vapply(rest[ok], .rfc3986_valid_hier_part, logical(1L),
                      USE.NAMES = FALSE)
@@ -1570,10 +1565,11 @@
 #
 # What the parser that owned a row knew about it and the other Stage A columns
 # cannot say, as one short ASCII string per row, cached as the Stage A field
-# `parse_state`. `.pack_parse_state()` writes it and `.unpack_parse_state()`
-# is its only reader. One string, because every cached field costs a gather
-# per warm batch and a cell per entry, and because the string holds a handful
-# of distinct values, so a batch of cache entries shares its cells.
+# `parse_state`. `.pack_parse_state()` writes it; `.unpack_parse_state()` reads
+# all of it, `.recorded_presence()` digit 2 or 3 alone. One string, because
+# every cached field costs a gather per warm batch and a cell per entry, and
+# because the string holds a handful of distinct values, so a batch of cache
+# entries shares its cells.
 #
 # Six digits, then the port as spelled where `raw_port` cannot give it back:
 #
@@ -1584,8 +1580,8 @@
 #      `whatwg` or an `rfc_path_form` under `rfc3986`, and the other is NA.
 #   5  host_kind: place in `.HOST_KIND`
 #   6  authority_delimiter_present: 1 where a `//` introduced the authority
-#   7- the general parser's port where it is not the plain decimal `raw_port`
-#      holds: `:` and its digits (`:080`, or `:` alone for an empty port)
+#   7- the port as spelled where it is not the plain decimal `raw_port` holds:
+#      `:` and its digits (`:080`, or `:` alone for an empty port)
 #
 # NA marks a row that did not parse: it has no state to record.
 .PATH_STATE <- c(.PATH_KIND, .RFC_PATH_FORM)
@@ -1611,10 +1607,7 @@
 
 # The facts back as columns, one element per element of `state`. A row that
 # did not parse is not general-routed and its other facts are NA. `port` is the
-# general parser's port string (NA where absent), and NA on every other row,
-# whose port is `raw_port`: the web route does not record how it was spelled,
-# so a reader that needs `:`, `:80` and `:080` apart there takes the port from
-# the source.
+# port as spelled (`080`, or "" behind a bare ":"), NA where the URL has none.
 .unpack_parse_state <- function(state, raw_port) {
   states <- unique(state)
   at <- match(state, states)
@@ -1628,7 +1621,7 @@
   path_state <- kind(.PATH_STATE, 100L)
   is_kind <- path_state %in% .PATH_KIND
   port <- rep(NA_character_, length(state))
-  plain <- general_routed & !is.na(raw_port)
+  plain <- !is.na(state) & !is.na(raw_port)
   port[plain] <- sprintf("%d", raw_port[plain])
   spelled <- (!is.na(states) & nchar(states, type = "bytes") > 6L)[at]
   port[spelled] <- substring(state[spelled], 8L, .Machine$integer.max)
@@ -1642,6 +1635,14 @@
     authority_delimiter_present = (digit(1L) == 1L)[at],
     port = port
   )
+}
+
+# The recorded kind (`.PRESENCE_KIND`) of one part, "query" or "fragment", for
+# a reader that needs nothing else of the state. NA for a row that did not
+# parse.
+.recorded_presence <- function(state, part) {
+  at <- match(part, c("query", "fragment")) + 1L
+  .PRESENCE_KIND[as.integer(substr(state, at, at))]
 }
 
 # --- Row facts (#39) ---------------------------------------------------------

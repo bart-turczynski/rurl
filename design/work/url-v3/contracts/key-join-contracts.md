@@ -440,10 +440,8 @@ holds it. Both `serialize_url()` and `get_url_key()` call both steps, so a
 shared component is spelled the same way by both (`RURL-ommuyaqi`; it replaced the
 query-only `.url_key_query()` of `RURL-pjrqnqvb`). `format_url()` reads the
 first step only, because it escapes for display instead. The WHATWG
-serializer (`.serialize_whatwg_full_vec()`, `R/parse-phases.R`) still runs
-its own encoders over the step's output; they are the same idempotent
-encoders, so that pass changes no byte, but the agreement rests on both
-sites calling them rather than on the serializer reading the step alone.
+serializer (`.serialize_whatwg_full_vec()`) encodes neither component itself
+(#44), so the agreement rests on this one step.
 
 | component | under `whatwg` | under `rfc3986` | basis |
 |---|---|---|---|

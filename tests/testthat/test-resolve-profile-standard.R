@@ -1,6 +1,6 @@
 # RURL-nwujwmft: resolve_url() and a standard selected through `profile`.
 #
-# A named profile bundles a `url_standard` (`.URL_PROFILES`, R/parse.R:
+# A named profile bundles a `url_standard` (`.URL_PROFILES`, R/options.R:
 # "browser", "whatwg", "seo"/"canonical" carry "whatwg", "rfc-syntax" carries
 # "rfc3986"), and an explicit `url_standard` overrides the bundle's (the iron
 # rule, `.resolve_profile()`). safe_parse_url() reads the standard that way;

@@ -34,32 +34,27 @@ in_ctype <- function(locale, utf8, code) {
 ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 
 for (loc in names(ctypes)) {
-  test_that(paste(".url_key_scheme_presence() answers in bytes under", loc), {
+  test_that(paste("the key's scheme presence is read in bytes under", loc), {
     in_ctype(loc, ctypes[[loc]], {
       f <- function(x, std) {
-        rurl:::.url_key_scheme_presence(x, std, rep(FALSE, length(x)))
+        x <- rurl:::.prepare_url_input(x)$url
+        a <- rurl:::._parse_stage_a_vec(x, rurl:::.parse_options(
+          url_standard = std, scheme_policy = "infer",
+          scheme_acceptance = "general"
+        ))
+        rurl:::.url_key_scheme_presence(a$is_scheme_relative, a$scheme_inferred)
       }
-      x <- c("//h/p", "\ufeff//h/p", "\u200b//h/p", "http://h/", "h.com:80/",
-             "\u0001 //h/p", "1x://h/", NA, oct("//h/", 0xE9),
-             oct("h", 0xE9, "ttp://h/"), latin1("//h\xe9/"))
+      x <- c("//h/p", "http://h/", "h.com:80/", "\u0001 //h/p",
+             oct("//h/", 0xE9), latin1("//h/\xe9/"), "h.com/")
       expect_no_warning(got <- f(x, "whatwg"))
       expect_identical(got, c(
-        "scheme-relative", "inferred", "inferred", "explicit", "explicit",
-        "scheme-relative", "inferred", "inferred", "scheme-relative",
-        "inferred", "scheme-relative"
+        "scheme-relative", "explicit", "inferred", "scheme-relative",
+        "scheme-relative", "scheme-relative", "inferred"
       ))
-      # rfc3986 does not trim a leading C0-or-space run.
-      expect_no_warning(got <- f(x, "rfc3986"))
-      expect_identical(got[6L], "inferred")
-      expect_identical(got[-6L], c(
-        "scheme-relative", "inferred", "inferred", "explicit", "explicit",
-        "inferred", "inferred", "scheme-relative", "inferred",
-        "scheme-relative"
-      ))
-      # The host:port flag still overrides the lexical scheme test.
+      # Under rfc3986 `h.com:` is a scheme (RFC 3986 section 3.1).
+      expect_no_warning(got <- f(x[c(1:3, 7L)], "rfc3986"))
       expect_identical(
-        rurl:::.url_key_scheme_presence("h.com:80/", "whatwg", TRUE),
-        "inferred"
+        got, c("scheme-relative", "explicit", "explicit", "inferred")
       )
     })
   })
@@ -93,10 +88,9 @@ for (loc in names(ctypes)) {
       expect_identical(s("/a/b./index.html"), "/a/b.")
       expect_identical(s("/a/.../index.html"), "/a/...")
       expect_identical(s("/a/b/index.html"), "/a/b")
-      # A line terminator stops the match before the dot test is reached.
-      expect_identical(s("/a/..\n/index.html"), "/a/..\n/index.html")
-      expect_identical(s(u8("/a/..\u2028/index.html")),
-                       u8("/a/..\u2028/index.html"))
+      # A line terminator is data (#68), so such a segment is no dot segment.
+      expect_identical(s("/a/..\n/index.html"), "/a/..\n")
+      expect_identical(s(u8("/a/..\u2028/index.html")), u8("/a/..\u2028"))
       # The mark is data before a dot segment, as its twin is.
       expect_identical(s(u8("/\ufeff../index.html")), u8("/\ufeff.."))
       expect_identical(s(u8("/\u200b../index.html")), u8("/\u200b.."))
@@ -132,9 +126,10 @@ test_that("the migrated files call no boolean or replacement stringi call", {
   # The case-insensitive arm of .param_matches() stays in stringi (ADR 0019,
   # "Semantic exceptions"); nothing else of this family may come back.
   root <- testthat::test_path("..", "..")
-  files <- file.path(root, "R", c("url-key.R", "parse.R", "path-query.R",
-                                  "utils.R", "zzz.R", "accessors.R",
-                                  "resolve.R"))
+  files <- file.path(root, "R", c("url-key.R", "options.R", "parse.R",
+                                  "path-query.R", "utils.R", "cache.R",
+                                  "zzz.R", "input-boundary.R",
+                                  "accessors.R", "resolve.R"))
   skip_if_not(all(file.exists(files)), "package sources not available")
   family <- "^stri_(detect|startswith|endswith|count|replace)_"
   found <- character(0)

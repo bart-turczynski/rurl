@@ -223,7 +223,7 @@ test_that("step 3 leaves a host-less file: to the WHATWG path state", {
 # RURL-anubcmpd: scheme-less input that starts with one `/` is a local path,
 # as Chromium's SegmentURLInternal() (components/url_formatter/url_fixer.cc)
 # picks `file:` for a leading separator on POSIX. `//` stays scheme-relative,
-# `/\` is left as it was, and `~` is left alone: expanding it needs the
+# so does `/\` (#69), and `~` is left alone: expanding it needs the
 # caller's home directory. clean_url shows the path unencoded (ADR 0017).
 test_that("a leading single slash reads as a file path", {
   u <- c(
@@ -241,7 +241,7 @@ test_that("a leading single slash reads as a file path", {
     safe_parse_urls(u, profile = "browser")$clean_url,
     c(
       "file:///Users/me/a.pdf", "file:///", "file:///a b/c \u2014 d.pdf",
-      "http://host/p", NA, NA
+      "http://host/p", "http://h/p", NA
     )
   )
   # The guess is the browser profile's alone.

@@ -12,7 +12,7 @@ utf8_bytes <- function(x) {
   }, character(1), USE.NAMES = FALSE)
 }
 
-test_that("the host classifier reads ICU `$` and `.` as before", {
+test_that("the host classifier cuts to the true end, and tests with ICU `$`", {
   cls <- rurl:::.classify_input_host_vec(c(
     "http://u@a.b.com:80/x", "//[::1]:8/x", "a.b", ".a.b", "a..b", "a.b.",
     "1.2.3.4", "0x7f.1", "1.2.", "1.2\n", "1.2.3.4\u2028", "h/a\nb/c",
@@ -20,8 +20,8 @@ test_that("the host classifier reads ICU `$` and `.` as before", {
   ))
   expect_identical(cls$host_token, c(
     "a.b.com", "[::1]", "a.b", ".a.b", "a..b", "a.b.",
-    "1.2.3.4", "0x7f.1", "1.2.", "1.2\n", "1.2.3.4\u2028", "h/a\nb",
-    "a\nb@c.d", "[::1]\nx", "h:1"
+    "1.2.3.4", "0x7f.1", "1.2.", "1.2\n", "1.2.3.4\u2028", "h",
+    "c.d", "[::1]\nx", "h:1"
   ))
   expect_identical(cls$has_userinfo, c(
     TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE,
@@ -97,7 +97,7 @@ test_that("WHATWG step 1 trims and strips by the same classes", {
   expect_identical(off$url, " a ")
 })
 
-test_that("the browser fixer trims to ICU `$` and repairs special schemes", {
+test_that("the browser fixer trims the end and repairs special schemes", {
   fx <- function(x, ...) rurl:::.apply_browser_fixup_vec(x, "browser", ...)
   expect_identical(
     utf8_bytes(fx(c(
@@ -107,7 +107,7 @@ test_that("the browser fixer trims to ICU `$` and repairs special schemes", {
     ))),
     utf8_bytes(c(
       "HTTP://example.com", "https://h/p", "http://a", "Ftp://h", "ftps;h",
-      "file:///a", "file:p", "x\u2028", "x\u0085", "x", "\ufeffhttp;h",
+      "file:///a", "file:p", "x \u2028", "x \u0085", "x", "\ufeffhttp;h",
       "\u200bhttp;h", NA
     ))
   )
@@ -160,11 +160,11 @@ test_that("the WHATWG userinfo charset encodes from the last @", {
   )
 })
 
-test_that("the WHATWG file helpers keep ICU `$` and the %2e spellings", {
+test_that("the WHATWG file helpers read whole segments and %2e", {
   expect_identical(
     rurl:::.whatwg_file_drive_path(c("/C|/x", "/C|", "/C|\n", "/C|x", "/CC|",
                                      NA)),
-    c("/C:/x", "/C:", "/C:\n", "/C|x", "/CC|", NA)
+    c("/C:/x", "/C:", "/C|\n", "/C|x", "/CC|", NA)
   )
   expect_identical(
     rurl:::.whatwg_file_shorten_drive_path(c(
@@ -322,13 +322,9 @@ test_that("`.ICU_END` is ICU's `$`, a final CRLF taken whole", {
                    "aX\r\nX")
 })
 
-test_that("the line-aware cuts are ICU's `.*` cuts", {
+test_that("the line-aware host tests are ICU's", {
   x <- icu_fuzz_rows(4000, 12)
   st <- function(pat, rep) stringi::stri_replace_first_regex(x, pat, rep)
-  expect_identical(utf8_bytes(rurl:::.icu_cut_tail(x)),
-                   utf8_bytes(st("[/?#].*$", "")))
-  expect_identical(utf8_bytes(rurl:::.icu_cut_through_last_at(x)),
-                   utf8_bytes(st("^.*@", "")))
   expect_identical(utf8_bytes(rurl:::.icu_cut_after_bracket(x)),
                    utf8_bytes(st("^(\\[[^\\]]*\\]).*$", "$1")))
   expect_identical(rurl:::.ipv6_bracketed_shape(x),
@@ -339,8 +335,6 @@ test_that("the line-aware cuts are ICU's `.*` cuts", {
     x != "" & (stringi::stri_detect_regex(last, "^[0-9]+$") |
                  stringi::stri_detect_regex(last, "^0[xX][0-9a-fA-F]*$"))
   )
-  expect_identical(rurl:::.icu_cut_tail(c(NA, "a/b")), c(NA, "a"))
-  expect_identical(rurl:::.icu_cut_through_last_at(c(NA, "u@h")), c(NA, "h"))
   expect_identical(rurl:::.icu_cut_after_bracket(c(NA, "[a]b")), c(NA, "[a]"))
 })
 
@@ -376,25 +370,25 @@ test_that("a multi-megabyte row is cut, not left whole by PCRE's limit", {
 })
 
 test_that("the path cut is linear past an inner line terminator", {
-  # The cut retried every "/" before the terminator, each time scanning to
-  # it: quadratic, and 1e5 segments did not finish.
+  # A cut that stopped at a line retried every "/" before the terminator, each
+  # time scanning to it: quadratic, and 1e5 segments did not finish.
   x <- paste0("http://a.com/", strrep("x/", 1e5), "\nq")
   elapsed <- system.time(
     cls <- rurl:::.classify_input_host_vec(x)
   )[["elapsed"]]
-  # The last line holds no "/", so nothing is cut, as under ICU.
-  expect_true(identical(cls$host_token, substring(x, 8L)))
+  # The first "/" ends the authority, whatever stands behind it (#68).
+  expect_identical(cls$host_token, "a.com")
   expect_lt(elapsed, 5)
 })
 
 test_that("each constant the helpers run unchecked passes the byte check", {
-  # `.const_detect()`, `.const_replace()` and the line-aware cuts call base R
-  # without `.bytes_check_pattern()`, for speed; this is where their
+  # `.const_detect()`, `.const_replace()` and the line-aware host cut call
+  # base R without `.bytes_check_pattern()`, for speed; this is where their
   # patterns are checked: no locale-table class, no bare `$`, no `(?i)`.
   pats <- list(
     end = .ICU_END, term = .ICU_TERMINATOR,
     final = .ICU_FINAL_TERMINATOR, inner = .ICU_INNER_TERMINATOR,
-    from_delim = .ICU_FROM_PATH_DELIM, last_at = .ICU_THROUGH_LAST_AT,
+    from_delim = .FROM_PATH_DELIM, last_at = .FROM_LAST_AT,
     bracket = .ICU_BRACKET_HEAD, v6_shape = .IPV6_BRACKETED_SHAPE,
     v4 = .ICU_IPV4_CANONICAL, v6_tail = .ICU_IPV6_IPV4_TAIL,
     v6_hex = .ICU_IPV6_HEX_SHAPE, v6_ser = .ICU_IPV6_SERIALIZABLE,

@@ -334,3 +334,20 @@ test_that("the backslash rewrite survives a leading control character", {
     rep("https://github.com/foo/bar", length(variants))
   )
 })
+
+test_that("a file: URL gets no credentials from its path (#67)", {
+  # The file states read the `\` as a `/`, so what follows is the path. The
+  # expected values are those of the WHATWG URL serializer (section 4.5).
+  url <- c(
+    "file:\\p@q/x", "file:\\u:pw@h:8/x", "file:\\\\\\p@q", "file://\\p@q",
+    "file:/u@h\\p@q/x"
+  )
+  expected <- c(
+    "file:///p@q/x", "file:///u:pw@h:8/x", "file:///p@q", "file:///p@q",
+    "file:///u@h/p@q/x"
+  )
+  expect_identical(serialize_url(url, standard = "whatwg"), expected)
+  expect_identical(format_url(url), expected)
+  expect_identical(get_path(url), sub("^file://", "", expected))
+  expect_true(all(is.na(get_user(url))))
+})
