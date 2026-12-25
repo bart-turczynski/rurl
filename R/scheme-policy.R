@@ -119,117 +119,86 @@ check_schemes <- function(url,
       call. = FALSE
     )
   }
-  if (!is.null(allowed_schemes)) {
-    if (!is.character(allowed_schemes) || anyNA(allowed_schemes)) {
-      stop(
-        "`allowed_schemes` must be a character vector of scheme names ",
-        "with no NA, or NULL.",
-        call. = FALSE
-      )
-    }
-    # ASCII lowercase: tolower() follows the locale, and under tr_TR "FILE"
-    # became "f\u0131le", which no scheme matches (SEOR-rxxuzhmc).
-    allowed_schemes <- unique(.ascii_tolower(trimws(allowed_schemes)))
-  }
+  allowed_schemes <- .clean_allowed_schemes(allowed_schemes)
   scheme_policy <- match.arg(scheme_policy)
   scheme_acceptance <- match.arg(scheme_acceptance)
   url_standard <- .validate_url_standard(url_standard)
+  opts <- .parse_options(url_standard = url_standard,
+    scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
 
-  # Every fact below reads the prepared string; the `url` column echoes the
-  # caller's element (RURL-cwzickqy). .scheme_policy_no_authority() used to
-  # take the raw string, so a bytes-marked element threw out of the call.
-  prepared <- .prepare_url_input(url)$url
-  scheme <- get_scheme(prepared,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    url_standard = url_standard
-  )
-  scheme_class <- get_scheme_class(prepared,
-    url_standard = url_standard,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance
-  )
-  have <- !is.na(scheme)
-  web_scheme <- have & scheme %in% .SUPPORTED_SCHEMES
-  no_authority <- .scheme_policy_no_authority(
-    prepared, have, scheme_class, url_standard, scheme_policy,
-    scheme_acceptance
-  )
-
+  # One read of the cached parse, each distinct URL judged once (#53). The
+  # `url` column echoes the caller's element.
+  rows <- .cached_rows(url, opts)
+  facts <- .scheme_policy_facts(rows$columns, allowed_schemes, opts)
   out <- data.frame(
     url = url,
-    scheme = scheme,
-    scheme_class = scheme_class,
-    web_scheme = web_scheme,
+    scheme = facts$scheme[rows$pos],
+    scheme_class = facts$scheme_class[rows$pos],
+    web_scheme = facts$web_scheme[rows$pos],
     stringsAsFactors = FALSE,
     row.names = NULL
   )
-
-  allowed <- NULL
   if (!is.null(allowed_schemes)) {
-    # A URL with no parsed scheme cannot satisfy an allowlist: there is nothing
-    # to match. FALSE rather than NA, because the caller's question ("may I act
-    # on this?") has a definite answer.
-    allowed <- have & scheme %in% allowed_schemes
-    out$allowed <- allowed
+    out$allowed <- facts$allowed[rows$pos]
   }
-
-  out$reasons <- lapply(seq_along(url), function(i) {
-    toks <- character(0)
-    if (have[i]) {
-      toks <- c(toks, if (identical(scheme_class[i], "special")) {
-        "special-scheme"
-      } else {
-        "non-special-scheme"
-      })
-      if (!web_scheme[i]) {
-        toks <- c(toks, "outside-web-acceptance")
-      }
-      if (no_authority[i]) {
-        toks <- c(toks, "no-authority")
-      }
-    } else {
-      toks <- c(toks, "no-scheme")
-    }
-    if (!is.null(allowed) && !allowed[i]) {
-      toks <- c(toks, "not-in-allowlist")
-    }
-    unique(toks)
-  })
+  out$reasons <- facts$reasons[rows$pos]
   out
 }
 
-# Which rows carry a scheme and no authority (RURL-ktpjscne)? Three conditions,
-# each load-bearing:
+# The allowlist as `check_schemes()` matches it, or an error. ASCII lowercase:
+# tolower() follows the locale, and under tr_TR "FILE" became "f\u0131le", which
+# no scheme matches (SEOR-rxxuzhmc).
+.clean_allowed_schemes <- function(allowed_schemes) {
+  if (is.null(allowed_schemes)) {
+    return(NULL)
+  }
+  if (!is.character(allowed_schemes) || anyNA(allowed_schemes)) {
+    stop(
+      "`allowed_schemes` must be a character vector of scheme names ",
+      "with no NA, or NULL.",
+      call. = FALSE
+    )
+  }
+  unique(.ascii_tolower(trimws(allowed_schemes)))
+}
+
+# What `check_schemes()` reports about each row of Stage A's columns `a`.
 #
-# 1. The input has no `//` after its scheme colon: `.has_explicit_authority()`,
-#    the predicate the parser itself uses for the opaque-path test.
-# 2. Under whatwg, the scheme is non-special. A special scheme ALWAYS gets a
-#    host: `http:example.com` and `http:/example.com` reach the special
-#    authority states without `//`, and `file:foo` gets the empty host, the
-#    same record as `file:///foo`. Emitting the token there would make it a
-#    function of input spelling rather than of the URL record. Under rfc3986 an
-#    authority exists only after `//` (RFC 3986 section 3), special scheme or
-#    not, so `http:example.com` carries none and the token is reported.
-# 3. The parse record's host is NA. This is what keeps the token from ever
-#    contradicting the parse; it is also what excludes a scheme-less input to
-#    which `scheme_policy = "infer"` supplied `http://` (host present, no `//`
-#    in the input).
-.scheme_policy_no_authority <- function(url, have, scheme_class, url_standard,
-                                        scheme_policy, scheme_acceptance) {
-  if (length(url) == 0L) {
-    return(logical(0))
-  }
-  host <- get_host(url,
-    url_standard = url_standard,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance
+# `no-authority` (RURL-ktpjscne) is a fact of the URL record, never of how the
+# input was spelled. The parsed host is NA only where the URL has no authority;
+# one with nothing in it (`foo:///a`) has the empty host. Under `whatwg` a
+# special scheme always gets a host: `http:example.com` reaches the special
+# authority states without its `//`, and `file:foo` is the same record as
+# `file:///foo`. Under `rfc3986` an authority exists only after `//` (RFC 3986
+# section 3), special scheme or not.
+.scheme_policy_facts <- function(a, allowed_schemes, opts) {
+  # The parsed scheme, as get_scheme() gives it: none for a failed row, nor for
+  # a `//host` reference, which was parsed behind a stand-in.
+  scheme <- .ascii_tolower(a$raw_scheme)
+  scheme[a$null_row | a$is_scheme_relative] <- NA_character_
+  have <- !is.na(scheme)
+  class <- .scheme_class_vec(scheme)
+  web <- scheme %in% .SUPPORTED_SCHEMES
+  no_authority <- have & is.na(a$final_host) &
+    (!.is_whatwg(opts$url_standard) | class == "non-special")
+  # A URL with no parsed scheme cannot satisfy an allowlist: there is nothing
+  # to match. FALSE rather than NA, because the caller's question ("may I act
+  # on this?") has a definite answer.
+  allowed <- have & (is.null(allowed_schemes) | scheme %in% allowed_schemes)
+
+  reasons <- rep(list(character(0)), length(scheme))
+  reasons <- .append_token(reasons, class == "special", "special-scheme")
+  reasons <- .append_token(
+    reasons, class == "non-special", "non-special-scheme"
   )
-  scheme_driven <- if (identical(url_standard, "whatwg")) {
-    scheme_class == "non-special"
-  } else {
-    rep(TRUE, length(url))
+  reasons <- .append_token(reasons, have & !web, "outside-web-acceptance")
+  reasons <- .append_token(reasons, no_authority, "no-authority")
+  reasons <- .append_token(reasons, !have, "no-scheme")
+  if (!is.null(allowed_schemes)) {
+    reasons <- .append_token(reasons, !allowed, "not-in-allowlist")
   }
-  have & scheme_driven & is.na(host) &
-    !.has_explicit_authority(url, url_standard)
+  list(
+    scheme = scheme, scheme_class = class, web_scheme = web, allowed = allowed,
+    reasons = reasons
+  )
 }

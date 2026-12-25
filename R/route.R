@@ -27,8 +27,9 @@
 #   scheme-relative  `//host` under `scheme_relative_handling = "error"`
 #   scheme           a scheme web acceptance does not take (ADR 0012 D3): one
 #                    off the web allowlist or, under `whatwg`, one on it that is
-#                    not `.route_scheme()`'s `accepted`, such as `http:?q`. The
-#                    one reason the verdict layers report as a policy rejection
+#                    not `.route_scheme()`'s `accepted`, such as `ftps:h.com/x`.
+#                    The one reason the verdict layers report as a policy
+#                    rejection
 #   no-scheme        no scheme under `scheme_policy = "require"`, where the
 #                    settings do not admit an RFC 3986 relative reference
 #   no-authority     `ftps:80/x` under `whatwg` with inference off: a supported
@@ -87,12 +88,30 @@
     scheme_inferred = web & scheme$bare,
     scheme_less_userinfo = web & scheme$bare & host$has_userinfo,
     authority_delimiter_present = scheme$slashes | scheme$relative,
-    input_host = host$host_token,
+    input_host = .written_host_vec(text$web, host$host_token),
     is_ipv4_attempt = host$is_ipv4ish,
     backslash_rewritten = text$backslash_rewritten,
     control_char_stripped = text$control_char_stripped,
     leading_trailing_stripped = text$leading_trailing_stripped
   )
+}
+
+# The host token of each URL as written. The classifier's own, `token`, is it,
+# save where the URL holds a raw line terminator: the classifier cuts within one
+# line, which leaves path text or userinfo in its token (#68). Such a row's host
+# is cut out here, between the last "@" of the authority and its end, so that no
+# diagnostic takes other text for a host.
+.written_host_vec <- function(url, token) {
+  asked <- which(.detects(url, .ICU_TERMINATOR))
+  if (length(asked) > 0L) {
+    host <- .bytes_capture(
+      url[asked], "\\A(?:(?:[a-zA-Z][a-zA-Z0-9+.-]*+:)?//)?([^/?#]*+)"
+    )[, 2L]
+    at <- regexpr(.ICU_THROUGH_LAST_AT, host, perl = TRUE, useBytes = TRUE)
+    host <- .bytes_cut(host, pmax(at, 0L) + 1L, .Machine$integer.max)
+    token[asked] <- .classify_input_host_vec(host)$host_token
+  }
+  token
 }
 
 # The two readings of the source the routes choose between.
@@ -133,13 +152,15 @@
 #   whatwg_file  a `file:` row under `whatwg`
 #   host_port    reads as a bare `host:port` under inference
 #   bare         no scheme and no `//`: inference reads it behind `http://`
-#   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`). Under `whatwg` it
-#                needs its `//`. `.rewrite_whatwg_backslashes_vec()` has written
-#                that for a special scheme with something before its `?` or `#`,
-#                so `http:`, `http:?q` and `ftps:h.com/x` are left without. An
-#                `rfc3986` URL need not have one (sections 3 and 3.1): whether
-#                `http:x/a` may go without a host is the verdict layers'
-#                question (#37).
+#   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`), so that a failure
+#                is the URL's own and not the setting's. `ftps` needs its `//`
+#                under `whatwg`: it is not special there, so `ftps:h.com/x` is
+#                valid and has no host to give web acceptance (#64). Only its
+#                `numeric_ftps` rows go on, to the refusal `no-authority`. A
+#                special scheme needs none: `http:` and `http:?q` have no host,
+#                and the web parser fails them (WHATWG URL section 4.4). Nor
+#                does an `rfc3986` URL (sections 3 and 3.1): whether `http:x/a`
+#                may go without a host is the verdict layers' question (#37).
 #   numeric_ftps `ftps:80/x` under `whatwg` with inference off
 .route_scheme <- function(text, opts) {
   whatwg <- .is_whatwg(opts$url_standard)
@@ -170,7 +191,9 @@
     whatwg_file = whatwg_file,
     host_port = host_port,
     bare = !relative & (!written | host_port),
-    accepted = supported & (!whatwg | slashes | whatwg_file | numeric_ftps),
+    accepted = supported & (
+      !whatwg | slashes | name %in% .WHATWG_SPECIAL_SCHEMES | numeric_ftps
+    ),
     numeric_ftps = numeric_ftps
   )
 }
@@ -417,26 +440,11 @@
   )
 }
 
-# The web parser's rows. Its settings are the selected standard's, one per
-# question, each explained at its `.web_*_policy()` mapper (R/parse-web.R).
-# Splitting the authority at the LAST "@" is the WHATWG authority state;
-# `rfc3986` refuses a second raw "@" (P2.1 C-03).
+# The web parser's rows, read by the selected standard's row of
+# `.WEB_READING_RULES` (R/parse-web.R).
 .read_web_rows <- function(input, url_standard) {
-  pqf_bytes <- .web_pqf_policy(url_standard)
-  rows <- lapply(
-    input, .parse_web_url_one,
-    last_at_userinfo = .is_whatwg(url_standard),
-    host_pct = .web_host_pct_policy(url_standard),
-    pqf_bytes = pqf_bytes,
-    host_charset = .web_host_charset_policy(url_standard),
-    host_ipv4 = .web_host_ipv4_policy(url_standard),
-    empty_path = .web_empty_path_policy(url_standard),
-    host_pct_octets = .web_host_pct_octets_policy(url_standard),
-    port_range = .web_port_range_policy(url_standard),
-    pqf_source = .web_pqf_source_policy(url_standard),
-    ip_future = .web_ipvfuture_policy(url_standard),
-    observe_presence = TRUE
-  )
+  rules <- .WEB_READING_RULES[[url_standard]]
+  rows <- lapply(input, .parse_web_url_one, rules, observe_presence = TRUE)
   read <- which(!vapply(rows, is.null, NA))
   rows <- rows[read]
   # An absent part is NULL in a row.
@@ -454,7 +462,9 @@
   # The path is cut from the input, not taken from the parser, which resolves
   # dot segments: that is `path_normalization`'s question.
   path <- part("path")
-  path[read] <- .extract_raw_path_vec(input[read], path[read], pqf_bytes)
+  path[read] <- .extract_raw_path_vec(
+    input[read], path[read], rules$pqf_bytes
+  )
 
   c(
     list(

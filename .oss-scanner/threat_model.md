@@ -40,8 +40,7 @@ Most important, in order:
 - `R/parse-web.R`: the in-tree parser for special schemes. Authority split (where the
   last `@` ends userinfo), host parser `.web_parse_host()`, the IPv4/IPv6 canonicalizers,
   the WHATWG IPv4 reading `.whatwg_ipv4_read()` over `raddr::addr_whatwg()`, and the
-  five acceptance dials (`host_charset`, `host_pct`, `last_at_userinfo`, `pqf_bytes`,
-  `host_ipv4`).
+  table of settings per standard, `.WEB_READING_RULES`.
 - `R/parse-phases.R`: the WHATWG pre-parse rewrites (backslash to slash, C0/space strip,
   domain-separator mapping), the host model `.apply_host_standard_model_vec()`, the
   host/address boundary `.host_ends_in_number_vec()` (ADR 0018 D2), and the two

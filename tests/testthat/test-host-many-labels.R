@@ -36,27 +36,22 @@ test_that("the linear classifiers give the old answers on many labels", {
 })
 
 test_that("the IPv4-shape diagnostics read a many-label host", {
-  expect_identical(
-    rurl:::.ipv4_host_diagnostics(paste0(strrep("a.", 4e5), "com")),
-    character(0)
-  )
+  shape <- function(host) {
+    rurl:::.ipv4_host_diagnostics(list(character()), host, TRUE)[[1L]]
+  }
+  expect_identical(shape(paste0(strrep("a.", 4e5), "com")), character())
   # More than four parts is not an IPv4 shape these diagnostics report.
-  long <- paste0(strrep("1.", 4e5), "1")
-  expect_identical(rurl:::.ipv4_host_diagnostics(long), character(0))
-  # The shape test itself: `$` is the true end here (a base-R regex), so a
-  # final LF is not an IPv4 attempt, unlike the Phase-1 classifier's ICU `$`.
-  expect_identical(rurl:::.ipv4_host_diagnostics("1.2"), "ipv4-short-form")
-  expect_identical(
-    rurl:::.ipv4_host_diagnostics("0x"),
-    c("ipv4-number-form", "ipv4-non-decimal")
-  )
-  expect_identical(rurl:::.ipv4_host_diagnostics("0x1.010.1"), c(
+  expect_identical(shape(paste0(strrep("1.", 4e5), "1")), character())
+  # The shape test itself: a final LF is not an IPv4 attempt, unlike under the
+  # Phase-1 classifier's ICU `$`.
+  expect_identical(shape("1.2"), "ipv4-short-form")
+  expect_identical(shape("0x"), c("ipv4-number-form", "ipv4-non-decimal"))
+  expect_identical(shape("0x1.010.1"), c(
     "ipv4-short-form", "ipv4-non-decimal", "ipv4-octal", "ipv4-leading-zero"
   ))
-  expect_identical(rurl:::.ipv4_host_diagnostics("256.1.1.1"),
-                   "ipv4-out-of-range")
-  for (t in c("1.2\n", "1..2", "a.1", ".1", "1.", "")) {
-    expect_identical(rurl:::.ipv4_host_diagnostics(t), character(0), label = t)
+  expect_identical(shape("256.1.1.1"), "ipv4-out-of-range")
+  for (host in c("1.2\n", "1..2", "a.1", ".1", "1..", ".", "")) {
+    expect_identical(shape(host), character(), label = host)
   }
   for (std in c("rfc3986", "whatwg")) {
     d <- get_url_diagnostics(

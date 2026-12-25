@@ -1692,14 +1692,17 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'   table) are historical records of what the vocabulary was when they were
 #'   accepted --- they are not registries and do not track it.
 #'
-#'   Every token below is emitted only when \code{url_standard} is not
-#'   \code{NULL}. Tokens marked \emph{general} additionally require
-#'   \code{scheme_acceptance = "general"}; the rest fire under both acceptance
-#'   postures and, unless noted, under both \code{"rfc3986"} and
-#'   \code{"whatwg"}.
+#'   Tokens marked \emph{general} require \code{scheme_acceptance =
+#'   "general"}; the rest fire under both acceptance postures. Unless noted,
+#'   a token fires under both \code{"rfc3986"} and \code{"whatwg"}
+#'   (\code{url_standard = NULL} means \code{"whatwg"}).
 #'
 #'   \strong{Host --- IPv4 shape.} Facts about a host written as, or coerced
 #'   to, an IPv4 address; security filters typically reject all of them.
+#'   They describe the number however it is spelled: percent-escapes,
+#'   fullwidth digits and one trailing dot do not hide it, under either
+#'   standard. A canonical dotted quad (\code{8.8.8.8}, also as
+#'   \code{8.8.8.8.}) has none of them.
 #'   \itemize{
 #'     \item \code{ipv4-number-form} --- numeric IPv4 shorthand instead of
 #'       dotted decimal.
@@ -1965,8 +1968,13 @@ get_scheme_class <- function(url, url_standard = "whatwg",
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
   )
-  out <- rep("missing-or-error", length(url))
-  out[!is.na(scheme) & !(scheme %in% .WHATWG_SPECIAL_SCHEMES)] <- "non-special"
+  .scheme_class_vec(scheme)
+}
+
+# The `.SCHEME_CLASSES` token of each parsed scheme.
+.scheme_class_vec <- function(scheme) {
+  out <- rep("non-special", length(scheme))
+  out[is.na(scheme)] <- "missing-or-error"
   out[scheme %in% .WHATWG_SPECIAL_SCHEMES] <- "special"
   out
 }

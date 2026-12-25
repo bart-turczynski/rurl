@@ -67,9 +67,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   and the two full-string serializers. The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
-  each is now a dial on `.parse_web_url_one()` (R/parse-web.R), mapped from
-  `url_standard` by a `.web_*_policy()` function so no two routes
-  can drift: `host_charset` (which literal bytes a host may hold),
+  each is now a column of `.WEB_READING_RULES` (R/parse-web.R), which holds one
+  complete row per standard: `host_charset` (which literal bytes a host may hold),
   `host_pct` (how a host that parsed is spelled back), `last_at_userinfo` (where
   the authority splits), `pqf_bytes` (an unwritable byte outside the authority)
   and `host_ipv4` (which tokens are IPv4 addresses). Phase 1 rewrites the input;
@@ -83,11 +82,12 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   error) or the nine components libcurl returned, so every downstream
   `.if_null(x, NA_character_)` keeps working. The selected standard governs
   component spelling. `$url` is the prepared input verbatim, unused by rurl.
-  The file header carries the original comparison with libcurl. The parser
-  takes five arguments that replaced pre-parse workarounds
-  (`host_charset`, `host_pct`, `last_at_userinfo`,
-  `pqf_bytes`, `host_ipv4`), each fed by its `.web_*_policy()` mapper, plus the
-  host parser (`.web_parse_host()`) and the IPv4/IPv6 canonicalizers. The
+  The file header carries the original comparison with libcurl. How each
+  standard reads a web URL is one table, `.WEB_READING_RULES`: one complete row
+  per standard, one column per question. `.read_web_rows()` (R/route.R) hands the
+  parser the selected standard's row. The parser has no defaults, so a call
+  without a complete row is an error. The file also holds the host parser
+  (`.web_parse_host()`) and the IPv4/IPv6 canonicalizers. The
   narrow (libcurl-style) IPv4 reading for `rfc3986` is in tree; the
   WHATWG IPv4 reading is `raddr::addr_whatwg()` behind `.whatwg_ipv4_read()`
   (ADR 0018, amended 2026-10-09).
@@ -170,9 +170,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   paths have always used. Do not merge them.
 - **R/diagnostics.R** — `url_standard` diagnostics + `host_type`
   infrastructure: the vocab constants (`.URL_DIAGNOSTICS`, `.HOST_TYPES`), the
-  per-URL diagnostics accumulator (`.diag_new()` / `.diag_add()`), the single
-  emit seam (`.derive_url_metadata_vec()`), and the companion-helper engine
-  (`._url_metadata_vec()`). Metadata is surfaced ONLY through
+  per-URL diagnostics accumulator (`.diag_new()` / `.diag_add()`), the functions
+  that read each family of facts (`.derive_url_metadata_vec()` calls them), and
+  the companion-helper engine (`._url_metadata_vec()`). It reads Stage A's cached
+  rows and the row facts, and parses nothing but the repaired twin of a failed
+  `rfc3986` row, to say why that row failed. Metadata is surfaced ONLY through
   `get_host_type()` / `get_url_diagnostics()` / `get_scheme_class()` — never as
   widened parse columns/fields (see ADR 0006).
 - **R/email-diagnostics.R** — the email/userinfo diagnostic vocabulary behind
@@ -190,8 +192,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   standards-correct parsing: `is_valid_host()`, `check_hosts()`, and the
   `.HOST_POLICY_RULES` vocabulary (`url` / `dns` / `web` / `registrable` /
   `seo`). It never changes how a URL parses, never touches `parse_status`, and
-  never widens the parse fields — it is a companion helper composed from
-  `get_host_type()` / `get_url_diagnostics()` / `get_host()` (ADR 0006). It is
+  never widens the parse fields — it is a companion helper that reads the facts
+  behind `get_host_type()`, `get_url_diagnostics()` and `get_host()` from one read
+  of the cached parse (ADR 0006). It is
   also not a conformance oracle (ADR 0012 D5): `web = TRUE` means "no practical
   footgun rurl checks for", and the absence of a `reasons` token is not a
   conformance claim. The one fact the parser cannot express is the underscore
@@ -206,8 +209,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   deliberately not offered, because that would make `parse_status` a function
   of a caller's local policy rather than of the standard (RUL-021, ADR 0006).
   The `reasons` vocabulary is descriptive by ruling and carries no risk label.
-  Composed from `get_scheme()` / `get_scheme_class()` and `.SUPPORTED_SCHEMES`,
-  which is why it collates after `accessors.R`.
+  It takes every fact from one read of the cached parse, never from the URL text,
+  and classes a scheme as `get_scheme_class()` does.
 - **R/canonical_join.R** — dataset joining by canonicalized URL keys
   (`canonical_join()`). Deprecated (warns on every call), removed in rurl 5.0.0
   (RURL-atrvocqe). Legacy: its key **is** the cleaned display string. The
@@ -364,12 +367,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   and the other columns cannot say: the route, empty against absent query and
   fragment, the path and host kinds, whether a `//` introduces the authority,
   and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
-  `.unpack_parse_state()` is its only reader; it is `NA` for a null row.
+  `.unpack_parse_state()` is its only reader; it is `NA` for a null row, whose
+  route or refusal has a field of its own.
   `._stage_a_rows_cached()` is the one door to the cached rows. The parse
-  surface and the serializer record (`serialize_url()`, `format_url()`,
-  `get_url_key()`) both use it, so either one warms the cache for the other
-  where their Stage A options agree, as the default parse and the default
-  `serialize_url()` do.
+  surface, the serializer record (`serialize_url()`, `format_url()`,
+  `get_url_key()`) and the diagnostics all use it, so each one warms the cache
+  for the others where their Stage A options agree, as they do by default for all
+  but the key, which is parsed with scheme inference. Six of the fields serve the
+  diagnostics alone, such as the host as written. A host type is the one fact not
+  read off the row: it asks `pslr` each time, so it follows `pslr::psl_use()`.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer. It never
   parses: the kinds it dispatches on come from `parse_state`. It starts with
   the row facts (`.row_facts_vec()`, `R/parse-state.R`): each row's route, path
@@ -501,7 +507,7 @@ only under `port_handling != "exclude"`.
   other `NULL`-only path: the RFC 8089 `file:` overlay's `NULL` reading
   (`localhost` emptied, a port rejected, the RUL-030 ASCII gate off), the
   undecodable-path-octet escape (RUL-029), and the `NULL` arms of the
-  `.web_*_policy()` mappers. `.validate_url_standard()` reads `NULL` as
+  web parser's settings. `.validate_url_standard()` reads `NULL` as
   `"whatwg"`, so no code below a public entry point sees a `NULL` selector.
 
 - **`rfc3986` means the generic syntax, scheme-agnostic.** Scheme-specific RFC

@@ -34,28 +34,6 @@ in_ctype <- function(locale, utf8, code) {
 ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 
 for (loc in names(ctypes)) {
-  test_that(paste(".has_explicit_authority() answers in bytes under", loc), {
-    in_ctype(loc, ctypes[[loc]], {
-      f <- rurl:::.has_explicit_authority
-      x <- c("mailto://e.example/", "mailto:x@y", " \u0001mailto://e/",
-             "\ufeffmailto://e/", "\u200bmailto://e/", NA, "",
-             oct("mailto://", 0xE9), oct("mailto:", 0xE9),
-             oct("", 0xE9, "mailto://e/"))
-      want <- c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE,
-                TRUE, FALSE, FALSE)
-      for (std in list(NULL, "rfc3986", "whatwg")) {
-        expect_no_warning(got <- f(x, std))
-        expect_identical(got, want, info = paste(std))
-      }
-      # whatwg removes tab/LF/CR first.
-      expect_true(f("ma\tilto:/\n/e/", "whatwg"))
-      expect_false(f("ma\tilto:/\n/e/", "rfc3986"))
-      # latin1 reads as its UTF-8 twin.
-      expect_true(f(latin1("mailto://\xe9/"), "whatwg"))
-      expect_identical(f(character(0), "whatwg"), logical(0))
-    })
-  })
-
   test_that(paste(".url_key_scheme_presence() answers in bytes under", loc), {
     in_ctype(loc, ctypes[[loc]], {
       f <- function(x, std) {

@@ -63,6 +63,39 @@ test_that("the two error kinds are distinguishable, and parse_status is not", {
   expect_identical(v$layer1_syntax_verdict, c("pass", "fail"))
 })
 
+test_that("a special scheme without a host is a failure, not a policy (#64)", {
+  answer <- function(urls, ...) {
+    v <- get_parse_verdicts(urls, url_standard = "whatwg", ...)
+    status <- get_parse_status(urls, url_standard = "whatwg", ...)
+    paste(status, v$layer1_syntax_verdict, v$layer2_policy_verdict)
+  }
+  # WHATWG URL section 4.4 fails a special URL that ends before its host, so the
+  # answer is the same under both acceptances, and that of `http://`.
+  bare <- c("http:", "HTTP:", "http:?q", "HTTPS:#f", "ftp:", "ht\ntp:",
+            "http://")
+  # `ftps` is not special: these are valid URLs that hold no host, and web
+  # acceptance declines them, as it does `ws:` and `mailto:`.
+  valid <- c("ftps:h.com/x", "ftps:/h", "ftps:", "ftps:?q", "mailto:a@b.c")
+  for (policy in c("require", "infer")) {
+    web <- function(urls) {
+      answer(urls, scheme_acceptance = "web", scheme_policy = policy)
+    }
+    expect_identical(unique(web(bare)), "error fail admitted")
+    expect_identical(unique(web(valid)), "error pass rejected-scheme")
+    # So does it a special scheme off its list, host or no host.
+    expect_identical(web(c("ws:", "wss://h.com/")),
+                     rep("error pass rejected-scheme", 2L))
+    expect_identical(
+      unique(answer(bare, scheme_acceptance = "general",
+                    scheme_policy = policy)),
+      "error fail admitted"
+    )
+  }
+  expect_identical(
+    unique(answer(valid, scheme_acceptance = "general")), "ok pass admitted"
+  )
+})
+
 # ---- L3 is never fatal, and never a bare NA --------------------------------
 
 test_that("L3 is a typed state on every row, and never fatal", {

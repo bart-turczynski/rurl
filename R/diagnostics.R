@@ -1,29 +1,19 @@
-# Diagnostics + host_type infrastructure for the url_standard selector
-# (RURL-csdrxdoj, epic RURL-eqzkkohm; PRD §6.2, §6.3, §7).
+# The host type and the diagnostics of a URL under a selected standard (PRD
+# sections 6.2, 6.3 and 7; #40): the vocabulary, the accumulator, and the
+# functions that read each fact off a parsed row.
 #
-# This file ships the *plumbing* and the (initially empty) companion-helper
-# surface. The host model (RURL-luwvkwhd) and the two path profiles
-# (RURL-gjltzwmp / RURL-bbmuehsx) fill the single emit seam
-# (.derive_url_metadata_vec) with the actual host_type classification and
-# diagnostic tokens; they must emit INTO this accumulator, not invent their own
-# shape.
-#
-# Design decision (PRD §6.3, resolves Open Question 1): metadata is surfaced
-# through COMPANION HELPERS -- get_host_type() and get_url_diagnostics() -- and
-# is deliberately NOT added as columns on safe_parse_urls() or fields on the
-# safe_parse_url() list, so those functions' output shapes stay fixed whatever
-# the selector says (ADR 0006). A `url_standard = NULL` is read as "whatwg"
-# before it gets here (ADR 0020 D4), so this path always runs under a named
-# standard.
+# They reach the user through `get_host_type()`, `get_url_diagnostics()` and the
+# policy helpers, never as a column of `safe_parse_urls()` or a field of
+# `safe_parse_url()` (ADR 0006). `url_standard = NULL` was read as "whatwg"
+# before it gets here (ADR 0020 D4), so a standard is always named.
 
 # --- Vocabulary (single source of truth) -------------------------------------
 
 # The v1 diagnostics vocabulary (PRD §7). These names are AUTHORITATIVE and
 # supersede the provisional research-doc drafts (`non-decimal-ipv4`,
 # `ambiguous-octet`, `decoded-reserved`). Downstream consumers (pagerankr,
-# sitemapr, semantic) gate on these tokens. The host tickets emit the `ipv4-*`
-# and `ipv6-*` tokens; the path tickets emit `encoded-dot-segment` /
-# `encoded-reserved-path-byte`. `.diag_add()` rejects any token not listed here.
+# sitemapr, semantic) gate on these tokens. `.diag_add()` rejects any token not
+# listed here.
 .URL_DIAGNOSTICS <- c(
   "ipv4-number-form",
   "ipv4-non-dotted",
@@ -86,7 +76,7 @@
 )
 
 # The host_type vocabulary (PRD §6.3). get_host_type() emits exactly one of
-# these per URL once the host model (RURL-luwvkwhd) lands; T2 leaves it NA.
+# these per URL that parsed.
 # host_type is a function of (host, url_standard), not the host string alone:
 # `2130706433` is `reg-name` under rfc3986 and `ipv4` under whatwg.
 # `ipvfuture` is RFC 3986 sec 3.2.2's other IP-literal, which only rfc3986
@@ -126,23 +116,35 @@
       call. = FALSE
     )
   }
+  .append_token(diag, mask, token)
+}
+
+# `token` added to the character vector of every row where `mask` is TRUE.
+.append_token <- function(tokens, mask, token) {
   mask[is.na(mask)] <- FALSE
   if (any(mask)) {
-    diag[mask] <- lapply(diag[mask], c, token)
+    tokens[mask] <- lapply(tokens[mask], c, token)
   }
-  diag
+  tokens
 }
 
 # The twin of each URL whose authority port is a digit run above 2147483647,
 # with that port written `0`; NA for every other URL (RUL-036). The authority
-# follows `//` (or starts the input for a bare host under inference).
-# Its userinfo ends at the one "@"
+# follows `//`, or starts the string on a `bare` row, whose twin stays bare so
+# that it must pass the same host-shape check. Its userinfo ends at the one "@"
 # rfc3986 admits, and its host is a bracketed IP literal or a run with no ":".
-# Read in bytes (ADR 0019). `port-out-of-integer-range` fires where the twin
-# parses, so the token names the port only when the port alone failed the row.
-.port_overflow_twin <- function(url, bare = FALSE) {
+# Read in bytes (ADR 0019).
+.port_overflow_twin <- function(url, bare) {
   out <- rep(NA_character_, length(url))
-  prefix <- if (bare) "" else "(?:[A-Za-z][A-Za-z0-9+.-]*:)?//"
+  out[!bare] <- .port_zeroed(url[!bare], "(?:[A-Za-z][A-Za-z0-9+.-]*:)?//")
+  out[bare] <- .port_zeroed(url[bare], "")
+  out
+}
+
+# `url` with an overflowing port written `0`, where its authority follows
+# `prefix` (a pattern); NA elsewhere.
+.port_zeroed <- function(url, prefix) {
+  out <- rep(NA_character_, length(url))
   re <- paste0(
     "(?s)^(", prefix, "(?:[^/?#@]*@)?",
     "(?:\\[[^\\]/?#]*\\]|[^/?#:@\\[\\]]*)):([0-9]+)([/?#].*)?\\z"
@@ -160,467 +162,338 @@
   out
 }
 
-# --- Emit seam ---------------------------------------------------------------
+# --- The facts (#40) ---------------------------------------------------------
 
-# THE seam the host + path tickets fill in. Given the Stage-A parse columns `a`
-# (option-independent host/path core), the validated `opts` (carrying the
-# selected `opts$url_standard`), and the row count `n`, derive:
-#   - host_type: one .HOST_TYPES token per row (or NA).
-#   - diagnostics: a .diag_new(n) accumulator, tokens pushed via .diag_add().
+# The host type and the diagnostics of the distinct URLs `url`, from their Stage
+# A columns `a` and the row facts read off those (R/parse-state.R). Nothing here
+# parses a row that parsed; only `.failed_row_diagnostics()` parses, to say why
+# a row failed. Returns the two columns `._url_metadata_vec()` does.
 #
-# T2 ships it empty: NA host_type and no diagnostics for every row. Later
-# tickets add their emit rules in the marked blocks below WITHOUT changing the
-# return shape.
-.derive_url_metadata_vec <- function(a, opts, n, url = NULL) {
-  host_type <- rep(NA_character_, n)
-  diag <- .diag_new(n)
-  null_row <- attr(a, "null_row")
-  if (is.null(null_row)) {
-    null_row <- rep(FALSE, n)
-  }
-  live <- !null_row
-
-  # --- authority presence (RURL-cjxdaqym) -------------------------------------
-  # The host-shape and credentials facts below describe a URL AUTHORITY, so
-  # they fire only on a row whose parse produced one. Read off the general
-  # parser's own `host_kind`: "absent" exactly where no authority was parsed,
-  # i.e. a WHATWG opaque path (URL Standard, basic URL parser, "opaque path
-  # state") or an RFC 3986 path-rootless / path-absolute hier-part (RFC 3986
-  # section 3). A web-route row counts as having one here, but a WHATWG
-  # special-scheme row such as `file:u@1.2.3.999` can still parse no host, so
-  # the host-shape facts below also require a parsed host. The same table of
-  # components feeds the Layer 5 block.
-  general <- identical(opts$scheme_acceptance, "general")
-  read <- a$components
-  gp <- general & live & .is(read$route, "general")
-  has_authority <- live
-  if (any(gp)) {
-    has_authority[gp] <- read$host_kind[gp] != "absent"
-  }
-
-  # --- host model (RURL-luwvkwhd, PRD §6.2) ----------------------------------
-  # host_type is an (host, url_standard) function. Read the POST-model Stage-A
-  # host/IP flag (a$final_host / a$is_ip_host: RFC reg-name vs WHATWG-coerced
-  # IPv4) and the PSL registrable domain (a$domain_ascii). Null/error rows keep
-  # host_type = NA.
-  final_host <- a$final_host
-  host_missing <- is.na(final_host) | !nzchar(final_host)
-  host_type[live & host_missing] <- "missing"
-
-  is_ip <- a$is_ip_host & !is.na(a$is_ip_host)
-  # A bracketed IPvFuture literal is an IP host (`.detect_ip_host_vec()`) but
-  # neither address family, whatever its tail holds (`[v1.fe80::1]` has
-  # colons): classify it first (RURL-zniwbsdh).
-  is_ipvf <- is_ip & !host_missing &
-    .state_bytes_test(final_host, .RFC3986_BRACKET_IPVFUTURE_RE)
-  host_type[live & is_ipvf] <- "ipvfuture"
-  is_addr <- is_ip & !is_ipvf
-  host_has_colon <- .bytes_detect(final_host, ":", fixed = TRUE)
-  host_has_colon[is.na(host_has_colon)] <- FALSE
-  host_type[live & !host_missing & is_addr & host_has_colon] <- "ipv6"
-  host_type[live & !host_missing & is_addr & !host_has_colon] <- "ipv4"
-
-  has_domain <- !is.na(a$domain_ascii) & nzchar(a$domain_ascii)
-  non_ip <- live & !host_missing & !is_ip
-  host_type[non_ip & has_domain] <- "domain"
-  host_type[non_ip & !has_domain] <- "reg-name"
-
-  # ipv4-* diagnostics keyed to the ORIGINAL host SHAPE, in BOTH modes ("facts
-  # not policy"): a numeric-looking reg-name under RFC carries the same tokens
-  # it would under WHATWG. Suppressed on null rows (a WHATWG-fatal numeric host
-  # is an error, so it reports no diagnostics) and on rows with no authority
-  # or no parsed host, where `input_host` is Phase 1's guess at a host inside
-  # a path (`file:u@1.2.3.999` under whatwg: the host is NA, the path
-  # `/u@1.2.3.999`).
-  input_host <- a$input_host
-  if (is.null(input_host)) {
-    input_host <- rep(NA_character_, n)
-  }
-  diag <- .add_ipv4_host_diagnostics(
-    diag, input_host, has_authority & !host_missing
-  )
-
-  # ipv6-* diagnostics (RURL-dxwsksor), keyed to the IPv6 literal AS WRITTEN,
-  # identically in both modes like the ipv4-* family above. Only rows the host
-  # model classified as IPv6 qualify: a zone ID is a parse failure under both
-  # standards, and an IPvFuture literal is never an IPv6 host.
-  diag <- .ipv6_host_diagnostics(
-    diag, input_host, has_authority & host_type == "ipv6"
-  )
-
-  # --- path diagnostics (RURL-gjltzwmp / RURL-bbmuehsx, PRD §6.1, §7) ---------
-  # Emit `encoded-dot-segment` when an encoded-dot segment is recognized/removed
-  # and `encoded-reserved-path-byte` when the clean path preserves an encoded
-  # reserved byte (%2F / %3F / %23). Both v1 profiles ALWAYS resolve dot
-  # segments and NEVER decode reserved bytes (PRD §6.1), so -- like the ipv4-*
-  # host tokens above -- these are shape facts keyed to the raw path alone,
-  # fired identically in RFC and WHATWG mode (PRD "path-diagnostic triggers"
-  # note), independent of which profile's transform actually performed the
-  # removal.
-  raw_path <- a$raw_path
-  if (is.null(raw_path)) {
-    raw_path <- rep(NA_character_, n)
-  }
-  has_path <- live & !is.na(raw_path)
-
-  # Byte mode (ADR 0019). The hex digit's case is spelled as a class: the
-  # wrappers refuse `(?i)`, and no non-ASCII code point folds to `e` or `f`,
-  # so ICU's caseless match found the same rows. The end anchor is `\z`: a
-  # segment that ends in U+2028 or CR is not `%2e` (WHATWG URL, "single-dot
-  # URL path segment"), where ICU's `$` matched before such a final
-  # terminator.
-  has_reserved_byte <- has_path &
-    .bytes_detect(raw_path, "%(?:2[Ff]|3[Ff]|23)")
-  diag <- .diag_add(diag, has_reserved_byte, "encoded-reserved-path-byte")
-
-  has_encoded_dot <- has_path &
-    .bytes_detect(
-      raw_path,
-      "(?:\\A|/)(?:%2[Ee]|\\.%2[Ee]|%2[Ee]\\.|%2[Ee]%2[Ee])(?:/|\\z)"
-    )
-  diag <- .diag_add(diag, has_encoded_dot, "encoded-dot-segment")
-
-  # --- port diagnostics (RURL-qdlvldts, PRD v2 D1, §5.3) ---------------------
-  # `explicit-default-port` / `non-default-port` are facts about the raw
-  # (unfiltered) port versus the resolved scheme's WHATWG default port table
-  # (.SCHEME_DEFAULT_PORTS) -- fired in BOTH standard modes (facts not policy,
-  # the same pattern as the ipv4-* host tokens above), independent of the
-  # standalone `port_handling` presentation knob. A scheme with no defined
-  # default (ftps, or an absent/rejected scheme) can never match, so any port
-  # present on it always registers as `non-default-port`.
-  raw_port <- a$raw_port
-  if (is.null(raw_port)) {
-    raw_port <- rep(NA_integer_, n)
-  }
-  final_scheme <- a$final_scheme
-  if (is.null(final_scheme)) {
-    final_scheme <- rep(NA_character_, n)
-  }
-  has_port <- live & !is.na(raw_port)
-  default_port <- .scheme_default_port_vec(final_scheme)
-  is_default_port <- has_port & !is.na(default_port) & raw_port == default_port
-  diag <- .diag_add(diag, is_default_port, "explicit-default-port")
-  diag <- .diag_add(diag, has_port & !is_default_port, "non-default-port")
-
-  # --- backslash diagnostics (RURL-ledntyab, PRD v2 D2, §5.2) ----------------
-  # `invalid-reverse-solidus` fires exactly where Phase 1's WHATWG recognizer
-  # (.rewrite_whatwg_backslashes_vec) actually reinterpreted a literal "\" as a
-  # "/" -- never merely because a backslash is present, and never under
-  # rfc3986 / no selector / a non-special scheme (ftps), where backslash stays
-  # inert and the flag is always FALSE.
-  backslash_rewritten <- a$backslash_rewritten
-  if (is.null(backslash_rewritten)) {
-    backslash_rewritten <- rep(FALSE, n)
-  }
-  diag <- .diag_add(
-    diag, live & backslash_rewritten, "invalid-reverse-solidus"
-  )
-
-  # --- step-1 strip diagnostics (RURL-tyetpjym, RURL-yvxpanix) ---------------
-  # Phase 1's WHATWG step-1 stripper (.strip_whatwg_control_chars_vec) performs
-  # two distinct mutations, each surfaced as its OWN fact (ADR 0006) rather than
-  # silently stripping, and a row can carry both. Both are always FALSE under
-  # rfc3986 / no selector (that profile has no strip step -- it rejects control
-  # bytes and percent-encodes a trailing space instead).
-  #
-  # `control-char-stripped` fires exactly where step 1's SECOND half removed an
-  # ASCII tab/LF/CR from anywhere in the input. Note a LEADING or TRAILING
-  # tab/LF/CR is removed by the first half instead, so it reports as
-  # `leading-trailing-stripped`.
-  control_char_stripped <- a$control_char_stripped
-  if (is.null(control_char_stripped)) {
-    control_char_stripped <- rep(FALSE, n)
-  }
-  diag <- .diag_add(
-    diag, live & control_char_stripped, "control-char-stripped"
-  )
-
-  # `leading-trailing-stripped` fires exactly where step 1's FIRST half removed
-  # a leading and/or trailing run of C0-control-or-SPACE (U+0000..U+0020).
-  leading_trailing_stripped <- a$leading_trailing_stripped
-  if (is.null(leading_trailing_stripped)) {
-    leading_trailing_stripped <- rep(FALSE, n)
-  }
-  diag <- .diag_add(
-    diag, live & leading_trailing_stripped, "leading-trailing-stripped"
-  )
-
-  # --- host-charset diagnostic (RURL-dxwxeamq, ADR 0009 -> ADR 0013) ---------
-  # `host-charset-shimmed` fires exactly where a WHATWG parse produced a host
-  # carrying a code point the web-route parser's own set rejects but WHATWG
-  # keeps (! " $ & ' ( ) * + , ; = ` { }) -- surfacing the accepted WHATWG
-  # boundary as a FACT (ADR 0006). Always FALSE under rfc3986 / no selector;
-  # RFC 3986 sub-delim acceptance is standards conformance, not this WHATWG
-  # diagnostic.
-  #
-  # The Phase-1 shim it is named after is GONE (ADR 0013) and the token is a
-  # fossil, kept because renaming a shipped diagnostic is a public-surface
-  # change. Nothing else moved: the flag always described the RESULTING HOST
-  # rather than the layer that admitted it, so it is now read straight off the
-  # parsed host in ._parse_stage_a_vec() and still covers both spellings.
-  host_charset_shimmed <- a$host_charset_shimmed
-  if (is.null(host_charset_shimmed)) {
-    host_charset_shimmed <- rep(FALSE, n)
-  }
-  diag <- .diag_add(
-    diag, live & host_charset_shimmed, "host-charset-shimmed"
-  )
-
-  # --- DNS-length / UTS-46 diagnostics (RURL-vowqpmdg, T5 design lock) -------
-  # Delegates to punycoder::host_normalize() via the .punycoder_host_probe()
-  # seam (domain.R) for 3 of the 6 facts, plus 2 rurl-owned structural
-  # detectors (empty-label, length subtyping) and a per-label ACE check (the
-  # relaxed call on each `xn--` label alone); see that seam's header comment
-  # for the full design. Facts, not policy (same pattern as every other block
-  # above): fired identically in BOTH standard modes, keyed to host SHAPE
-  # alone. Probed against `final_host` (the resolved, pre-Stage-B host
-  # spelling -- host_normalize() accepts either Unicode or ASCII/punycode
-  # input and reads the same case-preserving spelling verbatim; confirmed
-  # empirically for an IDN host at this point in the pipeline). IP literals
-  # are excluded from the probe: `use_std3` flags a bracketed IPv6 literal's
-  # "[", "]", ":" as violations (verified empirically), which would
-  # misclassify every IPv6 host as a STD3 violation, and DNS-length/UTS-46
-  # rules are meaningless for an IP literal in the first place.
-  probe_host <- final_host
-  probe_host[!(has_authority & !host_missing & !is_ip)] <- NA_character_
-  host_probe <- .punycoder_host_probe(probe_host)
-  diag <- .diag_add(diag, host_probe$label_too_long, "domain-label-too-long")
-  diag <- .diag_add(diag, host_probe$name_too_long, "domain-name-too-long")
-  diag <- .diag_add(diag, host_probe$empty_label, "domain-empty-label")
-  diag <- .diag_add(
-    diag, host_probe$hyphen_violation, "domain-hyphen-violation"
-  )
-  diag <- .diag_add(diag, host_probe$std3_violation, "domain-std3-violation")
-  # Same host-shape keying as its family, so both standards (ruling RUL-023):
-  # an invalid ACE label parses under whatwg (the domain parser runs with
-  # beStrict = false) exactly as it does as an rfc3986 reg-name.
-  diag <- .diag_add(
-    diag, host_probe$invalid_ace_label, "domain-invalid-ace-label"
-  )
-
-  # --- Layer 5 SELECTED diagnostics (ADR 0012 D5 + Layer 5, RURL-izsouyxs) ---
-  # SELECTED facts, never a conformance oracle: absence of any token below does
-  # NOT imply the URL conforms to its scheme's RFC or to WHATWG (D5). Reached
-  # only through Stage A's components and PURE RE-CALLS
-  # (.rfc3986_generic_uri_ok / .stage_b_eligibility), the codebase's established
-  # Stage-B pattern; Stage A stays cacheable.
-  is_whatwg <- .is_whatwg(opts$url_standard)
-  is_rfc <- identical(opts$url_standard, "rfc3986")
-
-  # WHATWG-GENERIC validation-error facts (invalid-credentials / invalid-URL-
-  # unit) gate on the INTERPRETING standard, not the acceptance axis (ADR 0012
-  # D5, RURL-sgjzbqzk). They are route-independent -- credentials in a parsed
-  # authority; a malformed `%`-escape or a non-URL code point -- so they fire
-  # whenever url_standard is WHATWG under either acceptance. Credentials
-  # are an authority's userinfo, so they count only where the parse produced
-  # an authority (`has_authority` above): the web route's special schemes and
-  # a non-special `//` authority. A row with no authority has no username or
-  # password (WHATWG opaque path; RFC 3986 section 3; RURL-cjxdaqym). All
-  # OTHER Layer 5 facts stay general-gated below: they are parse-structural or
-  # ride the general parser (ws/wss are only admissible under general
-  # acceptance at all).
+# Each block below pushes its own tokens, and their order is the order of a
+# row's tokens in the result. A row that failed has none but its reason.
+.derive_url_metadata_vec <- function(a, facts, opts, url) {
+  live <- !a$null_row
+  # The host-shape and credentials facts describe a URL AUTHORITY
+  # (RURL-cjxdaqym), so they need a row whose parse produced one. A general row
+  # says so: a WHATWG opaque path and an RFC 3986 path-rootless or path-absolute
+  # hier-part (section 3) have none. A web row counts as having one, but
+  # `file:u@1.2.3.999` under `whatwg` still has no host, so the host facts ask
+  # for that as well.
+  general <- live & facts$route %in% c("general", "reference")
+  has_authority <- live & !(general & facts$host_kind == "absent")
   has_userinfo <- has_authority &
     (!is.na(a$raw_user) | !is.na(a$raw_password))
-  if (is_whatwg && !is.null(url)) {
-    # `invalid-credentials` (WHATWG, verbatim): raised for ANY credentials in a
-    # URL -- not specifically the multiple-`@` case (ADR 0012 D5 / A.1).
-    diag <- .diag_add(diag, live & has_userinfo, "invalid-credentials")
 
-    # `invalid-URL-unit` (WHATWG, verbatim): the SINGLE error name covering BOTH
-    # a malformed `%`-escape AND a non-URL code point. Deliberately BOUNDED (a
-    # selected fact, not a full WHATWG validation engine): a `%` not followed by
-    # two hex digits, or a clearly non-URL ASCII code point (space " < > ` { }
-    # | ^). Backslash and C0 controls are excluded -- they are surfaced by
-    # `invalid-reverse-solidus` / `control-char-stripped` /
-    # `leading-trailing-stripped`.
-    # Byte mode (ADR 0019); PCRE has no `\u` escape, so U+0060 is a literal.
-    malformed_pct <- .bytes_detect(url, "%(?![0-9A-Fa-f]{2})")
-    non_url_cp <- .bytes_detect(url, "[ \"<>`{}|^]")
-    bad_unit <- malformed_pct | non_url_cp
-    bad_unit[is.na(bad_unit)] <- FALSE
-    diag <- .diag_add(diag, live & bad_unit, "invalid-URL-unit")
-  }
-
-  # `unicode-outside-rfc3986-uri`: REPURPOSED by RUL-030 (owner ruling
-  # 2026-10-12) from a tolerance flag on an accepted row into the REJECTION
-  # REASON of a failed one. Under `rfc3986` a directly-written non-ASCII code
-  # point is a parse error (RFC 3986 sections 2, 2.5, 3.2.2), so the row is
-  # null and every other token above is suppressed; this one names why, on
-  # both acceptance routes. With `port-out-of-integer-range` below, it is one
-  # of the two tokens that fire on a failed row.
-  # The name is kept because callers already match on it. The gate returns
-  # `$diagnostic` for every decodable row carrying non-ASCII; keyed to the
-  # failure so it never contradicts `parse_status`.
-  #
-  # Its advice is "percent-encode it as UTF-8", so it fires only where that
-  # advice holds: the row's twin, each octet >= 0x80 written as its `%XX`
-  # triplet (RFC 3986 section 2.5), must parse under the same options. A row
-  # that fails for another reason as well -- before the grammar gate (a D1
-  # not-host-like input under inference, a scheme the `web`
-  # acceptance refuses) or in its ASCII grammar -- has a failing twin and
-  # carries no token, since naming the non-ASCII alone would misstate why it
-  # failed. The twins are parsed only for those candidate rows.
-  if (is_rfc && !is.null(url)) {
-    g <- .rfc3986_generic_uri_ok(url)
-    cand <- which(!live & !is.na(g$diagnostic))
-    if (length(cand) > 0L) {
-      twin <- vapply(url[cand], .web_escape_high_bytes, character(1),
-                     USE.NAMES = FALSE)
-      twin_null <- attr(._parse_stage_a_vec(twin, opts), "null_row")
-      if (is.null(twin_null)) {
-        twin_null <- rep(FALSE, length(cand))
-      }
-      rescued <- logical(n)
-      rescued[cand[!twin_null]] <- TRUE
-      diag <- .diag_add(diag, rescued, "unicode-outside-rfc3986-uri")
-    }
-
-    # `port-out-of-integer-range` (RUL-036): the second token on a failed
-    # row. RFC 3986 sec 3.2.3 allows any `*DIGIT` port, but the `port` column
-    # is an R integer, so a port above 2147483647 is a parse error on every
-    # rfc3986 route: a declared representation limit, not a syntax verdict,
-    # which is why the row says so. Keyed like the token above: it fires only
-    # where the port alone failed the row, i.e. the twin with that port
-    # written `0` parses under the same options.
-    # Look for the port on the authority the web parser actually saw.
-    # A scheme-shaped host:port on the RFC general route is a URI with
-    # a rootless path instead (RUL-014).
-    twin <- .port_overflow_twin(url)
-    if (identical(opts$scheme_policy, "infer")) {
-      inferred <- !a$is_scheme_relative &
-        (!a$looks_like_protocol | a$looks_like_host_port) & !is.na(url)
-      if (general) {
-        inferred <- inferred & !.is(read$route, "general")
-      }
-      # Keep the twin bare so it must pass the same host-shape check.
-      twin[inferred] <- .port_overflow_twin(url[inferred], bare = TRUE)
-    }
-    cand <- which(!live & !is.na(twin))
-    if (length(cand) > 0L) {
-      twin_null <- attr(._parse_stage_a_vec(twin[cand], opts), "null_row")
-      if (is.null(twin_null)) {
-        twin_null <- rep(FALSE, length(cand))
-      }
-      limited <- logical(n)
-      limited[cand[!twin_null]] <- TRUE
-      diag <- .diag_add(diag, limited, "port-out-of-integer-range")
-    }
-  }
-
-  if (general && !is.null(url)) {
-    scheme_lc <- .ascii_tolower(a$final_scheme)
-
-    # `transform-skipped-ineligible-scheme`: mirror ._parse_stage_b_vec's
-    # eligibility computation exactly -- take the state kinds from the general
-    # parser's components, build the path/host-kind proxies the classifier
-    # needs, then read `!semantic_transform_eligible` (the non-HTTP(S) rows a
-    # global SEO transform would skip under general acceptance, ADR 0012 D2).
-    is_special_row <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
-    pk <- .whatwg_path_kind(is_special_row, a$raw_path)
-    hk <- .host_kind(a$final_host)
-    if (any(gp)) {
-      pk[gp] <- read$path_kind[gp]
-      pk[gp & is.na(pk)] <- "list"
-      hk[gp] <- read$host_kind[gp]
-    }
-    elig <- .stage_b_eligibility(
-      "general", a$final_scheme, opts$url_standard,
-      path_kind = pk, host_kind = hk, is_ip_host = is_ip
-    )
+  host_type <- .host_type_vec(a, live, opts)
+  diag <- .diag_new(length(url))
+  diag <- .host_shape_diagnostics(diag, a, host_type, has_authority)
+  diag <- .path_diagnostics(diag, a$raw_path, live)
+  diag <- .port_diagnostics(diag, a, live)
+  diag <- .input_step_diagnostics(diag, a, live)
+  diag <- .domain_diagnostics(diag, a, host_type, has_authority)
+  if (.is_whatwg(opts$url_standard)) {
+    diag <- .diag_add(diag, has_userinfo, "invalid-credentials")
     diag <- .diag_add(
-      diag, live & !elig$semantic_transform_eligible,
+      diag, live & .has_invalid_url_unit(url), "invalid-URL-unit"
+    )
+  } else {
+    diag <- .failed_row_diagnostics(diag, url, a, opts)
+  }
+  # The facts below are about schemes only general acceptance admits, or ride
+  # the general parser (ADR 0012 D5). `facts$state` is NULL under web.
+  if (identical(opts$scheme_acceptance, "general")) {
+    diag <- .diag_add(
+      diag, live & !facts$semantic_transform_eligible,
       "transform-skipped-ineligible-scheme"
     )
+    diag <- .websocket_diagnostics(diag, a, live, has_userinfo, opts)
+    diag <- .scheme_diagnostics(diag, a, facts$state, general, opts)
+  }
+  list(host_type = host_type, diagnostics = diag)
+}
 
-    if (is_whatwg) {
-      # ws/wss (RFC 6455 forbids both a fragment AND userinfo) -- TWO separate
-      # facts. ws/wss parse via the SPECIAL-scheme web route under whatwg
-      # (they are in .WHATWG_SPECIAL_SCHEMES), NOT via the general parser, so
-      # read fragment/userinfo from the Stage-A columns for that route.
-      is_ws <- !is.na(scheme_lc) & scheme_lc %in% c("ws", "wss")
-      diag <- .diag_add(
-        diag, live & is_ws & !is.na(a$raw_fragment), "ws-fragment-forbidden"
-      )
-      diag <- .diag_add(
-        diag, live & is_ws & has_userinfo, "ws-userinfo-forbidden"
-      )
-    }
+# One `.HOST_TYPES` token per row, NA where the row failed. It reads the host as
+# the standard's host model left it: an RFC reg-name, or the IPv4 address WHATWG
+# coerces it to.
+.host_type_vec <- function(a, live, opts) {
+  host <- a$final_host
+  has_host <- live & !is.na(host) & nzchar(host)
+  is_ip <- has_host & !is.na(a$is_ip_host) & a$is_ip_host
+  # A bracketed IPvFuture literal is an IP host (`.detect_ip_host_vec()`) of
+  # neither address family, whatever its tail holds (`[v1.fe80::1]` has colons),
+  # so it goes last (RURL-zniwbsdh).
+  is_future <- is_ip & .state_bytes_test(host, .RFC3986_BRACKET_IPVFUTURE_RE)
+  is_name <- has_host & !is_ip
 
-    # Per-scheme facts on the general-routed opaque/RFC rows (`gp`). mailto/tel/
-    # data route to the general parser under BOTH postures; `file` routes there
-    # only under rfc3986 (whatwg `file` is a special scheme on the web
-    # route), so the file facts are rfc-only.
-    gs <- .ascii_tolower(read$scheme)
-    # `mailto`: fragment present (RFC 6068 section 2 SHOULD NOT).
-    diag <- .diag_add(
-      diag, gp & gs == "mailto" & read$fragment_kind != "absent",
-      "mailto-fragment-discouraged"
+  out <- rep(NA_character_, length(host))
+  out[live & !has_host] <- "missing"
+  out[is_name] <- "reg-name"
+  out[is_name & .has_registrable_domain(a, is_name, opts)] <- "domain"
+  out[is_ip] <- "ipv4"
+  out[is_ip & .bytes_detect(host, ":", fixed = TRUE)] <- "ipv6"
+  out[is_future] <- "ipvfuture"
+  out
+}
+
+# Which of the `asked` rows have a registrable domain. Asked of pslr on every
+# call, not read off the cached `domain_ascii`: that one is as old as its cache
+# entry, and the answer must follow `pslr::psl_use()`. A host the general parser
+# read is no DNS name (ADR 0012 D2), so it has none under general acceptance.
+.has_registrable_domain <- function(a, asked, opts) {
+  if (identical(opts$scheme_acceptance, "general")) {
+    asked <- asked & !.is(a$route, "general")
+  }
+  out <- rep(FALSE, length(asked))
+  if (any(asked)) {
+    domain <- .psl_registered_domain(
+      .psl_annotation_host_vec(a$final_host[asked]), opts$tld_source, "ascii",
+      opts$engine
     )
-    # `data`: missing the mandatory comma (RFC 2397).
-    data_has_comma <- !is.na(read$path) &
-      .bytes_detect(read$path, ",", fixed = TRUE)
-    diag <- .diag_add(
-      diag, gp & gs == "data" & !data_has_comma, "data-missing-comma"
+    out[asked] <- !is.na(domain) & nzchar(domain)
+  }
+  out
+}
+
+# The `ipv4-*` and `ipv6-*` facts, keyed to the host the source spells, not the
+# address read from it, and the same under both standards: a numeric reg-name
+# under `rfc3986` has the tokens it would have under `whatwg`. A row without a
+# parsed host has none, since its `input_host` is then the router's guess at a
+# host inside a path.
+.host_shape_diagnostics <- function(diag, a, host_type, has_authority) {
+  diag <- .ipv4_host_diagnostics(
+    diag, a$input_host, has_authority & host_type != "missing"
+  )
+  # A zone ID is a parse failure under both standards, and an IPvFuture literal
+  # is never an IPv6 host (RURL-dxwsksor).
+  .ipv6_host_diagnostics(
+    diag, a$input_host, has_authority & host_type == "ipv6"
+  )
+}
+
+# The two facts about a percent-escape in the path, the same under both
+# standards: `encoded-reserved-path-byte` where the path keeps an escaped
+# "/", "?" or "#", and `encoded-dot-segment` where a segment is `.` or `..`
+# with a dot written `%2e`.
+#
+# Byte mode (ADR 0019). The hex digit's case is spelled as a class: the wrappers
+# refuse `(?i)`, and no non-ASCII code point folds to `e` or `f`. The end anchor
+# is `\z`: a segment that ends in U+2028 or CR is not `%2e` (WHATWG URL,
+# "single-dot URL path segment").
+.path_diagnostics <- function(diag, path, live) {
+  diag <- .diag_add(
+    diag, live & .bytes_detect(path, "%(?:2[Ff]|3[Ff]|23)"),
+    "encoded-reserved-path-byte"
+  )
+  .diag_add(
+    diag, live & .bytes_detect(
+      path,
+      "(?:\\A|/)(?:%2[Ee]|\\.%2[Ee]|%2[Ee]\\.|%2[Ee]%2[Ee])(?:/|\\z)"
+    ),
+    "encoded-dot-segment"
+  )
+}
+
+# A port against its scheme's default (`.SCHEME_DEFAULT_PORTS`), whatever
+# `port_handling` presents. A scheme without a default never matches, so any
+# port on it is a non-default one (RURL-qdlvldts).
+.port_diagnostics <- function(diag, a, live) {
+  has_port <- live & !is.na(a$raw_port)
+  default <- .scheme_default_port_vec(a$raw_scheme)
+  is_default <- has_port & !is.na(default) & a$raw_port == default
+  diag <- .diag_add(diag, is_default, "explicit-default-port")
+  .diag_add(diag, has_port & !is_default, "non-default-port")
+}
+
+# What WHATWG's input steps changed in a row, and the one fact about what its
+# host parser let through. None fires under `rfc3986`, which has no such step.
+#
+#   invalid-reverse-solidus    a "\" was read as "/" (RURL-ledntyab)
+#   control-char-stripped      step 1 removed a tab, LF or CR (RURL-tyetpjym)
+#   leading-trailing-stripped  step 1 cut C0 controls or spaces off an end, a
+#                              tab, LF or CR there included (RURL-yvxpanix)
+#   host-charset-shimmed       the host holds a code point of
+#                              `.WEB_HOST_GAP_BYTES`, literal or decoded. The
+#                              shim of ADR 0009 is gone (ADR 0013); the public
+#                              token kept its name.
+.input_step_diagnostics <- function(diag, a, live) {
+  diag <- .diag_add(
+    diag, live & a$backslash_rewritten, "invalid-reverse-solidus"
+  )
+  diag <- .diag_add(
+    diag, live & a$control_char_stripped, "control-char-stripped"
+  )
+  diag <- .diag_add(
+    diag, live & a$leading_trailing_stripped, "leading-trailing-stripped"
+  )
+  .diag_add(diag, live & a$host_charset_shimmed, "host-charset-shimmed")
+}
+
+# The DNS-length and UTS #46 facts of a host name (RURL-vowqpmdg), read off the
+# parsed host by `.punycoder_host_probe()` (R/domain.R), the same under both
+# standards: an invalid ACE label parses under `whatwg`, whose domain parser
+# runs with beStrict = false, as it does in an RFC 3986 reg-name (RUL-023). An
+# IP literal is not probed: `use_std3` would flag its "[" and ":".
+.domain_diagnostics <- function(diag, a, host_type, has_authority) {
+  host <- a$final_host
+  host[!(has_authority & host_type %in% c("domain", "reg-name"))] <-
+    NA_character_
+  probe <- .punycoder_host_probe(host)
+  tokens <- c(
+    label_too_long = "domain-label-too-long",
+    name_too_long = "domain-name-too-long",
+    empty_label = "domain-empty-label",
+    hyphen_violation = "domain-hyphen-violation",
+    std3_violation = "domain-std3-violation",
+    invalid_ace_label = "domain-invalid-ace-label"
+  )
+  for (fact in names(tokens)) {
+    diag <- .diag_add(diag, probe[[fact]], tokens[[fact]])
+  }
+  diag
+}
+
+# WHATWG's `invalid-URL-unit` covers a malformed `%`-escape and a non-URL code
+# point. A selected fact, not a validation engine (ADR 0012 D5): a `%` without
+# two hex digits, or an ASCII character that is clearly no URL code point.
+# Backslash and C0 controls have tokens of their own. Byte mode (ADR 0019); PCRE
+# has no `\u` escape, so U+0060 is a literal.
+.has_invalid_url_unit <- function(url) {
+  .bytes_detect(url, "%(?![0-9A-Fa-f]{2})") |
+    .bytes_detect(url, "[ \"<>`{}|^]")
+}
+
+# The reason an `rfc3986` row failed, where one thing alone failed it. Each
+# candidate row has a twin with only that thing repaired, and the token fires
+# where the twin parses under the same options. A row that fails for another
+# reason too has a failing twin, since naming one reason would mislead.
+#
+#   unicode-outside-rfc3986-uri  directly written non-ASCII (RUL-030; RFC 3986
+#                                sections 2, 2.5 and 3.2.2). The twin writes
+#                                each such octet as its triplet, which is the
+#                                advice the token gives.
+#   port-out-of-integer-range    a port above 2147483647 (RUL-036). RFC 3986
+#                                section 3.2.3 admits any `*DIGIT`, but the
+#                                `port` column is an R integer: a declared
+#                                limit, not a syntax verdict. The twin's port is
+#                                `0`.
+.failed_row_diagnostics <- function(diag, url, a, opts) {
+  failed <- which(a$null_row & !is.na(url))
+  if (length(failed) == 0L) {
+    return(diag)
+  }
+  twins <- list(
+    `unicode-outside-rfc3986-uri` = .ascii_twin(url[failed]),
+    `port-out-of-integer-range` = .port_overflow_twin(
+      url[failed], bare = .read_as_bare_host(a, opts)[failed]
     )
-    # `tel`: a LOCAL number (no leading "+") missing the required
-    # `;phone-context=` parameter (RFC 3966; parameter name case-insensitive).
-    # Byte mode with each letter spelled as an ASCII class (ADR 0019). No
-    # non-ASCII code point folds to a letter of the name or to a run of them,
-    # so ICU's caseless match found the same rows.
-    tel_num <- read$path
-    tel_global <- !is.na(tel_num) & startsWith(tel_num, "+")
-    tel_ctx <- !is.na(tel_num) & .bytes_detect(
-      tel_num, ";[Pp][Hh][Oo][Nn][Ee]-[Cc][Oo][Nn][Tt][Ee][Xx][Tt]="
-    )
-    diag <- .diag_add(
-      diag, gp & gs == "tel" & !tel_global & !tel_ctx,
-      "tel-missing-phone-context"
-    )
-    # `file` under rfc-syntax (RURL-obsweger two-gate model): a non-absolute
-    # path; userinfo present via App. E.1/F's non-normative production; or a
-    # port/query/fragment, which RFC 8089 never mentions and which are therefore
-    # inherited generic RFC 3986 components.
-    #
-    # `port` joined this set with RURL-uhkofhjf. It used to be a parse failure
-    # under Gate 2, so no `ok` row could carry one -- which made it the lone
-    # exception among ADR 0012 D5's four items, three of which were already
-    # facts. It is grouped with query/fragment rather than given a diagnostic of
-    # its own because D5 lists the four together and RFC 8089 mentions a port
-    # exactly as often as it mentions a query: never.
-    if (is_rfc) {
-      is_file <- gp & gs == "file"
-      diag <- .diag_add(
-        diag,
-        is_file & read$rfc_path_form %in% c("rootless", "empty"),
-        "file-non-absolute-path"
-      )
-      diag <- .diag_add(
-        diag, is_file & read$has_userinfo, "file-userinfo-extension"
-      )
-      outside_8089 <- read$query_kind != "absent" |
-        read$fragment_kind != "absent" | !is.na(read$port_token)
-      diag <- .diag_add(
-        diag, is_file & outside_8089, "file-component-outside-rfc8089"
-      )
+  )
+  for (token in names(twins)) {
+    twin <- twins[[token]]
+    asked <- which(!is.na(twin))
+    if (length(asked) > 0L) {
+      parsed <- !._parse_stage_a_vec(twin[asked], opts)$null_row
+      hit <- rep(FALSE, length(url))
+      hit[failed[asked[parsed]]] <- TRUE
+      diag <- .diag_add(diag, hit, token)
     }
   }
+  diag
+}
 
-  list(host_type = host_type, diagnostics = diag)
+# The twin of each URL that holds directly written non-ASCII, with those octets
+# percent-encoded; NA for every other URL.
+.ascii_twin <- function(url) {
+  asked <- which(!is.na(.rfc3986_generic_uri_ok(url)$diagnostic))
+  out <- rep(NA_character_, length(url))
+  out[asked] <- vapply(
+    url[asked], .web_escape_high_bytes, character(1), USE.NAMES = FALSE
+  )
+  out
+}
+
+# Which rows inference read as a bare host behind an `http://` of its own, so
+# that their authority starts the string. A scheme-shaped `host:port` is one
+# unless the general parser got it: it reads a scheme and a rootless path there
+# (RUL-014).
+.read_as_bare_host <- function(a, opts) {
+  bare <- identical(opts$scheme_policy, "infer") & !a$is_scheme_relative &
+    (!a$looks_like_protocol | a$looks_like_host_port)
+  if (identical(opts$scheme_acceptance, "general")) {
+    bare <- bare & !.is(a$route, "general")
+  }
+  bare
+}
+
+# RFC 6455 section 3 forbids a fragment and a userinfo in a `ws:` or `wss:` URL.
+# Told under `whatwg` only.
+.websocket_diagnostics <- function(diag, a, live, has_userinfo, opts) {
+  is_ws <- live & .is_whatwg(opts$url_standard) &
+    .ascii_tolower(a$raw_scheme) %in% c("ws", "wss")
+  diag <- .diag_add(
+    diag, is_ws & !is.na(a$raw_fragment), "ws-fragment-forbidden"
+  )
+  .diag_add(diag, is_ws & has_userinfo, "ws-userinfo-forbidden")
+}
+
+# The facts about one scheme's own rules, for the rows the general parser read
+# (`general`). `state` is their recorded state, which tells an empty part from
+# an absent one.
+.scheme_diagnostics <- function(diag, a, state, general, opts) {
+  scheme <- .ascii_tolower(a$raw_scheme)
+  path <- a$raw_path
+  has_fragment <- state$fragment_kind != "absent"
+
+  # RFC 6068 section 2: SHOULD NOT have a fragment.
+  diag <- .diag_add(
+    diag, general & scheme == "mailto" & has_fragment,
+    "mailto-fragment-discouraged"
+  )
+  # RFC 2397: the comma is mandatory.
+  has_comma <- .is(.bytes_detect(path, ",", fixed = TRUE), TRUE)
+  diag <- .diag_add(
+    diag, general & scheme == "data" & !has_comma, "data-missing-comma"
+  )
+  # RFC 3966: a local number, one without a leading "+", needs the
+  # `;phone-context=` parameter, whose name ignores case. Each letter is an
+  # ASCII class (ADR 0019); no non-ASCII code point folds to one of them.
+  tel_ok <- .is(startsWith(path, "+"), TRUE) | .is(.bytes_detect(
+    path, ";[Pp][Hh][Oo][Nn][Ee]-[Cc][Oo][Nn][Tt][Ee][Xx][Tt]="
+  ), TRUE)
+  diag <- .diag_add(
+    diag, general & scheme == "tel" & !tel_ok, "tel-missing-phone-context"
+  )
+  if (.is_whatwg(opts$url_standard)) {
+    return(diag)
+  }
+  # `file:` rows are general ones under `rfc3986` only (RURL-obsweger): a path
+  # that is not absolute; a userinfo, which RFC 8089 has only in the
+  # non-normative appendices E.1 and F; and a port, query or fragment, which it
+  # never mentions, so they come from the generic syntax alone.
+  is_file <- general & scheme == "file"
+  diag <- .diag_add(
+    diag, is_file & state$rfc_path_form %in% c("rootless", "empty"),
+    "file-non-absolute-path"
+  )
+  diag <- .diag_add(
+    diag, is_file & a$authority_userinfo, "file-userinfo-extension"
+  )
+  .diag_add(
+    diag,
+    is_file & (state$query_kind != "absent" | has_fragment |
+                 !is.na(state$port)),
+    "file-component-outside-rfc8089"
+  )
 }
 
 # --- IPv4 host shape diagnostics ---------------------------------------------
 
-# ipv4-ish host token: dot-separated groups, each all-decimal or 0x-hex. Matches
-# the Phase-1 classifier's own `ipv4ish` test, so the diagnostics are keyed to
-# exactly the tokens the host model treats as IPv4 attempts. WHATWG treats a
-# bare `0x` prefix as zero after stripping the prefix, so the hex digit run may
-# be empty. Read as the inverted search for one part that is not such a
-# group (at the start or after a dot, a part not followed by a dot or the true
-# end), which is linear in the token; the repeated group
-# `^(0[xX][0-9a-fA-F]*|[0-9]+)(\.(0[xX][0-9a-fA-F]*|[0-9]+))*$` is the
-# backtracking shape RURL-rrumztrf removed. Byte mode (ADR 0019). `\z`, as the
-# base-R `$` it replaces was the true end; the classifier's own test keeps
-# ICU's `$` instead.
+# A part of a host that is no IPv4 number: at the start or after a dot, a part
+# that is not all-decimal or 0x-hex digits followed by a dot or the true end. A
+# host without one is an IPv4 attempt, as in the Phase-1 classifier's `ipv4ish`
+# test, which keeps ICU's `$`. WHATWG reads a bare `0x` prefix as zero, so the
+# hex digit run may be empty. The search is linear in the host, where the
+# repeated group it inverts was the backtracking shape RURL-rrumztrf removed.
+# Byte mode (ADR 0019).
 .RE_IPV4ISH_BAD_PART <-
   "(?:^|\\.)(?!(?:0[xX][0-9a-fA-F]*|[0-9]+)(?:\\.|\\z))"
 
@@ -650,77 +523,80 @@
   Reduce(function(acc, d) acc * base + d, vals, 0)
 }
 
-# Diagnostics for one host token, keyed to its SHAPE (PRD §6.2 / §7). Returns
-# character(0) for a non-IPv4-attempt host or a canonical dotted-quad. Emits
-# every applicable token as an independent fact (the rule adopted for the two
-# octal rows of §6.2): a leading-zero octal part is at once octal, leading-zero,
-# and non-decimal.
-.ipv4_host_diagnostics <- function(token) {
-  # Byte mode stated at the call, not `.bytes_detect()`: this runs once per
-  # host token, and its pattern is a constant ASCII one.
-  if (is.na(token) ||
-        grepl(.RE_IPV4ISH_BAD_PART, token, perl = TRUE, useBytes = TRUE)) {
-    return(character(0))
-  }
-  parts <- strsplit(token, ".", fixed = TRUE)[[1]]
-  k <- length(parts)
+# Each host as the numeric-host test reads it, so that a number is told by its
+# shape however it is written: percent-decoded, its full stops and digits mapped
+# as UTS #46 maps them, and without the one trailing dot WHATWG's "ends in a
+# number" checker drops. NA where the host does not decode or map.
+#
+# Every host is read so, a reg-name under `rfc3986` and the opaque host of
+# `ssh:` under `whatwg` included, though neither standard reads those as
+# numbers: the facts are about the spelling, and a client may.
+#
+# The mapping runs only where it can matter. It gives every ASCII byte back, in
+# lower case at most, so a host that holds one outside an IPv4 number's own, as
+# most IDNs do (`bücher.de`), maps to no number.
+.ipv4_candidate_vec <- function(host) {
+  host <- .psl_annotation_host_vec(host)
+  asked <- which(
+    .bytes_detect(host, .NON_ASCII_BYTE) &
+      !.bytes_detect(host, "(?![0-9A-Fa-fXx.])[\\x01-\\x7f]")
+  )
+  # The full stops go first, as in `.apply_host_standard_model_vec()`: punycoder
+  # 1.3.0 refuses the empty last label a mapped one leaves.
+  host[asked] <- .whatwg_domain_to_ascii(.bytes_replace(
+    host[asked], .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  ))
+  .bytes_replace(host, "\\.\\z", "")
+}
 
-  is_hex <- grepl("^0[xX][0-9a-fA-F]*$", parts)
-  # Leading-zero decimal-shaped part (010, 0177, 08): an octal attempt.
-  is_lead_zero <- grepl("^0[0-9]+$", parts)
-  is_plain_dec <- !is_hex & !is_lead_zero
+# Which `ipv4-*` token holds for each host of `.ipv4_candidate_vec()`: a named
+# list of logical columns, in .URL_DIAGNOSTICS order. A host that is no IPv4
+# attempt, or a canonical dotted quad, has none. The tokens are independent
+# facts: an octal part is at once octal, leading-zero and non-decimal.
+.ipv4_shape_facts <- function(host) {
+  attempt <- which(!is.na(host) & !.bytes_detect(host, .RE_IPV4ISH_BAD_PART))
+  parts <- strsplit(host[attempt], ".", fixed = TRUE)
+  k <- lengths(parts)
+  part <- as.character(unlist(parts))
+  row <- rep(seq_along(k), k)
+  # TRUE for each host with a part `hit` holds for.
+  any_part <- function(hit) seq_along(k) %in% row[hit]
 
-  tokens <- character(0)
-  if (k == 1L) {
-    tokens <- c(tokens, "ipv4-number-form")
-    if (is_plain_dec[1L]) {
-      tokens <- c(tokens, "ipv4-non-dotted")
-    }
-  } else if (k < 4L) {
-    tokens <- c(tokens, "ipv4-short-form")
-  }
-  if (any(is_hex | is_lead_zero)) {
-    tokens <- c(tokens, "ipv4-non-decimal")
-  }
-  if (any(is_lead_zero)) {
-    tokens <- c(tokens, "ipv4-octal", "ipv4-leading-zero")
-  }
+  hex <- any_part(grepl("^0[xX]", part))
+  # A leading-zero decimal-looking part (010, 0177, 08) is an octal attempt.
+  octal <- any_part(grepl("^0[0-9]+$", part))
+  # Out of range is only meaningful for 2 to 4 parts: a whole-host number is a
+  # valid shorthand, and more parts are no IPv4 address at all. Each part but
+  # the last holds one octet; the last fills the octets that are left.
+  most <- rep(255, length(part))
+  most[cumsum(k)] <- 256^(5 - k) - 1
+  asked <- which(k[row] %in% 2:4)
+  distinct <- unique(part[asked])
+  value <- vapply(distinct, .parse_ipv4_part_value, 1)
+  value <- value[match(part[asked], distinct)]
+  over <- any_part(asked[which(value > most[asked])])
 
-  # Out-of-range: only meaningful for a dotted host of a valid IPv4 arity (2-4
-  # parts) -- a single whole-host number is a valid shorthand (not out of range)
-  # and a > 4-part host is a structural non-IPv4 (a numeric reg-name), not a
-  # per-part range problem. Each of the first k-1 parts must be <= 255; the last
-  # may fill the remaining octets (max 256^(5-k) - 1).
-  if (k >= 2L && k <= 4L) {
-    values <- vapply(
-      parts, .parse_ipv4_part_value, numeric(1), USE.NAMES = FALSE
-    )
-    head_over <- any(values[-k] > 255, na.rm = TRUE)
-    last_max <- 256^(5 - k) - 1
-    last_over <- !is.na(values[k]) && values[k] > last_max
-    if (head_over || last_over) {
-      tokens <- c(tokens, "ipv4-out-of-range")
-    }
-  }
-
-  tokens
+  facts <- list(
+    `ipv4-number-form` = k == 1L,
+    `ipv4-non-dotted` = k == 1L & !hex & !octal,
+    `ipv4-short-form` = k > 1L & k < 4L,
+    `ipv4-non-decimal` = hex | octal,
+    `ipv4-octal` = octal,
+    `ipv4-leading-zero` = octal,
+    `ipv4-out-of-range` = over
+  )
+  lapply(facts, function(hit) seq_along(host) %in% attempt[hit])
 }
 
 # Push the ipv4-* facts onto the `mask` rows of `diag`, one .diag_add() call
 # per token, so the cost grows with the rows and not with their square (#50).
-# Tokens go on in .URL_DIAGNOSTICS order, which is the order
-# .ipv4_host_diagnostics() gives one row's tokens in. A token the vocabulary
-# lacks sorts last and is refused by .diag_add().
-.add_ipv4_host_diagnostics <- function(diag, input_host, mask) {
+.ipv4_host_diagnostics <- function(diag, input_host, mask) {
   rows <- which(mask)
-  tokens <- lapply(input_host[rows], .ipv4_host_diagnostics)
-  token_row <- rep(rows, lengths(tokens))
-  token <- as.character(unlist(tokens))
-  found <- unique(token)
-  for (tok in found[order(match(found, .URL_DIAGNOSTICS))]) {
+  facts <- .ipv4_shape_facts(.ipv4_candidate_vec(input_host[rows]))
+  for (token in names(facts)) {
     hit <- rep(FALSE, length(diag))
-    hit[token_row[token == tok]] <- TRUE
-    diag <- .diag_add(diag, hit, tok)
+    hit[rows] <- facts[[token]]
+    diag <- .diag_add(diag, hit, token)
   }
   diag
 }
@@ -766,38 +642,26 @@
 
 # --- Metadata pipeline -------------------------------------------------------
 
-# Compute the (host_type, diagnostics) metadata for a vector of URLs under the
-# validated `opts`. Deliberately SEPARATE from the 14-column parse result so it
-# widens neither safe_parse_urls() nor safe_parse_url() (AC #1). Returns a list
-# with `host_type` (length-n character vector) and `diagnostics` (length-n list
-# of character vectors).
+# The host type and the diagnostics of each URL under the validated `opts`: a
+# list of `host_type` (a character vector) and `diagnostics` (a list of
+# character vectors). Separate from the 14 parse columns, which it never widens
+# (ADR 0006).
 #
-# Fast path / compatibility contract: with no selector there is no metadata
-# surface, so this returns NA host_type + empty diagnostics WITHOUT parsing.
-# When a standard is selected it parses the option-independent Stage-A host/path
-# core once over the unique inputs (uncached; RURL-luwvkwhd owns the Stage-A
-# cache-scope decision) and hands those columns to the emit seam.
+# Each distinct URL is described once.
 ._url_metadata_vec <- function(url, opts) {
-  # Reads `url` itself, not through safe_parse_urls()'s input seams, so it
-  # owns the input boundary for the companion helpers and the host policy
-  # (RURL-cwzickqy).
-  url <- .prepare_url_input(url)$url
-  n <- length(url)
-  empty <- list(host_type = rep(NA_character_, n), diagnostics = .diag_new(n))
+  rows <- .cached_rows(url, opts)
+  a <- rows$columns
+  facts <- .row_facts_vec(a, !a$null_row, opts)
+  meta <- .derive_url_metadata_vec(a, facts, opts, rows$uniq)
+  lapply(meta, function(column) column[rows$pos])
+}
 
-  # Empty input: nothing to classify or flag.
-  if (n == 0L) {
-    return(empty)
-  }
-
-  # Parse the host/path shape once per unique input, then expand per row.
-  uniq <- unique(url)
-  a <- ._parse_stage_a_vec(uniq, opts)
-  meta_uniq <- .derive_url_metadata_vec(a, opts, length(uniq), url = uniq)
-
-  pos <- match(url, uniq)
-  list(
-    host_type = meta_uniq$host_type[pos],
-    diagnostics = meta_uniq$diagnostics[pos]
-  )
+# The Stage A rows of `url` for the helpers that describe a URL. They come from
+# the cache the parse fills, and go into it where they are new, so a URL parsed
+# before under the same Stage A options is not parsed again. The input boundary
+# (RURL-cwzickqy) is `._stage_a_rows_cached()`'s. Attributes go because that
+# deduplicates, and `unique()` reads a matrix by row.
+.cached_rows <- function(url, opts) {
+  attributes(url) <- NULL
+  ._stage_a_rows_cached(url, opts)
 }

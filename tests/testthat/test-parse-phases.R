@@ -4,17 +4,20 @@
 # be localized to a single phase rather than the former ~486-line monolith.
 
 test_that(".parse_web_url_one returns NULL on unparseable input", {
-  parsed <- rurl:::.parse_web_url_one("ht!tp://")
-  expect_true(is.null(parsed) || is.list(parsed))
-  expect_type(rurl:::.parse_web_url_one("http://example.com"), "list")
+  for (rules in .WEB_READING_RULES) {
+    expect_null(.parse_web_url_one("ht!tp://", rules))
+    expect_type(.parse_web_url_one("http://example.com", rules), "list")
+  }
 })
 
 test_that("the parser gives the raw query verbatim", {
   # The web parser never decodes, so a bare key keeps no trailing "=" and no
   # escape is touched (RURL-yuozrhop).
-  parsed <- rurl:::.parse_web_url_one("http://example.com/p?a=1&b=%2f&flag")
-  expect_equal(parsed$host, "example.com")
-  expect_equal(parsed$query, "a=1&b=%2f&flag")
+  for (rules in .WEB_READING_RULES) {
+    parsed <- .parse_web_url_one("http://example.com/p?a=1&b=%2f&flag", rules)
+    expect_equal(parsed$host, "example.com")
+    expect_equal(parsed$query, "a=1&b=%2f&flag")
+  }
 })
 
 test_that(".extract_raw_path_vec preserves dot segments and percent case", {
@@ -22,9 +25,10 @@ test_that(".extract_raw_path_vec preserves dot segments and percent case", {
   # so RFC
   # 3986 dot segments (and encoded %2e forms) survive to path_normalization;
   # percent-triplet case is preserved for the later presentation phase.
+  rules <- .WEB_READING_RULES$whatwg
   ext <- function(prepared) {
-    engine_path <- rurl:::.parse_web_url_one(prepared)$path
-    rurl:::.extract_raw_path_vec(prepared, engine_path)
+    engine_path <- .parse_web_url_one(prepared, rules)$path
+    .extract_raw_path_vec(prepared, engine_path, rules$pqf_bytes)
   }
   expect_equal(ext("http://ex.com/a/../b"), "/a/../b")
   expect_equal(ext("http://ex.com/a/%2e%2e/b"), "/a/%2e%2e/b")
@@ -42,7 +46,7 @@ test_that(".extract_raw_path_vec preserves dot segments and percent case", {
   expect_equal(ext("http://ex.com/p?x=/y#/z"), "/p")
   # Vectorized, NA-safe.
   expect_equal(
-    rurl:::.extract_raw_path_vec(c(NA, "http://ex.com/a"), c(NA, "/a")),
+    .extract_raw_path_vec(c(NA, "http://ex.com/a"), c(NA, "/a"), "reject"),
     c(NA, "/a")
   )
 })

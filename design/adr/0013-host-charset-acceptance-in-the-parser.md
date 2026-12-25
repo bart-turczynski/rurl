@@ -139,3 +139,15 @@ structural, and rurl must accept them under `whatwg`. All 15 still parse, both
 spellings, and the `host-charset-shimmed` diagnostic still fires. What changed
 is *where the rule lives*: ADR 0009's mechanism was the only one available
 against a third-party parser, and it expired when that parser did.
+
+## Note 2026-12-25: the settings are one row per standard (#52)
+
+The separation stands: what a host may hold (`host_charset`) and how it is
+spelled back (`host_pct`) are still two columns. What changed is how they are
+handed over. The nine functions that each mapped the standard to one setting are
+replaced by one table, `.WEB_READING_RULES` (`R/parse-web.R`), with a complete
+row per standard, and `.parse_web_url_one()` takes a row and has no defaults.
+
+The defaults had matched neither standard, and with the no-selector profile gone
+(ADR 0020) only two combinations are real. `host_charset = "narrow"` went with
+that profile. A third way of reading a web URL would be a third row.

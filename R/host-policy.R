@@ -8,8 +8,8 @@
 #
 #   * It never turns a practical-hostname failure into a parse error, never
 #     touches parse_status, and never widens safe_parse_url()'s fields -- it is
-#     a companion helper composed from get_host_type() / get_url_diagnostics() /
-#     get_host(), exactly the ADR 0006 contract.
+#     a companion helper that reads the facts behind get_host_type(),
+#     get_url_diagnostics() and get_host(), exactly the ADR 0006 contract.
 #   * It is NOT a conformance oracle (ADR 0012 D5): "web = TRUE" means "no
 #     practical LDH/length/hygiene footgun rurl checks for", not "provably valid
 #     per every RFC". Absence of a `reasons` token is not a conformance claim.
@@ -86,96 +86,99 @@
   )
 }
 
-# Gather every per-URL fact the two exported helpers need, in one shared pass so
-# is_valid_host() and check_hosts() agree by construction. Returns a list with
-# `host` (parsed, keep form -- for display), `host_type`, the named list of
-# per-rule logical vectors (NA where there is no host to judge), and the
-# per-URL `reasons` evidence list.
+# Everything the two exported helpers report, from one read of the cached parse
+# (#53), so is_valid_host() and check_hosts() agree by construction. Each
+# distinct URL is judged once and its answer given to every row that has it.
+#
+# Returns `host` (the parsed host, for display), `host_type`, `rules` (one
+# logical vector per rule, NA where there is no host to judge) and `reasons`
+# (the evidence, one character vector per URL).
 .gather_host_policy <- function(url, url_standard, scheme_policy,
                                 scheme_acceptance) {
-  n <- length(url)
   opts <- .parse_options(
     url_standard = url_standard,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance
   )
-  meta <- ._url_metadata_vec(url, opts)
-  host_type <- meta$host_type
-  diag <- meta$diagnostics
+  rows <- .cached_rows(url, opts)
+  a <- rows$columns
+  facts <- .row_facts_vec(a, !a$null_row, opts)
+  meta <- .derive_url_metadata_vec(a, facts, opts, rows$uniq)
+  hosts <- .policy_hosts(a, facts, opts)
+  judged <- .judge_hosts(hosts$ascii, meta$host_type, meta$diagnostics)
 
-  host_keep <- get_host(url,
-    url_standard = url_standard, scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance, host_encoding = "keep"
+  each <- function(column) column[rows$pos]
+  list(
+    host = each(hosts$shown),
+    host_type = each(meta$host_type),
+    rules = lapply(judged$rules, each),
+    reasons = each(judged$reasons)
   )
-  host_idna <- get_host(url,
-    url_standard = url_standard, scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance, host_encoding = "idna"
-  )
-  # idna can be NA for a host it cannot A-label-encode; fall back to the parsed
-  # host so the char-class check still runs (and conservatively fails on a
-  # genuinely non-LDH byte) rather than short-circuiting to NA.
-  ascii_host <- ifelse(is.na(host_idna), host_keep, host_idna)
+}
 
-  present <- host_type %in%
-    c("domain", "ipv4", "ipv6", "ipvfuture", "reg-name")
+# The host of each row as `get_host()` gives it by default (`shown`), and under
+# `host_encoding = "idna"` (`ascii`), which the character classes are judged on.
+# A `whatwg` host is in its ASCII form either way (RUL-034).
+.policy_hosts <- function(a, facts, opts) {
+  rendered <- function(encoding) {
+    opts$host_encoding <- encoding
+    host <- .render_host_vec(
+      a$final_host, a$is_ip_host, facts$host_transform_eligible,
+      opts$case_handling, opts
+    )
+    host[a$null_row | .is(host, "")] <- NA_character_
+    .mark_host_utf8(host)
+  }
+  shown <- rendered("keep")
+  ascii <- if (.is_whatwg(opts$url_standard)) shown else rendered("idna")
+  list(shown = shown, ascii = ascii)
+}
+
+# The rules and the reasons of each row, from its ASCII host, its host type and
+# its diagnostics.
+.judge_hosts <- function(ascii, host_type, diag) {
+  present <- !is.na(host_type) & host_type != "missing"
   # An rfc3986 IPvFuture literal is an IP-literal too (RURL-zniwbsdh).
   is_ip <- host_type %in% c("ipv4", "ipv6", "ipvfuture")
-  is_domain <- !is.na(host_type) & host_type == "domain"
+  is_domain <- .is(host_type, "domain")
   is_name <- host_type %in% c("domain", "reg-name")
 
-  shape <- lapply(seq_len(n), function(i) {
-    if (isTRUE(is_name[i])) {
-      .host_label_shape(ascii_host[i])
-    } else {
-      c(web = FALSE, dns = FALSE)
-    }
-  })
-  web_ldh <- vapply(shape, `[[`, logical(1), "web")
-  dns_ldh <- vapply(shape, `[[`, logical(1), "dns")
-
-  has_underscore <- is_name & !is.na(ascii_host) &
-    grepl("_", ascii_host, fixed = TRUE)
-  has_footgun <- vapply(
-    diag, function(toks) any(toks %in% .HOST_SEO_FOOTGUNS), logical(1)
+  # Only a name has labels to judge. The rows of `shape` are web and dns; with
+  # no name in the batch it has no names of its own.
+  shape <- vapply(
+    ascii[is_name], .host_label_shape, c(web = NA, dns = NA), USE.NAMES = FALSE
   )
-
-  web_r <- present & (is_ip | (is_name & web_ldh))
-  reg_r <- present & is_domain
+  dns <- rep(FALSE, length(ascii))
+  dns[is_name] <- shape[2L, ]
+  web <- is_ip
+  web[is_name] <- shape[1L, ]
+  has_footgun <- vapply(diag, function(tokens) {
+    any(tokens %in% .HOST_SEO_FOOTGUNS)
+  }, NA)
   rules <- list(
     url = present,
-    dns = present & is_name & dns_ldh,
-    web = web_r,
-    registrable = reg_r,
-    seo = web_r & reg_r & !has_footgun
+    dns = dns,
+    web = web,
+    registrable = is_domain,
+    seo = web & is_domain & !has_footgun
   )
   # No host to judge -> NA (never FALSE): the rule simply does not apply.
-  no_host <- !present
-  rules <- lapply(rules, function(x) {
-    x[no_host] <- NA
-    x
+  rules <- lapply(rules, function(rule) {
+    rule[!present] <- NA
+    rule
   })
 
-  reasons <- lapply(seq_len(n), function(i) {
-    if (!present[i]) {
-      return(character(0))
-    }
-    toks <- diag[[i]][diag[[i]] %in% .HOST_SHAPE_DIAGNOSTICS]
-    if (isTRUE(is_ip[i])) {
-      toks <- c(toks, "ip-literal")
-    }
-    if (isTRUE(is_name[i]) && !isTRUE(is_domain[i])) {
-      toks <- c(toks, "not-registrable")
-    }
-    if (isTRUE(has_underscore[i])) {
-      toks <- c(toks, "underscore-label")
-    }
-    unique(toks)
+  reasons <- rep(list(character(0)), length(ascii))
+  told <- present & lengths(diag) > 0L
+  reasons[told] <- lapply(diag[told], function(tokens) {
+    tokens[tokens %in% .HOST_SHAPE_DIAGNOSTICS]
   })
-
-  list(
-    host = host_keep, host_type = host_type,
-    rules = rules, reasons = reasons
+  reasons <- .append_token(reasons, is_ip, "ip-literal")
+  reasons <- .append_token(reasons, is_name & !is_domain, "not-registrable")
+  reasons <- .append_token(
+    reasons, is_name & grepl("_", ascii, fixed = TRUE), "underscore-label"
   )
+  list(rules = rules, reasons = reasons)
 }
 
 #' Test whether each URL's host satisfies a practical validation rule

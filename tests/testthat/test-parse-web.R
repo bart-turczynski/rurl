@@ -11,18 +11,16 @@
 # corpora, all at zero differences). The policy tests below also cover
 # subsequent changes to follow the selected standards.
 
-p <- function(url, last = FALSE, pct = "decode", pqf = "reject",
-              charset = "whatwg", ipv4 = "narrow") {
-  rurl:::.parse_web_url_one(url,
-    last_at_userinfo = last, host_pct = pct, pqf_bytes = pqf,
-    host_charset = charset, host_ipv4 = ipv4
-  )
+# One parse by a standard's own row of rules. There are two rows, so there is no
+# case here for a mix of settings that no user can reach (#52).
+p <- function(url, standard = "whatwg") {
+  .parse_web_url_one(url, .WEB_READING_RULES[[standard]])
 }
+r3 <- function(url) p(url, "rfc3986")
 
 # Compact fingerprint of one parse, so a whole rule reads as one table.
-fp <- function(url, last = FALSE, pct = "decode", pqf = "reject",
-               charset = "whatwg", ipv4 = "narrow") {
-  r <- p(url, last, pct, pqf, charset, ipv4)
+fp <- function(url, standard = "whatwg") {
+  r <- p(url, standard)
   if (is.null(r)) {
     return("REJECT")
   }
@@ -51,6 +49,40 @@ expect_bytes <- function(actual, expected) {
     as.integer(expected)
   )
 }
+
+test_that("each standard has one complete row, and the parser needs one", {
+  rows <- .WEB_READING_RULES
+  expect_named(rows, c("whatwg", "rfc3986"))
+  expect_setequal(names(rows), .url_standard_choices)
+  # A row is complete, and no question has the same answer in both: a column on
+  # which the standards agree is no setting.
+  expect_named(rows$whatwg, names(rows$rfc3986))
+  same <- mapply(identical, rows$whatwg, rows$rfc3986)
+  expect_identical(names(same)[same], character(0))
+
+  u <- "http://example.com/"
+  msg <- "complete row of .WEB_READING_RULES"
+  expect_error(.parse_web_url_one(u), "rules")
+  expect_error(.parse_web_url_one(NA_character_), "rules")
+  expect_error(.parse_web_url_one(u, NULL), msg, fixed = TRUE)
+  # A missing column, a partial name (`$` would match one), a wrong order.
+  for (standard in names(rows)) {
+    row <- rows[[standard]]
+    for (column in names(row)) {
+      expect_error(
+        .parse_web_url_one(u, row[setdiff(names(row), column)]), msg,
+        fixed = TRUE, info = column
+      )
+      # A column without its value is no answer either.
+      row_without <- row
+      row_without[column] <- list(NULL)
+      expect_error(.parse_web_url_one(u, row_without), msg, fixed = TRUE,
+                   info = column)
+    }
+    expect_error(.parse_web_url_one(u, rev(row)), msg, fixed = TRUE)
+  }
+  expect_error(.parse_web_url_one(NA_character_, NULL), msg, fixed = TRUE)
+})
 
 test_that("a plain URL decomposes into libcurl's field names and spellings", {
   r <- p("http://u:pw@example.com:8080/a/b?q=1#frag")
@@ -123,23 +155,17 @@ test_that("the port must be digits within range, and loses leading zeros", {
 test_that("port_range = 'unbounded' drops the bound, not the digits", {
   # RURL-tzmmjeck. RFC 3986 sec 3.2.3 is `port = *DIGIT` with no upper bound.
   # The 16-bit ceiling is TCP/UDP's, and ADR 0012 rules that a lower-layer
-  # restriction is an overlay, never a generic-syntax parse gate. The default
-  # axis value stays "u16", so the test above -- and the whatwg and
-  # no-selector profiles -- are untouched.
-  pu <- function(url) {
-    rurl:::.parse_web_url_one(url, host_pct = "keep", pqf_bytes = "reject",
-                              host_charset = "rfc3986", host_ipv4 = "narrow",
-                              empty_path = "keep", port_range = "unbounded")
-  }
-  expect_identical(pu("http://example.com:65536/")$port, "65536")
-  expect_identical(pu("http://example.com:99999/")$port, "99999")
-  expect_identical(pu("http://example.com:2147483647/")$port, "2147483647")
+  # restriction is an overlay, never a generic-syntax parse gate. `whatwg`
+  # keeps its bound, as the test above shows.
+  expect_identical(r3("http://example.com:65536/")$port, "65536")
+  expect_identical(r3("http://example.com:99999/")$port, "99999")
+  expect_identical(r3("http://example.com:2147483647/")$port, "2147483647")
 
   # Leading zeros are stripped over the BYTES, so a digit run far longer than
   # any numeric type holds is still exact. `as.numeric()` would have rounded
   # this to 1e20 and re-rendered it as "100000000000000000000".
-  expect_identical(pu("http://example.com:000000000000000000080/")$port, "80")
-  expect_identical(pu("http://example.com:0000/")$port, "0")
+  expect_identical(r3("http://example.com:000000000000000000080/")$port, "80")
+  expect_identical(r3("http://example.com:0000/")$port, "0")
 
   # A run with no lossless `integer` representation is still refused, because
   # the identity record types its port `integer(1)`: accepting it made the parse
@@ -147,11 +173,11 @@ test_that("port_range = 'unbounded' drops the bound, not the digits", {
   # representation limit, not the transport bound under another name; RUL-036
   # makes it a declared deviation from RFC 3986 sec 3.2.3 (`*DIGIT`) on every
   # rfc3986 route.
-  expect_null(pu("http://example.com:2147483648/"))
-  expect_null(pu("http://example.com:99999999999999999999/"))
+  expect_null(r3("http://example.com:2147483648/"))
+  expect_null(r3("http://example.com:99999999999999999999/"))
   # Non-digits are still non-digits whatever the range.
-  expect_null(pu("http://example.com:8a/"))
-  expect_null(pu("http://example.com:+80/"))
+  expect_null(r3("http://example.com:8a/"))
+  expect_null(r3("http://example.com:+80/"))
 })
 
 test_that("the port axis follows the selector, losslessly", {
@@ -159,10 +185,6 @@ test_that("the port axis follows the selector, losslessly", {
   # its port state's u16 failure, and no accepted row loses its port when
   # serialized back. That last check is the one the conformance sweep CANNOT
   # make -- it compares no port column.
-  expect_identical(.web_port_range_policy("rfc3986"), "unbounded")
-  expect_identical(.web_port_range_policy("whatwg"), "u16")
-  expect_identical(.web_port_range_policy(NULL), "u16")
-
   u <- "https://example.com:99999/p"
   expect_identical(safe_parse_urls(u, url_standard = "rfc3986")$parse_status,
                    "ok")
@@ -238,7 +260,7 @@ test_that("a port above 2^31 - 1 fails every rfc3986 route, with a token", {
                                             url_standard = "whatwg"))
 })
 
-test_that("userinfo splits at the first colon and admits at most one '@'", {
+test_that("userinfo splits at the first colon, and rfc3986 admits one '@'", {
   expect_identical(fp("http://u@example.com/"), "http|example.com|-|/|-|-|u|-")
   expect_identical(
     fp("http://u:p:q@example.com/"), "http|example.com|-|/|-|-|u|p:q"
@@ -247,9 +269,9 @@ test_that("userinfo splits at the first colon and admits at most one '@'", {
   expect_identical(p("http://@example.com/")$user, "")
   expect_identical(p("http://u:@example.com/")$password, "")
   expect_identical(p("http://:p@example.com/")$user, "")
-  # A second "@" is a parse error whichever side it lands on -- under the
-  # DEFAULT dial. `last_at_userinfo = TRUE` recovers it; see below.
-  expect_null(p("http://a@b@example.com/"))
+  # A second "@" is a parse error whichever side it lands on under RFC 3986,
+  # whose `userinfo` and `reg-name` admit none raw. WHATWG splits; see below.
+  expect_null(r3("http://a@b@example.com/"))
   # An already-encoded "@" is not a second delimiter and never was.
   expect_identical(p("http://a%40b@example.com/")$user, "a%40b")
 })
@@ -261,50 +283,50 @@ test_that("last_at_userinfo splits at the last '@' and encodes the earlier", {
   # libcurl refused a second "@"; it is parser behavior now, and these
   # literals are the ones that rewrite used to produce.
   expect_identical(
-    fp("http://username@@@@example.com/", last = TRUE),
+    fp("http://username@@@@example.com/"),
     "http|example.com|-|/|-|-|username%40%40%40|-"
   )
-  # The dial is OFF by default, and off means reject, not "parse loosely".
-  expect_identical(fp("http://username@@@@example.com/"), "REJECT")
+  # `rfc3986` rejects it. It does not "parse loosely".
+  expect_identical(fp("http://username@@@@example.com/", "rfc3986"), "REJECT")
 
   # The split is by the LAST "@", so "@" on either side of the ":" lands in
   # whichever half it falls in -- the ":" split runs on the encoded userinfo,
   # and "%40" can neither create nor destroy a ":".
   expect_identical(
-    fp("http://u@v:p@example.com/", last = TRUE),
+    fp("http://u@v:p@example.com/"),
     "http|example.com|-|/|-|-|u%40v|p"
   )
   expect_identical(
-    fp("http://u:p@v@example.com/", last = TRUE),
+    fp("http://u:p@v@example.com/"),
     "http|example.com|-|/|-|-|u|p%40v"
   )
   expect_identical(
-    fp("http://u:@v@example.com/", last = TRUE),
+    fp("http://u:@v@example.com/"),
     "http|example.com|-|/|-|-|u|%40v"
   )
 
   # Degenerate authorities: an empty userinfo, and a host that is only "@"s.
-  expect_identical(p("http://@@example.com/", last = TRUE)$user, "%40")
-  expect_identical(fp("http://a@@/", last = TRUE), "REJECT") # empty host
+  expect_identical(p("http://@@example.com/")$user, "%40")
+  expect_identical(fp("http://a@@/"), "REJECT") # empty host
   expect_identical(
-    fp("http://a@@b.com:80/", last = TRUE),
+    fp("http://a@@b.com:80/"),
     "http|b.com|80|/|-|-|a%40|-"
   )
 
-  # A single "@" is unaffected by the dial, in either position.
+  # A single "@" splits the same way under both.
   expect_identical(
-    fp("http://u:p@example.com/"), fp("http://u:p@example.com/", last = TRUE)
+    fp("http://u:p@example.com/"), fp("http://u:p@example.com/", "rfc3986")
   )
 
   # "@" past the authority is not the authority's business and never moves.
   expect_identical(
-    fp("http://a@@b.com/p@q?r@s#t@u", last = TRUE),
+    fp("http://a@@b.com/p@q?r@s#t@u"),
     "http|b.com|-|/p@q|r@s|t@u|a%40|-"
   )
 
   # An already-encoded "@" is not double-encoded: "%40" carries no 0x40 byte.
   expect_identical(
-    fp("http://a%40b@@example.com/", last = TRUE),
+    fp("http://a%40b@@example.com/"),
     "http|example.com|-|/|-|-|a%40b%40|-"
   )
 })
@@ -335,91 +357,87 @@ test_that("the host is percent-decoded, then validated", {
 })
 
 # `host_charset` (RURL-ezhzpkhg deletion 1, ADR 0013) and `host_pct`
-# (RURL-rgjpcbuk) are TWO dials over the host, and keeping them apart is the
+# (RURL-rgjpcbuk) are TWO rules for the host, and keeping them apart is the
 # whole design: `host_charset` decides which bytes are ADMITTED, `host_pct` how
-# an admitted host is SPELLED BACK. They were one dial until the pre-parse shim
-# came out, and one dial could not express the profiles -- `rfc3986` pairs RFC
-# rendering with the 11-byte literal set while `whatwg` pairs decoded rendering
-# with the 15-byte one, so a value named after percent-decoding was silently
-# deciding whether a literal "!" was a legal host byte.
+# an admitted host is SPELLED BACK. `rfc3986` pairs RFC rendering with the
+# 11-byte literal set while `whatwg` pairs decoded rendering with the 15-byte
+# one, so one setting named after percent-decoding would silently decide whether
+# a literal "!" is a legal host byte.
 #
-# Validation always runs on the fully decoded host -- a "/" is a "/" however it
-# is written -- so a spelling rule can never widen acceptance. That is what the
-# pre-parse mask could not express: masking a triplet to change the spelling
-# also stopped every OTHER triplet in the same host from being judged at all.
+# What a triplet may stand for is a third rule, `host_pct_octets`: `whatwg`
+# judges the decoded octet and `rfc3986` does not.
 test_that("host_charset = 'whatwg' admits the 15, both spellings", {
   # Same code point, encoded and literal, same verdict. The encoded half is
   # RURL-rgjpcbuk's report; the literal half is what the shim used to carry.
-  expect_identical(p("http://ex.com%60x/", charset = "whatwg")$host, "ex.com`x")
-  expect_identical(p("http://ex.com`x/", charset = "whatwg")$host, "ex.com`x")
-  expect_identical(p("http://ex.com%21x/", charset = "whatwg")$host, "ex.com!x")
-  expect_identical(p("http://ex.com!x/", charset = "whatwg")$host, "ex.com!x")
-  expect_identical(p("http://ex.com%7Bx/", charset = "whatwg")$host, "ex.com{x")
-  expect_identical(p("http://ex.com{x/", charset = "whatwg")$host, "ex.com{x")
+  expect_identical(p("http://ex.com%60x/")$host, "ex.com`x")
+  expect_identical(p("http://ex.com`x/")$host, "ex.com`x")
+  expect_identical(p("http://ex.com%21x/")$host, "ex.com!x")
+  expect_identical(p("http://ex.com!x/")$host, "ex.com!x")
+  expect_identical(p("http://ex.com%7Bx/")$host, "ex.com{x")
+  expect_identical(p("http://ex.com{x/")$host, "ex.com{x")
   # Only the 15. A forbidden domain code point rejects however it is written.
-  expect_null(p("http://a%2Fb/", charset = "whatwg")) # "/"
-  expect_null(p("http://a%25b/", charset = "whatwg")) # "%"
-  expect_null(p("http://a%01b/", charset = "whatwg")) # C0
-  expect_null(p("http://a<b/", charset = "whatwg"))   # literal, not in the 15
+  expect_null(p("http://a%2Fb/")) # "/"
+  expect_null(p("http://a%25b/")) # "%"
+  expect_null(p("http://a%01b/")) # C0
+  expect_null(p("http://a<b/"))   # literal, not in the 15
 })
 
 test_that("host_charset = 'rfc3986' admits sub-delims literally only", {
   # `reg-name = *( unreserved / pct-encoded / sub-delims )`. The 11 sub-delims
   # are admissible literally...
-  expect_identical(p("http://ex.com!x/", charset = "rfc3986")$host, "ex.com!x")
-  expect_identical(p("http://a;b=c/", charset = "rfc3986")$host, "a;b=c")
+  expect_identical(r3("http://ex.com!x/")$host, "ex.com!x")
+  expect_identical(r3("http://a;b=c/")$host, "a;b=c")
   # ...and " ` { } are NOT, because they are neither unreserved nor sub-delims.
-  # This is the asymmetry that forced acceptance onto its own dial: the same
+  # This is the asymmetry that forced acceptance onto its own rule: the same
   # four code points ARE admissible under `whatwg`.
-  expect_null(p("http://ex.com`x/", charset = "rfc3986"))
-  expect_null(p("http://ex.com{x/", charset = "rfc3986"))
-  expect_identical(p("http://ex.com`x/", charset = "whatwg")$host, "ex.com`x")
+  expect_null(r3("http://ex.com`x/"))
+  expect_null(r3("http://ex.com{x/"))
+  expect_identical(p("http://ex.com`x/")$host, "ex.com`x")
   # Encoded, "`" is a well-formed `pct-encoded` and so reg-name admits it.
   expect_identical(
-    p("http://ex.com%60x/", pct = "keep", charset = "rfc3986")$host,
+    r3("http://ex.com%60x/")$host,
     "ex.com%60x"
   )
 })
 
 test_that("host_pct = 'keep' decodes only the unreserved triplets", {
-  k <- function(u) p(u, pct = "keep", charset = "rfc3986")
   # RFC 3986 section 6.2.2.2: unreserved decodes, everything else stands.
-  expect_identical(k("http://a%2Eb/")$host, "a.b")
-  expect_identical(k("http://a%41b/")$host, "aAb")
-  expect_identical(k("http://a%7Eb/")$host, "a~b")
-  expect_identical(k("http://ex.com%60x/")$host, "ex.com%60x")
-  expect_identical(k("http://ho%7Fst/")$host, "ho%7Fst")
+  expect_identical(r3("http://a%2Eb/")$host, "a.b")
+  expect_identical(r3("http://a%41b/")$host, "aAb")
+  expect_identical(r3("http://a%7Eb/")$host, "a~b")
+  expect_identical(r3("http://ex.com%60x/")$host, "ex.com%60x")
+  expect_identical(r3("http://ho%7Fst/")$host, "ho%7Fst")
   # Section 6.2.2.1: the retained triplet's hex is uppercased.
-  expect_identical(k("http://ex.com%7bx/")$host, "ex.com%7Bx")
+  expect_identical(r3("http://ex.com%7bx/")$host, "ex.com%7Bx")
   # A percent-encoded non-ASCII host keeps its source spelling rather than
   # becoming raw UTF-8 -- the shape that makes this dial visible in practice.
-  expect_identical(k("http://a%C3%A9b.com/")$host, "a%C3%A9b.com")
-  # Judged decoded all the same: these reject exactly as under "whatwg".
-  expect_null(k("http://a%2Fb/"))
-  expect_null(k("http://a%01b/"))
-  expect_null(k("http://a%00b/"))
-  expect_null(k("http://a%C3b/")) # invalid UTF-8 once decoded
+  expect_identical(r3("http://a%C3%A9b.com/")$host, "a%C3%A9b.com")
+  # What a triplet stands for is not judged: `reg-name` admits any (section
+  # 3.2.2), and it stays encoded, invalid UTF-8 and NUL included.
+  expect_identical(r3("http://a%2fb/")$host, "a%2Fb")
+  expect_identical(r3("http://a%01b/")$host, "a%01b")
+  expect_identical(r3("http://a%00b/")$host, "a%00b")
+  expect_identical(r3("http://a%C3b/")$host, "a%C3b")
   # Malformed "%" is a parse error under every setting.
-  expect_null(k("http://a%zz/"))
-  expect_null(k("http://a%2/"))
+  expect_null(r3("http://a%zz/"))
+  expect_null(r3("http://a%2/"))
 })
 
-test_that("the host dials change the host alone, never the other components", {
+test_that("the host rules change the host alone, never the other components", {
   u <- "http://u%60v:p%60w@ex.com%60x:8080/a%60b?q%60=1#f%60g"
-  # userinfo/path/query/fragment are byte-identical across the settings; only
-  # `host` moves. The mask this replaces reached them by construction.
-  rest <- function(pct, charset) {
-    r <- p(u, pct = pct, charset = charset)
+  # userinfo/path/query/fragment are byte-identical under both; only `host`
+  # moves. The mask this replaces reached them by construction.
+  rest <- function(standard) {
+    r <- p(u, standard)
     paste(r$scheme, r$port, r$path, r$query, r$fragment, r$user, r$password)
   }
-  expect_identical(rest("decode", "whatwg"), rest("keep", "rfc3986"))
+  expect_identical(rest("whatwg"), rest("rfc3986"))
   expect_identical(
-    rest("decode", "whatwg"),
+    rest("whatwg"),
     "http 8080 /a%60b q%60=1 f%60g u%60v p%60w"
   )
-  expect_identical(p(u, charset = "whatwg")$host, "ex.com`x")
-  expect_identical(p(u, pct = "keep", charset = "rfc3986")$host, "ex.com%60x")
-  expect_identical(rurl:::.parse_web_url_one(u)$host, "ex.com`x")
+  expect_identical(p(u)$host, "ex.com`x")
+  expect_identical(r3(u)$host, "ex.com%60x")
 })
 
 # The gate the shim used was a REGEX, and a regex-shaped eligibility gate
@@ -429,25 +447,25 @@ test_that("the host dials change the host alone, never the other components", {
 test_that("literal host acceptance has no structural gate", {
   # The shim's pattern hard-required a literal "//" after the scheme, so a 1- or
   # 3-slash authority never qualified. The parser accepts 1..3.
-  expect_identical(p("http:/a!b.com/p", charset = "whatwg")$host, "a!b.com")
-  expect_identical(p("http:///a!b.com/p", charset = "whatwg")$host, "a!b.com")
-  expect_identical(p("http:///a!b.com/p", charset = "rfc3986")$host, "a!b.com")
+  expect_identical(p("http:/a!b.com/p")$host, "a!b.com")
+  expect_identical(p("http:///a!b.com/p")$host, "a!b.com")
+  expect_identical(r3("http:///a!b.com/p")$host, "a!b.com")
   # It matched the post-authority remainder with an ICU ".", which excludes the
   # Unicode line terminators -- so a raw VT or FF anywhere after the authority
   # made the whole row ineligible and the host was rejected along with it.
-  vt <- p("http://a!b.com/p\u000bq", charset = "whatwg", pqf = "encode")
+  vt <- p("http://a!b.com/p\u000bq")
   expect_identical(vt$host, "a!b.com")
   expect_identical(vt$path, "/p%0Bq")
-  ff <- p("http://a!b.com/p\u000cq", charset = "whatwg", pqf = "encode")
+  ff <- p("http://a!b.com/p\u000cq")
   expect_identical(ff$host, "a!b.com")
   expect_identical(ff$path, "/p%0Cq")
   # And it was scheme-scoped, so `ftps` -- not a WHATWG special scheme -- was
   # excluded under `whatwg` while `rfc3986` allowed it. WHATWG keeps the 15 in
   # an opaque host too, so the scoping was an artifact of the rewrite.
-  expect_identical(p("ftps://a!b.com/p", charset = "whatwg")$host, "a!b.com")
+  expect_identical(p("ftps://a!b.com/p")$host, "a!b.com")
 })
 
-# `pqf_bytes` (RURL-ezhzpkhg deletion 5). The dial decides ONE thing: whether a
+# `pqf_bytes` (RURL-ezhzpkhg deletion 5). The rule decides ONE thing: whether a
 # C0 control, SP or DEL outside the authority is a parse error or is escaped in
 # place. It is deliberately NOT the rest of the WHATWG percent-encode sets --
 # those are rendering, they belong to the serializer, and conflating them is
@@ -458,72 +476,71 @@ test_that("pqf_bytes = 'reject' refuses C0/SP/DEL outside the authority", {
               "http://h.com/a\u007fb", "http://h.com/a\u000bb",
               "http://h.com/p?q= 1", "http://h.com/p?q=\u0001",
               "http://h.com/p#f g", "http://h.com/p#f\u007f")) {
-    expect_null(p(u), info = u)
+    expect_null(r3(u), info = u)
   }
 })
 
 test_that("pqf_bytes = 'encode' escapes those bytes instead of refusing", {
-  expect_identical(p("http://h.com/a b", pqf = "encode")$path, "/a%20b")
-  expect_identical(p("http://h.com/a\u0001b", pqf = "encode")$path, "/a%01b")
-  expect_identical(p("http://h.com/a\u007fb", pqf = "encode")$path, "/a%7Fb")
+  expect_identical(p("http://h.com/a b")$path, "/a%20b")
+  expect_identical(p("http://h.com/a\u0001b")$path, "/a%01b")
+  expect_identical(p("http://h.com/a\u007fb")$path, "/a%7Fb")
   # VT and FF are ordinary C0 controls: WHATWG's leading/trailing strip and its
   # tab/LF/CR removal do not touch them, so they escape like any other. The
   # deleted fallback could never reach them -- it matched the post-authority
   # remainder with an ICU `.`, which excludes the Unicode line terminators.
-  expect_identical(p("http://h.com/a\u000bb", pqf = "encode")$path, "/a%0Bb")
-  expect_identical(p("http://h.com/a\u000cb", pqf = "encode")$path, "/a%0Cb")
-  expect_identical(p("http://h.com/p?q= 1", pqf = "encode")$query, "q=%201")
-  expect_identical(p("http://h.com/p#f g", pqf = "encode")$fragment, "f%20g")
+  expect_identical(p("http://h.com/a\u000bb")$path, "/a%0Bb")
+  expect_identical(p("http://h.com/a\u000cb")$path, "/a%0Cb")
+  expect_identical(p("http://h.com/p?q= 1")$query, "q=%201")
+  expect_identical(p("http://h.com/p#f g")$fragment, "f%20g")
 })
 
 test_that("pqf_bytes = 'encode' escapes ONLY those bytes", {
   # Every other member of the WHATWG path/query/fragment encode sets stays
   # literal here. The serializer applies them; the parser does not.
   expect_identical(
-    p("http://h.com/a<b>c`d{e}f\"g", pqf = "encode")$path,
+    p("http://h.com/a<b>c`d{e}f\"g")$path,
     "/a<b>c`d{e}f\"g"
   )
-  expect_identical(p("http://h.com/p?a<b'c", pqf = "encode")$query, "a<b'c")
-  expect_identical(p("http://h.com/p#a<b`c", pqf = "encode")$fragment, "a<b`c")
+  expect_identical(p("http://h.com/p?a<b'c")$query, "a<b'c")
+  expect_identical(p("http://h.com/p#a<b`c")$fragment, "a<b`c")
   # And an existing triplet is left exactly as written apart from the standing
-  # "%XX" uppercase pass, which is not this dial's doing.
-  expect_identical(p("http://h.com/a%2fb c", pqf = "encode")$path, "/a%2Fb%20c")
+  # "%XX" uppercase pass, which is not this rule's doing.
+  expect_identical(p("http://h.com/a%2fb c")$path, "/a%2Fb%20c")
 })
 
 test_that("pqf_bytes does not reach the authority", {
   # A space or control in the host/userinfo is still a parse error under
-  # `"encode"`: this dial is scoped to path/query/fragment.
-  expect_null(p("http://a b.com/p", pqf = "encode"))
-  expect_null(p("http://a\u0001b.com/p", pqf = "encode"))
-  expect_null(p("http://u v@h.com/p", pqf = "encode"))
-  expect_null(p("http://h.com:8 0/p", pqf = "encode"))
+  # `"encode"`: this rule is scoped to path/query/fragment.
+  expect_null(p("http://a b.com/p"))
+  expect_null(p("http://a\u0001b.com/p"))
+  expect_null(p("http://u v@h.com/p"))
+  expect_null(p("http://h.com:8 0/p"))
 })
 
 test_that("pqf_bytes leaves everything else about a parse alone", {
   u <- "http://u:p@ex.com:8080/a b?q= 1#f g"
   expect_identical(
-    fp(u, pqf = "encode"),
+    fp(u),
     "http|ex.com|8080|/a%20b|q=%201|f%20g|u|p"
   )
   # Dot segments still resolve, and they resolve AFTER the escaping -- so a
   # space cannot smuggle a segment past the removal.
-  expect_identical(p("http://h.com/a/../b c", pqf = "encode")$path, "/b%20c")
-  expect_identical(p("http://h.com/a b/../c", pqf = "encode")$path, "/c")
+  expect_identical(p("http://h.com/a/../b c")$path, "/b%20c")
+  expect_identical(p("http://h.com/a b/../c")$path, "/c")
   # An absent component stays absent; escaping never fabricates one.
-  expect_null(p("http://h.com/a b", pqf = "encode")$query)
-  expect_null(p("http://h.com/a b", pqf = "encode")$fragment)
+  expect_null(p("http://h.com/a b")$query)
+  expect_null(p("http://h.com/a b")$fragment)
 })
 
-test_that("the default host charset admits the 15 extra literal bytes", {
+test_that("the whatwg host charset admits the 15 extra literal bytes", {
   # The later forbidden-domain check handles "|" under WHATWG.
   expect_identical(p("http://a|b/")$host, "a|b")
   expect_identical(p("http://a_b~c-d.e/")$host, "a_b~c-d.e")
   for (ch in c("!", "\"", "$", "&", "'", "(", ")", "*", "+", ",",
                ";", "=", "`", "{", "}")) {
     host <- paste0("a", ch, "b")
-    expect_identical(rurl:::.web_parse_host(host), host)
-    parsed <- rurl:::.parse_web_url_one(paste0("http://", host))
-    expect_identical(parsed$host, host)
+    expect_identical(.web_parse_host(host, .WEB_READING_RULES$whatwg), host)
+    expect_identical(p(paste0("http://", host))$host, host)
   }
   for (ch in c("%", "<", ">", "^")) {
     expect_null(p(paste0("http://a", ch, "b/")), info = ch)
@@ -562,72 +579,72 @@ test_that("host and userinfo take raw high bytes only as well-formed UTF-8", {
   expect_identical(Encoding(p("http://a%C3%A9b/")$host), "unknown")
 })
 
-test_that("IPv4 normalization is reproduced, including its refusals", {
-  expect_identical(p("http://0x7f.1/")$host, "127.0.0.1")
-  expect_identical(p("http://127.1/")$host, "127.0.0.1")
-  expect_identical(p("http://0177.0.0.1/")$host, "127.0.0.1")
-  expect_identical(p("http://2130706433/")$host, "127.0.0.1")
-  expect_identical(p("http://1.2.3.04/")$host, "1.2.3.4")
-  expect_identical(p("http://0xffffffff/")$host, "255.255.255.255")
+test_that("the narrow IPv4 reading is reproduced, including its refusals", {
+  expect_identical(r3("http://0x7f.1/")$host, "127.0.0.1")
+  expect_identical(r3("http://127.1/")$host, "127.0.0.1")
+  expect_identical(r3("http://0177.0.0.1/")$host, "127.0.0.1")
+  expect_identical(r3("http://2130706433/")$host, "127.0.0.1")
+  expect_identical(r3("http://1.2.3.04/")$host, "1.2.3.4")
+  expect_identical(r3("http://0xffffffff/")$host, "255.255.255.255")
   # Tokens that are NOT addresses stay registered names -- never an error.
-  expect_identical(p("http://1.2.3.4.5/")$host, "1.2.3.4.5")
-  expect_identical(p("http://999.1.1.1/")$host, "999.1.1.1")
-  expect_identical(p("http://4294967296/")$host, "4294967296")
-  expect_identical(p("http://0x/")$host, "0x")           # empty hex digits
-  expect_identical(p("http://1.2.3.4./")$host, "1.2.3.4.") # trailing dot
+  expect_identical(r3("http://1.2.3.4.5/")$host, "1.2.3.4.5")
+  expect_identical(r3("http://999.1.1.1/")$host, "999.1.1.1")
+  expect_identical(r3("http://4294967296/")$host, "4294967296")
+  expect_identical(r3("http://0x/")$host, "0x")           # empty hex digits
+  expect_identical(r3("http://1.2.3.4./")$host, "1.2.3.4.") # trailing dot
   # Only a LOWERCASE "0x" prefix is hex to libcurl.
-  expect_identical(p("http://0Xff/")$host, "0Xff")
-  expect_identical(p("http://0xff/")$host, "0.0.0.255")
+  expect_identical(r3("http://0Xff/")$host, "0Xff")
+  expect_identical(r3("http://0xff/")$host, "0.0.0.255")
   # A percent-escape anywhere in the host SUPPRESSES the numeric reading.
   expect_identical(
-    p("http://%30%78%63%30%2e%30%32%35%30.01/")$host, "0xc0.0250.01"
+    r3("http://%30%78%63%30%2e%30%32%35%30.01/")$host, "0xc0.0250.01"
   )
 })
 
 test_that("host_ipv4 = 'whatwg' reads the three forms 'narrow' calls names", {
-  # The whole content of the `host_ipv4` dial: THREE token shapes that decide
+  # The whole content of the `host_ipv4` rule: THREE token shapes that decide
   # whether a token is an ADDRESS at all. Everything else the two flavors agree
   # on, which is why `whatwg` needs no fallback to `narrow` (RURL-ezhzpkhg
   # deletion 4).
   #
   # empty hex digits -- WHATWG's IPv4-number parser strips "0x" and reads what
   # is left, and what is left being empty means 0.
-  expect_identical(p("http://0x/", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0/", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x/")$host, "0x")
-  expect_identical(p("http://0x.0x.0/")$host, "0x.0x.0")
+  expect_identical(p("http://0x/")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0/")$host, "0.0.0.0")
+  expect_identical(r3("http://0x/")$host, "0x")
+  expect_identical(r3("http://0x.0x.0/")$host, "0x.0x.0")
   # one trailing dot -- removed before splitting.
-  expect_identical(p("http://1.2.3.4./", ipv4 = "whatwg")$host, "1.2.3.4")
-  expect_identical(p("http://1.2.3.4./")$host, "1.2.3.4.")
+  expect_identical(p("http://1.2.3.4./")$host, "1.2.3.4")
+  expect_identical(r3("http://1.2.3.4./")$host, "1.2.3.4.")
   # uppercase "0X" -- WHATWG's prefix test is case-insensitive.
-  expect_identical(p("http://0Xff/", ipv4 = "whatwg")$host, "0.0.0.255")
-  expect_identical(p("http://0Xff/")$host, "0Xff")
+  expect_identical(p("http://0Xff/")$host, "0.0.0.255")
+  expect_identical(r3("http://0Xff/")$host, "0Xff")
   # ONE trailing dot, not two: `1.2.3.4..` is not an address under either
   # flavor, and a non-address is returned EXACTLY as written -- the strip must
   # not leak into the reg-name answer.
-  expect_identical(p("http://1.2.3.4../", ipv4 = "whatwg")$host, "1.2.3.4..")
-  expect_identical(p("http://.../", ipv4 = "whatwg")$host, "...")
+  expect_identical(p("http://1.2.3.4../")$host, "1.2.3.4..")
+  expect_identical(p("http://.../")$host, "...")
   # The forms both flavors already agreed on stay put, with the same VALUE --
   # the narrow success set is a strict subset, not an overlapping one.
-  for (f in c("narrow", "whatwg")) {
-    expect_identical(p("http://0x7f.1/", ipv4 = f)$host, "127.0.0.1")
-    expect_identical(p("http://0177.0.0.1/", ipv4 = f)$host, "127.0.0.1")
-    expect_identical(p("http://2130706433/", ipv4 = f)$host, "127.0.0.1")
-    expect_identical(p("http://0xff/", ipv4 = f)$host, "0.0.0.255")
-    expect_identical(p("http://0xffffffff/", ipv4 = f)$host, "255.255.255.255")
+  for (f in c("rfc3986", "whatwg")) {
+    expect_identical(p("http://0x7f.1/", f)$host, "127.0.0.1")
+    expect_identical(p("http://0177.0.0.1/", f)$host, "127.0.0.1")
+    expect_identical(p("http://2130706433/", f)$host, "127.0.0.1")
+    expect_identical(p("http://0xff/", f)$host, "0.0.0.255")
+    expect_identical(p("http://0xffffffff/", f)$host, "255.255.255.255")
     # Non-addresses stay registered names under BOTH -- never an error. The
     # "ends in a number must be an address" rule is the WHATWG host model's,
     # applied after the parse, not the parser's.
-    expect_identical(p("http://1.2.3.4.5/", ipv4 = f)$host, "1.2.3.4.5")
-    expect_identical(p("http://256.1.1.1/", ipv4 = f)$host, "256.1.1.1")
-    expect_identical(p("http://4294967296/", ipv4 = f)$host, "4294967296")
-    expect_identical(p("http://1..2/", ipv4 = f)$host, "1..2")
-    expect_identical(p("http://1.2.3.08/", ipv4 = f)$host, "1.2.3.08")
-    expect_identical(p("http://example.com/", ipv4 = f)$host, "example.com")
+    expect_identical(p("http://1.2.3.4.5/", f)$host, "1.2.3.4.5")
+    expect_identical(p("http://256.1.1.1/", f)$host, "256.1.1.1")
+    expect_identical(p("http://4294967296/", f)$host, "4294967296")
+    expect_identical(p("http://1..2/", f)$host, "1..2")
+    expect_identical(p("http://1.2.3.08/", f)$host, "1.2.3.08")
+    expect_identical(p("http://example.com/", f)$host, "example.com")
     # A percent-escape suppresses the numeric reading under both, which is what
     # kept the retired pre-parse rewrite and the parser agreeing on these.
     expect_identical(
-      p("http://%30%78%63%30%2e%30%32%35%30.01/", ipv4 = f)$host,
+      p("http://%30%78%63%30%2e%30%32%35%30.01/", f)$host,
       "0xc0.0250.01"
     )
   }
@@ -644,7 +661,7 @@ test_that("the IPv4 answer does not depend on the rest of the URL", {
   # very same octets (see `expect_bytes()` at the top of this file).
   b <- function(s) as.integer(charToRaw(s))
   terms <- list(
-    # C0 controls -- `pqf = "encode"` writes the spelling WHATWG stores.
+    # C0 controls -- the parser writes the spelling WHATWG stores.
     list(t = 0x0BL, path = b("/p%0B"), tail = b("/p%0Bq")),
     list(t = 0x0CL, path = b("/p%0C"), tail = b("/p%0Cq")),
     # NEL, LS and PS are not C0 controls at all -- they are non-ASCII, and the
@@ -662,31 +679,30 @@ test_that("the IPv4 answer does not depend on the rest of the URL", {
     #     ineligible, because the pattern matched the remainder with an ICU ".",
     #     which excludes VT/FF/NEL/LS/PS -- so `0x.0x.0` stayed a registered
     #     name purely because of a byte in the PATH.
-    r <- p(rawToChar(as.raw(c(pre, tm$t, b("q")))), pqf = "encode",
-           ipv4 = "whatwg")
+    r <- p(rawToChar(as.raw(c(pre, tm$t, b("q")))))
     expect_identical(r$host, "0.0.0.0")
     expect_bytes(r$path, tm$tail)
     # (b) a TRAILING one was worse than ineligibility: `(.*)$` let ICU's "$"
     #     match BEFORE it, so a rewrite that fired reassembled the URL WITHOUT
     #     it. The parser cuts by byte position and cannot lose one.
-    r <- p(rawToChar(as.raw(c(pre, tm$t))), pqf = "encode", ipv4 = "whatwg")
+    r <- p(rawToChar(as.raw(c(pre, tm$t))))
     expect_identical(r$host, "0.0.0.0")
     expect_bytes(r$path, tm$path)
   }
   # (c) the pattern hard-required a literal "//", so a 1- or 3-slash authority
   #     never qualified. The parser reads whatever authority it was handed.
-  expect_identical(p("http:/0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http:///0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0:8080/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://u:pw@0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0?a=1", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("http://0x.0x.0#f", ipv4 = "whatwg")$host, "0.0.0.0")
+  expect_identical(p("http:/0x.0x.0/p")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0/p")$host, "0.0.0.0")
+  expect_identical(p("http:///0x.0x.0/p")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0:8080/p")$host, "0.0.0.0")
+  expect_identical(p("http://u:pw@0x.0x.0/p")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0?a=1")$host, "0.0.0.0")
+  expect_identical(p("http://0x.0x.0#f")$host, "0.0.0.0")
   # (d) eligibility was scoped to a scheme SET. The address grammar is a
   #     property of the token, not of the scheme in front of it.
-  expect_identical(p("ftps://0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
-  expect_identical(p("ftp://0x.0x.0/p", ipv4 = "whatwg")$host, "0.0.0.0")
+  expect_identical(p("ftps://0x.0x.0/p")$host, "0.0.0.0")
+  expect_identical(p("ftp://0x.0x.0/p")$host, "0.0.0.0")
 })
 
 test_that("an IPv6 literal is normalized only when that comes out shorter", {
@@ -726,8 +742,8 @@ test_that("an IPv6 literal is normalized only when that comes out shorter", {
   expect_null(p("http://[1:2:3]/"))
   expect_null(p("http://[1:2:3:4:5:6:7:8:9]/"))
   expect_null(p("http://[::1::2]/"))
-  # No IPvFuture on the default axes, which is the WHATWG host parser's answer:
-  # a "[" host is an IPv6 address or a failure. `ip_future` below.
+  # No IPvFuture for the WHATWG host parser: a "[" host is an IPv6 address or a
+  # failure. `ip_future` below.
   expect_null(p("http://[v1.x]/"))
 })
 
@@ -735,43 +751,33 @@ test_that("ip_future = 'accept' stores an RFC 3986 IPvFuture as written", {
   # RURL-zniwbsdh. RFC 3986 sec 3.2.2: `IP-literal = "[" ( IPv6address /
   # IPvFuture ) "]"`, `IPvFuture = "v" 1*HEXDIG "." 1*( unreserved /
   # sub-delims / ":" )`. Only the rfc3986 selector asks for it.
-  expect_identical(.web_ipvfuture_policy("rfc3986"), "accept")
-  expect_identical(.web_ipvfuture_policy("whatwg"), "reject")
-  expect_identical(.web_ipvfuture_policy(NULL), "reject")
-
-  pf <- function(url, ip_future = "accept") {
-    rurl:::.parse_web_url_one(url, host_pct = "keep", pqf_bytes = "reject",
-                              host_charset = "rfc3986", host_ipv4 = "narrow",
-                              empty_path = "keep", host_pct_octets = "any",
-                              port_range = "unbounded", ip_future = ip_future)
-  }
   # Stored as written: no case fold, no re-serialization.
-  expect_identical(pf("http://[v1.x]/")$host, "[v1.x]")
-  expect_identical(pf("http://[v7.aBc]/")$host, "[v7.aBc]")
-  expect_identical(pf("http://[v1.fe80::1]/")$host, "[v1.fe80::1]")
-  expect_identical(pf("http://[vFF.a-._~!$&'()*+,;=:]/")$host,
+  expect_identical(r3("http://[v1.x]/")$host, "[v1.x]")
+  expect_identical(r3("http://[v7.aBc]/")$host, "[v7.aBc]")
+  expect_identical(r3("http://[v1.fe80::1]/")$host, "[v1.fe80::1]")
+  expect_identical(r3("http://[vFF.a-._~!$&'()*+,;=:]/")$host,
                    "[vFF.a-._~!$&'()*+,;=:]")
-  r <- pf("http://[v1.x]:8080/p?q#f")
+  r <- r3("http://[v1.x]:8080/p?q#f")
   expect_identical(
     c(r$host, r$port, r$path, r$query, r$fragment),
     c("[v1.x]", "8080", "/p", "q", "f")
   )
-  # IPv6 is unaffected by the axis.
-  expect_identical(pf("http://[::1]/")$host, "[::1]")
+  # IPv6 is unaffected by the rule.
+  expect_identical(r3("http://[::1]/")$host, "[::1]")
   # Outside the production: still a parse error.
-  expect_null(pf("http://[v1]/"))       # no "."
-  expect_null(pf("http://[v.x]/"))      # no HEXDIG
-  expect_null(pf("http://[vZ.x]/"))     # not a HEXDIG
-  expect_null(pf("http://[v1.]/"))      # empty tail
-  expect_null(pf("http://[v1.x%41]/"))  # "%" is not in the production
-  expect_null(pf("http://[v1.x/y]/"))   # "/" ends the authority first
-  expect_null(pf("http://[v1.x@y]/"))
-  expect_null(pf("http://[]/"))
-  expect_null(pf("http://[v1.é]/"))
-  expect_null(pf(NA_character_))
-  # "reject" is the WHATWG answer, on the same other axes.
-  expect_null(pf("http://[v1.x]/", ip_future = "reject"))
-  expect_null(pf("http://[v1.fe80::1]/", ip_future = "reject"))
+  expect_null(r3("http://[v1]/"))       # no "."
+  expect_null(r3("http://[v.x]/"))      # no HEXDIG
+  expect_null(r3("http://[vZ.x]/"))     # not a HEXDIG
+  expect_null(r3("http://[v1.]/"))      # empty tail
+  expect_null(r3("http://[v1.x%41]/"))  # "%" is not in the production
+  expect_null(r3("http://[v1.x/y]/"))   # "/" ends the authority first
+  expect_null(r3("http://[v1.x@y]/"))
+  expect_null(r3("http://[]/"))
+  expect_null(r3("http://[v1.é]/"))
+  expect_null(r3(NA_character_))
+  # "reject" is the WHATWG answer.
+  expect_null(p("http://[v1.x]/"))
+  expect_null(p("http://[v1.fe80::1]/"))
 })
 
 test_that("inet_ntop's dotted-quad rule is libcurl's narrowed one", {
@@ -788,6 +794,10 @@ test_that("inet_ntop's dotted-quad rule is libcurl's narrowed one", {
 })
 
 test_that("the path defaults to '/' and resolves dot segments", {
+  # The default is WHATWG's. An absent path stays empty under RFC 3986, where
+  # one that dot segments emptied is still rooted (section 5.2.4).
+  expect_identical(r3("http://example.com")$path, "")
+  expect_identical(r3("http://example.com/..")$path, "/")
   expect_identical(p("http://example.com")$path, "/")
   expect_identical(p("http://example.com?q")$path, "/")
   expect_identical(p("http://example.com#f")$path, "/")
@@ -805,18 +815,24 @@ test_that("the path defaults to '/' and resolves dot segments", {
   expect_identical(p("http://example.com//a")$path, "//a")
 })
 
-test_that("path, query and fragment reject C0, SP and DEL and encode >= 0x80", {
-  expect_null(p("http://example.com/a b"))
-  expect_null(p("http://example.com/?a b"))
-  expect_null(p("http://example.com/#a b"))
-  expect_null(p("http://example.com/a\u0001b"))
-  expect_null(p("http://example.com/a\u007fb"))
+test_that("path, query and fragment take no raw C0, SP or DEL as they are", {
+  expect_null(r3("http://example.com/a b"))
+  expect_null(r3("http://example.com/?a b"))
+  expect_null(r3("http://example.com/#a b"))
+  expect_null(r3("http://example.com/a\u0001b"))
+  expect_null(r3("http://example.com/a\u007fb"))
+  expect_identical(p("http://example.com/a b?a b#a b")$path, "/a%20b")
+  # A byte >= 0x80 is written as a triplet, save in an RFC query or fragment,
+  # which keep the source's octets.
+  expect_bytes(r3("http://example.com/?\u00e9")$query, c(0xC3, 0xA9))
+  expect_bytes(r3("http://example.com/#\u00e9")$fragment, c(0xC3, 0xA9))
+  expect_identical(r3("http://example.com/\u00e9")$path, "/%C3%A9")
   expect_identical(p("http://example.com/\u00e9")$path, "/%C3%A9")
   expect_identical(p("http://example.com/?a\u00e9b")$query, "a%C3%A9b")
   expect_identical(p("http://example.com/#a\u00e9b")$fragment, "a%C3%A9b")
 })
 
-test_that("query and fragment preserve percent pairs by default", {
+test_that("query and fragment preserve percent pairs", {
   expect_identical(p("http://example.com/?a%2fb")$query, "a%2fb")
   expect_identical(p("http://example.com/#a%2fb")$fragment, "a%2fb")
   expect_identical(p("http://example.com/?a%zzb")$query, "a%zzb")
@@ -848,4 +864,5 @@ test_that("the query/fragment split is on the FIRST '#' then the FIRST '?'", {
 
 test_that("NA input is a parse error rather than an error condition", {
   expect_null(p(NA_character_))
+  expect_null(r3(NA_character_))
 })

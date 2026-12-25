@@ -391,7 +391,7 @@ test_that(".extract_raw_path_vec() cuts an undecodable path without throwing", {
   bad <- utf8_marked(bad_rows[["end"]])
   out <- rurl:::.extract_raw_path_vec(
     c("http://example.com/a", "http://example.com/b?q", bad),
-    c("/a", "/b", "/x")
+    c("/a", "/b", "/x"), "reject"
   )
   expect_identical(out[1:2], c("/a", "/b"))
   expect_identical(charToRaw(out[3L]), c(charToRaw("/caf"), as.raw(0xE9)))

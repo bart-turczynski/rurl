@@ -963,30 +963,6 @@ safe_parse_urls <- function(url,
   do.call(data.frame, cols)
 }
 
-# Does the input carry an explicit `//` authority after its scheme colon? This
-# is the "and no `//`" half of the WHATWG opaque-path test, so it mirrors the
-# two input normalizations the parser performs before it chooses between an
-# authority and an opaque path: tab/LF/CR are removed everywhere (whatwg only,
-# a no-op otherwise) and leading C0-control-or-space is trimmed.
-#
-# The trim and the test run in bytes (R/strings-base.R, ADR 0019). Both
-# patterns are ASCII and anchored at the start, so on valid UTF-8 they answer
-# as before. On a row that is not valid UTF-8 they also answer as before:
-# stringi's regex trim rewrote each bad octet to U+FFFD, which no ASCII class
-# matches, just as no ASCII class matches the octet itself; byte mode keeps
-# the octet and answers without the character-mode grepl() warning that a
-# kept octet would raise. A latin1 element is spelled in UTF-8 first, as
-# stringi read it.
-.has_explicit_authority <- function(url, url_standard) {
-  if (length(url) == 0L) {
-    return(logical(0))
-  }
-  u <- ifelse(is.na(url), "", .latin1_input_to_utf8(as.character(url)))
-  u <- .strip_whatwg_control_chars_vec(u, url_standard)$url
-  u <- .bytes_replace(u, "^[\\x00-\\x20]+", "")
-  .bytes_detect(u, "^[A-Za-z][A-Za-z0-9+.-]*://")
-}
-
 # Empty (zero-row) result data.frame with the canonical column set/types.
 .spu_empty_result <- function() {
   cols <- lapply(.spu_result_fields, function(f) f$template[0])
@@ -1992,7 +1968,8 @@ safe_parse_urls <- function(url,
 # (.spu_stage_a_fields order) or NULL for a null row, so NULL-caching semantics
 # hold and hit reconstruction is a builtin `[[` gather. NA and the empty
 # reference never enter the cache. `._stage_a_rows_cached()` owns that half, and
-# the serializer record (`.fsss_record_vec()`) reads the same rows through it.
+# the serializer record (`.fsss_record_vec()`) and the diagnostics
+# (`._url_metadata_vec()`) read the same rows through it.
 ._parse_urls_cached <- function(parse_input, opts, with_clean_url = TRUE) {
   rows <- ._stage_a_rows_cached(parse_input, opts)
   uniq <- rows$uniq
@@ -2102,7 +2079,8 @@ safe_parse_urls <- function(url,
     if (length(store_idx) > 0L) {
       cells <- lapply(a_fields, function(nm) {
         .shared_cells(
-          a_uniq[[nm]][store_idx], ascii = nm %in% c("parse_state", "refusal")
+          a_uniq[[nm]][store_idx],
+          ascii = nm %in% c("parse_state", "route", "refusal")
         )
       })
       store_vals <- lapply(seq_along(store_idx), function(i) {
@@ -2210,10 +2188,9 @@ safe_parse_urls <- function(url,
 # not be valid UTF-8 -- and every entry point that reshapes a URL string used
 # to prepare them itself. The copies drifted: the parse seams ran both helpers
 # above, serialize_url(), the host helpers, get_mailto_recipients() and
-# resolve_url() copied only the latin1 half, and check_schemes() handed the
-# raw string back to .has_explicit_authority(). A bytes row then threw out of
-# the whole call at every entry point but the parse, and resolve_url() read an
-# invalid-UTF-8 row by the session locale.
+# resolve_url() copied only the latin1 half, and check_schemes() scanned the raw
+# string. A bytes row then threw out of the whole call at every entry point but
+# the parse, and resolve_url() read an invalid-UTF-8 row by the session locale.
 #
 # Returns `list(url, decodable)`:
 #
@@ -2238,10 +2215,9 @@ safe_parse_urls <- function(url,
 # Ownership. The function that READS a URL string calls this, not its caller:
 # the parse funnel (._stage_a_rows_cached()) and the scalar and vector parse
 # entries, the serializer record (.fsss_record_vec(), behind serialize_url(),
-# format_url() and the key), the metadata engine (._url_metadata_vec(), behind
-# the companion helpers and the host policy), the key state, and every export
-# that reads the string itself before or beside those (resolve_url(),
-# check_schemes(), get_mailto_recipients()). A wrapper that only forwards the
+# format_url() and the key), the key state, and every export that reads the
+# string itself before or beside those (resolve_url(),
+# get_mailto_recipients()). A wrapper that only forwards the
 # string to one of them is prepared by it and cannot skip it. It is idempotent,
 # so a string prepared twice is the string prepared once. What an output
 # ECHOES (safe_parse_urls()'s `original_url`, check_schemes()'s `url`, the
@@ -2315,8 +2291,7 @@ safe_parse_urls <- function(url,
   # Phases 1 and 2: each row's route or refusal, and the components its parser
   # read (R/route.R). Callers map non-character input to NA before the engine;
   # the empty string is a reference (RFC 3986 section 4.2).
-  read <- .read_components(urls, opts)
-  row <- .without_failed_general(read)
+  row <- .without_failed_general(.read_components(urls, opts))
   null_row <- !row$parsed
   general_route <- .is(row$route, "general")
   web_ok <- row$parsed & .is(row$route, "web")
@@ -2344,7 +2319,7 @@ safe_parse_urls <- function(url,
   # Phase 4: the scheme clean_url presents, per protocol policy. It is
   # presentation only (ADR 0010, RURL-uxkksgtu): the record, the verdicts and
   # every parse-path classifier read `raw_scheme`, the scheme the parse settled
-  # on (diagnostics and serialize run with protocol_handling = "keep").
+  # on (the serializer runs with protocol_handling = "keep").
   # Only a web row can carry an inferred scheme; the other parsers read the
   # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
@@ -2452,37 +2427,17 @@ safe_parse_urls <- function(url,
     tld_ascii = dt_ascii$tld,
     tld_unicode = dt_unicode$tld,
     host_is_ace = host_is_ace,
+    route = row$route,
     refusal = row$refusal,
     looks_like_protocol = row$looks_like_protocol,
     is_scheme_relative = row$is_scheme_relative,
     looks_like_host_port = row$looks_like_host_port,
     scheme_less_userinfo = row$scheme_less_userinfo,
-    # What the owning parser read, failed rows included: NOT a cached Stage-A
-    # field. The diagnostics read the general rows' components and the routes
-    # from it, so they never parse a URL a second time to ask.
-    components = read,
-    # Original (pre-parse) host token: NOT a cached Stage-A field (absent from
-    # .spu_stage_a_fields) and never surfaced in the 14-column result, so it
-    # widens no public output. The url_standard metadata seam
-    # (.derive_url_metadata_vec) reads it off the direct ._parse_stage_a_vec()
-    # call to compute shape-keyed host diagnostics (RURL-luwvkwhd / T2 seam).
+    # With `route`, the facts only the diagnostics read (#40).
     input_host = row$input_host,
-    # WHATWG backslash recognition (RURL-ledntyab): NOT a cached Stage-A field
-    # either, read the same way by the metadata seam to emit
-    # `invalid-reverse-solidus` only where a rewrite actually happened.
     backslash_rewritten = row$backslash_rewritten,
-    # WHATWG control-char strip (RURL-tyetpjym): same seam, emits
-    # `control-char-stripped` only where a tab/LF/CR was actually removed.
     control_char_stripped = row$control_char_stripped,
-    # WHATWG leading/trailing strip (RURL-yvxpanix, step 1's first half): same
-    # seam and likewise NOT a cached Stage-A field, emits
-    # `leading-trailing-stripped` only where a leading/trailing
-    # C0-control-or-space run was actually removed.
     leading_trailing_stripped = row$leading_trailing_stripped,
-    # WHATWG host-charset acceptance (RURL-dxwxeamq, ADR 0009 -> ADR 0013):
-    # emits `host-charset-shimmed` where a WHATWG parse kept a host code point
-    # in `.WEB_HOST_GAP_BYTES`. Derived above from the PARSED host, not from a
-    # Phase-1 rewrite flag.
     host_charset_shimmed = host_charset_shimmed,
     # Also a cached Stage-A FIELD (not only the attribute below), so a cache
     # hit can report null-ness without the cache having to encode it as a NULL
