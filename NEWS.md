@@ -162,6 +162,7 @@
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
 - `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).
 - `get_query(format = "list")` with a query option, and `query_param_summary()`, decode a token with a stray `%`: `caf%C3%A9%` is `café%`, in 3.1.0 it was not (WHATWG URL §1.3) (#94).
+- `get_path(path_encoding = "decode")`, `get_clean_url()` and `get_query()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
 ### Breaking changes
