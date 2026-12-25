@@ -244,8 +244,7 @@
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
   # An IP literal is written as the `host` column has it, in the clean URL's
-  # letter case (#88). A name stays as parsed: the host options can write
-  # another one, as `case_handling = "upper"` does with U+017F (#110).
+  # letter case (#88). A name stays as parsed, percent-encoding included.
   host <- a$final_host
   literal <- which(startsWith(host, "["))
   host[literal] <- .clean_rendered_host_vec(

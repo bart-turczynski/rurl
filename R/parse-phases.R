@@ -2312,6 +2312,33 @@
   out
 }
 
+# Hosts in capitals. A letter beyond ASCII takes its capital only where the
+# lower case of that capital is the letter again. U+00DF would become "SS" and
+# U+017F "S", and both name another host (#110): those stay as they are, and so
+# do U+0131, U+03C2 and the ligatures. The mapping goes by code point, so the
+# letters around one never decide its case.
+.host_upper_vec <- function(host) {
+  out <- .ascii_toupper(host)
+  asked <- which(.bytes_detect(host, .NON_ASCII_BYTE) & validUTF8(host))
+  if (length(asked) == 0L) {
+    return(out)
+  }
+  points <- lapply(out[asked], utf8ToInt)
+  distinct <- unique(unlist(points))
+  distinct <- distinct[distinct > 127L]
+  letter <- intToUtf8(distinct, multiple = TRUE)
+  capital <- .unicode_case_map_vec(letter, upper = TRUE)
+  same <- nchar(capital, type = "chars") == 1L &
+    .unicode_case_map_vec(capital, upper = FALSE) == letter
+  capital <- vapply(capital[same], utf8ToInt, 1L, USE.NAMES = FALSE)
+  out[asked] <- vapply(points, function(cp) {
+    at <- match(cp, distinct[same])
+    cp[!is.na(at)] <- capital[at[!is.na(at)]]
+    intToUtf8(cp)
+  }, "")
+  out
+}
+
 # Phase 10 (vector): apply the case policy to host, path, and scheme.
 .apply_case_policy_vec <- function(host_output, path_output, scheme_output,
                                    case_handling) {
@@ -2329,8 +2356,8 @@
   # uppercases a host. `case_handling = "upper"` is a user-facing presentation
   # transform rurl offers as a convenience, in the same category as the path
   # branch below -- so the "syntax => ASCII-only" rule does not reach it, and
-  # full Unicode case mapping is kept (pinned to the same non-tailoring locale
-  # as the path branch, so it is still session-invariant). ASCII-only
+  # letters beyond ASCII are mapped too, wherever the capital still stands for
+  # the same letter (`.host_upper_vec()`, #110). ASCII-only
   # uppercasing would mangle a non-ASCII host into mixed case
   # ("bücher.example" -> "BüCHER.EXAMPLE"), which serves nobody.
   h_mask <- !is.na(host_output) & host_output != ""
@@ -2343,9 +2370,7 @@
         .ascii_tolower(host_output[h_mask])
       )
     } else if (case_handling == "upper") {
-      host_output[h_mask] <- .unicode_case_map_vec(
-        host_output[h_mask], upper = TRUE
-      )
+      host_output[h_mask] <- .host_upper_vec(host_output[h_mask])
     }
   }
 
