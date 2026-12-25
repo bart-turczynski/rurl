@@ -889,6 +889,23 @@
   }
 }
 
+# "<" and ">" where a U+0338 (bytes CC B8) can join one of them, and no byte
+# otherwise. WHATWG looks for its forbidden code points after "domain to ASCII",
+# whose NFC step writes the pair as one character that is allowed: U+226E or
+# U+226F (UTS #46 section 4, #117). No other forbidden code point has such a
+# pair. Marks may stand between the two. `.apply_host_standard_model_vec()` asks
+# again in the mapped host, so a "<" that nothing joins still fails there.
+.web_joined_bytes <- function(host, hb) {
+  if (!any(hb == 0x25L | hb == 0x3CL | hb == 0x3EL)) {
+    return(NULL)
+  }
+  decoded <- .web_host_percent_decode(host)
+  can_join <- !is.null(decoded) &&
+    grepl("[<>][^\\x01-\\x7f]*\\xcc\\xb8", decoded, perl = TRUE,
+          useBytes = TRUE)
+  if (can_join) c(0x3CL, 0x3EL)
+}
+
 # Any other host: a registered name or an IPv4 address. `hb` is its bytes.
 .web_parse_name <- function(host, hb, rules) {
   # The RAW token is validated too, not just the decoded result, and the two
@@ -914,7 +931,10 @@
   } else {
     .WEB_HOST_GAP_BYTES
   }
-  raw_allowed <- c(.WEB_HOST_ALLOWED_BYTES, 0x25L, extra)
+  joined <- if (identical(rules$host_charset, "whatwg")) {
+    .web_joined_bytes(host, hb)
+  }
+  raw_allowed <- c(.WEB_HOST_ALLOWED_BYTES, 0x25L, extra, joined)
   if (!.web_high_bytes_ok(host, raw_allowed)) {
     return(NULL)
   }
@@ -948,7 +968,9 @@
   }
   # Both literal sets admit the full 15 after decoding. RFC 3986's
   # unrestricted triplets have already returned above.
-  post_allowed <- c(.WEB_HOST_ALLOWED_BYTES, 0x7FL, .WEB_HOST_GAP_BYTES)
+  post_allowed <- c(
+    .WEB_HOST_ALLOWED_BYTES, 0x7FL, .WEB_HOST_GAP_BYTES, joined
+  )
   if (!.web_high_bytes_ok(decoded, post_allowed)) {
     return(NULL)
   }

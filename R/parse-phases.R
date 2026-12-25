@@ -983,8 +983,8 @@
   # The host parser asks for forbidden code points in the MAPPED host, step
   # "if asciiDomain contains a forbidden domain code point": the mapping turns
   # a fullwidth colon into ":", and the host model would then take `a:b` for
-  # an address (#72). The mapping drops no forbidden code point, so this one
-  # test covers the host as written too.
+  # an address (#72). A forbidden code point as written is still there after the
+  # mapping, but for "<" and ">" before U+0338 (#117).
   #
   # Byte mode, `perl = TRUE, useBytes = TRUE` (ADR 0019), base R rather than
   # `.bytes_detect()`: this runs once per `file:` host, inside a vapply, and
@@ -1968,6 +1968,13 @@
       use_mapped <- nonascii_all & !is.na(mapped)
       candidate[use_mapped] <- mapped[use_mapped]
     }
+    # The standard asks for forbidden code points in the mapped host. The
+    # mapping leaves each one in place but for "<" and ">" with a U+0338 behind
+    # it (`.web_joined_bytes()`, #117). So a host that holds one of the two goes
+    # on as mapped, and the test below reads that.
+    joined <- which(nonascii_all & !is.na(mapped) &
+                      .bytes_detect(host, "[<>]"))
+    host[joined] <- mapped[joined]
     att <- reg_like & .host_ends_in_number_vec(candidate)
     if (any(att)) {
       ipv4 <- .whatwg_ipv4_read(candidate[att])
