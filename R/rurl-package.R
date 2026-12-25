@@ -174,7 +174,7 @@ NULL
 #'
 #' Unless it is dropped, the query is written in one spelling, with a space as
 #' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
-#' such as `mailto:`, keep their query as it is.
+#' such as `mailto:` and `ftp:`, keep their whole query.
 #'
 #' @section Display:
 #' \describe{

@@ -85,6 +85,7 @@ gate_locale_tests:
   - tests/testthat/test-query-invalid-utf8.R
   - tests/testthat/test-path-invalid-utf8-yarkccco.R
   - tests/testthat/test-assumed-scheme-slashes.R
+  - tests/testthat/test-clean-url-kept-query.R
   - tests/testthat/test-cleaning-options-keep-columns.R
   - tests/testthat/test-diagnostics-cache.R
   - tests/testthat/test-diagnostics-ignored-label.R

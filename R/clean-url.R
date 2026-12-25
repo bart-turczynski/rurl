@@ -82,7 +82,7 @@
     .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
-    query = .clean_query_vec(a, semantic),
+    query = .clean_query_vec(a, semantic, opts),
     port = a$raw_port, port_handling = opts$port_handling,
     url_standard = opts$url_standard, port_scheme = a$raw_scheme,
     strip_root = semantic, no_authority = facts$rfc_file_local
@@ -117,12 +117,25 @@
 }
 
 # Query options are semantic transforms: under `general` acceptance they apply
-# to HTTP(S) rows only (ADR 0012 D2), and any other row keeps its query as
-# written. Under `web` acceptance they apply to every row.
-.clean_query_vec <- function(a, semantic) {
+# to HTTP(S) rows only (ADR 0012 D2), and any other row keeps its whole query.
+# Under `web` acceptance the options apply to every row.
+#
+# Under `whatwg` the query state percent-encodes what is left (URL Standard
+# section 4.4). Stage A's column has a `file:` or `ftp:` query as typed, where a
+# space at the end would be gone when the clean URL is parsed again, and the
+# options write a token with a stray "%" as it stands (#86). A web row without a
+# scheme reads as `http`. An `rfc3986` query that parsed holds nothing to
+# encode.
+.clean_query_vec <- function(a, semantic, opts) {
   query <- a$raw_query
   query[is.na(query)] <- ""
   query[semantic] <- a$filtered_query[semantic]
+  if (.is_whatwg(opts$url_standard)) {
+    at <- which(nzchar(query))
+    scheme <- a$raw_scheme[at]
+    scheme[is.na(scheme)] <- "http"
+    query[at] <- .whatwg_query_percent_encode(query[at], scheme)
+  }
   query
 }
 

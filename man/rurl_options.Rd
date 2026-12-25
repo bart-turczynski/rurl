@@ -150,7 +150,7 @@ keep their order.}
 
 Unless it is dropped, the query is written in one spelling, with a space as
 \verb{\%20}, and \code{?flag} becomes \verb{?flag=}. Schemes that these options don't cover,
-such as \verb{mailto:}, keep their query as it is.
+such as \verb{mailto:} and \verb{ftp:}, keep their whole query.
 }
 
 \section{Display}{
