@@ -2316,8 +2316,7 @@ safe_parse_urls <- function(url,
   # read (R/route.R). Callers map non-character input to NA before the engine;
   # the empty string is a reference (RFC 3986 section 4.2).
   read <- .read_components(urls, opts)
-  # A failed row's components stop here: nothing below may read them.
-  row <- .parsed_components(read)
+  row <- .without_failed_general(read)
   null_row <- !row$parsed
   general_route <- .is(row$route, "general")
   web_ok <- row$parsed & .is(row$route, "web")
@@ -2352,17 +2351,16 @@ safe_parse_urls <- function(url,
     opts$protocol_handling, row$looks_like_protocol, row$scheme_inferred,
     raw_scheme
   )
-  # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). Every route ASCII-lowercases
-  # `raw_scheme` -- the web parser at its scheme production, the general parser
-  # in `.general_parse_vec()` -- and every classifier downstream keys off that
-  # folded token, so `raw_scheme` keeps it. But RFC 3986 sec 6.2.2.1 makes
-  # scheme case folding a NORMALIZATION, which `serialize_url(form = "source")`
-  # must not apply; it reads the spelling back from here, the same way the
-  # host's source spelling is carried since RURL-xkhbhaje. Read off the
-  # prepared input, and only where the token there IS the scheme the parse
-  # settled on (a fabricated `http://` prefix or a demoted token falls back to
-  # `raw_scheme`), so a disagreeing pair never emits a scheme the parse did
-  # not find.
+  # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). The web parser folds
+  # `raw_scheme` to lower case at its scheme production; the general parser does
+  # not, so a classifier that reads its rows folds first. RFC 3986 sec 6.2.2.1
+  # makes scheme case folding a NORMALIZATION, which
+  # `serialize_url(form = "source")` must not apply; it reads the spelling back
+  # from here, the same way the host's source spelling is carried since
+  # RURL-xkhbhaje. Read off the prepared input, and only where the token there
+  # IS the scheme the parse settled on (a fabricated `http://` prefix or a
+  # demoted token falls back to `raw_scheme`), so a disagreeing pair never
+  # emits a scheme the parse did not find.
   source_scheme <- .source_scheme_spelling_vec(row$input, raw_scheme)
 
   # Phase 5: IP host detection (on the parsed host, which may be a coerced

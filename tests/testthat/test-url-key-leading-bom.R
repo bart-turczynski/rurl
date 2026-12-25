@@ -67,24 +67,18 @@ arm_label <- function(std) {
 
 # --- Pins: behavior the fix must not move -------------------------------------
 
-test_that("the parsers read the mark in every field the fix reaches", {
-  # The defect is in the framing, not the parse: the component table holds the
-  # mark, as it holds the U+200B twin's code point. The RFC 3986 gate rejects
-  # every row here (RUL-030), and Stage A gives a failed row no components, so
-  # the key sees NA (#42).
+test_that("the record holds the mark in every field the fix reaches", {
+  # The defect is in the framing, not the record: the web-route state already
+  # holds the mark, as it holds the U+200B twin's code point. The general
+  # route's `foo:` row is now rejected by the RFC 3986 gate (RUL-030), so its
+  # path field is NA; no row here is keyable (pinned below).
   for (row in marked_rows) {
-    opts <- .parse_options(
-      url_standard = row[[1L]], scheme_policy = "infer",
-      scheme_acceptance = "general"
-    )
     for (mark in c(bom, zwsp)) {
-      url <- fill(row[[3L]], mark)
-      label <- paste(row[[1L]], row[[3L]], utf8ToInt(mark))
-      read <- .read_components(url, opts)
-      expect_false(read$parsed, label = label)
-      expect_identical(read[[row[[2L]]]], fill(row[[4L]], mark), label = label)
-      expect_identical(key_fields(url, row[[1L]])[[row[[2L]]]], NA_character_,
-                       label = label)
+      f <- key_fields(fill(row[[3L]], mark), row[[1L]])[[row[[2L]]]]
+      want <- if (startsWith(row[[3L]], "foo:")) NA_character_ else
+        fill(row[[4L]], mark)
+      expect_identical(f, want,
+                       label = paste(row[[1L]], row[[3L]], utf8ToInt(mark)))
     }
   }
 })

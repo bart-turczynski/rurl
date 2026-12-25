@@ -1053,8 +1053,9 @@
     # rule below reads it -- but the opaque parser used to drop it on the floor,
     # so every general-routed row reported NA credentials while the web
     # route reported them exactly (RURL-ovpguvva). Surfaced RAW here; the
-    # username/password split and the WHATWG userinfo encode set are applied
-    # downstream in R/parse.R, which is where the file:-overlay exception lives.
+    # username/password split is `.general_credentials()`'s (R/route.R), which
+    # is where the file:-overlay exception lives; R/parse.R applies the WHATWG
+    # userinfo encode set.
     userinfo <- parts$userinfo
     if (is_whatwg) {
       # WHATWG authority validation (ADR 0012 D2; #host-parser / #port-state).

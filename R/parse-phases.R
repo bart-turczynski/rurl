@@ -10,8 +10,8 @@
 # the presentation phases over the cached Stage A columns.
 #
 # The per-phase unit tests (test-parse-phases.R) call these functions directly.
-# `.parse_web_url_one()` reads one URL at a time; Stage A calls it in its single
-# per-URL loop and extracts the raw columns itself.
+# `.parse_web_url_one()` reads one URL at a time; `.read_web_rows()` (R/route.R)
+# loops over the web rows and makes the raw columns.
 # ---------------------------------------------------------------------------
 
 # Byte-mode spellings of the two ICU regex behaviors the boolean and

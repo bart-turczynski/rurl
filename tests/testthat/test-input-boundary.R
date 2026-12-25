@@ -485,11 +485,9 @@ test_that("diagnostics read the general rows Stage A read", {
     real(url, ...)
   })
   u <- c("///p", "//", "//u@/p", "//h/p")
-  got <- get_url_diagnostics(u, url_standard = "rfc3986",
-                             scheme_acceptance = "general")
+  get_url_diagnostics(u, url_standard = "rfc3986",
+                      scheme_acceptance = "general")
   expect_identical(acc$seen, paste0("http:", u[1:3]))
-  # A row with no authority to speak of has no host facts to report.
-  expect_type(got, "list")
 })
 
 # --- Ownership: no export reads a URL string around the boundary -----------

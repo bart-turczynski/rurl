@@ -50,8 +50,8 @@
 #     supplies one for a `//host` row.
 #   - is_scheme_relative: the row starts with `//`.
 #   - looks_like_host_port: the row reads as a bare `host:port` under scheme
-#     inference. Keys and joins read a host and a port in it whatever the
-#     route: `rfc3986` routing reads the same text as a scheme and a path.
+#     inference, whatever its route: `rfc3986` routing reads the same text as
+#     a scheme and a path. `whatwg` keys and joins ask.
 #   - scheme_inferred: `input` carries an `http://` the source does not.
 #   - scheme_less_userinfo: a bare `user@host` row (D5).
 #   - authority_delimiter_present: a `//` introduced the authority, in the
@@ -344,10 +344,10 @@
 # The table ends before the host is interpreted. The numeric-host rules and the
 # domain lookup are Stage A's, and may still fail a row that `parsed` here.
 #
-# A row that failed keeps what its parser read: get_mailto_recipients() splits
-# recipients whatever the verdict (RUL-031). A caller that wants parsed rows
-# only takes `.parsed_components()`. A refused row has nothing to keep, nor has
-# one the web parser refused; one that only the grammar gate failed has.
+# A row that failed keeps what its parser read, save an undecodable path:
+# get_mailto_recipients() splits recipients whatever the verdict (RUL-031). A
+# refused row has nothing to keep, nor has one the web parser refused; one that
+# only the grammar gate failed has.
 .read_components <- function(urls, opts) {
   table <- c(.route_urls(urls, opts), .component_columns(length(urls)))
   readers <- list(
@@ -371,7 +371,8 @@
 #
 #   parsed       the parser read the row, and under `rfc3986` its input is in
 #                the standard's grammar
-#   scheme       folded to lower case
+#   scheme       as the parser gives it: folded to lower case, except that the
+#                general parser keeps the source's spelling (`FOO`)
 #   user, password, host, path, query, fragment
 #                NA where the part is absent. `user`, `password`, `query` and
 #                `fragment` are NA where it is empty too; `has_userinfo`,
@@ -553,9 +554,12 @@
   table
 }
 
-# `table` with the components of every row that did not parse blanked.
-.parsed_components <- function(table) {
-  failed <- which(!table$parsed)
+# `table` as Stage A takes it: a general row that failed has no components. The
+# other failed rows keep theirs, and no public column shows them. They are not
+# dead: a query filter whose pattern cannot be compiled stops the call on any
+# row with a query, `http://h.com/a|b?x=1` under `rfc3986` included.
+.without_failed_general <- function(table) {
+  failed <- which(!table$parsed & .is(table$route, "general"))
   blank <- .component_columns(length(failed))
   for (column in names(blank)) {
     table[[column]][failed] <- blank[[column]]

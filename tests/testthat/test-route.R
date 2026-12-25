@@ -207,8 +207,20 @@ test_that("the parser reads the source, plus the scheme a setting supplies", {
   )
 })
 
+test_that("the row says whether a scheme or a // was written", {
+  url <- c("example.com", "https://h.com/", "//h.com", "mailto:a@b.c", NA)
+  flags <- function(...) .route_urls(url, .parse_options(...))
+  got <- flags(scheme_policy = "infer")
+  expect_identical(got$looks_like_protocol, c(FALSE, TRUE, FALSE, TRUE, FALSE))
+  expect_identical(got$is_scheme_relative, c(FALSE, FALSE, TRUE, FALSE, FALSE))
+  # An assumed scheme counts as written.
+  got <- flags(scheme_policy = "infer", scheme_relative_handling = "https")
+  expect_identical(got$looks_like_protocol, c(FALSE, TRUE, TRUE, TRUE, FALSE))
+})
+
 test_that("host:port keeps both its readings", {
-  # The route reads a scheme and a path; keys and joins read a host and a port.
+  # `rfc3986` routing reads a scheme and a path; the flag still tells `whatwg`
+  # keys and joins of a host and a port.
   got <- .route_urls("h.com:80/p", .parse_options(
     url_standard = "rfc3986", scheme_policy = "infer"
   ))
@@ -284,7 +296,7 @@ test_that("a failed row keeps what its parser read, and Stage A drops it", {
   got <- .read_components(url, opts)
   expect_identical(got$parsed, c(FALSE, TRUE, TRUE))
   expect_identical(got$path, c("a b@c.org", "/p", "a@c.org"))
-  kept <- .parsed_components(got)
+  kept <- .without_failed_general(got)
   expect_identical(kept$path, c(NA, "/p", "a@c.org"))
   expect_identical(kept$scheme, c(NA, "http", "mailto"))
   # The route and the refusal are not components: they stand.
@@ -292,16 +304,48 @@ test_that("a failed row keeps what its parser read, and Stage A drops it", {
   expect_true(is.na(._parse_stage_a_vec(url, opts)$raw_path[1L]))
 })
 
+test_that("Stage A keeps a web row only the grammar gate failed", {
+  opts <- .parse_options(url_standard = "rfc3986")
+  got <- ._parse_stage_a_vec("http://h.com/a|b?x=1", opts)
+  expect_true(got$null_row)
+  expect_identical(got$raw_query, "x=1")
+  # So a pattern that cannot be compiled stops the call there as on any row.
+  bad <- "\xff*"
+  Encoding(bad) <- "bytes"
+  expect_error(safe_parse_urls(
+    "http://h.com/a|b?x=1", url_standard = "rfc3986",
+    query_handling = "filter", params_keep = bad
+  ))
+})
+
+test_that("get_mailto_recipients() reads only rows spelled like a mailto:", {
+  seen <- new.env()
+  route <- .route_urls
+  local_mocked_bindings(.route_urls = function(urls, opts) {
+    seen$urls <- c(seen$urls, urls)
+    route(urls, opts)
+  })
+  links <- c("http://h.com/p", "file:///p", "x-mailto:a@b.c", "a/mailto:b", NA)
+  expect_identical(nrow(get_mailto_recipients(links)), 0L)
+  expect_null(seen$urls)
+  # WHATWG step 1 strips what surrounds and splits the scheme.
+  odd <- c(" mailto:a@b.c", "ma\tilto:a@b.c", "\x01MAIL\r\nTO\t:a@b.c")
+  got <- get_mailto_recipients(c(links, odd), url_standard = "whatwg")
+  expect_identical(got$url, odd)
+  expect_identical(nrow(get_mailto_recipients(odd)), 0L)
+})
+
 test_that("only R/route.R calls a parser", {
   skip_if_not(dir.exists(test_path("..", "..", "R")), "source tree only")
+  # By name, since lapply() is handed a parser; a definition is no call.
   parsers <- c(
-    ".parse_web_url_one(", ".parse_whatwg_file_urls_vec(",
-    ".general_parse_vec("
+    ".parse_web_url_one", ".parse_whatwg_file_urls_vec", ".general_parse_vec"
   )
   files <- list.files(test_path("..", "..", "R"), full.names = TRUE)
   callers <- character()
   for (file in files) {
     code <- sub("#.*", "", readLines(file, encoding = "UTF-8"))
+    code <- code[!grepl("^\\.[a-z_]+ <- function", code)]
     used <- vapply(parsers, function(p) any(grepl(p, code, fixed = TRUE)), NA)
     if (any(used)) {
       callers <- c(callers, basename(file))

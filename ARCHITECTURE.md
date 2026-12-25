@@ -112,14 +112,14 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.route_urls()` gives every row one route (web, WHATWG `file:` or general) or
   one refusal with its reason, plus the one string that its parser and the RFC
   3986 grammar gate both read. The settings are asked first and can refuse any
-  row; the checks on what the web parser can read are asked of web rows only. The
+  row; the checks on what the web parser can read count for web rows only. The
   reason stays internal: `.derive_verdict_layers_vec()` reads it to tell a scheme
   the settings refuse from a syntax failure. `.read_components()` runs each row's
   parser and returns one table: route, refusal, whether the row parsed (the
   grammar gate included) and its components, the same columns whichever parser
   read them. The table ends before the host is interpreted: the numeric-host
   rules and the domain lookup are Stage A's. Failed rows keep their components for
-  `get_mailto_recipients()` (RUL-031); Stage A takes `.parsed_components()`.
+  `get_mailto_recipients()` (RUL-031); Stage A drops those of failed general rows.
 - **R/clean-url.R** — the clean URL
   ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md)).
   `.clean_url_vec()` takes Stage A's columns, the row facts, the `domain`

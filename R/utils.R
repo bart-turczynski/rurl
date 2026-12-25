@@ -397,7 +397,7 @@
   list(name = "refusal", default = NA_character_, template = character(1)),
   list(name = "is_scheme_relative", default = FALSE, template = logical(1)),
   # host:port input (RURL-aldwnots): matches the scheme regex but reads as a
-  # bare host and port under scheme inference. Keys and joins ask.
+  # bare host and port under scheme inference. `whatwg` keys and joins ask.
   list(name = "looks_like_host_port", default = FALSE, template = logical(1)),
   # Scheme-less input carrying userinfo (D5): drives the warning-userinfo status
   # and the NA clean_url in Stage B. Cached with the rest of Stage A.
