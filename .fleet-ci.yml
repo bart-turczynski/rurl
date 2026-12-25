@@ -58,8 +58,8 @@ cheap_gates:
 # On the host, which has Python: the portable URL cases against their
 # schemas, and the independent verifier against bad adapters. No R runs here;
 # tools/spec-gate.R, a manifest gate, runs the same cases through rurl.
-# Then, from the git history: a test file the push adds that holds non-ASCII
-# text must be on gate_locale_tests, below.
+# Then, from the git history: a test file the push adds that holds or builds
+# non-ASCII text must be on gate_locale_tests, below.
 host_gates:
   - python3 -B spec/runner/verify.py --self-test
   - sh tools/check-new-locale-tests.sh
