@@ -83,11 +83,11 @@ against it.
 
 | surface class | count | source of truth | status |
 |---|---|---|---|
-| exported functions | 42 | `NAMESPACE` `export(...)` (42 lines; all functions, zero data; `serialise_url` is an alias of `serialize_url`, counted because NAMESPACE exports it) | SETTLED (`NAMESPACE` is the source of truth; the validator checks this roster against it by name) |
+| exported functions | 43 | `NAMESPACE` `export(...)` (43 lines; all functions, zero data; `serialise_url` is an alias of `serialize_url`, counted because NAMESPACE exports it) | SETTLED (`NAMESPACE` is the source of truth; the validator checks this roster against it by name) |
 | public output fields | 18 | `.spu_result_fields` (`R/utils.R:215-241`) | SETTLED (unchanged; the sole public surface per P1.1@a7e0a59 B3) |
 | curl-dependency surfaces | 3 | DESCRIPTION/NAMESPACE + parse + escape/unescape | SETTLED (inventoried; removal downstream) |
 | migration-surface | 1 | the disposition row artifact 4 discharges | SETTLED (discharged here) |
-| **total** | **64** | | |
+| **total** | **65** | | |
 
 The counts above are documentation of the current state, **verified** by
 `validate-records.R` against `NAMESPACE` and `.spu_result_fields` — they are not a
@@ -142,6 +142,7 @@ matrix, per P1.1@a7e0a59 §1.4); named here as explicit non-omission.
 | `url_key_policy` | G3.K | one immutable, symmetric, versioned key policy; KJ-O1's default standard closed to `whatwg` and KJ-O2's root dot closed DISTINCT (P3.2@bb3346e D-A/D-B); truth-table row 6 amended and `http_https_missing` held refused on rows 8/11 grounds (P3.3@d9b0976 §1, RURL-ixxvjjwj) | SETTLED |
 | `url_left_join` | G3.K | identity-keyed left join: every x row, matches expanded, unmatched x carrying a typed missing y payload (P3.1@3b89b94 D-D; P3.2@bb3346e D-H) | SETTLED |
 | `url_profile` | G3.5 | profile expansion (P2.4@b017e87, P4.1@b017e87 D-B); direct-vs-profile divergence → G3.5 SCHEME-O1 | OPEN (SCHEME-O1) |
+| `url_readings` | G3.7 (+ G3.6 companion) | both standards' readings of a URL side by side: `serialize_url()` and `get_host()` under each, and `differs` (none/spelling/host/rejected, NA where neither gives an address). It parses nothing of its own and widens no parse column (OWNER 2026-12-25, #55; ADR 0006) | SETTLED |
 | `url_right_join` | G3.K | identity-keyed right join; KJ-O3's order fork closed as the y-primary mirror of left, implemented as a side swap rather than a second hand-written order (P3.2@bb3346e D-C) | SETTLED |
 | `url_semi_join` | G3.K | identity-keyed semi join: each matching x row once, x columns only, never duplicated for duplicate y (P3.1@3b89b94 D-D) | SETTLED |
 

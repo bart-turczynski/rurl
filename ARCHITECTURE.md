@@ -33,7 +33,8 @@ parse-phases.R → route.R → clean-url.R → options.R → parse.R →
 verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
-resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
+resolve.R → serialize.R → format.R → url-readings.R → url-key.R →
+url-join.R → zzz.R
 ```
 
 Most calls go to an earlier file (e.g. `resolve.R` composes `parse.R`'s
@@ -234,6 +235,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   (RURL-atrvocqe). Legacy: its key **is** the cleaned display string. The
   `url-key.R` / `url-join.R` family below exists because that conflation is a
   defect, and deliberately does not inherit it.
+- **R/url-readings.R** — `url_readings()`: the WHATWG and RFC 3986 readings of
+  a URL side by side, and how they differ. It has no reading of its own: each
+  address comes from `serialize_url()` and each host from `get_host()`.
 - **R/url-key.R** — output surface **(e)**, the comparison key: `get_url_key()`,
   `url_key_policy()`, their print/format/`as.character` methods, and the engine
   under them. The key is derived from the canonical **identity** state — after
