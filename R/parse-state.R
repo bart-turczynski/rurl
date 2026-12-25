@@ -658,19 +658,14 @@
   }
   rest <- .bytes_cut(x[go], scheme_len[go] + 2L, .Machine$integer.max)
   ok <- rep(TRUE, length(go))
-  # fragment = everything after the FIRST "#" (S3.5), then query = everything
-  # after the FIRST "?" in what remains (S3.4).
-  for (delim in c("#", "?")) {
-    pos <- .bytes_locate(rest, delim, fixed = TRUE)[, "start"]
-    hit <- ok & !is.na(pos)
-    if (any(hit)) {
-      ok[hit] <- .rfc3986_class_ok(
-        .bytes_cut(rest[hit], pos[hit] + 1L, .Machine$integer.max),
-        .RFC3986_QF_BAD_RE
-      )
-      rest[hit] <- .bytes_cut(rest[hit], 1L, pos[hit] - 1L)
-    }
+  # The query and the fragment go first (S3.4, S3.5), so the hier-part is what
+  # is left.
+  parts <- .split_query_fragment_vec(rest)
+  for (part in parts[c("fragment", "query")]) {
+    hit <- ok & !is.na(part)
+    ok[hit] <- .rfc3986_class_ok(part[hit], .RFC3986_QF_BAD_RE)
   }
+  rest <- parts$rest
   if (any(ok)) {
     ok[ok] <- vapply(rest[ok], .rfc3986_valid_hier_part, logical(1L),
                      USE.NAMES = FALSE)

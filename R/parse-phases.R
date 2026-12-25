@@ -868,40 +868,6 @@
   .gsub_decodable("%([0-9a-f]{2})", "%\\U\\1", x, perl = TRUE)
 }
 
-# Split one `file:` rest into path, query and fragment, located and cut in
-# BYTES (ADR 0019). `rest` is a byte-mode
-# capture, declared UTF-8 whatever its octets, and `nchar()`/`substr()` threw
-# `invalid multibyte string` on one holding invalid octets, which aborted the
-# whole vector (RURL-yqmoztoj). The delimiters are ASCII, so a byte cut gives
-# the same substrings as a character cut on every decodable rest.
-.whatwg_file_split_rest <- function(rest) {
-  hash <- .bytes_locate(rest, "#", fixed = TRUE)[[1L, "start"]]
-  qmark <- .bytes_locate(rest, "?", fixed = TRUE)[[1L, "start"]]
-  n_bytes <- nchar(rest, type = "bytes")
-
-  end_path <- n_bytes
-  if (!is.na(qmark)) {
-    end_path <- min(end_path, qmark - 1L)
-  }
-  if (!is.na(hash)) {
-    end_path <- min(end_path, hash - 1L)
-  }
-  path <- if (end_path > 0L) .bytes_cut(rest, 1L, end_path) else ""
-
-  query <- NA_character_
-  if (!is.na(qmark) && (is.na(hash) || qmark < hash)) {
-    query_end <- if (!is.na(hash)) hash - 1L else n_bytes
-    query <- .bytes_cut(rest, qmark + 1L, query_end)
-  }
-
-  fragment <- NA_character_
-  if (!is.na(hash)) {
-    fragment <- .bytes_cut(rest, hash + 1L, n_bytes)
-  }
-
-  c(path = path, query = query, fragment = fragment)
-}
-
 # WHATWG domain to ASCII (UTS #46 ToASCII with CheckHyphens, UseSTD3ASCIIRules
 # and VerifyDnsLength false), NA on failure. The standard fails it twice over:
 # when UTS #46 reports an error, and when "result is the empty string". Up to
@@ -1067,9 +1033,8 @@
     return(out)
   }
 
-  split <- lapply(rest[ok], .whatwg_file_split_rest)
-  parts <- do.call(rbind, split)
-  file_path_raw <- parts[, "path"]
+  parts <- .split_query_fragment_vec(rest[ok])
+  file_path_raw <- parts$rest
   # Byte mode (ADR 0019): a host-less path led by U+FEFF keeps the mark. The
   # stringi fixed replace read past it and lost it (RURL-rjpljsui), so those
   # rows took a spliced "/", which the close-out removed (RURL-dddxutjf).
@@ -1153,10 +1118,10 @@
   out$ok[ok] <- TRUE
   out$host[ok] <- host
   out$path[ok] <- path
-  out$query[ok] <- .blank_to_na(parts[, "query"])
-  out$fragment[ok] <- .blank_to_na(parts[, "fragment"])
-  out$query_kind[ok] <- .presence_kind(parts[, "query"])
-  out$fragment_kind[ok] <- .presence_kind(parts[, "fragment"])
+  out$query[ok] <- .blank_to_na(parts$query)
+  out$fragment[ok] <- .blank_to_na(parts$fragment)
+  out$query_kind[ok] <- .presence_kind(parts$query)
+  out$fragment_kind[ok] <- .presence_kind(parts$fragment)
   out$authority_delimiter_present[ok] <- has_authority
   out
 }

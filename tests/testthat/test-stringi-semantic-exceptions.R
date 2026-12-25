@@ -25,7 +25,7 @@ is_ascii <- function(x) {
   !grepl("[\\x80-\\xff]", x, perl = TRUE, useBytes = TRUE)
 }
 
-# --- 1. The cache key (R/zzz.R) -----------------------------------------------
+# --- 1. The cache key (R/cache.R) ---------------------------------------------
 #
 # A cache key is a variable name, so `.cache_key_ascii()` must be total onto
 # ASCII and injective, and must read a string by its declaration, not the
@@ -178,7 +178,7 @@ test_that("a BOM host is a cache key of its own end to end", {
   )
 })
 
-# --- 2. Encoding conversion (R/parse.R, R/url-key.R) --------------------------
+# --- 2. Encoding conversion (R/input-boundary.R, R/url-key.R) -----------------
 
 test_that("latin1 input is read as ISO 8859-1, octet by octet (0x80-0xFF)", {
   for (b in 0x80:0xff) {

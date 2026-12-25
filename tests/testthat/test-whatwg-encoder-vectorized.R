@@ -1,7 +1,7 @@
 # Value pins for the WHATWG component percent encoders (RURL-khcicsca).
 #
-# The encoders (R/path-query.R) emit, byte for byte, one token per input octet:
-# C0 controls, DEL and every non-ASCII octet become an uppercase `%XX`
+# The encoders (R/percent-coding.R) emit, byte for byte, one token per input
+# octet: C0 controls, DEL and every non-ASCII octet become an uppercase `%XX`
 # triplet, the component's encode set does too, and every other printable
 # ASCII octet -- `%` and the hex digits included -- passes through. These pins
 # hold that output fixed across the move from a per-byte R loop to one

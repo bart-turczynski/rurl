@@ -212,6 +212,12 @@
   out
 }
 
+# `.bytes_detect()` with NA read as "no".
+.detects <- function(x, pattern) {
+  hit <- .bytes_detect(x, pattern)
+  !is.na(hit) & hit
+}
+
 #' Replace the first (or every) match in each element, in bytes
 #'
 #' `replacement` refers to groups as `\\1` ... `\\9` (base-R syntax, not

@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Advisory benchmark for the WHATWG component percent encoders
-# (R/path-query.R, RURL-khcicsca). NOT a gate: timings depend on the machine
+# (R/percent-coding.R, RURL-khcicsca). NOT a gate: timings depend on the machine
 # and on whatever else it is running, so nothing here fails on a number.
 #
 #   Rscript tools/bench-whatwg-encoders.R

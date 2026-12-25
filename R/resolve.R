@@ -87,27 +87,6 @@
   )
 }
 
-# Split a path[?query][#fragment] tail -- the Appendix B grammar with BOTH the
-# scheme and the authority productions removed. Used only by
-# `.split_after_scheme()` below, which has already decided both.
-.split_ref_tail <- function(rest) {
-  # ^([^?#]*)(\?([^#]*))?(#(.*))?
-  # Groups: 1 path, 2 "?query", 3 query, 4 "#fragment", 5 fragment.
-  m <- regmatches(
-    rest,
-    regexec("^([^?#]*)(\\?([^#]*))?(#(.*))?$", rest, perl = TRUE)
-  )[[1]]
-  if (length(m) < 6L) {
-    # Unreachable in practice (every group is optional); stay defensive.
-    return(list(path = rest, query = NA_character_, fragment = NA_character_))
-  }
-  list(
-    path = m[[2L]],
-    query = if (startsWith(m[[3L]], "?")) m[[4L]] else NA_character_,
-    fragment = if (startsWith(m[[5L]], "#")) m[[6L]] else NA_character_
-  )
-}
-
 # Split the portion of a reference that follows an already-consumed SPECIAL
 # scheme, as a relative reference. Returns the same five-field list
 # `.split_uri_ref()` does, with `scheme` always NA.
@@ -161,13 +140,13 @@
     )
   )[[1]]
   if (length(auth) == 3L) {
-    tail <- .split_ref_tail(auth[[3L]])
+    tail <- .split_query_fragment_vec(auth[[3L]])
     return(list(
-      scheme = NA_character_, authority = auth[[2L]], path = tail$path,
+      scheme = NA_character_, authority = auth[[2L]], path = tail$rest,
       query = tail$query, fragment = tail$fragment
     ))
   }
-  tail <- .split_ref_tail(rest)
+  tail <- .split_query_fragment_vec(rest)
   list(
     scheme = NA_character_, authority = NA_character_,
     # One leading `\` roots the path exactly as `/` does (WHATWG "relative slash
@@ -176,7 +155,7 @@
     # rewritten: the rest of the path is left for the serializer's own
     # special-scheme backslash recognition, and `\` inside a query or fragment
     # is not a separator at all, so neither may be touched here.
-    path = sub("^\\\\", "/", tail$path, perl = TRUE),
+    path = sub("^\\\\", "/", tail$rest, perl = TRUE),
     query = tail$query, fragment = tail$fragment
   )
 }

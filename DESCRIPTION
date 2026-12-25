@@ -18,8 +18,10 @@ Roxygen: list(markdown = TRUE)
 Collate:
     'rurl-package.R'
     'status-constants.R'
-    'utils.R'
     'strings-base.R'
+    'input-boundary.R'
+    'cache.R'
+    'utils.R'
     'percent-coding.R'
     'parse-state.R'
     'query-denylist.R'

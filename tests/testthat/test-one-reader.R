@@ -84,9 +84,10 @@ test_that("only parsers and the resolver call the functions that read text", {
     ),
     .split_authority = c(".parse_opaque_url_one", ".parse_rfc_file_url_one"),
     .split_query_fragment_vec = c(
-      ".general_parse_vec", ".parse_opaque_urls_vec", ".parse_rfc_file_urls_vec"
+      ".general_parse_vec", ".parse_opaque_urls_vec",
+      ".parse_rfc_file_urls_vec", ".parse_whatwg_file_urls_vec",
+      ".rfc3986_generic_uri_ok_walk", ".split_after_scheme"
     ),
-    .whatwg_file_split_rest = ".parse_whatwg_file_urls_vec",
     .route_urls = ".read_components",
     # get_mailto_recipients() keeps no Stage A row; it asks for the table.
     .read_components = c("._parse_stage_a_vec", "get_mailto_recipients"),

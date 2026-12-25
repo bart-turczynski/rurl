@@ -202,12 +202,6 @@
   !is.na(x) & x == value
 }
 
-# `.bytes_detect()` with NA read as "no".
-.detects <- function(x, pattern) {
-  hit <- .bytes_detect(x, pattern)
-  !is.na(hit) & hit
-}
-
 # Which rows the general parser owns.
 #
 # Under `whatwg` they are the non-special schemes (`foo:`, `mailto:`, `ftps:`),

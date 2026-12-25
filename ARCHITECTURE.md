@@ -27,8 +27,8 @@ that dependency is gone. `rurl` owns the normalization policy, the canonical
 The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 
 ```
-rurl-package.R → status-constants.R → utils.R → strings-base.R →
-percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
+rurl-package.R → status-constants.R → strings-base.R → input-boundary.R →
+cache.R → utils.R → percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
 parse-phases.R → route.R → clean-url.R → options.R → parse.R →
 verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
@@ -36,9 +36,13 @@ canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
 ```
 
-Later files depend on earlier ones (e.g. `resolve.R` composes `parse.R`'s
+Most calls go to an earlier file (e.g. `resolve.R` composes `parse.R`'s
 `safe_parse_urls()` and `path-query.R`'s `._remove_dot_segments()`, and
-`format.R` reads the serializer-input record `serialize.R` builds). Keep
+`format.R` reads the serializer-input record `serialize.R` builds). The general
+text and cache helpers load before every file that calls them. A few parser
+functions do call a later file, such as `parse-state.R` calling
+`parse-phases.R`'s `.host_ends_in_number_vec()`; R looks a function up when it is
+called, so the order binds only what a file runs as it loads. Keep
 `Collate:` in sync when adding a file — it is hand-maintained, and
 `devtools::load_all()` ignores it, so an omitted file passes the test suite and
 fails `R CMD build`. This block is checked against `Collate:`, order included,
@@ -178,7 +182,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   strictly local improvements, are documented on each function). The escape set
   is a static 256-entry byte→chunk table, so it is not locale-dependent the way
   a naive `isalnum()` would be. These are **not** the WHATWG component
-  serializers — `.whatwg_component_percent_encode()` (R/path-query.R) preserves
+  serializers — `.whatwg_component_percent_encode()`, in the same file, preserves
   existing spellings and encodes a per-component set; these two are the plain
   RFC 3986 unreserved-set escape and the permissive decode rurl's presentation
   paths have always used. Do not merge them.
@@ -290,10 +294,17 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   invalid-UTF-8 row gets its own result, and positions and cuts are both in
   bytes. Each result is declared UTF-8 again. `.bytes_check_pattern()` refuses
   regex constructs whose byte-mode meaning depends on the locale.
+- **R/input-boundary.R** — how rurl reads a caller's string:
+  `.prepare_url_input()`, the one input boundary, and the helpers it is made of
+  (`.latin1_input_to_utf8()`, `.neutralize_bytes_input()`), plus
+  `.mark_host_utf8()`.
+- **R/cache.R** — the cache registry (`.CACHE_REGISTRY`), the memoization caches
+  and the internal helpers that read and write them, `.cache_key_ascii()`
+  included.
 - **R/query-denylist.R** — the built-in tracker-parameter denylist for
   `query_handling = "filter"`.
-- **R/zzz.R** — package init (`.onLoad`), the cache registry
-  (`.CACHE_REGISTRY`), the memoization caches, and the public cache API.
+- **R/zzz.R** — package init (`.onLoad`), the default cache bound and the public
+  cache API.
 
 ## Key internal functions
 
@@ -418,7 +429,7 @@ only under `port_handling != "exclude"`.
 
 - **Memoization**: Stage A and the Punycode encode/decode
   round-trips are cached in rurl; `pslr` caches its own PSL query results.
-- **Registry**: caches are registered in `.CACHE_REGISTRY` (R/zzz.R) and
+- **Registry**: caches are registered in `.CACHE_REGISTRY` (R/cache.R) and
   initialized in `.onLoad`; they persist for the R session.
 - **Public API**: `rurl_clear_caches()` frees memory; `rurl_cache_info()`
   inspects; `rurl_cache_config()` covers `full_parse`, `puny_encode`,

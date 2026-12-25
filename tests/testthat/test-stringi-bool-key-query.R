@@ -127,7 +127,8 @@ test_that("the migrated files call no boolean or replacement stringi call", {
   # "Semantic exceptions"); nothing else of this family may come back.
   root <- testthat::test_path("..", "..")
   files <- file.path(root, "R", c("url-key.R", "options.R", "parse.R",
-                                  "path-query.R", "utils.R", "zzz.R",
+                                  "path-query.R", "utils.R", "cache.R",
+                                  "zzz.R", "input-boundary.R",
                                   "accessors.R", "resolve.R"))
   skip_if_not(all(file.exists(files)), "package sources not available")
   family <- "^stri_(detect|startswith|endswith|count|replace)_"
