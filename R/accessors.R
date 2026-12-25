@@ -1700,6 +1700,10 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'
 #'   \strong{Host --- IPv4 shape.} Facts about a host written as, or coerced
 #'   to, an IPv4 address; security filters typically reject all of them.
+#'   They describe the number however it is spelled: percent-escapes,
+#'   fullwidth digits and one trailing dot do not hide it, under either
+#'   standard. A canonical dotted quad (\code{8.8.8.8}, also as
+#'   \code{8.8.8.8.}) has none of them.
 #'   \itemize{
 #'     \item \code{ipv4-number-form} --- numeric IPv4 shorthand instead of
 #'       dotted decimal.

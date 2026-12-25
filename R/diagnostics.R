@@ -254,12 +254,13 @@
   out
 }
 
-# The `ipv4-*` and `ipv6-*` facts, keyed to the host AS WRITTEN and the same
-# under both standards: a numeric reg-name under `rfc3986` has the tokens it
-# would have under `whatwg`. A row without a parsed host has none, since its
-# `input_host` is then the router's guess at a host inside a path.
+# The `ipv4-*` and `ipv6-*` facts, keyed to the host the source spells, not the
+# address read from it, and the same under both standards: a numeric reg-name
+# under `rfc3986` has the tokens it would have under `whatwg`. A row without a
+# parsed host has none, since its `input_host` is then the router's guess at a
+# host inside a path.
 .host_shape_diagnostics <- function(diag, a, host_type, has_authority) {
-  diag <- .add_ipv4_host_diagnostics(
+  diag <- .ipv4_host_diagnostics(
     diag, a$input_host, has_authority & host_type != "missing"
   )
   # A zone ID is a parse failure under both standards, and an IPvFuture literal
@@ -486,17 +487,13 @@
 
 # --- IPv4 host shape diagnostics ---------------------------------------------
 
-# ipv4-ish host token: dot-separated groups, each all-decimal or 0x-hex. Matches
-# the Phase-1 classifier's own `ipv4ish` test, so the diagnostics are keyed to
-# exactly the tokens the host model treats as IPv4 attempts. WHATWG treats a
-# bare `0x` prefix as zero after stripping the prefix, so the hex digit run may
-# be empty. Read as the inverted search for one part that is not such a
-# group (at the start or after a dot, a part not followed by a dot or the true
-# end), which is linear in the token; the repeated group
-# `^(0[xX][0-9a-fA-F]*|[0-9]+)(\.(0[xX][0-9a-fA-F]*|[0-9]+))*$` is the
-# backtracking shape RURL-rrumztrf removed. Byte mode (ADR 0019). `\z`, as the
-# base-R `$` it replaces was the true end; the classifier's own test keeps
-# ICU's `$` instead.
+# A part of a host that is no IPv4 number: at the start or after a dot, a part
+# that is not all-decimal or 0x-hex digits followed by a dot or the true end. A
+# host without one is an IPv4 attempt, as in the Phase-1 classifier's `ipv4ish`
+# test, which keeps ICU's `$`. WHATWG reads a bare `0x` prefix as zero, so the
+# hex digit run may be empty. The search is linear in the host, where the
+# repeated group it inverts was the backtracking shape RURL-rrumztrf removed.
+# Byte mode (ADR 0019).
 .RE_IPV4ISH_BAD_PART <-
   "(?:^|\\.)(?!(?:0[xX][0-9a-fA-F]*|[0-9]+)(?:\\.|\\z))"
 
@@ -526,77 +523,78 @@
   Reduce(function(acc, d) acc * base + d, vals, 0)
 }
 
-# Diagnostics for one host token, keyed to its SHAPE (PRD §6.2 / §7). Returns
-# character(0) for a non-IPv4-attempt host or a canonical dotted-quad. Emits
-# every applicable token as an independent fact (the rule adopted for the two
-# octal rows of §6.2): a leading-zero octal part is at once octal, leading-zero,
-# and non-decimal.
-.ipv4_host_diagnostics <- function(token) {
-  # Byte mode stated at the call, not `.bytes_detect()`: this runs once per
-  # host token, and its pattern is a constant ASCII one.
-  if (is.na(token) ||
-        grepl(.RE_IPV4ISH_BAD_PART, token, perl = TRUE, useBytes = TRUE)) {
-    return(character(0))
-  }
-  parts <- strsplit(token, ".", fixed = TRUE)[[1]]
-  k <- length(parts)
+# Each host as the numeric-host test reads it, so that a number is told by its
+# shape however it is written: percent-decoded, its full stops and digits mapped
+# as UTS #46 maps them, and without the one trailing dot WHATWG's "ends in a
+# number" checker drops. NA where the host does not decode or map.
+#
+# Every host is read so, a reg-name under `rfc3986` and the opaque host of
+# `ssh:` under `whatwg` included, though neither standard reads those as
+# numbers: the facts are about the spelling, and a client may.
+#
+# The mapping runs only where it can matter. It gives every ASCII byte back, in
+# lower case at most, so a host that holds one outside an IPv4 number's own, as
+# most IDNs do (`bücher.de`), maps to no number.
+.ipv4_candidate_vec <- function(host) {
+  host <- .psl_annotation_host_vec(host)
+  asked <- which(
+    .bytes_detect(host, .NON_ASCII_BYTE) &
+      !.bytes_detect(host, "(?![0-9A-Fa-fXx.])[\\x01-\\x7f]")
+  )
+  # The full stops go first, as in `.apply_host_standard_model_vec()`: punycoder
+  # 1.3.0 refuses the empty last label a mapped one leaves.
+  host[asked] <- .whatwg_domain_to_ascii(.bytes_replace(
+    host[asked], .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  ))
+  .bytes_replace(host, "\\.\\z", "")
+}
 
-  is_hex <- grepl("^0[xX][0-9a-fA-F]*$", parts)
-  # Leading-zero decimal-shaped part (010, 0177, 08): an octal attempt.
-  is_lead_zero <- grepl("^0[0-9]+$", parts)
-  is_plain_dec <- !is_hex & !is_lead_zero
+# Which `ipv4-*` token holds for each host of `.ipv4_candidate_vec()`: a named
+# list of logical columns, in .URL_DIAGNOSTICS order. A host that is no IPv4
+# attempt, or a canonical dotted quad, has none. The tokens are independent
+# facts: an octal part is at once octal, leading-zero and non-decimal.
+.ipv4_shape_facts <- function(host) {
+  attempt <- which(!is.na(host) & !.bytes_detect(host, .RE_IPV4ISH_BAD_PART))
+  parts <- strsplit(host[attempt], ".", fixed = TRUE)
+  k <- lengths(parts)
+  part <- as.character(unlist(parts))
+  row <- rep(seq_along(k), k)
+  # TRUE for each host with a part `hit` holds for.
+  any_part <- function(hit) seq_along(k) %in% row[hit]
 
-  tokens <- character(0)
-  if (k == 1L) {
-    tokens <- c(tokens, "ipv4-number-form")
-    if (is_plain_dec[1L]) {
-      tokens <- c(tokens, "ipv4-non-dotted")
-    }
-  } else if (k < 4L) {
-    tokens <- c(tokens, "ipv4-short-form")
-  }
-  if (any(is_hex | is_lead_zero)) {
-    tokens <- c(tokens, "ipv4-non-decimal")
-  }
-  if (any(is_lead_zero)) {
-    tokens <- c(tokens, "ipv4-octal", "ipv4-leading-zero")
-  }
+  hex <- any_part(grepl("^0[xX]", part))
+  # A leading-zero decimal-looking part (010, 0177, 08) is an octal attempt.
+  octal <- any_part(grepl("^0[0-9]+$", part))
+  # Out of range is only meaningful for 2 to 4 parts: a whole-host number is a
+  # valid shorthand, and more parts are no IPv4 address at all. Each part but
+  # the last holds one octet; the last fills the octets that are left.
+  distinct <- unique(part)
+  value <- vapply(distinct, .parse_ipv4_part_value, 1)[match(part, distinct)]
+  most <- rep(255, length(part))
+  most[cumsum(k)] <- 256^(5 - k) - 1
+  over <- any_part(which(value > most)) & k >= 2L & k <= 4L
 
-  # Out-of-range: only meaningful for a dotted host of a valid IPv4 arity (2-4
-  # parts) -- a single whole-host number is a valid shorthand (not out of range)
-  # and a > 4-part host is a structural non-IPv4 (a numeric reg-name), not a
-  # per-part range problem. Each of the first k-1 parts must be <= 255; the last
-  # may fill the remaining octets (max 256^(5-k) - 1).
-  if (k >= 2L && k <= 4L) {
-    values <- vapply(
-      parts, .parse_ipv4_part_value, numeric(1), USE.NAMES = FALSE
-    )
-    head_over <- any(values[-k] > 255, na.rm = TRUE)
-    last_max <- 256^(5 - k) - 1
-    last_over <- !is.na(values[k]) && values[k] > last_max
-    if (head_over || last_over) {
-      tokens <- c(tokens, "ipv4-out-of-range")
-    }
-  }
-
-  tokens
+  facts <- list(
+    `ipv4-number-form` = k == 1L,
+    `ipv4-non-dotted` = k == 1L & !hex & !octal,
+    `ipv4-short-form` = k > 1L & k < 4L,
+    `ipv4-non-decimal` = hex | octal,
+    `ipv4-octal` = octal,
+    `ipv4-leading-zero` = octal,
+    `ipv4-out-of-range` = over
+  )
+  lapply(facts, function(hit) seq_along(host) %in% attempt[hit])
 }
 
 # Push the ipv4-* facts onto the `mask` rows of `diag`, one .diag_add() call
 # per token, so the cost grows with the rows and not with their square (#50).
-# Tokens go on in .URL_DIAGNOSTICS order, which is the order
-# .ipv4_host_diagnostics() gives one row's tokens in. A token the vocabulary
-# lacks sorts last and is refused by .diag_add().
-.add_ipv4_host_diagnostics <- function(diag, input_host, mask) {
+.ipv4_host_diagnostics <- function(diag, input_host, mask) {
   rows <- which(mask)
-  tokens <- lapply(input_host[rows], .ipv4_host_diagnostics)
-  token_row <- rep(rows, lengths(tokens))
-  token <- as.character(unlist(tokens))
-  found <- unique(token)
-  for (tok in found[order(match(found, .URL_DIAGNOSTICS))]) {
+  facts <- .ipv4_shape_facts(.ipv4_candidate_vec(input_host[rows]))
+  for (token in names(facts)) {
     hit <- rep(FALSE, length(diag))
-    hit[token_row[token == tok]] <- TRUE
-    diag <- .diag_add(diag, hit, tok)
+    hit[rows] <- facts[[token]]
+    diag <- .diag_add(diag, hit, token)
   }
   diag
 }
