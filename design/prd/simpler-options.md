@@ -120,7 +120,8 @@ both sets of names from then on.
 A user of 3.1.0 meets three answers that change without a message because of this
 design: `resolve_url()`, as in example 5; `get_query()` with `params_keep` or
 `params_drop`, which ignored these lists until now and will obey them; and
-`profile = "seo"`, which drops every port (decision 10).
+`profile = "seo"`, which drops every port, or leaves an http address on http if the call
+keeps its port (decision 10).
 
 ### Decisions, 2026-12-25
 
@@ -143,8 +144,9 @@ to the proposals for 2, 7 and 8. Decision 10 came later the same day, from Bart 
    also shows a user name, a password and the `#` part, if the page's address or the
    link has them. The help and `NEWS.md` say so.
 5. **The column `clean_url` of `safe_parse_urls()` stays as it is, and the new function
-   gets another name.** The column shows an older, half-clean form (http stays, a port
-   goes). One name must not stand for two results.
+   gets another name.** Without a profile, the column shows an older, half-clean form
+   (http and `www.` stay). One name must not stand for two results. With
+   `profile = "seo"`, the column follows decision 10.
 6. **`keep` in the new function means "leave it alone".** Bart on the old options:
    "'keep' is a phrase I really regret. The idea was: 'keep if present, add if
    missing'". So `www_handling` and `trailing_slash_handling` get a second value for
@@ -170,7 +172,8 @@ to the proposals for 2, 7 and 8. Decision 10 came later the same day, from Bart 
     and "most seo would find ports surprising when cleaning urls". So `tidy_url()` and
     `profile = "seo"` drop every port, and both give `https://example.com/a`.
     `tidy_url()` shows a message if a dropped port may matter, and `keep = "port"` keeps
-    it (section 4). `get_clean_url()` stays silent. The price: a site on `:8080` that is
+    it (section 4). An http address that shows its port stays http, also in an old call
+    that keeps ports with `port_handling`. `get_clean_url()` stays silent. The price: a site on `:8080` that is
     really another site gets the address of the main one. Without a profile,
     `get_clean_url()` already drops every port.
 
@@ -363,11 +366,12 @@ tidy_url(c("https://example.com/shoes?variant=42&utm_source=news",
 | `https://example.com:8443/a` | `https://example.com/a`, with a message from `tidy_url()` | `https://example.com:8443/a` |
 
 - `keep = "port"` shows a port unless it is the default one of the address's own scheme.
-  An http address that shows a port stays http, because a server on such a port rarely
-  speaks https. https never becomes http.
-- `get_clean_url()` with `profile = "seo"` and a `port_handling` that keeps a port follows
-  the same rule for http, unless the call also names `protocol_handling`. A named option
-  always wins.
+  An http address that shows a port stays http, because https on the same port is
+  another address, and often one that doesn't open. https never becomes http.
+- In `get_clean_url()`, and in the column `clean_url` of the two parse functions,
+  `profile = "seo"` with `port_handling = "strip_default"` or `"keep"` follows the same
+  rule: an http address that shows a port stays http. If the call also names
+  `protocol_handling`, that value wins.
 - An address without a scheme gets the one from `missing_scheme` first, and then follows
   the table.
 
@@ -377,11 +381,11 @@ tidy_url(c("http://example.com:8080/a", "http://example.com:443/a"))
 #> "https://example.com/a" "https://example.com/a"
 ```
 
-- The message comes only from `tidy_url()`, and only if it dropped a port that is neither
-  80 or 443 nor the default one of the scheme.
-- It is a `message()` of class `rurl_port_dropped`, at most one per call, beside the one
-  about the query. It names at most five ports, those on the most URLs first, and gives
-  the number of the others. If the call already names a `keep`, the advice repeats it
+- The message comes only from `tidy_url()`, and only if it dropped a port other than 80,
+  443 and the default one of the scheme. A row that gives `NA` doesn't count.
+- It is a `message()` of class `rurl_port_dropped`, at most one per call. If there is also
+  one about the query, that one comes first. It names at most five ports, those on the
+  most URLs first, then in the order they appear, and gives the number of the others. If the call already names a `keep`, the advice repeats it
   with `"port"` added.
 - No option hides it. `suppressMessages(tidy_url(x), classes = "rurl_port_dropped")` does,
   and the help says so.
@@ -533,7 +537,7 @@ described on `?rurl_options`.
 | `index_page_handling = "strip"` | leave out | |
 | `index_page_handling = "keep"` | `keep = "index_page"` | |
 | `port_handling = "exclude"`, `"strip_all"` | leave out | |
-| `port_handling = "strip_default"` | `keep = "port"` | an http address that shows a port stays http. To force https on it: `get_clean_url()` |
+| `port_handling = "strip_default"` | `keep = "port"` | an http address that shows a port stays http. To force https on it: `get_clean_url()` with this value and `protocol_handling = "https"` |
 | `port_handling = "keep"` | not offered (it also shows a default port) | `get_clean_url()` |
 | `query_handling = "drop"` | leave out, or `query = "drop"` | the second shows no message |
 | `query_handling = "keep"` | `query = "keep"` | |
@@ -541,7 +545,7 @@ described on `?rurl_options`.
 | `query_handling = "filter", params_drop = v` | `query = "drop_trackers", params_drop = v` | |
 | `query_handling = "allow", params_keep = v` | `params_keep = v` | |
 | `query_handling = "filter", params_keep = v` | not offered | "spare one tracker": `get_clean_url()` |
-| `scheme_policy = "infer"`, `scheme_relative_handling = "http"` or `"https"` | `missing_scheme = "http"` or `"https"` | one setting for `example.com/a` and `//example.com/a`. The old pair read `example.com/a` as http first, so with `"https"` a written `:80` now stays and a written `:443` goes. Two different schemes for the two forms: `get_clean_url()` |
+| `scheme_policy = "infer"`, `scheme_relative_handling = "http"` or `"https"` | `missing_scheme = "http"` or `"https"` | one setting for `example.com/a` and `//example.com/a`. The old pair read `example.com/a` as http first, so with `"https"` and `keep = "port"` a written `:80` now stays and a written `:443` goes. Without `keep = "port"` both go. Two different schemes for the two forms: `get_clean_url()` |
 | `scheme_policy = "require"`, `scheme_relative_handling = "keep"` | leave out | the default |
 | `scheme_relative_handling = "error"` | leave out | WHATWG refuses `//example.com/a` anyway. For RFC 3986: `get_clean_url()` |
 | `url_standard` | the same | |
@@ -574,7 +578,7 @@ which of these names still work.
 
 | Function | Change |
 |---|---|
-| `safe_parse_urls()`, `safe_parse_url()` | From 26 visible options to 2 and `...`. All older options stay accepted, the second spelling `path_normalisation` too: users of pagerankr can pass it on through `rurl_params`. No result changes, the column `clean_url` included, except that `profile = "seo"` drops every port from it (decision 10). |
+| `safe_parse_urls()`, `safe_parse_url()` | From 26 visible options to 2 and `...`. All older options stay accepted, the second spelling `path_normalisation` too: users of pagerankr can pass it on through `rurl_params`. No result changes, the column `clean_url` included, except with `profile = "seo"` (decision 10): it drops every port, and an http address whose port the call keeps stays http. |
 | `get_host()` | Drops `protocol_handling`, `www_handling`, `subdomain_levels_to_keep`, `case_handling`, `source`, `engine`: none can change a host. |
 | `get_path()` | Drops `protocol_handling`, `case_handling`, `trailing_slash_handling`, `index_page_handling`, `path_normalization` and its second spelling. Same reason. |
 | `get_domain()`, `get_subdomain()`, `get_parse_status()` | Drop `protocol_handling`, `www_handling` and, where they have it, `subdomain_levels_to_keep`. `source` becomes `tld_source`. |
@@ -586,7 +590,7 @@ which of these names still work.
 | `serialize_url()`, `url_key_policy()` | `standard` becomes `url_standard`. |
 | `resolve_url()` | Returns the whole address. `output`, `form` and the cleaning options go. `output = "clean"` and the cleaning options stop with an error, because the answer they shaped is gone. |
 | `get_url_key()`, the joins, `format_url()`, `url_readings()`, `query_param_summary()`, the cache functions | No change. |
-| `url_profile()` | Also accepts `"add"` (decision 6). |
+| `url_profile()` | Also accepts `"add"` (decision 6). `url_profile("seo")` reports `port_handling = "exclude"` (decision 10). It still reports `protocol_handling = "https"`, and its help gives the exception for an http address that shows a port. |
 
 For `resolve_url()`:
 
@@ -693,7 +697,8 @@ adds
 - an error for an option without its name, as in `get_domain(x, "keep")`, or with a
   shortened one, as in `safe_parse_urls(x, www = "strip")`. None of our packages does
   either;
-- two silent changes. `resolve_url()` returns the whole address. And `get_query()`
+- three silent changes. `profile = "seo"` treats ports as decision 10 says.
+  `resolve_url()` returns the whole address. And `get_query()`
   ignored `params_keep` and `params_drop` unless `query_handling` was set too. Now it
   obeys them, and like today's filtered query, the result is put together from the
   parameters: `flag&&b=2` comes out as `flag=&b=2`.
@@ -733,7 +738,8 @@ calls it with `rurl::`.
 4. The next major rurl can remove the old names that no package on CRAN passes any
    more, those of `safe_parse_urls()` included. Whether `get_clean_url()` goes too is a
    decision for then: it alone can add `www.` or a slash, force http, leave out the
-   scheme and spare one tracker.
+   scheme, show a default port, force https on an address that shows a port, and spare
+   one tracker.
 
 **Fixed points, all from 4.0.0 as it stands and none from this design:**
 
@@ -770,7 +776,7 @@ design can be built and what it changes. It is not the code to ship.
 | Check | Result |
 |---|---|
 | The rurl calls of pagerankr 0.1.1 and 0.2.0, robotstxtr 0.3.1 and 0.4.0, ssrfr 1.0.0 and 1.1.0 and sitemapr 0.0.1, with their own arguments, in 19 groups on 449 URLs, before and after | identical, every column |
-| The rows of section 5 that have a new wording, old call against new call, on 461 URLs, and those for `resolve_url()` on 8 links | identical, but for the two differences that the table names (6 URLs: the slash of a removed index page; 2 URLs: `:80`) |
+| The rows of section 5 that have a new wording, old call against new call, on 461 URLs, and those for `resolve_url()` on 8 links | identical, but for the two differences that the table names (6 URLs: the slash of a removed index page; 2 URLs: `:80`). Measured before decision 10 |
 | pagerankr 0.2.0's settings in the new words, on 453 URLs | identical |
 | Test suites of the packages above, with today's 4.0.0 state and with the trial | the same tests fail before and after, for reasons listed below |
 | rurl's own suite with the trial | 241 of 2,398 tests fail, and none without the trial. By their messages, 224 of the 413 failed checks used a dropped name or an option without its name. The others pin the old argument lists, the old answer of `resolve_url()` or how rurl's code is split up. I found no other cause. |
