@@ -91,7 +91,7 @@
 # scheme, as a relative reference. Returns the same five-field list
 # `.split_uri_ref()` does, with `scheme` always NA.
 #
-# It has TWO callers in `.resolve_one_raw()`, both gated on
+# It has TWO calls in `.read_reference()`, both gated on
 # `.whatwg_special_base_scheme()`, because WHATWG reaches the same state chain
 # two ways: with the base's own special scheme consumed ("special relative or
 # authority state", `.whatwg_reference_is_relative()`) and with no scheme at all
@@ -480,7 +480,7 @@
 # Resolve each reference in `ref` against the base in the same place in `base`
 # (same length, no recycling): the raw absolute URI strings, unnamed, NA where
 # `.resolve_one_raw()` gives NA. The caller strips a whatwg base
-# (resolve_url()).
+# (`.resolve_operands()`).
 .resolve_raw_vec <- function(ref, base, url_standard = "whatwg") {
   # WHATWG basic URL parser step 1, applied to the REFERENCE before anything
   # reads it: strip a leading/trailing C0-control-or-SPACE run, then remove
@@ -519,8 +519,31 @@
 # `url_standard` selects the reference-parsing rules that precede the merge
 # (P2.7 D-B); "rfc3986" reproduces the pre-D-B behavior exactly.
 .resolve_one_raw <- function(ref, base, url_standard) {
+  whatwg <- .is_whatwg(url_standard)
+  r <- .read_reference(ref, base$special_scheme)
+  if (!is.na(r$scheme)) {
+    # Absolute reference: base is irrelevant (section 5.2.2 first branch).
+    empty_base <- .split_uri_ref(NA_character_)
+    return(.recompose_uri(
+      .transform_reference(r, empty_base, whatwg = whatwg)
+    ))
+  }
+  if (!.base_takes_reference(base, ref, whatwg)) {
+    return(NA_character_)
+  }
+  # `special_scheme` is NA unless the selector is "whatwg" and the base's
+  # scheme is special, so this is the WHATWG `file:` chain's gate and nothing
+  # else's.
+  whatwg_file <- identical(base$special_scheme, "file")
+  .recompose_uri(
+    .transform_reference(r, base$parts, whatwg_file, whatwg = whatwg)
+  )
+}
+
+# The parts of a reference, as a base of the special scheme `base_scheme`
+# reads it (NA: under "rfc3986", or the base's scheme is not special).
+.read_reference <- function(ref, base_scheme) {
   r <- .split_uri_ref(ref)
-  base_scheme <- base$special_scheme
   if (.whatwg_reference_is_relative(r$scheme, base_scheme)) {
     # The base's own special scheme: consume it and continue relatively.
     r <- .split_after_scheme(ref, .ascii_tolower(r$scheme))
@@ -539,24 +562,18 @@
     # is reachable under `url_standard = "whatwg"` only.
     r <- .split_after_scheme(ref, base_scheme)
   }
-  if (!is.na(r$scheme)) {
-    # Absolute reference: base is irrelevant (section 5.2.2 first branch).
-    empty_base <- .split_uri_ref(NA_character_)
-    return(.recompose_uri(
-      .transform_reference(r, empty_base, whatwg = .is_whatwg(url_standard))
-    ))
-  }
-  # Relative reference: the base must be an absolute URL (have a scheme).
-  if (base$missing) {
-    return(NA_character_)
-  }
+  r
+}
+
+# Whether the relative reference `ref` can be resolved against `base`, which
+# must be an absolute URL (have a scheme).
+.base_takes_reference <- function(base, ref, whatwg) {
   # The BASE is split with the same production as the reference: a "base" whose
   # scheme is only a scheme under Appendix B's loose group (`10.0.0.7:8080/x`)
-  # is not an absolute URL, and the `is.na(b$scheme)` guard below is exactly the
-  # place that must say so.
-  b <- base$parts
-  if (is.na(b$scheme)) {
-    return(NA_character_)
+  # is not an absolute URL, and `is.na(b$scheme)` is exactly the place that
+  # must say so.
+  if (base$missing || is.na(base$parts$scheme)) {
+    return(FALSE)
   }
   # WHATWG "no scheme state": a base with an opaque path (a non-special scheme
   # with no authority whose path does not start with "/", e.g. `mailto:x`)
@@ -564,18 +581,10 @@
   # missing-scheme-non-relative-URL validation error and the parse fails
   # (RURL-vuczsypb). RFC 3986 section 5.2 merges against any base, so this is
   # whatwg only.
-  if (.is_whatwg(url_standard) && is.na(base_scheme) &&
-        is.na(b$authority) && (is.na(b$path) || !startsWith(b$path, "/")) &&
-        !startsWith(ref, "#")) {
-    return(NA_character_)
-  }
-  # `base_scheme` is already NA unless the selector is "whatwg" and the base's
-  # scheme is special, so this is the WHATWG `file:` chain's gate and nothing
-  # else's.
-  whatwg_file <- identical(base_scheme, "file")
-  .recompose_uri(
-    .transform_reference(r, b, whatwg_file, whatwg = .is_whatwg(url_standard))
-  )
+  b <- base$parts
+  opaque <- whatwg && is.na(base$special_scheme) && is.na(b$authority) &&
+    (is.na(b$path) || !startsWith(b$path, "/"))
+  !opaque || startsWith(ref, "#")
 }
 
 #' Resolve a URL reference against a base URL
@@ -837,30 +846,71 @@ resolve_url <- function(relative_or_absolute, base_url,
   dots <- list(...)
 
   if (identical(output, "serialized")) {
-    # serialize_url() takes no presentation arguments, so a `...` dial
-    # provably cannot apply: an error rather than a silent choice (P2.7 D-A).
-    # A NULL `url_standard` is read as "whatwg" (ADR 0020 D4), so there is
-    # always a standard to serialize to.
-    if (length(dots) > 0L) {
-      nm <- names(dots)
-      if (is.null(nm)) {
-        nm <- rep("", length(dots))
-      }
-      nm[!nzchar(nm)] <- "<unnamed>"
-      stop(
-        sprintf(
-          paste0(
-            "output = \"serialized\" accepts no parse or presentation ",
-            "options; drop `%s` or use output = \"clean\". The standard ",
-            "serialization is an identity, so serialize_url() takes no such ",
-            "arguments and one passed here could not be honored."
-          ),
-          paste(nm, collapse = "`, `")
-        ),
-        call. = FALSE
-      )
-    }
+    .refuse_serialized_options(dots)
   }
+  resolution_standard <- .resolution_standard(
+    dots, url_standard, url_standard_supplied
+  )
+  ops <- .resolve_operands(relative_or_absolute, base_url, resolution_standard)
+  if (length(ops$ref) == 0L) {
+    return(character(0))
+  }
+  resolved_raw <- .resolve_operands_raw(ops, resolution_standard)
+
+  if (identical(output, "serialized")) {
+    # Surface (b): hand the resolved absolute string to the standard serializer
+    # (P2.7 D-A). `engine` is deliberately NOT forwarded -- resolve_url() has no
+    # such argument and adding one is a separate surface question, so the call
+    # OMITS it rather than passing NULL through (RURL-owrdsivt house rule).
+    # serialize_url() is length-preserving and returns NA for an NA element, so
+    # the unresolvable rows stay NA exactly as under output = "clean".
+    return(serialize_url(resolved_raw, standard = url_standard, form = form))
+  }
+
+  # Delegate ALL normalization/rendering/diagnostics to the shared parser so
+  # resolve_url() adds no divergent behavior. safe_parse_urls() memoizes, so
+  # duplicate resolved URLs cost only a match().
+  # The resolution standard, so a profile in `...` parses as it resolved: an
+  # explicit `url_standard` already overrode the bundle's above, and an
+  # omitted one leaves the bundle's, exactly as safe_parse_urls() would.
+  # A reference that could not resolve to an absolute URL (NA raw) is NA here
+  # anyway, since safe_parse_urls() returns NA clean_url for an NA input.
+  safe_parse_urls(
+    resolved_raw, url_standard = resolution_standard, ...
+  )$clean_url
+}
+
+# serialize_url() takes no presentation arguments, so a `...` dial
+# provably cannot apply: an error rather than a silent choice (P2.7 D-A).
+# A NULL `url_standard` is read as "whatwg" (ADR 0020 D4), so there is
+# always a standard to serialize to.
+.refuse_serialized_options <- function(dots) {
+  if (length(dots) == 0L) {
+    return(invisible())
+  }
+  nm <- .dot_names(dots)
+  nm[!nzchar(nm)] <- "<unnamed>"
+  stop(
+    sprintf(
+      paste0(
+        "output = \"serialized\" accepts no parse or presentation ",
+        "options; drop `%s` or use output = \"clean\". The standard ",
+        "serialization is an identity, so serialize_url() takes no such ",
+        "arguments and one passed here could not be honored."
+      ),
+      paste(nm, collapse = "`, `")
+    ),
+    call. = FALSE
+  )
+}
+
+# The names of `list(...)`, "" for an unnamed one.
+.dot_names <- function(dots) {
+  nm <- names(dots)
+  if (is.null(nm)) rep("", length(dots)) else nm
+}
+
+.resolution_standard <- function(dots, url_standard, url_standard_supplied) {
   # The standard the RESOLUTION reads (RURL-nwujwmft). A named profile bundles
   # a `url_standard` (`.URL_PROFILES`, R/options.R) and the parse below reads it
   # through `...`; the rules that run before the parse -- the undecodable-octet
@@ -872,12 +922,8 @@ resolve_url <- function(relative_or_absolute, base_url,
   # rule). `serialized` takes no `...`, so there it is `url_standard`.
   # `...` reaches safe_parse_urls(), which matches an abbreviated `prof =`
   # to its `profile` formal, so read it the same way here.
-  dot_names <- names(dots)
-  if (is.null(dot_names)) {
-    dot_names <- rep("", length(dots))
-  }
   spu_formals <- names(formals(safe_parse_urls))
-  dot_formals <- spu_formals[pmatch(dot_names, spu_formals,
+  dot_formals <- spu_formals[pmatch(.dot_names(dots), spu_formals,
                                     duplicates.ok = TRUE)]
   profile_at <- which(dot_formals == "profile")
   profile <- .validate_profile(
@@ -892,8 +938,15 @@ resolve_url <- function(relative_or_absolute, base_url,
   if (is.null(profile) || url_standard_supplied) {
     parse_dots$url_standard <- url_standard
   }
-  resolution_standard <- .check_url_standard_conflicts_dots(parse_dots, profile)
+  .check_url_standard_conflicts_dots(parse_dots, profile)
+}
 
+# Both operands of resolve_url() as the merge reads them, recycled to one
+# length: `ref` and `base`, NA where a row has none that the standard admits,
+# and `parsed_base`, the base as the WHATWG parser spells it (NA under
+# "rfc3986"). Zero-length operands give zero-length ones.
+.resolve_operands <- function(relative_or_absolute, base_url,
+                              resolution_standard) {
   # Both operands pass the input boundary before anything reads them
   # (RURL-cwzickqy). .resolve_one_raw() splits, merges and recomposes them as
   # strings, and R's string functions read a string by LOCALE: a latin1 one
@@ -908,7 +961,7 @@ resolve_url <- function(relative_or_absolute, base_url,
 
   # A zero-length operand yields a zero-length result, as R vectorized ops do.
   if (length(ref) == 0L || length(base) == 0L) {
-    return(character(0))
+    return(list(ref = character(0)))
   }
   # Recycle both inputs to the common length (base_url is commonly scalar).
   n <- max(length(ref), length(base))
@@ -945,21 +998,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     ref[ref_bad] <- NA_character_
     base[base_bad] <- NA_character_
   }
-  # Under `rfc3986` the REFERENCE must itself be an RFC 3986 URI-reference
-  # (section 4.1: URI / relative-ref), or there is nothing to resolve: the row
-  # is NA. Checking only the resolved URL is not enough, because section
-  # 5.2.4's dot-segment removal can delete the segment that breaks the
-  # grammar (`a/ä/../b`, `/%zz/../b` resolve to valid URIs). Each
-  # distinct reference is checked once, row by row, so one refused reference
-  # moves no other row. `whatwg` has no such gate (its parser reads the
-  # reference with the base).
-  if (identical(resolution_standard, "rfc3986")) {
-    distinct <- unique(ref[!is.na(ref)])
-    if (length(distinct) > 0L) {
-      refused_ref <- distinct[!.rfc3986_uri_reference_ok(distinct)]
-      ref[!is.na(ref) & ref %in% refused_ref] <- NA_character_
-    }
-  }
+  ref <- .refuse_bad_references(ref, resolution_standard)
   # A base the selected standard's parser refuses is no base (RURL-vrvxxfvm).
   # `whatwg`: the URL Standard's API URL parser returns failure when the base
   # fails to parse, before it reads the input, so the whole row is NA, an
@@ -976,8 +1015,31 @@ resolve_url <- function(relative_or_absolute, base_url,
     refused <- .refused_base_mask(base, resolution_standard)
   }
   base[refused] <- NA_character_
+  list(ref = ref, base = base, parsed_base = parsed_base)
+}
 
-  resolved_raw <- .resolve_raw_vec(ref, base, resolution_standard)
+.refuse_bad_references <- function(ref, resolution_standard) {
+  # Under `rfc3986` the REFERENCE must itself be an RFC 3986 URI-reference
+  # (section 4.1: URI / relative-ref), or there is nothing to resolve: the row
+  # is NA. Checking only the resolved URL is not enough, because section
+  # 5.2.4's dot-segment removal can delete the segment that breaks the
+  # grammar (`a/ä/../b`, `/%zz/../b` resolve to valid URIs). Each
+  # distinct reference is checked once, row by row, so one refused reference
+  # moves no other row. `whatwg` has no such gate (its parser reads the
+  # reference with the base).
+  distinct <- if (identical(resolution_standard, "rfc3986")) {
+    unique(ref[!is.na(ref)])
+  }
+  if (length(distinct) > 0L) {
+    refused_ref <- distinct[!.rfc3986_uri_reference_ok(distinct)]
+    ref[!is.na(ref) & ref %in% refused_ref] <- NA_character_
+  }
+  ref
+}
+
+# Resolve the rows of `.resolve_operands()` to raw absolute URI strings.
+.resolve_operands_raw <- function(ops, resolution_standard) {
+  resolved_raw <- .resolve_raw_vec(ops$ref, ops$base, resolution_standard)
   # `whatwg` merges against the base its parser produced, not the base as
   # written (RURL-vgmyrgxb): the API URL parser parses the base into a URL
   # record before it reads the input, so `http:\\a\b\c` is the base
@@ -992,10 +1054,10 @@ resolve_url <- function(relative_or_absolute, base_url,
   # own, ASCII under the default "keep", RUL-034). A base that merged wrongly
   # as written takes the serialized spelling. Each distinct
   # result is serialized once.
-  respelled <- which(!is.na(parsed_base) & parsed_base != base)
+  respelled <- which(!is.na(ops$parsed_base) & ops$parsed_base != ops$base)
   if (length(respelled) > 0L) {
     alt <- .resolve_raw_vec(
-      ref[respelled], parsed_base[respelled], resolution_standard
+      ops$ref[respelled], ops$parsed_base[respelled], resolution_standard
     )
     first <- resolved_raw[respelled]
     results <- unique(c(first, alt))
@@ -1006,28 +1068,5 @@ resolve_url <- function(relative_or_absolute, base_url,
       (!is.na(first_ser) & !is.na(alt_ser) & first_ser != alt_ser)
     resolved_raw[respelled[differs]] <- alt[differs]
   }
-
-  if (identical(output, "serialized")) {
-    # Surface (b): hand the resolved absolute string to the standard serializer
-    # (P2.7 D-A). `engine` is deliberately NOT forwarded -- resolve_url() has no
-    # such argument and adding one is a separate surface question, so the call
-    # OMITS it rather than passing NULL through (RURL-owrdsivt house rule).
-    # serialize_url() is length-preserving and returns NA for an NA element, so
-    # the unresolvable rows stay NA exactly as under output = "clean".
-    return(serialize_url(resolved_raw, standard = url_standard, form = form))
-  }
-
-  # Delegate ALL normalization/rendering/diagnostics to the shared parser so
-  # resolve_url() adds no divergent behavior. safe_parse_urls() memoizes, so
-  # duplicate resolved URLs cost only a match().
-  # The resolution standard, so a profile in `...` parses as it resolved: an
-  # explicit `url_standard` already overrode the bundle's above, and an
-  # omitted one leaves the bundle's, exactly as safe_parse_urls() would.
-  parsed <- safe_parse_urls(
-    resolved_raw, url_standard = resolution_standard, ...
-  )
-  out <- parsed$clean_url
-  # A reference that could not resolve to an absolute URL (NA raw) is NA here
-  # anyway, since safe_parse_urls() returns NA clean_url for an NA input.
-  out
+  resolved_raw
 }
