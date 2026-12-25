@@ -1289,6 +1289,7 @@ safe_parse_urls <- function(url,
     # With `route`, the facts only the diagnostics read (#40).
     input_host = row$input_host,
     backslash_rewritten = row$backslash_rewritten,
+    host_in_doubt = row$host_in_doubt,
     control_char_stripped = row$control_char_stripped,
     leading_trailing_stripped = row$leading_trailing_stripped,
     host_charset_shimmed = host_charset_shimmed,

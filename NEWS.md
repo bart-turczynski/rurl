@@ -102,6 +102,8 @@
 - Under `url_standard = "whatwg"`, U+3002, U+FF0E and U+FF61 map to `.` in the host only: an IPv6 literal holding one fails, and userinfo percent-encodes them (WHATWG host parsing) (`RURL-mkbfseqs`).
 - Under `url_standard = "whatwg"`, an IPv6 host ending in `::` is serialized canonically (`[1:2:3:4:5:6:7::]` becomes `[1:2:3:4:5:6:7:0]`); `serialize_url()`, `clean_url` and `get_url_key()` follow (WHATWG IPv6 serializer) (`RURL-sqmhtldq`).
 - `url_key_policy()` and `get_url_key()` now carry key version 2: no key minted by rurl 3.1.0 matches a new one under either policy, so regenerate persisted keys from their URLs (`RURL-rntskojq`).
+- `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
+- `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).

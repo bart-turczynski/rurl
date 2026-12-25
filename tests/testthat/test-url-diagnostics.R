@@ -34,6 +34,7 @@ test_that("the diagnostics vocabulary is the pinned closed set", {
       "encoded-dot-segment", "encoded-reserved-path-byte",
       "explicit-default-port", "non-default-port",
       "port-out-of-integer-range", "invalid-reverse-solidus",
+      "host-depends-on-parser",
       "control-char-stripped", "leading-trailing-stripped",
       "host-charset-shimmed",
       "domain-label-too-long", "domain-name-too-long", "domain-empty-label",

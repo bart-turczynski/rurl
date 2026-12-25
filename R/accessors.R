@@ -1601,11 +1601,17 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       postures; \code{"rfc3986"} only. See the description above.
 #'   }
 #'
-#'   \strong{Input shape --- WHATWG cleanup.} All three are \code{"whatwg"}
+#'   \strong{Input shape --- WHATWG cleanup.} All four are \code{"whatwg"}
 #'   only; \code{"rfc3986"} has no strip or rewrite step.
 #'   \itemize{
 #'     \item \code{invalid-reverse-solidus} --- a literal \code{\\} was
 #'       reinterpreted as \code{/} (special schemes only).
+#'     \item \code{host-depends-on-parser} --- that \code{\\} ends the host,
+#'       and an \code{@} follows it before the next \code{/}, \code{?} or
+#'       \code{#}: \code{http://good.com\\@@evil.com/}. The WHATWG URL Standard
+#'       reads host \code{good.com}; a parser that takes the \code{\\} for
+#'       plain data, curl among them, reads \code{evil.com}. Absence proves
+#'       nothing about what another parser reads.
 #'     \item \code{control-char-stripped} --- an ASCII tab/LF/CR was removed
 #'       from the interior of the input (step 1, second half).
 #'     \item \code{leading-trailing-stripped} --- a leading and/or trailing run
@@ -1672,7 +1678,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #' )
 get_url_diagnostics <- function(url, url_standard = "whatwg",
                                 scheme_policy = c("require", "infer"),
-                                scheme_acceptance = c("general", "web")) {
+                                scheme_acceptance = c("general", "web"),
+                                scheme_relative_handling = "keep") {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1682,7 +1689,8 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
   }
   url_standard <- .validate_url_standard(url_standard)
   opts <- .parse_options(url_standard = url_standard,
-    scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
+    scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance,
+    scheme_relative_handling = scheme_relative_handling)
   diagnostics <- ._url_metadata_vec(url, opts)$diagnostics
   # length-1 url -> the bare token vector; length-n (incl. 0) -> list of n.
   if (length(url) == 1L) {

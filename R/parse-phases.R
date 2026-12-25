@@ -375,6 +375,7 @@
 # ALREADY all forward slashes (a plain "http://", or the spec-accurate
 # multi-slash collapse of e.g. "http:///host") changes no backslash, so it does
 # NOT set this flag even though the string may still be rewritten.
+# `host_in_doubt` marks the rewritten rows `.at_behind_host_backslash()` finds.
 #
 # `scheme_assumed` says that the caller supplies an `http:` or `https:` to a row
 # without a scheme that starts with two separators. Such a row takes the same
@@ -384,7 +385,10 @@
 .rewrite_whatwg_backslashes_vec <- function(url, url_standard,
                                             scheme_assumed = FALSE) {
   n <- length(url)
-  no_op <- list(url = url, backslash_rewritten = rep(FALSE, n))
+  no_op <- list(
+    url = url, backslash_rewritten = rep(FALSE, n),
+    host_in_doubt = rep(FALSE, n)
+  )
   if (!.is_whatwg(url_standard)) {
     return(no_op)
   }
@@ -478,7 +482,18 @@
     prefix[eligible], rewritten_before[eligible], after[eligible]
   )
 
-  list(url = url_out, backslash_rewritten = changed)
+  in_doubt <- changed
+  in_doubt[changed] <- .at_behind_host_backslash(before[changed])
+
+  list(url = url_out, backslash_rewritten = changed, host_in_doubt = in_doubt)
+}
+
+# Whether a "\" ends the host in `before`, a URL from behind its scheme to its
+# query or fragment, with an "@" before the next "/": `//good.com\@evil.com/`. A
+# parser to which "\" is plain data, as it is to curl, takes `good.com\` for
+# credentials and `evil.com` for the host (#77).
+.at_behind_host_backslash <- function(before) {
+  .detects(before, "\\A[/\\\\]*+[^/\\\\]++\\\\[^/]*@")
 }
 
 # The same reading for a row that inference puts `http://` in front of (#71): a
@@ -492,6 +507,7 @@
 # is .rewrite_whatwg_backslashes_vec()'s, and in any other `\` is data.
 .rewrite_bare_backslashes_vec <- function(url, opts) {
   rewritten <- rep(FALSE, length(url))
+  in_doubt <- rewritten
   if (.is_whatwg(opts$url_standard) && identical(opts$scheme_policy, "infer")) {
     at <- which(.detects(url, "\\A[^?#\\\\]*+\\\\"))
     before <- .bytes_capture(url[at], "\\A([^?#]*+)")[, 2L]
@@ -506,8 +522,9 @@
     )
     url[at[bare]] <- twin[bare]
     rewritten[at[bare]] <- TRUE
+    in_doubt[at[bare]] <- .at_behind_host_backslash(before[bare])
   }
-  list(url = url, backslash_rewritten = rewritten)
+  list(url = url, backslash_rewritten = rewritten, host_in_doubt = in_doubt)
 }
 
 # Whether each string starts with U+FEFF, matched as bytes with base R. Some

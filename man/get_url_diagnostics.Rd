@@ -8,7 +8,8 @@ get_url_diagnostics(
   url,
   url_standard = "whatwg",
   scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web")
+  scheme_acceptance = c("general", "web"),
+  scheme_relative_handling = "keep"
 )
 }
 \arguments{
@@ -69,6 +70,16 @@ host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
 it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
 them. Restricting schemes before anything dereferences them is the
 caller's job — see \code{SECURITY.md}.}
+
+\item{scheme_relative_handling}{How to handle a reference like
+\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
+scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
+gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
+a base instead. Under \code{"rfc3986"} the reference parses with scheme
+\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
+still show the HTTP stand-in. Choose \code{"error"} to reject references
+under either standard, or \code{"http"} or \code{"https"} to supply a scheme
+before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
 }
 \value{
 For a length-1 \code{url}, a character vector of zero or more
@@ -305,11 +316,17 @@ above 2147483647, the largest R integer (RUL-036). Both acceptance
 postures; \code{"rfc3986"} only. See the description above.
 }
 
-\strong{Input shape --- WHATWG cleanup.} All three are \code{"whatwg"}
+\strong{Input shape --- WHATWG cleanup.} All four are \code{"whatwg"}
 only; \code{"rfc3986"} has no strip or rewrite step.
 \itemize{
 \item \code{invalid-reverse-solidus} --- a literal \code{\\} was
 reinterpreted as \code{/} (special schemes only).
+\item \code{host-depends-on-parser} --- that \code{\\} ends the host,
+and an \code{@} follows it before the next \code{/}, \code{?} or
+\code{#}: \code{http://good.com\\@evil.com/}. The WHATWG URL Standard
+reads host \code{good.com}; a parser that takes the \code{\\} for
+plain data, curl among them, reads \code{evil.com}. Absence proves
+nothing about what another parser reads.
 \item \code{control-char-stripped} --- an ASCII tab/LF/CR was removed
 from the interior of the input (step 1, second half).
 \item \code{leading-trailing-stripped} --- a leading and/or trailing run

@@ -61,7 +61,8 @@
 #   - input_host, is_ipv4_attempt: the host token as written, for the numeric
 #     host rules and the host diagnostics.
 #   - backslash_rewritten, control_char_stripped, leading_trailing_stripped:
-#     what the WHATWG input steps changed, for the diagnostics.
+#     what the WHATWG input steps changed, for the diagnostics; host_in_doubt:
+#     that a parser without the backslash step can read another host.
 .route_urls <- function(urls, opts) {
   text <- .route_text(urls, opts)
   scheme <- .route_scheme(text, opts)
@@ -91,6 +92,7 @@
     input_host = host$host_token,
     is_ipv4_attempt = host$is_ipv4ish,
     backslash_rewritten = text$backslash_rewritten,
+    host_in_doubt = text$host_in_doubt,
     control_char_stripped = text$control_char_stripped,
     leading_trailing_stripped = text$leading_trailing_stripped
   )
@@ -124,6 +126,7 @@
     web = .map_whatwg_domain_separators_vec(bare$url, std)$url,
     backslash_rewritten = slashes$backslash_rewritten |
       bare$backslash_rewritten,
+    host_in_doubt = slashes$host_in_doubt | bare$host_in_doubt,
     control_char_stripped = strip$control_char_stripped,
     leading_trailing_stripped = strip$leading_trailing_stripped
   )
