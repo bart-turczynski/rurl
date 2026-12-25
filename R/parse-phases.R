@@ -34,10 +34,11 @@
 
 # Only tests of a HOST read a line terminator that way. In the rest of a URL a
 # raw U+000B, U+000C, U+0085, U+2028 or U+2029 is data like any other code
-# point: WHATWG percent-encodes it in a path and in an opaque host, and fails it
-# in the host of a special scheme (WHATWG URL sections 3.5 and 4.4; #68). So the cuts between its parts and the tests of a path run
-# to the true end, with `(?s)`, a negated class or `\z`, and never with a `.` or
-# a `$` that stops at a line.
+# point: WHATWG percent-encodes it in a path and in an opaque host, and fails
+# it in the host of a special scheme (WHATWG URL sections 3.5 and 4.4; #68). So
+# the cuts between its parts and the tests of a path run to the true end, with
+# `(?s)`, a negated class or `\z`, and never with a `.` or a `$` that stops at
+# a line.
 #
 # PCRE's match limit counts each retry of a group or an assertion after a repeat
 # gives back a byte, so a repeat here is possessive, or is followed by a literal

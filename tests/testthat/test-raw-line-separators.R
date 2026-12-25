@@ -15,39 +15,40 @@ ls_marks <- list(
 )
 
 # `~` stands for the mark in a URL and for its escape in what is expected.
-ls_rows <- c(
-  "http://[::1]/a~b" = "http://[::1]/a~b",
-  "http://h.com/a@1.2.3:4:5~x" = "http://h.com/a@1.2.3:4:5~x",
-  "http://h.com/a~b@1:2:3" = "http://h.com/a~b@1:2:3",
-  "http://h.com/~@1:2:3?x~c#y~d" = "http://h.com/~@1:2:3?x~c#y~d",
-  "http://1.2.3.4/x/~y:z" = "http://1.2.3.4/x/~y:z",
-  "http://h?~/x@1:2" = "http://h/?~/x@1:2",
-  "http://h#~/y@1:2:3" = "http://h/#~/y@1:2:3",
+# No names: R spells a non-ASCII one as `<U+3002>` in the C locale.
+ls_rows <- matrix(ncol = 2L, byrow = TRUE, c(
+  "http://[::1]/a~b", "http://[::1]/a~b",
+  "http://h.com/a@1.2.3:4:5~x", "http://h.com/a@1.2.3:4:5~x",
+  "http://h.com/a~b@1:2:3", "http://h.com/a~b@1:2:3",
+  "http://h.com/~@1:2:3?x~c#y~d", "http://h.com/~@1:2:3?x~c#y~d",
+  "http://1.2.3.4/x/~y:z", "http://1.2.3.4/x/~y:z",
+  "http://h?~/x@1:2", "http://h/?~/x@1:2",
+  "http://h#~/y@1:2:3", "http://h/#~/y@1:2:3",
   # The rewrites before the parser: a full-stop variant, a space in the
   # credentials.
-  "http://127\u30020.0.1/a~b" = "http://127.0.0.1/a~b",
-  "http://a b@h/x~" = "http://a%20b@h/x~",
-  "http://u~v@h/" = "http://u~v@h/",
+  "http://127\u30020.0.1/a~b", "http://127.0.0.1/a~b",
+  "http://a b@h/x~", "http://a%20b@h/x~",
+  "http://u~v@h/", "http://u~v@h/",
   # The file state, whose drive letter is a whole segment.
-  "file:///a~b" = "file:///a~b",
-  "file:///a~" = "file:///a~",
-  "file://h/~?~#~" = "file://h/~?~#~",
-  "file:C|~" = "file:///C|~",
-  "file:///C:~" = "file:///C:~",
-  "file:///C:/..~/.." = "file:///C:/",
-  "file:///a/..~" = "file:///a/..~",
+  "file:///a~b", "file:///a~b",
+  "file:///a~", "file:///a~",
+  "file://h/~?~#~", "file://h/~?~#~",
+  "file:C|~", "file:///C|~",
+  "file:///C:~", "file:///C:~",
+  "file:///C:/..~/..", "file:///C:/",
+  "file:///a/..~", "file:///a/..~",
   # The general parser never stopped at one.
-  "foo://h/a~b" = "foo://h/a~b"
-)
+  "foo://h/a~b", "foo://h/a~b"
+))
 
 test_that("whatwg percent-encodes a raw line separator and reads on", {
   for (mark in names(ls_marks)) {
     fill <- function(x, with) enc2utf8(gsub("~", with, x, fixed = TRUE))
-    url <- fill(names(ls_rows), ls_marks[[mark]][1L])
-    want <- fill(unname(ls_rows), ls_marks[[mark]][2L])
-    at_end <- endsWith(names(ls_rows), "~")
+    url <- fill(ls_rows[, 1L], ls_marks[[mark]][1L])
+    want <- fill(ls_rows[, 2L], ls_marks[[mark]][2L])
+    at_end <- endsWith(ls_rows[, 1L], "~")
     if (mark %in% c("vt", "ff")) {
-      trimmed <- sub("~$", "", names(ls_rows)[at_end])
+      trimmed <- sub("~$", "", ls_rows[, 1L][at_end])
       want[at_end] <- serialize_url(fill(trimmed, ls_marks[[mark]][1L]))
       expect_false(anyNA(want))
     }
@@ -55,7 +56,7 @@ test_that("whatwg percent-encodes a raw line separator and reads on", {
     expect_identical(
       get_parse_verdicts(url, scheme_acceptance = "general")$layer1,
       get_parse_verdicts(
-        fill(unname(ls_rows), "x"), scheme_acceptance = "general"
+        fill(ls_rows[, 2L], "x"), scheme_acceptance = "general"
       )$layer1,
       label = mark
     )
