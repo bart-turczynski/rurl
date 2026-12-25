@@ -13,7 +13,8 @@ library(rurl)
 ```
 
 rurl 4.0.0 reads a URL as browsers do. Most code that works on full `https://`
-addresses gives the same results as before. The changes below are the ones most
+addresses gives the same results as before, and `serialize_url()` differs only for
+a few rare spellings. The changes below are the ones most
 likely to affect you, and **the first five mostly give no error and no warning**.
 
 | Your URLs or your code | 3.1.0 | 4.0.0 | Write |
@@ -79,6 +80,9 @@ don't have that option. Use RFC 3986 there, which reads such a string:
 get_host("//example.com/a", url_standard = "rfc3986")
 ```
 
+RFC 3986 allows only ASCII, so this gives `NA` for an address with a letter such as
+`é` in it. If you have those, take the part from `safe_parse_urls()` as above.
+
 `scheme_policy = "infer"` doesn't help here. If you know the page that the link
 was on, `resolve_url()` is better than both.
 
@@ -120,7 +124,7 @@ get_path("https://example.com/\u00e9cole", path_encoding = "decode")
 ```
 
 `get_domain()`, `get_subdomain()` and `get_tld()` take `host_encoding` too.
-`profile = "seo"` sets it to `"unicode"`.
+`profile = "seo"` sets `host_encoding = "unicode"`, but not `path_encoding`.
 
 # Cleaning options change only the clean URL
 
