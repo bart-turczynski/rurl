@@ -569,6 +569,11 @@
       reconstructed <- paste(
         c(kept_sub_labels, registrable_labels), collapse = "."
       )
+      # The split drops the empty label of a root dot. `h.com.` and `h.com` are
+      # two hosts, so the dot stays (#92).
+      if (endsWith(host_part[j], ".")) {
+        reconstructed <- paste0(reconstructed, ".")
+      }
       if (has_www_prefix[j]) {
         paste0("www.", reconstructed)
       } else {
