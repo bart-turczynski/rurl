@@ -232,6 +232,7 @@ such as `City`, take that out.
 | `get_host("http://127.1/")` | `NA` | `127.0.0.1` | nothing: a browser goes there |
 | `get_query("https://example.com/?a=x%26y")` | `a=x&y` | `a=x%26y` | `format = "list"` for the plain values |
 | `get_query("https://example.com/?")` | `NA` | `""` | test for both |
+| `get_query("https://example.com/?k=YQ==", format = "list")[[1]]$k` | `YQ=` | `YQ==` | nothing: 3.1.0 lost an `=` at the end |
 | `get_clean_url("ftp://example.com/a?b=1")` | `ftp://example.com/a` | `ftp://example.com/a?b=1` | `scheme_acceptance = "web"` |
 | `get_clean_url("ftp://example.com/a", protocol_handling = "https")` | `https://example.com/a` | `ftp://example.com/a` | nothing: it is another address |
 | `get_clean_url("https://www.de/", www_handling = "strip")` | `https://de/` | `https://www.de/` | nothing: `de` is no site |
