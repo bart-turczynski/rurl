@@ -592,6 +592,53 @@ test_that("rurl's own RFC 3492 decode is independent of punycoder", {
   })
 })
 
+test_that("placing all insertions at once decodes as RFC 3492 does", {
+  # Section 6.2's reference decoder, which inserts each code point as it reads
+  # it. rurl's reads every insertion first (#97).
+  reference <- function(payload) {
+    cp <- utf8ToInt(payload)
+    b <- max(which(cp == 45L), 1L) - 1L
+    out <- cp[seq_len(b)]
+    digits <- rurl:::.RFC3492_DIGITS[cp + 1L]
+    pos <- if (b > 0L) b + 2L else 1L
+    n <- 128
+    i <- 0
+    bias <- 72
+    while (pos <= length(cp)) {
+      read <- rurl:::.rfc3492_read_integer(digits, pos, i, bias)
+      if (is.null(read)) {
+        return(NA_character_)
+      }
+      size <- length(out) + 1
+      bias <- rurl:::.rfc3492_adapt(read$i - i, size, i == 0)
+      n <- n + read$i %/% size
+      if (n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) {
+        return(NA_character_)
+      }
+      i <- read$i %% size
+      out <- append(out, as.integer(n), after = i)
+      i <- i + 1
+      pos <- read$pos
+    }
+    intToUtf8(out)
+  }
+  # Every payload of one and two characters, then random ones: most of them
+  # fail, and the short ones that don't insert one code point several times.
+  chars <- c(letters, 0:9, "-", "_", "Z")
+  set.seed(97)
+  payloads <- c(
+    "", chars, paste0(rep(chars, each = length(chars)), chars),
+    vapply(rep(3:30, 60), function(k) {
+      paste(sample(chars, k, TRUE, c(rep(4, 5), rep(1, 34))), collapse = "")
+    }, "")
+  )
+  want <- vapply(payloads, reference, "", USE.NAMES = FALSE)
+  got <- vapply(payloads, rurl:::.rfc3492_decode, "", USE.NAMES = FALSE)
+  expect_identical(got, want)
+  expect_gt(sum(!is.na(want)), 500L)
+  expect_gt(sum(is.na(want)), 500L)
+})
+
 test_that("cross-label Bidi fails the whole host but not each label alone", {
   # Criterion 9 applies only in a Bidi domain name, which depends on the OTHER
   # labels: "1" + U+00E4 is valid alone and invalid beside a Hebrew label. The

@@ -667,35 +667,78 @@
 # a result outside Unicode scalar values fails. The code point starts at 128
 # and only grows, so none inserted is a basic one. Arithmetic is in doubles,
 # exact below 2^53.
+#
+# The reference decoder inserts each code point as it reads it, which copies
+# the text every time: quadratic in the length (#97). What it reads next
+# depends only on how long the text is, never on what it says, so here every
+# insertion is read first and then put in place at once.
 .rfc3492_decode <- function(payload) {
   cp <- utf8ToInt(payload)
   if (!isTRUE(all(cp < 128L))) {
     return(NA_character_) # not ASCII, or not UTF-8 (NA)
   }
   b <- max(which(cp == 45L), 1L) - 1L
-  out <- cp[seq_len(b)]
-  pos <- if (b > 0L) b + 2L else 1L
-  digits <- .RFC3492_DIGITS[cp + 1L]
+  basic <- cp[seq_len(b)]
+  digits <- .RFC3492_DIGITS[cp[seq.int(if (b > 0L) b + 2L else 1L,
+                                       length.out = length(cp) - b - (b > 0L))] +
+                              1L]
+  read <- .rfc3492_read_insertions(digits, b)
+  if (is.null(read)) {
+    return(NA_character_)
+  }
+  intToUtf8(.rfc3492_insert(basic, read$at, read$cp))
+}
+
+# Section 6.2's main loop over the digits behind the basic string of `b` code
+# points: for each insertion the 1-based position it takes and its code point,
+# or NULL on any failure.
+.rfc3492_read_insertions <- function(digits, b) {
+  # An insertion takes at least one digit.
+  at <- integer(length(digits))
+  cp <- integer(length(digits))
+  count <- 0L
+  pos <- 1L
   n <- 128
   i <- 0
   bias <- 72
-  while (pos <= length(cp)) {
+  while (pos <= length(digits)) {
     read <- .rfc3492_read_integer(digits, pos, i, bias)
     if (is.null(read)) {
-      return(NA_character_)
+      return(NULL)
     }
-    npts <- length(out) + 1
+    count <- count + 1L
+    npts <- b + count
     bias <- .rfc3492_adapt(read$i - i, npts, i == 0)
     n <- n + read$i %/% npts
-    i <- read$i %% npts
     if (n > 1114111 || (n >= 55296 && n <= 57343)) {
-      return(NA_character_)
+      return(NULL)
     }
-    out <- append(out, as.integer(n), after = i)
-    i <- i + 1
+    i <- read$i %% npts + 1
+    at[count] <- as.integer(i)
+    cp[count] <- as.integer(n)
     pos <- read$pos
   }
-  intToUtf8(out)
+  list(at = at[seq_len(count)], cp = cp[seq_len(count)])
+}
+
+# The text that inserting `cp[k]` at position `at[k]`, for each k in turn, makes
+# of `basic`. The insertions of one code point stand together and move to the
+# right, so none of them shifts another, and they are placed as one step. The
+# last code point's positions are final; taking the code points from the last
+# to the first, each one's positions count the places still free.
+.rfc3492_insert <- function(basic, at, cp) {
+  free <- seq_len(length(basic) + length(cp))
+  out <- integer(length(free))
+  runs <- rle(cp)
+  last <- cumsum(runs$lengths)
+  first <- last - runs$lengths + 1L
+  for (k in rev(seq_along(last))) {
+    here <- at[first[k]:last[k]]
+    out[free[here]] <- runs$values[k]
+    free <- free[-here]
+  }
+  out[free] <- basic
+  out
 }
 
 # The digit each ASCII code point stands for, by code point + 1 (section 5):
