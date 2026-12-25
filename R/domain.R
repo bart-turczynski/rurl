@@ -439,6 +439,19 @@
   do.call(pslr::suffix_extract, args)
 }
 
+# The identity of the suffix list that a query without `engine` reads now: the
+# checksum of its source, which changes with `pslr::psl_use()` and
+# `pslr::psl_refresh(activate = TRUE)`. "" where the installed pslr has no
+# `psl_identity()` (1.2.2 and older). It is looked up by name, because `::`
+# would need a pslr that is not on CRAN yet, and on each call. That costs a few
+# microseconds, but the first call of a session builds the list's index, as the
+# first host with a domain does otherwise.
+.psl_default_identity <- function() {
+  identity <- get0("psl_identity", envir = asNamespace("pslr"),
+                   mode = "function", inherits = FALSE)
+  if (is.null(identity)) "" else identity()
+}
+
 # WHATWG domain to ASCII and the diagnostic probe share this profile.
 # Keep the same label ceiling for every probe with VerifyDnsLength off:
 # otherwise a length failure can masquerade as a hyphen or STD3 violation.

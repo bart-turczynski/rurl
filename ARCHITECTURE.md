@@ -423,7 +423,9 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   plus the small set of options that change *what is parsed*, notably
   `url_standard` and `scheme_policy`, plus the per-request `engine` identity so
   two engines over different lists never share a memoized domain/TLD —
-  `.engine_cache_token()`, `NULL` → `""`). `scheme_policy` (ADR 0010) defaults
+  `.engine_cache_token()`; `NULL` → the identity of the session's list,
+  `.psl_default_identity()`, or `""` with a `pslr` that has no
+  `psl_identity()`). `scheme_policy` (ADR 0010) defaults
   to `"require"`. Only explicit inference or the browser profile supplies
   HTTP for bare hosts. Without a base, WHATWG rejects them. RFC 3986 general
   admission routes them through `.rfc3986_uri_reference_ok()` and splits

@@ -118,9 +118,10 @@ rurl_cache_info <- function() {
 #' \code{\link{get_url_key}} and the helpers that describe a URL, such as
 #' \code{\link{get_url_diagnostics}} and \code{\link{check_hosts}}. A key is
 #' parsed with scheme inference, so its entries are separate from those of a
-#' default parse. The cached domain and TLD do not notice a new session-wide
-#' suffix list: call \code{\link{rurl_clear_caches}} after
-#' \code{pslr::psl_use()}. The
+#' default parse. After \code{pslr::psl_use()}, URLs are parsed again with the
+#' new suffix list, where the installed \pkg{pslr} has \code{psl_identity()};
+#' with version 1.2.2 or older, call \code{\link{rurl_clear_caches}} yourself.
+#' The
 #' \code{puny_encode} and \code{puny_decode} caches are unbounded by design
 #' (each stays small — bounded by the number of unique hosts/labels seen, not
 #' URL+option combinations).

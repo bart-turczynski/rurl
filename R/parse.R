@@ -453,19 +453,19 @@ safe_parse_urls <- function(url,
 # spellings), so an engine that resolves those against a DIFFERENT Public Suffix
 # List MUST key a distinct cache entry -- otherwise a second call under another
 # engine would reuse the first engine's memoized domain/TLD (a silent
-# correctness bug). NULL (the session-global default) returns "" so the
-# no-engine key stays byte-identical to the pre-engine format. A non-NULL
-# engine is
-# keyed by its snapshot identity (the sha256 of the PSL list content), which is
-# stable across engine objects built from the same list -- so two engines over
-# the same list share a cache entry (correct: identical PSL output) while
-# different lists never collide. If a future pslr ever drops that field, fall
-# back to the matcher's external-pointer address: per-object-unique and stable
-# for the object's lifetime, so it can never produce a cross-engine stale hit
-# (only less cross-object sharing).
+# correctness bug). NULL is the session's default list, which
+# `pslr::psl_use()` changes (#65). Both are keyed by the identity of their list
+# (the sha256 of its content), so two engines over the same list, or an engine
+# and the default, share a cache entry (correct: identical PSL output) while
+# different lists never collide. A pslr that cannot name the default list gives
+# "" for it (`.psl_default_identity()`), and its answers stay cached until
+# rurl_clear_caches(). If a future pslr drops the engine's field, fall back to
+# the matcher's external-pointer address: per-object-unique and stable for the
+# object's lifetime, so it can never produce a cross-engine stale hit (only less
+# cross-object sharing).
 .engine_cache_token <- function(engine) {
   if (is.null(engine)) {
-    return("")
+    return(.psl_default_identity())
   }
   id <- tryCatch(engine[["snapshot"]][["identity"]], error = function(e) NULL)
   if (.is_one_string(id)) {
@@ -499,8 +499,8 @@ safe_parse_urls <- function(url,
   # fixed parse would collide with an unfixed cached row (PRD Part 1).
   # engine is Stage-A-affecting (RURL-mhibnqbd): it resolves the memoized PSL
   # decomposition against a specific list, so it MUST enter the key or a second
-  # call under a different engine would reuse a stale cached domain/TLD. NULL ->
-  # "" keeps the no-engine key byte-identical (see .engine_cache_token()).
+  # call under a different engine, or after `pslr::psl_use()`, would reuse a
+  # stale cached domain/TLD (see .engine_cache_token()).
   cache_key <- paste(urls, opts$protocol_handling,
     opts$tld_source, opts$scheme_relative_handling,
     opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
