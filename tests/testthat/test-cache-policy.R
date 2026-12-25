@@ -101,7 +101,7 @@ test_that("full_parse honors max_full_parse and never exceeds it", {
   reset_caches()
 })
 
-test_that("a batch is stored whole or entry by entry, with one result", {
+test_that("a batch keeps to the bound, entry by entry", {
   reset_caches()
   withr::defer(reset_caches())
   held <- function(max, ...) {
@@ -113,13 +113,15 @@ test_that("a batch is stored whole or entry by entry, with one result", {
     env <- rurl:::.rurl_cache$full_parse
     unlist(mget(sort(ls(env)), envir = env), use.names = FALSE)
   }
-  # It fits, exactly at the bound too, and a key already held is written again.
+  # It fits, exactly at the bound too, and a key already held is no new entry.
   expect_identical(held(4, c("a", "b"), c("c", "d")), c("a", "b", "c", "d"))
   expect_identical(held(4, c("a", "b"), c("a", "b", "c")), c("a", "b", "c"))
   # The entry past the bound empties the cache, in the middle of a batch too.
   expect_identical(held(4, c("a", "b", "c"), c("d", "e")), "e")
   expect_identical(held(2, c("a", "b", "c", "d", "e")), "e")
-  # A key too long to store is left out of either path.
+  expect_identical(held(3, c("a", "b", "c"), c("c", "d", "d", "e")),
+                   c("d", "e"))
+  # A key too long to store takes no place.
   long <- strrep("x", 10001)
   expect_identical(held(4, c("a", long, "b")), c("a", "b"))
   expect_identical(held(2, c("a", long, "b")), c("a", "b"))
@@ -129,16 +131,20 @@ test_that("a batch is stored whole or entry by entry, with one result", {
   expect_length(rurl:::.rurl_cache$full_parse, 0L)
 })
 
-test_that("storing a batch does not count the cache for every entry", {
-  # length() of an environment walks its whole table, so a count per entry made
-  # a cold parse quadratic. The scalar path, which counts, must not run.
+test_that("a batch counts the cache once, across the bound too", {
+  # A count walks the whole table, so one per entry is quadratic.
   reset_caches()
   withr::defer(reset_caches())
-  local_mocked_bindings(
-    .cache_set_derived = function(...) stop("counted for one entry")
-  )
-  expect_no_error(safe_parse_urls(paste0("http://h.com/", 1:20)))
-  expect_identical(rurl_cache_info()$entries[1], 20L)
+  rurl_cache_config(max_full_parse = 15)
+  log <- new.env()
+  log$counted <- 0L
+  local_mocked_bindings(.cache_count = function(env) {
+    log$counted <- log$counted + 1L
+    length(env)
+  })
+  safe_parse_urls(paste0("http://h.com/", 1:20))
+  expect_identical(log$counted, 1L)
+  expect_length(.rurl_cache$full_parse, 5L)
 })
 
 test_that("rurl_cache_config validates max_full_parse", {

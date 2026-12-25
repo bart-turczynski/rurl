@@ -256,36 +256,9 @@ rurl_clear_caches <- function() {
   }
 }
 
-# Store `value` under `key` in the named cache, respecting the enable switch
-# and (for full_parse) the max-entry bound. When adding a new key to a full
-# full_parse cache, the cache is reset first so peak memory never exceeds the
-# configured maximum. puny_encode/puny_decode are unbounded by design (they
-# stay small — bounded by the number of unique hosts/labels, not URL+option
-# combinations).
+# Store `value` under `key` in the named cache: a batch of one.
 .cache_set <- function(cache_name, key, value) {
-  .cache_set_derived(cache_name, .cache_key_ascii(key), value)
-}
-
-# Store `value` under an already-ASCII-derived `key` (see .cache_key_ascii()).
-# Split out so .cache_set_many() can derive the whole key vector in one
-# vectorized call instead of once per element on the cold parse path. A key too
-# long to be a variable name is not stored (see .CACHE_KEY_MAX_BYTES), and is
-# skipped before the bound check so it never triggers a full_parse reset.
-.cache_set_derived <- function(cache_name, key, value) {
-  if (!.cache_enabled(cache_name) || !.cache_key_usable(key)) {
-    return(invisible(NULL))
-  }
-  env <- .rurl_cache[[cache_name]]
-  if (cache_name == "full_parse" && is.finite(.rurl_config$full_parse_max)) {
-    cache_full_for_new_key <- length(env) >= .rurl_config$full_parse_max &&
-      !exists(key, envir = env, inherits = FALSE)
-    if (cache_full_for_new_key) {
-      .rurl_cache$full_parse <- new.env(parent = emptyenv())
-      env <- .rurl_cache$full_parse
-    }
-  }
-  assign(key, value, envir = env)
-  invisible(NULL)
+  .cache_set_many(cache_name, key, list(value))
 }
 
 # Batch lookup: return a list aligned to `keys`, each element the stored value
@@ -324,31 +297,41 @@ rurl_clear_caches <- function() {
   out
 }
 
-# Batch store: the same result as .cache_set() on each key in turn. Keys are
-# ASCII-derived once for the whole vector.
+# How many entries a cache holds. length() of an environment walks its whole
+# hash table, so never ask this once per entry: that made a cold parse quadratic
+# in the entries held.
+.cache_count <- function(env) {
+  length(env)
+}
+
+# Batch store: put each value under its key, respecting the enable switch and
+# (for full_parse) the max-entry bound. A new key for a full full_parse cache
+# empties it first, in the middle of a batch too, so peak memory never exceeds
+# the configured maximum. puny_encode/puny_decode are unbounded by design (they
+# stay small: bounded by the number of unique hosts/labels, not URL+option
+# combinations). A key too long to be a variable name is not stored (see
+# .CACHE_KEY_MAX_BYTES) and never triggers a reset.
 #
-# length() of an environment walks its whole hash table, so asking it before
-# each entry made a cold parse quadratic in the entries held. It is asked once:
-# a batch that fits whole is stored whole. One that might reach the bound goes
-# in entry by entry through .cache_set_derived(), whose reset watermark keeps
-# the peak size at max_full_parse even mid-batch.
+# The entries held are counted once, and the count kept from there.
 .cache_set_many <- function(cache_name, keys, values) {
   if (length(keys) == 0L || !.cache_enabled(cache_name)) {
     return(invisible(NULL))
   }
+  # Keys are ASCII-derived once for the whole vector.
   keys <- .cache_key_ascii(keys)
   env <- .rurl_cache[[cache_name]]
-  fits <- cache_name != "full_parse" ||
-    length(env) + length(keys) <= .rurl_config$full_parse_max
-  if (fits) {
-    usable <- .cache_key_usable(keys)
-    entries <- values[usable]
-    names(entries) <- keys[usable]
-    list2env(entries, envir = env)
-  } else {
-    for (i in seq_along(keys)) {
-      .cache_set_derived(cache_name, keys[[i]], values[[i]])
+  bound <- if (cache_name == "full_parse") .rurl_config$full_parse_max else Inf
+  held <- if (is.finite(bound)) .cache_count(env) else 0
+  for (i in which(.cache_key_usable(keys))) {
+    if (is.finite(bound) && !exists(keys[[i]], envir = env, inherits = FALSE)) {
+      if (held >= bound) {
+        env <- new.env(parent = emptyenv())
+        .rurl_cache[[cache_name]] <- env
+        held <- 0
+      }
+      held <- held + 1
     }
+    assign(keys[[i]], values[[i]], envir = env)
   }
   invisible(NULL)
 }
