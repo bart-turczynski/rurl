@@ -163,7 +163,7 @@
 - `get_query(format = "list")` keeps a value whole: `?k=YQ==` gives `YQ==`. Without a query option it gave `YQ=`, one `=` short, in 3.1.0 too (WHATWG URL §5.1) (#114).
 - `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).
 - `get_query(format = "list")` with a query option, and `query_param_summary()`, decode a token with a stray `%`: `caf%C3%A9%` is `café%`, in 3.1.0 it was not (WHATWG URL §1.3) (#94).
-- `get_path(path_encoding = "decode")`, `get_clean_url()` and `get_query()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).
+- `get_path(path_encoding = "decode")`, `get_clean_url()`, `get_query()` and `format_url()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).
 - Under `"rfc3986"`, an IP address in brackets is written in lower case under every scheme, with its zeros: `[0ABC::1]` is `[0abc::1]`; 3.1.0 gave `[abc::1]` (RFC 3986 §3.2.2) (#88).
 - `www_handling` and `profile = "seo"` leave a `www.` that is part of the registered domain or the whole host: `www.de` became `de`, and `file://www./a` became `file:///a`, in 3.1.0 too (#90).
 - `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).

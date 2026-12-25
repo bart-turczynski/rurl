@@ -31,6 +31,24 @@ test_that("get_query() does the same, and the list form gives the text", {
   )
 })
 
+test_that("format_url() shows such a triplet as written", {
+  want <- c(
+    "/%2%65", "/a/%2%65%2%65/b", "/%%325", "/%%325", "/%2%46", "/%%41",
+    "/%a%62c"
+  )
+  for (delimiter in c("/", "/?q=", "/#")) {
+    expect_identical(
+      format_url(paste0("foo://h.test", delimiter, cut_off)),
+      paste0("foo://h.test", delimiter, sub("^/", "", want))
+    )
+  }
+  # A stray % holds back nothing else.
+  expect_identical(
+    format_url("http://h.test/%%C3%A9/%2z%41/%25%34%31/100%/%41"),
+    "http://h.test/%\u00e9/%2zA/%2541/100%/A"
+  )
+})
+
 test_that("a stray % holds back nothing else", {
   expect_identical(
     get_path(
@@ -54,9 +72,13 @@ test_that("no short path gains a triplet", {
   )
   # The text of a path is what one decoding pass gives. If the readable form
   # made a triplet, a pass over it would give another text.
+  text <- vapply(path, rurl:::.pct_unescape_one, "", USE.NAMES = FALSE)
   expect_identical(
-    vapply(decoded, rurl:::.pct_unescape_one, "", USE.NAMES = FALSE),
-    vapply(path, rurl:::.pct_unescape_one, "", USE.NAMES = FALSE)
+    vapply(decoded, rurl:::.pct_unescape_one, "", USE.NAMES = FALSE), text
+  )
+  shown <- rurl:::.format_escape(path)
+  expect_identical(
+    vapply(shown, rurl:::.pct_unescape_one, "", USE.NAMES = FALSE), text
   )
 })
 

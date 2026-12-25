@@ -297,13 +297,23 @@
   .format_render(vals, from_pct, delims)
 }
 
-# Where a `%XX` triplet starts in `vals`. Two never overlap: a hex digit is no
-# `%`.
+# Where a `%XX` triplet to decode starts in `vals`. Two never overlap: a hex
+# digit is no `%`. The triplet of a hex digit right behind a `%` that begins
+# none, or behind such a `%` and one hex digit, is left out and shows as
+# written: decoded, it could finish a triplet that the URL does not have
+# (`%2%46` would show as `%2F`; #95).
 .format_triplets <- function(vals) {
   at <- which(vals == 0x25L)
   at <- at[at + 2L <= length(vals)]
-  at[!is.na(.FORMAT_HEX[vals[at + 1L] + 1L]) &
-       !is.na(.FORMAT_HEX[vals[at + 2L] + 1L])]
+  high <- .FORMAT_HEX[vals[at + 1L] + 1L]
+  low <- .FORMAT_HEX[vals[at + 2L] + 1L]
+  whole <- !is.na(high) & !is.na(low)
+  at <- at[whole]
+  digit <- !is.na(.FORMAT_HEX[(16L * high + low)[whole] + 1L])
+  before <- c(0L, 0L, vals) # `before[at + 1L]` is the byte in front of `at`
+  cut_off <- before[at + 1L] == 0x25L |
+    (before[at] == 0x25L & !is.na(.FORMAT_HEX[before[at + 1L] + 1L]))
+  at[!(digit & cut_off)]
 }
 
 .format_escape <- function(x, delims = .FORMAT_DELIMITERS, decode = TRUE) {
