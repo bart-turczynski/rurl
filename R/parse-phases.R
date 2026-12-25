@@ -904,8 +904,18 @@
 # says, and returns "", so the empty result is folded into NA here and every
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
+#
+# A host that fails is asked about once more with its valid `xn--` labels
+# decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
+# character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
+# host with an invalid label is not: some versions take a label that decodes to
+# another `xn--` label. Nor is one that is no UTF-8.
 .whatwg_domain_to_ascii <- function(host) {
   out <- .normalize_without_dns_length(host)
+  failed <- which(is.na(out) & !is.na(host) & validUTF8(host))
+  decoded <- .decode_mapped_ace_vec(host[failed])
+  again <- decoded != host[failed]
+  out[failed[again]] <- .normalize_without_dns_length(decoded[again])
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }

@@ -96,6 +96,7 @@ gate_locale_tests:
   - tests/testthat/test-route.R
   - tests/testthat/test-row-facts.R
   - tests/testthat/test-url-standard-empty-label.R
+  - tests/testthat/test-whatwg-ace-label-mixed-host.R
 
 # test-strings-base.R and test-invalid-utf8-batch.R switch LC_CTYPE to
 # en_US.UTF-8, and test-scheme-policy.R to tr_TR.UTF-8 and az_AZ.UTF-8 (the

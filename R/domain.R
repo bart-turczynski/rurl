@@ -602,20 +602,7 @@
   # baseline and the isolated calls below judge the same Unicode label UTS #46
   # section 4 step 4 validates, and punycoder's own decoder is never on the
   # path. Invalid ACE labels stay as written and fail the baseline as before.
-  if (length(ace_table$decoded) > 0L) {
-    has_ace <- which(vapply(
-      labels_list, function(labels) any(labels %in% names(ace_table$decoded)),
-      logical(1)
-    ))
-    h[has_ace] <- vapply(has_ace, function(j) {
-      labels <- labels_list[[j]]
-      hit <- labels %in% names(ace_table$decoded)
-      labels[hit] <- ace_table$decoded[labels[hit]]
-      # strsplit() dropped one trailing "" for a trailing dot; restore it.
-      trail <- if (endsWith(h[[j]], ".")) "." else ""
-      paste0(paste(labels, collapse = "."), trail)
-    }, character(1))
-  }
+  h <- .decode_valid_ace_vec(h, decoded = ace_table$decoded)
 
   # Accepted design (T5): all-relaxed baseline, then one flag enabled at a
   # time. Only rows where the baseline succeeds feed the 3 isolated calls.
@@ -840,6 +827,69 @@
   good <- decoded[!bad]
   names(good) <- ace[!bad]
   list(invalid = ace[bad], decoded = good)
+}
+
+# Each host with its valid `xn--` labels written out in Unicode, for the calls
+# that must not depend on punycoder's own decoder, which refuses a label such as
+# `xn--a_-wia`. Every other label stays as written, an invalid one included, so
+# that the call still fails on it.
+.decode_valid_ace_vec <- function(host, parts = .split_host_labels(host),
+                                  decoded = .ace_label_table(parts)$decoded) {
+  if (length(host) == 0L || length(decoded) == 0L) {
+    return(host)
+  }
+  label <- unlist(parts, use.names = FALSE)
+  row <- rep(seq_along(parts), lengths(parts))
+  at <- match(label, names(decoded))
+  label[!is.na(at)] <- decoded[at[!is.na(at)]]
+  changed <- which(seq_along(parts) %in% row[!is.na(at)])
+  of <- row %in% changed
+  host[changed] <- vapply(
+    split(label[of], row[of]), paste, "", collapse = ".", USE.NAMES = FALSE
+  )
+  host
+}
+
+# The same for a host as typed, whose `xn--` labels can be spelled with code
+# points that UTS #46 maps first: fullwidth letters, a soft hyphen, another full
+# stop. A host with an invalid `xn--` label comes back as it is.
+.decode_mapped_ace_vec <- function(host) {
+  if (length(host) == 0L) {
+    return(host)
+  }
+  parts <- .split_host_labels(.bytes_replace(
+    host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  ))
+  label <- unlist(parts, use.names = FALSE)
+  mapped <- .ascii_mapped_label_vec(label)
+  ace <- which(startsWith(mapped, "xn--"))
+  label[ace] <- mapped[ace]
+  parts <- utils::relist(label, parts)
+  table <- .ace_label_table(parts)
+  fine <- !.invalid_ace_label_any(parts, table$invalid)
+  host[fine] <- .decode_valid_ace_vec(host[fine], parts[fine], table$decoded)
+  host
+}
+
+# What UTS #46 maps a label to, for a label that is not ASCII as written but is
+# once mapped: "xn--a" for a label with a fullwidth "x", "" for one that holds
+# nothing but ignored code points such as U+200B. NA for every other label, and
+# for one with a disallowed code point.
+#
+# punycoder has no call that only maps, and it refuses an empty label (up to
+# 1.3.0) and an `xn--` label it can't decode. An "a" in front hides both from
+# it and maps to itself; a mark that would compose with it gives a label that is
+# not ASCII, whose answer is NA here anyway.
+.ascii_mapped_label_vec <- function(label) {
+  out <- rep(NA_character_, length(label))
+  asked <- which(.bytes_detect(label, .NON_ASCII_BYTE))
+  if (length(asked) == 0L) {
+    return(out)
+  }
+  mapped <- .normalize_without_dns_length(paste0("a", label[asked]))
+  mapped[startsWith(mapped, "xn--")] <- NA_character_
+  out[asked] <- substring(mapped, 2L, .Machine$integer.max)
+  out
 }
 
 # For each host's label vector, TRUE when any label is in `invalid`.
