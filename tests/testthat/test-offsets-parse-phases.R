@@ -143,7 +143,7 @@ test_that("the raw path is cut from the prepared row at the same bytes", {
   engine <- c(rep("/E", 13), NA)
   # The undecodable row keeps its octets: the escape the frozen NULL profile
   # ran here went with it (ADR 0020).
-  expect_same_bytes(rurl:::.extract_raw_path_vec(prepared, engine), c(
+  expect_same_bytes(rurl:::.extract_raw_path_vec(prepared, engine, "reject"), c(
     "/p/q", "/p\u00e9", "/p", "/p", "/E", "/E", "/E", "/p", "/p", "/p\n",
     "/\u2028/x", off_inv(c(charToRaw("/caf"), 0xe9)), "/\ufeffp", NA
   ))
@@ -389,7 +389,7 @@ test_that("the raw path of a U+FEFF-led prepared row is cut where located", {
   # at the located "/". The byte value is the consistent one.
   prepared <- off_u(c("\ufeffhttp://h/p/q?x", "\ufeffhttp://\u00e9/p#f"))
   expect_same_bytes(
-    rurl:::.extract_raw_path_vec(prepared, c("/E", "/E")),
+    rurl:::.extract_raw_path_vec(prepared, c("/E", "/E"), "reject"),
     c("//h/p/q", "//\u00e9/p")
   )
 })

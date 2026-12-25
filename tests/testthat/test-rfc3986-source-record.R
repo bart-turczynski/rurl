@@ -138,21 +138,15 @@ test_that("NULL and the default are the whatwg arm (ADR 0020 D4)", {
   )
 })
 
-test_that("the parser dial follows the selector", {
-  expect_identical(rurl:::.web_pqf_source_policy("rfc3986"), "preserve")
-  expect_identical(rurl:::.web_pqf_source_policy("whatwg"), "whatwg")
-  # Acceptance is unchanged by the dial: a forbidden byte still rejects under
-  # `pqf_bytes = "reject"`, whichever spelling would have been stored.
-  expect_null(rurl:::.parse_web_url_one(
-    "http://h/p?q= x", pqf_bytes = "reject", pqf_source = "preserve"
-  ))
-  one <- rurl:::.parse_web_url_one(
-    "http://h/p?q=%7ca#f%7ca", pqf_source = "preserve"
-  )
+test_that("the parser's rule follows the selector", {
+  rows <- .WEB_READING_RULES
+  # Acceptance is `pqf_bytes`'s question: a forbidden byte still rejects.
+  expect_null(.parse_web_url_one("http://h/p?q= x", rows$rfc3986))
+  one <- .parse_web_url_one("http://h/p?q=%7ca#f%7ca", rows$rfc3986)
   expect_identical(one$query, "q=%7ca")
   expect_identical(one$fragment, "f%7ca")
-  # The default also keeps triplet case, but escapes raw high bytes.
-  two <- rurl:::.parse_web_url_one("http://h/p?q=%7ca\u00fc#f%7ca")
+  # `whatwg` also keeps triplet case, but escapes raw high bytes.
+  two <- .parse_web_url_one("http://h/p?q=%7ca\u00fc#f%7ca", rows$whatwg)
   expect_identical(two$query, "q=%7ca%C3%BC")
   expect_identical(two$fragment, "f%7ca")
 })

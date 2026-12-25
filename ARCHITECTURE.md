@@ -67,9 +67,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   and the two full-string serializers. The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
-  each is now a dial on `.parse_web_url_one()` (R/parse-web.R), mapped from
-  `url_standard` by a `.web_*_policy()` function so no two routes
-  can drift: `host_charset` (which literal bytes a host may hold),
+  each is now a column of `.WEB_READING_RULES` (R/parse-web.R), which holds one
+  complete row per standard: `host_charset` (which literal bytes a host may hold),
   `host_pct` (how a host that parsed is spelled back), `last_at_userinfo` (where
   the authority splits), `pqf_bytes` (an unwritable byte outside the authority)
   and `host_ipv4` (which tokens are IPv4 addresses). Phase 1 rewrites the input;
@@ -83,11 +82,12 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   error) or the nine components libcurl returned, so every downstream
   `.if_null(x, NA_character_)` keeps working. The selected standard governs
   component spelling. `$url` is the prepared input verbatim, unused by rurl.
-  The file header carries the original comparison with libcurl. The parser
-  takes five arguments that replaced pre-parse workarounds
-  (`host_charset`, `host_pct`, `last_at_userinfo`,
-  `pqf_bytes`, `host_ipv4`), each fed by its `.web_*_policy()` mapper, plus the
-  host parser (`.web_parse_host()`) and the IPv4/IPv6 canonicalizers. The
+  The file header carries the original comparison with libcurl. How each
+  standard reads a web URL is one table, `.WEB_READING_RULES`: one complete row
+  per standard, one column per question. `.read_web_rows()` (R/route.R) hands the
+  parser the selected standard's row. The parser has no defaults, so a call
+  without a complete row is an error. The file also holds the host parser
+  (`.web_parse_host()`) and the IPv4/IPv6 canonicalizers. The
   narrow (libcurl-style) IPv4 reading for `rfc3986` is in tree; the
   WHATWG IPv4 reading is `raddr::addr_whatwg()` behind `.whatwg_ipv4_read()`
   (ADR 0018, amended 2026-10-09).
@@ -501,7 +501,7 @@ only under `port_handling != "exclude"`.
   other `NULL`-only path: the RFC 8089 `file:` overlay's `NULL` reading
   (`localhost` emptied, a port rejected, the RUL-030 ASCII gate off), the
   undecodable-path-octet escape (RUL-029), and the `NULL` arms of the
-  `.web_*_policy()` mappers. `.validate_url_standard()` reads `NULL` as
+  web parser's settings. `.validate_url_standard()` reads `NULL` as
   `"whatwg"`, so no code below a public entry point sees a `NULL` selector.
 
 - **`rfc3986` means the generic syntax, scheme-agnostic.** Scheme-specific RFC

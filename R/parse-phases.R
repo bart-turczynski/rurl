@@ -811,7 +811,7 @@
 # "@" -- the C-03 disposition in design/work/url-v3/contracts/
 # validation-intervention-contract.md owns that history. Splitting at the LAST
 # "@" is what the WHATWG authority state does, so the behavior moved into the
-# parser as `.parse_web_url_one(last_at_userinfo = TRUE)`. What is left
+# parser (`last_at_userinfo` in `.WEB_READING_RULES`). What is left
 # here changes the SPELLING of a userinfo the parser would otherwise refuse, and
 # the spelling it writes is the one WHATWG stores -- a normalization the parser
 # cannot infer, because `rfc3986` must keep the same bytes source-preserving.
@@ -1351,8 +1351,7 @@
 # the authority is followed directly by `?`, `#`, or end-of-string there is no
 # path, so fall back to the parser's `$path` (the canonical "/" trailing-slash
 # expects).
-.extract_raw_path_vec <- function(prepared, engine_path,
-                                  pqf_bytes = "reject") {
+.extract_raw_path_vec <- function(prepared, engine_path, pqf_bytes) {
   out <- engine_path
   ok <- !is.na(prepared) & !is.na(engine_path)
   if (!any(ok)) {
@@ -1400,7 +1399,10 @@
   # escaped. That asymmetry is not a spelling preference; it would put a literal
   # space in `clean_url()` and a raw control byte in `path`.
   if (identical(pqf_bytes, "encode")) {
-    raw <- vapply(raw, .web_escape_pqf_bytes, character(1), USE.NAMES = FALSE)
+    raw <- vapply(
+      raw, .web_escape_pqf_bytes, character(1), pqf_bytes,
+      USE.NAMES = FALSE
+    )
   }
   out[ok] <- raw
   out
@@ -1761,8 +1763,8 @@
   # www, PSL, domain or IDNA step reads it as a name, and the Phase-1 gate
   # does not reject `[v1.fe80::1]` as a malformed IPv6 attempt. Recognizing
   # the shape accepts nothing: only the rfc3986 selector parses one
-  # (`.web_ipvfuture_policy()`, and the general route), and the `whatwg`
-  # parsers still fail it.
+  # (`ip_future` in `.WEB_READING_RULES`, and the general route), and the
+  # `whatwg` parsers still fail it.
   ipvfuture <- valid_h &
     .state_bytes_test(raw_host, .RFC3986_BRACKET_IPVFUTURE_RE)
 

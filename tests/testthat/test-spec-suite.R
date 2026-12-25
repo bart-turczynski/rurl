@@ -126,8 +126,9 @@ test_that("U+0000 reaches the adapter as an escape and is never cut short", {
 test_that("observing presence leaves the web parser's own answer alone", {
   urls <- c("http://h/x", "http://h/x?", "http://h/x#", "http://h/x?#",
             "http://h/x?q#f")
-  plain <- lapply(urls, .parse_web_url_one)
-  seen <- lapply(urls, .parse_web_url_one, observe_presence = TRUE)
+  rules <- .WEB_READING_RULES$whatwg
+  plain <- lapply(urls, .parse_web_url_one, rules)
+  seen <- lapply(urls, .parse_web_url_one, rules, observe_presence = TRUE)
   kinds <- c("query_kind", "fragment_kind")
   expect_false(any(kinds %in% unlist(lapply(plain, names))))
   expect_identical(lapply(seen, function(x) x[setdiff(names(x), kinds)]),
@@ -137,5 +138,5 @@ test_that("observing presence leaves the web parser's own answer alone", {
   expect_identical(vapply(seen, `[[`, "", "fragment_kind"),
                    c("absent", "absent", "empty", "empty", "present"))
   # A failed parse has nothing to observe.
-  expect_null(.parse_web_url_one("http://?#", observe_presence = TRUE))
+  expect_null(.parse_web_url_one("http://?#", rules, observe_presence = TRUE))
 })

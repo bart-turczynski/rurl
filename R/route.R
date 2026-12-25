@@ -417,26 +417,11 @@
   )
 }
 
-# The web parser's rows. Its settings are the selected standard's, one per
-# question, each explained at its `.web_*_policy()` mapper (R/parse-web.R).
-# Splitting the authority at the LAST "@" is the WHATWG authority state;
-# `rfc3986` refuses a second raw "@" (P2.1 C-03).
+# The web parser's rows, read by the selected standard's row of
+# `.WEB_READING_RULES` (R/parse-web.R).
 .read_web_rows <- function(input, url_standard) {
-  pqf_bytes <- .web_pqf_policy(url_standard)
-  rows <- lapply(
-    input, .parse_web_url_one,
-    last_at_userinfo = .is_whatwg(url_standard),
-    host_pct = .web_host_pct_policy(url_standard),
-    pqf_bytes = pqf_bytes,
-    host_charset = .web_host_charset_policy(url_standard),
-    host_ipv4 = .web_host_ipv4_policy(url_standard),
-    empty_path = .web_empty_path_policy(url_standard),
-    host_pct_octets = .web_host_pct_octets_policy(url_standard),
-    port_range = .web_port_range_policy(url_standard),
-    pqf_source = .web_pqf_source_policy(url_standard),
-    ip_future = .web_ipvfuture_policy(url_standard),
-    observe_presence = TRUE
-  )
+  rules <- .WEB_READING_RULES[[url_standard]]
+  rows <- lapply(input, .parse_web_url_one, rules, observe_presence = TRUE)
   read <- which(!vapply(rows, is.null, NA))
   rows <- rows[read]
   # An absent part is NULL in a row.
@@ -454,7 +439,9 @@
   # The path is cut from the input, not taken from the parser, which resolves
   # dot segments: that is `path_normalization`'s question.
   path <- part("path")
-  path[read] <- .extract_raw_path_vec(input[read], path[read], pqf_bytes)
+  path[read] <- .extract_raw_path_vec(
+    input[read], path[read], rules$pqf_bytes
+  )
 
   c(
     list(

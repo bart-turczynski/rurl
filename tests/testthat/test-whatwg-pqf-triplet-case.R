@@ -200,17 +200,8 @@ test_that("whatwg: the key tells apart triplets that serialize apart", {
   expect_identical(k[[3L]], k[[4L]])
 })
 
-test_that("the parser dial: whatwg gets its own pqf_source setting", {
-  expect_identical(rurl:::.web_pqf_source_policy("whatwg"), "whatwg")
-  expect_identical(rurl:::.web_pqf_source_policy("rfc3986"), "preserve")
-  one <- rurl:::.parse_web_url_one(
-    "http://h/p?q%7fü#f%7fü", pqf_bytes = "encode",
-    pqf_source = "whatwg"
-  )
+test_that("the parser: whatwg has its own pqf_source rule", {
+  one <- .parse_web_url_one("http://h/p?q%7fü#f%7fü", .WEB_READING_RULES$whatwg)
   expect_identical(one$query, "q%7f%C3%BC")
   expect_identical(one$fragment, "f%7f%C3%BC")
-  # Acceptance is still `pqf_bytes`'s question.
-  expect_null(rurl:::.parse_web_url_one(
-    "http://h/p?q= x", pqf_bytes = "reject", pqf_source = "whatwg"
-  ))
 })

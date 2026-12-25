@@ -35,16 +35,10 @@
 # The original engine swap reproduced libcurl's acceptance rules to isolate
 # changes to `parse_status`. Step 4 moved the profile corrections into the
 # parser, with conformance measured against the FSSS/WPT harness.
-# The excess-"@" repair is GONE (deletion 3): splitting the authority at the
-# LAST "@" is what the WHATWG authority state does, so it is parser behavior
-# -- see `last_at_userinfo` below. The host-charset shim is gone ENTIRELY, in
-# two steps: its percent-triplet half first (deletion 2), because which host
-# triplets get decoded is decode ORDER -- see `host_pct` -- and then its literal
-# gap-character mask (deletion 1, ADR 0013 superseding ADR 0009), because which
-# literal bytes a host may hold is an accept/reject rule -- see `host_charset`.
-# The pqf fallback is GONE as well (deletion 5): whether an unwritable byte
-# outside the authority is refused or escaped is an accept/reject rule, so it is
-# parser behavior -- see `pqf_bytes`.
+# The rewrites that once sat in front of the parser are gone: where the
+# authority splits, which bytes and triplets a host may hold, and what an
+# unwritable byte outside the authority means are parser rules, one complete row
+# per standard (`.WEB_READING_RULES` below; ADR 0013).
 #
 # The original measurements against libcurl covered per-octet acceptance,
 # IPv4/IPv6, authority, port and dot segments. The rules below include the
@@ -59,33 +53,23 @@
 #             path "/b") -- the shape `.extract_raw_path_vec()` documents.
 #   authority up to the first "/" of what remains (after "#" and "?" are cut).
 #             An empty authority is a parse error.
-#   userinfo  split from the host at the LAST "@"; every earlier "@" is
-#             percent-encoded into the userinfo as "%40". Under
-#             `last_at_userinfo = FALSE` (the default, and what libcurl did)
-#             only ONE "@" is admitted and a second is a parse error. Either
-#             way: split into user/password at the FIRST ":"; bytes restricted
+#   userinfo  split from the host at the "@"; `last_at_userinfo` says what a
+#             second one means. Split into user/password at the FIRST ":"; bytes
+#             restricted
 #             to 0x21-0x7E except "@" or well-formed non-ASCII UTF-8. Both
 #             standards preserve existing percent escapes on each side.
 #   host      `host_charset` governs literal bytes, `host_pct_octets` the
 #             admissible escapes, and `host_pct` their rendering. The
-#             `host_ipv4` policy selects the IPv4 reading. A bracketed
-#             host is an IPv6 literal, validated and re-serialized. Under
-#             `ip_future = "accept"` (the rfc3986 selector) it may instead be
-#             an RFC 3986 sec 3.2.2 IPvFuture literal, stored as written.
-#             Documented at `.web_ipvfuture_policy()` below.
-#   port      ":" then ASCII digits only, value <= 65535, leading zeros
-#             stripped; an EMPTY port (":" then end/"/"/"?"/"#") is no port.
-#             The 65535 ceiling is `port_range = "u16"`, the default and what
-#             libcurl did; the rfc3986 selector asks for `"unbounded"`, since
-#             RFC 3986 sec 3.2.3 is `port = *DIGIT`. Documented at
-#             `.web_port_range_policy()` below.
-#   path      "/" when absent; C0/space/DEL are a parse error; bytes >= 0x80 are
-#             percent-encoded; the two characters after every "%" are
+#             `host_ipv4` rule selects the IPv4 reading. A bracketed
+#             host is an IPv6 literal, validated and re-serialized, or, where
+#             `ip_future` accepts one, an IPvFuture literal stored as written.
+#   port      ":" then ASCII digits only, up to what `port_range` allows,
+#             leading zeros stripped; an EMPTY port (":" then
+#             end/"/"/"?"/"#") is no port.
+#   path      `empty_path` when absent; `pqf_bytes` for C0/space/DEL; bytes >=
+#             0x80 are percent-encoded; the two characters after every "%" are
 #             ASCII-uppercased; then dot segments are removed, INCLUDING
 #             percent-encoded ones ("/a/%2E%2E/b" -> "/b").
-#             This is `pqf_bytes = "reject"`; under `"encode"` the C0/space/DEL
-#             rejection becomes a percent-encoding, documented at
-#             `.parse_web_url_one()` below.
 #   query/    absent or empty -> NULL; otherwise the same C0/space/DEL
 #   fragment  treatment as the path. Both standards keep existing triplet
 #             case. Only `pqf_source = "whatwg"` encodes bytes >= 0x80.
@@ -119,7 +103,7 @@
 # These are the 11 `sub-delims` (section 2.2) the set above rejects:
 # ! $ & ' ( ) * + , ; = -- the gap set minus " ` { }, which RFC 3986 admits in a
 # reg-name only in their pct-encoded spelling. That asymmetry is the whole
-# reason acceptance is keyed to the STANDARD rather than to the percent dial:
+# reason acceptance is a rule of its own and not read off the triplet rules:
 # under `rfc3986` a literal "`" rejects while `%60` parses.
 .WEB_HOST_SUBDELIM_BYTES <- c(
   0x21L, 0x24L, 0x26L, 0x27L, 0x28L, 0x29L, 0x2AL, 0x2BL, 0x2CL, 0x3BL, 0x3DL
@@ -270,7 +254,7 @@
 # `.whatwg_component_percent_encode()` re-emitted an existing triplet verbatim.
 # Hence uppercase hex directly, rather than the lowercase-then-uppercase-pass
 # the component normalizer uses to reproduce libcurl's swallowed-"%" quirk.
-.web_escape_pqf_bytes <- function(s, pqf_bytes = "encode") {
+.web_escape_pqf_bytes <- function(s, pqf_bytes) {
   if (is.na(s)) {
     return(s)
   }
@@ -342,13 +326,10 @@
 # percent-encode every byte >= 0x80, then uppercase the "%XX" pairs. Returns
 # NULL on rejection.
 #
-# `pqf_bytes` decides what "deal with" means, and is the third dial (see
-# `.parse_web_url_one()`). Under `"reject"` a C0 control, SP or DEL outside the
-# authority is a parse error, which is what libcurl did. Under `"encode"` it is
-# percent-encoded instead -- WHATWG's path/query/fragment states have no
-# rejection to speak of; they run every code point through a percent-encode set,
-# so a byte that is merely "not writable literally" is escaped, not refused.
-.web_normalize_component <- function(s, pqf_bytes = "reject") {
+# `pqf_bytes` decides what "deal with" means (`.WEB_READING_RULES`). Under
+# `"reject"` a C0 control, SP or DEL outside the authority is a parse error,
+# which is what libcurl did. Under `"encode"` it is percent-encoded instead.
+.web_normalize_component <- function(s, pqf_bytes) {
   b <- .web_bytes(s)
   bad <- b %in% .WEB_FORBIDDEN_BYTES
   if (any(bad)) {
@@ -423,153 +404,124 @@
   .web_chr(out)
 }
 
-# The `host_pct` setting each selected standard asks for. One place,
-# because a mapping that lives at the call sites is a mapping that drifts
-# between them.
-# `whatwg` decodes.
-.web_host_pct_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "keep" else "decode"
-}
+# --- The reading rules (#52) -------------------------------------------------
 
-# Whether a well-formed triplet's DECODED octet must itself be an admissible
-# literal host byte -- a third question about percent-encoding, distinct from
-# `host_pct` (how a parsed host is spelled back) and `host_charset` (which
-# LITERAL bytes it may hold). One axis, one question (ADR 0007).
+# How each standard reads a web URL: one complete row per standard, one column
+# per question. `.read_web_rows()` (R/route.R) hands the parser the row of the
+# selected standard. The parser has no rules of its own to fall back on, so
+# without a complete row it stops.
 #
-#   "restricted"  the decoded octet is judged against the literal set, so
-#                 "%2F", "%25", "%40" and the C0 range fail whichever way they
-#                 are written. This is libcurl's rule and WHATWG's
-#                 forbidden-host code points.
-#   "any"         any well-formed triplet is admissible whatever it denotes.
-#                 RFC 3986 S3.2.2's `reg-name = *( unreserved / pct-encoded /
-#                 sub-delims )` constrains which LITERAL bytes a reg-name holds
-#                 and places NO condition on what `pct-encoded = "%" HEXDIG
-#                 HEXDIG` denotes -- S2.2 is the whole point of the escape,
-#                 which is to carry a reserved octet as DATA rather than as a
-#                 delimiter. S6.2.2.2 then forbids decoding anything but
-#                 `unreserved`, so the octet stays ENCODED and cannot be
-#                 mistaken for a delimiter downstream.
+# Only these two rows exist, so no URL can be read by a mix that neither
+# standard asks for. The columns stay apart all the same: what a host may hold
+# and how it is spelled back are two questions (ADR 0013).
 #
-# This was the "much larger acceptance question, deliberately left open" that
-# `.web_parse_host()` recorded; RURL-crrgaiel closed it, because it scored 48 of
-# the RFC conformance sweep's grammar-valid rejections. It WIDENS acceptance,
-# and only under `rfc3986`: the decoded-octet gate is the one thing the RFC
-# grammar does not ask for.
-.web_host_pct_octets_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "any" else "restricted"
-}
+# last_at_userinfo: where the authority splits.
+#   TRUE   at the LAST "@", each earlier one written "%40" (WHATWG authority
+#          state).
+#   FALSE  a second raw "@" fails the parse: RFC 3986 admits none in `userinfo`
+#          or `reg-name` (P2.1 C-03).
+#
+# host_charset: which literal ASCII bytes a host may hold beyond
+# `.WEB_HOST_ALLOWED_BYTES`.
+#   "whatwg"   the 15 of `.WEB_HOST_GAP_BYTES`, literally and percent-encoded:
+#              the host parser decodes first, so `%60` parses as "`" does.
+#   "rfc3986"  the 11 `sub-delims` (`.WEB_HOST_SUBDELIM_BYTES`).
+#
+# host_pct_octets: what a well-formed triplet in a host may stand for.
+#   "restricted"  only what may be there once decoded: "%2F", "%25", "%40" and
+#                 the C0 range fail (WHATWG forbidden domain code points).
+#   "any"         any octet. `reg-name` puts no condition on what `pct-encoded`
+#                 denotes (RFC 3986 section 3.2.2), and the escape is there to
+#                 carry a reserved octet as data (section 2.2). It stays
+#                 encoded, so nothing downstream reads it as a delimiter
+#                 (RURL-crrgaiel).
+#
+# host_pct: how a host that parsed is spelled back. Never what it may hold.
+#   "decode"  every triplet decoded, which is what WHATWG stores.
+#   "keep"    the source spelling, save that unreserved triplets are decoded
+#             and the hex of the others is in upper case (RFC 3986 sections
+#             6.2.2.2 and 6.2.2.1).
+#
+# host_ipv4: which host tokens are an IPv4 ADDRESS; see
+# `.web_ipv4_normalize()`.
+#   "whatwg"  the standard's IPv4 parser, `raddr::addr_whatwg()`.
+#   "narrow"  libcurl's reading: no empty hex digits, no trailing dot, only a
+#             lower-case "0x". A strict subset, with the same values.
+#
+# ip_future: whether a bracketed host may be an IPvFuture literal.
+#   "reject"  WHATWG reads a "[" host as an IPv6 address or fails.
+#   "accept"  RFC 3986 section 3.2.2. Stored as written: the RFC names no
+#             canonical spelling for a future version (RUL-007, RURL-zniwbsdh).
+#
+# port_range: the largest port.
+#   "u16"        65535 (WHATWG port state).
+#   "unbounded"  `port = *DIGIT` has no bound (RFC 3986 section 3.2.3); the
+#                16-bit one is the transport's, and ADR 0012 keeps lower-layer
+#                limits out of the generic syntax (RURL-tzmmjeck). The parser
+#                still stops at `.Machine$integer.max`, the most the `port`
+#                column can hold (RUL-036).
+#
+# empty_path: the path of a URL that writes none.
+#   "slash"  "/", which the WHATWG path start state gives a special scheme.
+#   "keep"   "", a well-formed `path-abempty` (RFC 3986 section 3.3). That
+#            `http://x` equals `http://x/` is section 6.2.3's normalization,
+#            which the serializer applies under `form = "normalized"`
+#            (RURL-epoinamh).
+#
+# pqf_bytes: a C0 control, SP or DEL in the path, query or fragment. Acceptance
+# only.
+#   "encode"  percent-encoded in place: WHATWG's states for these parts refuse
+#             no code point. The rest of its encode sets ("<", "`", ...) is
+#             rendering and belongs to the serializer.
+#   "reject"  the parse fails: `pchar`, `query` and `fragment` admit none.
+#
+# pqf_source: how an accepted query or fragment is stored. Both keep a triplet
+# as written, its hex case included.
+#   "whatwg"    a byte >= 0x80 becomes an upper-case triplet, as the query and
+#               fragment states write it. Doing it here keeps the stored query
+#               ASCII for every reader, `get_url_key()` among them, which would
+#               otherwise key a raw byte and its triplet apart (RURL-djvqopjk).
+#   "preserve"  the byte stays raw. RFC 3986 makes a triplet a representation of
+#               its octet (section 2.1) and case folding a normalization
+#               (section 6.2.2.1), so both belong to `form = "normalized"`
+#               (RUL-007, RUL-015).
+.WEB_READING_RULES <- list(
+  whatwg = list(
+    last_at_userinfo = TRUE,
+    host_charset = "whatwg",
+    host_pct_octets = "restricted",
+    host_pct = "decode",
+    host_ipv4 = "whatwg",
+    ip_future = "reject",
+    port_range = "u16",
+    empty_path = "slash",
+    pqf_bytes = "encode",
+    pqf_source = "whatwg"
+  ),
+  rfc3986 = list(
+    last_at_userinfo = FALSE,
+    host_charset = "rfc3986",
+    host_pct_octets = "any",
+    host_pct = "keep",
+    host_ipv4 = "narrow",
+    ip_future = "accept",
+    port_range = "unbounded",
+    empty_path = "keep",
+    pqf_bytes = "reject",
+    pqf_source = "preserve"
+  )
+)
+.WEB_RULE_NAMES <- names(.WEB_READING_RULES$whatwg)
 
-# The `host_charset` setting each selected standard asks for -- the ACCEPTANCE
-# axis, kept apart from the rendering axis above for the reason ADR 0013
-# records: `rfc3986` wants RFC 3986 rendering with an 11-byte literal set,
-# `whatwg` wants decoded rendering with a 15-byte one; one dial could only
-# express the diagonal.
-.web_host_charset_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "rfc3986" else "whatwg"
-}
-
-# The `pqf_bytes` setting each selected standard asks for, for the same reason
-# as the mapper above: one place, so no two routes can drift. WHATWG escapes
-# what it cannot write literally; RFC 3986 rejects.
-#
-# Two routes did drift while this was compensated for outside the parser:
-# `http://h.com/a b` parsed on one and failed on the other under the same
-# `url_standard = "whatwg"`. A dial on the parser cannot reproduce that.
-.web_pqf_policy <- function(url_standard) {
-  if (.is_whatwg(url_standard)) "encode" else "reject"
-}
-
-# The `pqf_source` setting each selected standard asks for -- whether the
-# query and fragment encode high bytes (RUL-007, RUL-015). RFC 3986 sec 6.2.2.1
-# makes hex-digit case folding a NORMALIZATION, so under `rfc3986` it belongs
-# to `serialize_url(form = "normalized")` and not to the parse record, exactly
-# where sec 6.2.2.2's host case folding went in RURL-xkhbhaje. The WHATWG URL
-# Standard's query and fragment states copy "%" unchanged (it is in neither
-# encode set), so `whatwg` keeps an existing triplet's case too, but encodes
-# the bytes >= 0x80 that `"preserve"` would keep raw (RURL-djvqopjk).
-.web_pqf_source_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "preserve" else "whatwg"
-}
-
-# The `host_ipv4` setting each selected standard asks for -- which token shapes
-# count as an IPv4 ADDRESS rather than a registered name. Compensated for in
-# front of the parser until RURL-ezhzpkhg deletion 4, where it had to be
-# `whatwg`-only for a reason that no longer holds: the rewrite existed because
-# the OLD engine could not read `0x.0x.0`, not because `rfc3986` wants a
-# different address grammar than the libcurl reading. It still gets
-# `narrow`, so nothing moves for it.
-.web_host_ipv4_policy <- function(url_standard) {
-  if (.is_whatwg(url_standard)) "whatwg" else "narrow"
-}
-
-# The `empty_path` setting each selected standard asks for -- what an ABSENT
-# path after the authority means. Same one-place reason as the mappers above.
-#
-#   "slash"  the authority-only URL carries the path "/". WHATWG's
-#            path-start state pushes an empty segment for a special scheme, so
-#            `https://example.com` really does parse to path "/" there.
-#   "keep"   the path stays EMPTY. RFC 3986 sec 3: `hier-part = "//" authority
-#            path-abempty` and `path-abempty = *( "/" segment )` -- zero or
-#            more, so the empty string is a well-formed path, and it is what
-#            Appendix B reads (group 5 `([^?#]*)` matches empty).
-#
-# sec 6.2.3 DOES equate `http://x` with `http://x/`, which is why this looks
-# like a distinction without a difference. It is not: that sentence sits under
-# sec 6 "Normalization and Comparison", not under the parser, so the "/" is a
-# normalization. Injecting it during the parse made `https://example.com` and
-# `https://example.com/` indistinguishable in the identity record and collapsed
-# both to the trailing-slash spelling even under `form = "source"`
-# (RURL-epoinamh). `.serialize_rfc_full_vec()` applies sec 6.2.3 under
-# `form = "normalized"`, where it belongs.
-.web_empty_path_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "keep" else "slash"
-}
-
-# The `port_range` setting each selected standard asks for -- whether the port's
-# digit run has an upper BOUND. Same one-place reason as the mappers above.
-#
-#   "u16"        the value must be <= 65535, or the parse fails. This is
-#                WHATWG's port state ("if port is greater than 2^16 - 1,
-#                port-out-of-range validation error, return failure").
-#   "unbounded"  any digit run is admissible. RFC 3986 sec 3.2.3 is
-#                `port = *DIGIT` with NO upper bound -- the 16-bit ceiling comes
-#                from TCP/UDP, the TRANSPORT layer, not from the URI generic
-#                syntax, and the Appendix B referee accepts `:99999`.
-#
-# ADR 0012 (owner-ruled): "Scheme-specific restrictions are overlays, not
-# generic parse gates." A transport-layer range sits even further from the
-# generic syntax than a scheme rule does, so enforcing it under the
-# scheme-AGNOSTIC rfc3986 selector was the same defect class as RURL-zyytztdd
-# (WHATWG's localhost emptying) and RURL-uhkofhjf (RFC 8089's no-port rule):
-# a lower-layer restriction implemented as a generic-syntax parse gate
-# (RURL-tzmmjeck).
-#
-# The operational objection -- a port that cannot fit a u16 can never be
-# dialed -- is real but belongs to a different axis. It is answered as a FACT,
-# not a gate (ADR 0006): the parse is `ok`, and the numeric `port` accessor is
-# NA for a digit run that has no `integer` representation while the source
-# digits stay recoverable from the record.
-.web_port_range_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "unbounded" else "u16"
-}
-
-# The `ip_future` setting each selected standard asks for -- whether a
-# bracketed host may be an IPvFuture literal as well as an IPv6 address.
-#
-#   "reject"  a "[" host is an IPv6 address or a parse error. WHATWG's host
-#             parser: "If input starts with U+005B ([) ... return the result of
-#             IPv6 parsing input with its leading U+005B ([) and trailing
-#             U+005D (]) removed", and the IPv6 parser has no "v" form.
-#   "accept"  RFC 3986 sec 3.2.2: `IP-literal = "[" ( IPv6address / IPvFuture )
-#             "]"`, `IPvFuture = "v" 1*HEXDIG "." 1*( unreserved / sub-delims /
-#             ":" )`. The literal is stored AS WRITTEN: the RFC names no
-#             canonical spelling for a future version, so the record keeps the
-#             source one (RUL-007), as the general route always has.
-#
-# Rejecting it under `rfc3986` was a WHATWG rule enforced under the RFC selector
-# (RURL-zniwbsdh); ADR 0012 D2 already lists `ipvfuture` as an RFC host form.
-.web_ipvfuture_policy <- function(url_standard) {
-  if (identical(url_standard, "rfc3986")) "accept" else "reject"
+# Stop unless `rules` is a complete row: every column, in the table's order.
+# This runs once per URL, so it is one comparison of names.
+.check_web_rules <- function(rules) {
+  if (!identical(names(rules), .WEB_RULE_NAMES)) {
+    stop(
+      "`rules` must be a complete row of .WEB_READING_RULES.",
+      call. = FALSE
+    )
+  }
 }
 
 # RFC 3986 host rendering: decode the triplets section 6.2.2.2 permits decoding
@@ -658,7 +610,7 @@
   Reduce(function(acc, d) acc * base + d, vals, 0)
 }
 
-.web_ipv4_normalize <- function(host, ipv4 = "narrow") {
+.web_ipv4_normalize <- function(host, ipv4) {
   if (identical(ipv4, "whatwg")) {
     return(.web_ipv4_whatwg(host))
   }
@@ -926,15 +878,8 @@
 # Host parse: bracketed IPv6 literal, or a percent-decoded registered name /
 # IPv4 address. Returns NULL on rejection.
 #
-# `host_pct` is the host's percent-decode RENDERING and `host_charset` its
-# literal ACCEPTANCE set -- two dials, both documented at
-# `.parse_web_url_one()`.
-# They were one dial until ADR 0013, which could not express `rfc3986` (RFC
-# rendering, 11 literal bytes) and `whatwg` (decoded rendering, 15) at once.
-.web_parse_host <- function(host, host_pct = "decode",
-                            host_charset = "whatwg", host_ipv4 = "narrow",
-                            host_pct_octets = "restricted",
-                            ip_future = "reject") {
+# `rules` is a row of `.WEB_READING_RULES`; its host columns are read here.
+.web_parse_host <- function(host, rules) {
   # Byte-based throughout: `nchar()`/`substring()`/`endsWith()` all throw
   # "invalid multibyte string" on a declared-UTF-8 host token holding invalid
   # octets -- and such a token must REJECT, not error.
@@ -948,7 +893,7 @@
     }
     # An IPvFuture literal is stored as written (`ip_future`). No IPv6 address
     # starts with "v", so the two productions cannot both match.
-    if (identical(ip_future, "accept") &&
+    if (identical(rules$ip_future, "accept") &&
           .state_bytes_test(.web_chr(hb), .RFC3986_BRACKET_IPVFUTURE_RE)) {
       return(.web_chr(hb))
     }
@@ -975,7 +920,7 @@
   # post-authority remainder with an ICU ".", which excludes the Unicode line
   # terminators -- so `http://a!b.com/p<VT>q` rejected while `http://a!b.com/pq`
   # parsed. The parser has no such gate; it reads bytes.
-  extra <- if (identical(host_charset, "rfc3986")) {
+  extra <- if (identical(rules$host_charset, "rfc3986")) {
     .WEB_HOST_SUBDELIM_BYTES
   } else {
     .WEB_HOST_GAP_BYTES
@@ -1001,7 +946,7 @@
   # function's NULL is also `.psl_annotation_host_vec()`'s "not DNS-eligible"
   # signal, so a percent-encoded reg-name still declines a domain/TLD rather
   # than guessing one.
-  if (identical(host_pct_octets, "any") && any(hb == 0x25L)) {
+  if (identical(rules$host_pct_octets, "any") && any(hb == 0x25L)) {
     return(.web_host_pct_unreserved(host))
   }
   # VALIDATION always runs on the fully decoded host, whatever the spelling
@@ -1022,7 +967,7 @@
   # RENDERING then differs. "keep" re-reads the RAW token and decodes only the
   # unreserved triplets; it cannot fail, because the decode above has already
   # proved every triplet well-formed.
-  if (identical(host_pct, "keep")) {
+  if (identical(rules$host_pct, "keep")) {
     decoded <- .web_host_pct_unreserved(host)
   }
   # IPv4 normalization reads the host AS WRITTEN, before percent-decoding: a
@@ -1035,7 +980,7 @@
   if (any(hb == 0x25L)) {
     return(decoded)
   }
-  .web_ipv4_normalize(decoded, host_ipv4)
+  .web_ipv4_normalize(decoded, rules$host_ipv4)
 }
 
 # The seam. One prepared URL in; libcurl's field list out, or NULL.
@@ -1049,159 +994,27 @@
 # and `$`
 # matching BEFORE a trailing one -- that this codebase has lost two sessions to.
 #
-# The caller supplies the selected standard's policies.
-# Each individual default below is also used by at least one standard.
+# `rules` is the selected standard's row of `.WEB_READING_RULES`, which explains
+# each setting. There is no default: a call without a complete row stops.
 #
-# `last_at_userinfo` -- split the authority at the LAST "@". WHATWG's authority
-# state buffers until the final "@" and prepends "%40" for each earlier one. It
-# stays a dial because the P2.1 C-03 disposition binds repeated-"@" recovery to
-# the `compatibility`/`repair` postures and requires a `strict` parse to REJECT
-# a repeated raw "@" -- RFC 3986 admits no unescaped "@" in either `userinfo`
-# or `reg-name`.
-#
-# `host_pct` -- how a host that PARSED is spelled back. Rendering only:
-#
-#   "decode"  report the host with every triplet decoded. The parser
-#             default, and what WHATWG stores.
-#   "keep"    report it with only the unreserved triplets decoded and the rest
-#             left encoded, hex uppercased (RFC 3986 sections 6.2.2.2 and
-#             6.2.2.1). The RFC posture preserves a reg-name's source spelling
-#             instead of inventing a decoded one.
-#
-# Note what "keep" does NOT do: on its own it does not stop VALIDATING the
-# decoded host. Whether `reg-name` admits any well-formed triplet whatever it
-# decodes to is a separate acceptance question, and it is `host_pct_octets`
-# that answers it (RURL-crrgaiel) -- not this dial.
-#
-# `host_charset` -- which literal ASCII bytes a host may contain.
-# Both standards extend the measured base set (`.WEB_HOST_ALLOWED_BYTES`).
-#
-#   "whatwg"  plus the 15 code points WHATWG keeps in a host
-#             (`.WEB_HOST_GAP_BYTES`), literally AND percent-encoded: WHATWG's
-#             host parser percent-decodes first and only then checks forbidden
-#             domain code points, and "`" is not one of them, so `%60` must
-#             parse exactly as the literal "`" does.
-#   "rfc3986" plus the 11 `sub-delims` (`.WEB_HOST_SUBDELIM_BYTES`) literally,
-#             and the full 15 once decoded -- see `.web_parse_host()` for why
-#             the two differ here and nowhere else.
-#
-# Keep acceptance separate from rendering (ADR 0013). `rfc3986` pairs
-# "keep" with the 11-byte literal set and `whatwg` pairs "decode" with
-# the 15-byte set.
-#
-# Both were compensated for OUTSIDE the parser until ADR 0013, and each
-# compensation failed in its own way. The percent half masked every host
-# triplet as filler so the decode could not happen, which also hid the rest of
-# the host from every check the parser makes (RURL-rgjpcbuk / deletion 2). The
-# literal half substituted filler for the gap bytes and restored the true host
-# afterwards, gated by a regex whose blind spots decided acceptance
-# (`.web_parse_host()` lists them).
-#
-# `pqf_bytes` -- what a C0 control, SP or DEL in path/query/fragment means:
-#
-#   "reject"  a parse error, which is what libcurl did. The parser default
-#             and the `rfc3986` setting -- neither `pchar`, `query` nor
-#             `fragment` admits those octets raw, and RFC 3986 has no
-#             escape-it-for-me rule to fall back on.
-#   "encode"  percent-encoded in place. WHATWG's path/query/fragment states do
-#             not reject: they run each code point through a percent-encode set,
-#             so an unwritable byte is ESCAPED. Nothing here applies the rest of
-#             those sets ("<", "`", '"' ...) -- that is RENDERING, it belongs to
-#             the serializer, and the serializer already does it.
-#
-# This too was compensated for outside the parser, and in a way that shows why
-# it could not stay there: `.sanitize_whatwg_pqf_vec()` re-spelled the input
-# with the full WHATWG encode sets and re-parsed after the first attempt failed
-# (RURL-ezhzpkhg deletion 5). Because the retry was gated on FAILURE and rewrote
-# all three components at once, whether a "<" in the QUERY was stored as "<" or
-# "%3C" was decided by whether the PATH happened to hold a space. Acceptance and
-# spelling are separate axes; a second parse of a rewritten string conflates
-# them by construction.
-#
-# `pqf_source` -- how the ACCEPTED query and fragment are STORED
-# (RURL-gkmwqpos, RUL-007). Acceptance is `pqf_bytes`'s question and is
-# unchanged by this dial.
-#
-#   "preserve"   the source slice with the `pqf_bytes = "encode"` escapes
-#                applied (as `.extract_raw_path_vec()` applies them to the
-#                path via `.web_escape_pqf_bytes()`) and NOTHING else: an
-#                existing "%xx" keeps its hex case and a raw byte >= 0x80
-#                stays raw, exactly as the re-derived path keeps both. The
-#                `rfc3986` setting: RFC 3986 sec 6.2.2.1 makes hex-digit case
-#                folding a NORMALIZATION, and sec 2.1 makes a triplet a
-#                REPRESENTATION of the octet it encodes, so both spellings
-#                belong to the `normalized` serializer form and neither to the
-#                parse record or the `source` form (RUL-007 for the fold,
-#                RUL-015 for the octet -- which RUL-007 had left encoded here
-#                as a residual, pinned by `external-url-vectors.csv`'s
-#                `fsss_rfc_source` column until that column was re-measured).
-#   "whatwg"     the `"preserve"` slice with every byte >= 0x80 then encoded
-#                as an UPPERCASE "%XX" (`.web_escape_high_bytes()`), and an
-#                existing "%xx" still as written. The `whatwg` setting
-#                (RURL-djvqopjk): the WHATWG URL Standard's query and fragment
-#                states percent-encode code points with the (special-)query and
-#                fragment percent-encode sets, which hold every non-ASCII code
-#                point but not "%", so a triplet is copied unchanged
-#                (`new URL("http://h/?q%7f").search` is `?q%7f`) while a raw
-#                non-ASCII byte is written as its uppercase escape. Encoding
-#                here, not only in the encode-set pass that fills the parse
-#                record's `query` / `fragment` columns (R/parse.R), keeps the
-#                Stage A query ASCII for every reader of it -- `get_url_key()`
-#                among them, which would otherwise key `?ü` and `?%C3%BC`
-#                apart. Uppercase directly, so a stray "%" cannot swallow a
-#                fresh escape's own "%" in a subsequent uppercase pass
-#                (`?a%2ü` is `a%2%C3%BC`, not `a%2%c3%BC`). The printable ASCII
-#                the encode sets add (`"` `#` `<` `>`, plus `'` in a special
-#                query and `` ` `` in a fragment) is left to that later pass,
-#                as before.
+# Reading rules live here, not in front of the parser. Most were once a rewrite
+# of the input string, and each rewrite was gated by a regex whose blind spots
+# then decided acceptance, or was retried on failure, so that one part's bytes
+# decided another part's spelling (RURL-ezhzpkhg, ADR 0013). Reading the bytes
+# the parser has already cut keeps each answer independent of the rest of the
+# string.
 #
 # Both standards keep existing userinfo triplets as written (RURL-jzwshyqb,
 # RURL-bxrbpzet). The WHATWG authority state copies "%" unchanged. RFC 3986
 # sec 6.2.2.1 leaves hex-case folding to the normalized serializer.
 #
-# `host_ipv4` -- which host tokens are read as an IPv4 ADDRESS:
-#
-#   "narrow"  the historical set. No empty hex digits, no trailing dot, a
-#             lowercase "0x" prefix only. The parser default and the
-#             `rfc3986` setting.
-#   "whatwg"  WHATWG's IPv4 parser, which reads all three of them
-#             (`.web_ipv4_normalize()` lists them), as `raddr::addr_whatwg()`
-#             behind `.web_ipv4_whatwg()`. A strict SUPERSET of "narrow",
-#             agreeing on every value they both accept.
-#
-# The last of the five compensations to move in (RURL-ezhzpkhg deletion 4), and
-# the one whose regex gate did more than narrow a set. `(.*)$` let ICU's "$"
-# match BEFORE a trailing line terminator, so a URL ending in a raw VT, FF, LS,
-# PS or NEL was reassembled WITHOUT it -- a fired rewrite silently deleted a
-# byte from the URL. The same pattern also hard-required a literal "//" and,
-# through the same ICU ".", skipped any URL carrying one of those terminators
-# anywhere after the authority. Reading the host token the parser already cut is
-# not a tidy-up; it is the only way the answer stops depending on the rest of
-# the string.
-#
-# `ip_future` -- whether a bracketed host may be an RFC 3986 IPvFuture literal
-# (RURL-zniwbsdh):
-#
-#   "reject"  only an IPv6 address may be bracketed. The parser default and
-#             the `whatwg` setting.
-#   "accept"  `[v<hex>.<chars>]` is also a host, stored as written. The
-#             `rfc3986` setting; see `.web_ipvfuture_policy()`.
-#
-# `observe_presence` -- never a parse policy. TRUE adds `query_kind` and
+# `observe_presence` is no reading rule. TRUE adds `query_kind` and
 # `fragment_kind` to a SUCCESSFUL parse, read from this parser's own slices;
 # `$query` and `$fragment` are NULL for an empty component and an absent one
 # alike. Stage A passes TRUE and packs both into its cached `parse_state`
 # (`.pack_parse_state()`, R/parse-state.R). FALSE returns the plain list.
-.parse_web_url_one <- function(url, last_at_userinfo = FALSE,
-                               host_pct = "decode", pqf_bytes = "reject",
-                               host_charset = "whatwg",
-                               host_ipv4 = "narrow",
-                               empty_path = "slash",
-                               host_pct_octets = "restricted",
-                               port_range = "u16",
-                               pqf_source = "whatwg",
-                               ip_future = "reject",
-                               observe_presence = FALSE) {
+.parse_web_url_one <- function(url, rules, observe_presence = FALSE) {
+  .check_web_rules(rules)
   if (is.na(url)) {
     return(NULL)
   }
@@ -1277,7 +1090,7 @@
   user <- NULL
   password <- NULL
   ats <- which(ab == 0x40L)
-  if (length(ats) > 1L && !last_at_userinfo) {
+  if (length(ats) > 1L && !rules$last_at_userinfo) {
     return(NULL) # no recovery: a repeated raw "@" is not a valid authority
   }
   hb <- ab
@@ -1337,7 +1150,7 @@
   }
   if (!is.null(port)) {
     pbytes <- .web_bytes(port)
-    port_ceiling <- if (identical(port_range, "u16")) {
+    port_ceiling <- if (identical(rules$port_range, "u16")) {
       65535
     } else {
       .Machine$integer.max
@@ -1383,16 +1196,14 @@
     }
   }
 
-  host <- .web_parse_host(
-    host_token, host_pct, host_charset, host_ipv4, host_pct_octets, ip_future
-  )
+  host <- .web_parse_host(host_token, rules)
   if (is.null(host)) {
     return(NULL)
   }
 
   had_path <- nzchar(path)
   if (had_path) {
-    path <- .web_normalize_component(path, pqf_bytes)
+    path <- .web_normalize_component(path, rules$pqf_bytes)
     if (is.null(path)) {
       return(NULL)
     }
@@ -1413,7 +1224,7 @@
   # there, every profile roots the result, and RFC 3986's own sec 5.2.4 does the
   # same (its "/.." rule outputs "/"). So the policy is consulted only for
   # `!had_path`.
-  if (!nzchar(path) && (had_path || identical(empty_path, "slash"))) {
+  if (!nzchar(path) && (had_path || identical(rules$empty_path, "slash"))) {
     path <- "/"
   }
 
@@ -1432,11 +1243,11 @@
     if (is.null(x) || !nzchar(x)) {
       return(list(ok = TRUE, value = NULL))
     }
-    v <- .web_escape_pqf_bytes(x, pqf_bytes)
+    v <- .web_escape_pqf_bytes(x, rules$pqf_bytes)
     if (is.null(v)) {
       return(list(ok = FALSE, value = NULL))
     }
-    if (identical(pqf_source, "preserve")) {
+    if (identical(rules$pqf_source, "preserve")) {
       # Declared UTF-8 like the host (`.mark_host_utf8()`) and the re-derived
       # path (stringi output): the slice was cut byte-wise, so a raw byte
       # >= 0x80 it now keeps (RUL-015) would otherwise carry the session

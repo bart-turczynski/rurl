@@ -31,9 +31,10 @@ test_that(".web_escape_bytes() writes a selected byte as a lowercase triplet", {
 })
 
 test_that("the uppercase-triplet helpers keep everything else as written", {
-  expect_identical(.web_escape_pqf_bytes("/a b%2e\x7f"), "/a%20b%2e%7F")
+  expect_identical(.web_escape_pqf_bytes("/a b%2e\x7f", "encode"),
+                   "/a%20b%2e%7F")
   expect_identical(.web_escape_high_bytes("q=é%2e"), "q=%C3%A9%2e")
-  expect_identical(.web_escape_pqf_bytes("/ab"), "/ab")
+  expect_identical(.web_escape_pqf_bytes("/ab", "encode"), "/ab")
   expect_identical(.web_escape_high_bytes(NA_character_), NA_character_)
   expect_identical(chr(.web_encode_at(bytes("u@x@"))), "u%40x%40")
 })
