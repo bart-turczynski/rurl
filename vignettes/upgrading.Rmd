@@ -161,7 +161,8 @@ visits <- data.frame(
   visits = c(10, 20)
 )
 costs <- data.frame(
-  URL = c("https://example.com/page?utm_source=news", "https://example.com/other"),
+  URL = c("https://example.com/page?utm_source=news",
+          "https://example.com/other"),
   cost = c(1, 2)
 )
 ```
@@ -247,12 +248,12 @@ those with a stray `%` in the query or fragment:
 ```{r find}
 affected <- function(url) {
   scheme <- get_scheme(url)
-  added <- get_scheme(url, scheme_policy = "infer") %in% "http" &
-    !scheme %in% "http"
+  added <- is.na(get_host(url)) &
+    !is.na(get_host(url, scheme_policy = "infer"))
   data.frame(
     url = url,
     no_scheme = added,
-    two_slashes = startsWith(url, "//") %in% TRUE,
+    two_slashes = grepl("^//", url),
     other_scheme = !added & !is.na(scheme) &
       !scheme %in% c("http", "https", "ftp", "ftps", "file"),
     international = grepl("[^ -~]", url),
@@ -262,8 +263,8 @@ affected <- function(url) {
 
 affected(c(
   "https://example.com/", "example.com/a", "example.com:8080/a",
-  "//example.com/a", "mailto:jane@example.com", "https://example.com/\u00e9cole",
-  "https://example.com/?sale=100%&city=rome"
+  "//example.com/a", "mailto:jane@example.com",
+  "https://example.com/\u00e9cole", "https://example.com/?sale=100%&city=rome"
 ))
 ```
 

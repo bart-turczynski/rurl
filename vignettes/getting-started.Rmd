@@ -281,7 +281,9 @@ slash, clean both columns first and merge on the result. Two things to watch for
 `incomparables = NA` keeps unreadable rows from matching each other:
 
 ```{r join-clean}
-clean <- function(x) get_clean_url(x, profile = "seo", query_handling = "filter")
+clean <- function(x) {
+  get_clean_url(x, profile = "seo", query_handling = "filter")
+}
 clicks$key <- clean(clicks$page)
 crawl$key <- clean(crawl$address)
 anyDuplicated(crawl$key)
@@ -303,7 +305,10 @@ address, use `output = "serialized"`.
 This also completes bare paths, such as those in a traffic report:
 
 ```{r paths}
-resolve_url(c("/shop/a?id=1", "/about"), "https://example.com", output = "serialized")
+resolve_url(
+  c("/shop/a?id=1", "/about"), "https://example.com",
+  output = "serialized"
+)
 ```
 
 # Check an address before you download it
