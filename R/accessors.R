@@ -580,10 +580,12 @@ get_path <- function(
 #' removed unless you ask. They work on the query of any scheme.
 #'
 #' @section Before you print or store it:
-#' The list form decodes everything except `%00`, line breaks included. The
-#' string form can hold unusual Unicode line breaks. Both come from whoever
-#' wrote the URL, so escape them before you put them in a log, a page, a shell
-#' command or a database query.
+#' The list form decodes everything except `%00`, line breaks included. Bytes
+#' that are not UTF-8, such as `%E9` for the `é` of an old Latin-1 site, become
+#' the replacement character U+FFFD under WHATWG and stay escaped under RFC
+#' 3986. The string form can hold unusual Unicode line breaks. Both come from
+#' whoever wrote the URL, so escape them before you put them in a log, a page, a
+#' shell command or a database query.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -693,7 +695,10 @@ get_query <- function(url,
     url_standard = url_standard
   )
   .map_distinct_queries(raw, function(distinct) {
-    lapply(distinct, ._parse_query_string, decode = decode)
+    lapply(
+      distinct, ._parse_query_string, decode = decode,
+      url_standard = url_standard
+    )
   })
 }
 
@@ -775,30 +780,32 @@ get_query <- function(url,
   if (identical(format, "string")) {
     return(.get_query_engine_string(
       raw, decode, query_handling, params_keep, params_drop,
-      params_case_sensitive, sort_params, empty_param_handling, decode_plus
+      params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+      url_standard
     ))
   }
 
   .get_query_engine_list(
     raw, decode, query_handling, params_keep, params_drop,
-    params_case_sensitive, sort_params, empty_param_handling, decode_plus
+    params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+    url_standard
   )
 }
 
 .query_surviving_pairs <- function(query, query_handling, params_keep,
                                    params_drop, params_case_sensitive,
                                    sort_params, empty_param_handling,
-                                   decode_plus) {
+                                   decode_plus, url_standard) {
   ._query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus, "builtin"
+    sort_params, empty_param_handling, decode_plus, "builtin", url_standard
   )
 }
 
 .get_query_engine_string <- function(raw, decode, query_handling, params_keep,
                                      params_drop, params_case_sensitive,
                                      sort_params, empty_param_handling,
-                                     decode_plus) {
+                                     decode_plus, url_standard) {
   .map_distinct_queries(raw, function(distinct) {
     vapply(distinct, function(query) {
       if (is.na(query)) {
@@ -806,7 +813,8 @@ get_query <- function(url,
       }
       .get_query_engine_string_one(
         query, decode, query_handling, params_keep, params_drop,
-        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+        url_standard
       )
     }, character(1), USE.NAMES = FALSE)
   })
@@ -815,7 +823,8 @@ get_query <- function(url,
 .get_query_engine_string_one <- function(query, decode, query_handling,
                                          params_keep, params_drop,
                                          params_case_sensitive, sort_params,
-                                         empty_param_handling, decode_plus) {
+                                         empty_param_handling, decode_plus,
+                                         url_standard) {
   if (!decode) {
     return(._filter_query_params(
       query,
@@ -825,7 +834,8 @@ get_query <- function(url,
       params_case_sensitive = params_case_sensitive,
       sort_params = sort_params,
       empty_param_handling = empty_param_handling,
-      decode_plus = decode_plus
+      decode_plus = decode_plus,
+      url_standard = url_standard
     ))
   }
   if (identical(query_handling, "drop")) {
@@ -833,7 +843,7 @@ get_query <- function(url,
   }
   sp <- .query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus
+    sort_params, empty_param_handling, decode_plus, url_standard
   )
   if (is.null(sp)) {
     return("")
@@ -859,7 +869,7 @@ get_query <- function(url,
 .get_query_engine_list <- function(raw, decode, query_handling, params_keep,
                                    params_drop, params_case_sensitive,
                                    sort_params, empty_param_handling,
-                                   decode_plus) {
+                                   decode_plus, url_standard) {
   .map_distinct_queries(raw, function(distinct) {
     lapply(distinct, function(query) {
       if (is.na(query) || identical(query_handling, "drop")) {
@@ -867,7 +877,8 @@ get_query <- function(url,
       }
       .get_query_engine_list_one(
         query, decode, query_handling, params_keep, params_drop,
-        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+        url_standard
       )
     })
   })
@@ -876,10 +887,11 @@ get_query <- function(url,
 .get_query_engine_list_one <- function(query, decode, query_handling,
                                        params_keep, params_drop,
                                        params_case_sensitive, sort_params,
-                                       empty_param_handling, decode_plus) {
+                                       empty_param_handling, decode_plus,
+                                       url_standard) {
   sp <- .query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus
+    sort_params, empty_param_handling, decode_plus, url_standard
   )
   if (is.null(sp)) {
     return(list())

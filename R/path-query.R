@@ -413,7 +413,8 @@
 # and the caller's next `if ()` stopped the whole vectorized call
 # (RURL-kzbqvxpk). "&" and "=" are ASCII, so on valid UTF-8 the byte split is
 # the character split.
-._parse_query_string <- function(query, decode = TRUE) {
+._parse_query_string <- function(query, decode = TRUE,
+                                 url_standard = "whatwg") {
   if (is.na(query) || !nzchar(query)) {
     return(list())
   }
@@ -433,8 +434,8 @@
   )
 
   if (decode) {
-    keys <- .query_unescape(keys)
-    values <- .query_unescape(values)
+    keys <- .query_text_vec(keys, url_standard)
+    values <- .query_text_vec(values, url_standard)
   }
 
   .group_query_pairs(keys, values)
@@ -456,6 +457,33 @@
 # per-element tryCatch guard).
 .query_unescape <- function(x) {
   tryCatch(.pct_unescape(x), error = function(e) x)
+}
+
+# The text of query tokens: decoded, and always valid UTF-8 (#87). Octets that
+# are not are U+FFFD under `whatwg` (URL Standard section 5.1: the "UTF-8 decode
+# without BOM" of the percent-decoded name or value). RFC 3986 has no such rule,
+# so under it they keep their triplets, as in the string form of get_query().
+.query_text_vec <- function(x, url_standard) {
+  out <- .query_unescape(x)
+  bad <- which(!validUTF8(out))
+  if (length(bad) > 0L) {
+    out[bad] <- if (.is_whatwg(url_standard)) {
+      .utf8_decode_replacing(out[bad])
+    } else {
+      vapply(out[bad], .escape_ill_formed_octets, "", USE.NAMES = FALSE)
+    }
+  }
+  out
+}
+
+# `s` with each octet that is in no well-formed UTF-8 sequence as its triplet.
+.escape_ill_formed_octets <- function(s) {
+  b <- .web_bytes(s)
+  at <- gregexpr(.web_utf8_token_regex, s, perl = TRUE, useBytes = TRUE)[[1L]]
+  alone <- at[attr(at, "match.length") == 1L]
+  .mark_host_utf8(.web_escaped_string(
+    b, seq_along(b) %in% alone & b >= 0x80L
+  ))
 }
 
 # --- Query-filter engine (query_handling) -----------------------------------
@@ -523,8 +551,10 @@
 # Decode non-opaque tokens (opaque ones pass through unchanged). decode_plus
 # applies to VALUES only: '+' -> space before percent-decoding. The '+'
 # rewrite runs in bytes, so a token that is not valid UTF-8 does not stop the
-# call (RURL-kzbqvxpk).
-.decode_query_tokens <- function(tokens, opaque, is_value, decode_plus) {
+# call (RURL-kzbqvxpk). The result is text to match, sort and show; the
+# canonical query is written from the raw tokens, so that `%E9` stays `%E9`.
+.decode_query_tokens <- function(tokens, opaque, is_value, decode_plus,
+                                 url_standard) {
   out <- tokens
   live <- !opaque
   if (any(live)) {
@@ -532,7 +562,7 @@
     if (is_value && decode_plus) {
       x <- .bytes_replace(x, "+", " ", all = TRUE, fixed = TRUE)
     }
-    out[live] <- .query_unescape(x)
+    out[live] <- .query_text_vec(x, url_standard)
   }
   out
 }
@@ -646,15 +676,20 @@
                                 params_case_sensitive,
                                 empty_param_handling,
                                 decode_plus,
-                                denylist_source = "builtin") {
+                                denylist_source = "builtin",
+                                url_standard = "whatwg") {
   pairs <- ._parse_query_pairs(query)
   if (length(pairs$key) == 0L) {
     return(NULL)
   }
   key_opaque <- .token_is_opaque(pairs$key)
   val_opaque <- .token_is_opaque(pairs$value)
-  dec_key <- .decode_query_tokens(pairs$key, key_opaque, FALSE, decode_plus)
-  dec_val <- .decode_query_tokens(pairs$value, val_opaque, TRUE, decode_plus)
+  dec_key <- .decode_query_tokens(
+    pairs$key, key_opaque, FALSE, decode_plus, url_standard
+  )
+  dec_val <- .decode_query_tokens(
+    pairs$value, val_opaque, TRUE, decode_plus, url_standard
+  )
   list(
     raw_key = pairs$key, raw_value = pairs$value,
     dec_key = dec_key, dec_value = dec_val,
@@ -680,10 +715,11 @@
                                     sort_params,
                                     empty_param_handling,
                                     decode_plus,
-                                    denylist_source) {
+                                    denylist_source,
+                                    url_standard) {
   occurrences <- ._query_occurrences(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    empty_param_handling, decode_plus, denylist_source
+    empty_param_handling, decode_plus, denylist_source, url_standard
   )
   if (is.null(occurrences)) {
     return(NULL)
@@ -694,8 +730,10 @@
   }
   if (sort_params) {
     # Stable sort by decoded key (radix is stable, so repeated keys keep their
-    # original relative order).
-    idx <- idx[order(occurrences$dec_key[idx], method = "radix")]
+    # original relative order). By its bytes, not its text: names that are not
+    # UTF-8 all read as U+FFFD and would keep the order of the input.
+    by <- .query_unescape(occurrences$raw_key[idx])
+    idx <- idx[order(by, method = "radix")]
   }
   occurrences$survives <- NULL
   lapply(occurrences, `[`, idx)
@@ -717,13 +755,15 @@
                                   sort_params = FALSE,
                                   empty_param_handling = "keep",
                                   decode_plus = FALSE,
-                                  denylist_source = "builtin") {
+                                  denylist_source = "builtin",
+                                  url_standard = "whatwg") {
   if (identical(query_handling, "drop")) {
     return("")
   }
   sp <- ._query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus, denylist_source
+    sort_params, empty_param_handling, decode_plus, denylist_source,
+    url_standard
   )
   if (is.null(sp)) {
     return("")

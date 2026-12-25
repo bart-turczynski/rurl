@@ -100,7 +100,10 @@ removed unless you ask. They work on the query of any scheme.
 }
 \section{Before you print or store it}{
 
-The list form decodes everything except \verb{\%00}, line breaks included. The
+The list form decodes everything except \verb{\%00}, line breaks included. Bytes
+that are not UTF-8, such as \verb{\%E9} for the \code{é} of an old Latin-1 site, become
+the replacement character U+FFFD under WHATWG and stay escaped under RFC 3986.
+The
 string form can hold unusual Unicode line breaks. Both come from whoever
 wrote the URL, so escape them before you put them in a log, a page, a shell
 command or a database query.
