@@ -10,9 +10,6 @@
 # validation for every element and returned a vector NAMED by the input URLs.
 # Results are now UNNAMED (a deliberate behavior change; see NEWS).
 #
-# The parse-option arguments mirror safe_parse_url()'s own defaults so callers
-# override only what differs.
-#
 # - field: name of the result column to return, or NULL to hand the whole
 #   column list to `transform` (used by the multi-column accessors, which
 #   combine several columns vectorized and are responsible for their own
@@ -20,43 +17,12 @@
 # - null_value: written into the rows that failed to parse (the engine already
 #   fills those with each field's default; this pins the accessor's contract
 #   exactly regardless of the column default).
-# - fun_value: retained for the helper's documented signature; the output type
-#   now follows `transform`/the extracted column rather than a vapply template.
 # - transform: applied (vectorized) to the extracted column, or to the whole
 #   column list when field=NULL.
-.extract_from_urls <- function(url,
-                               field,
-                               null_value = NA_character_,
-                               fun_value = character(1),
-                               transform = identity,
-                               protocol_handling = "keep",
-                               www_handling = "none",
-                               tld_source = "all",
-                               case_handling = "lower_host",
-                               trailing_slash_handling = "none",
-                               index_page_handling = "keep",
-                               path_normalization = "none",
-                               scheme_relative_handling = "keep",
-                               subdomain_levels_to_keep = NULL,
-                               host_encoding = "keep",
-                               path_encoding = "keep",
-                               query_handling = "drop",
-                               params_keep = NULL,
-                               params_drop = NULL,
-                               params_case_sensitive = FALSE,
-                               sort_params = FALSE,
-                               empty_param_handling = "keep",
-                               decode_plus = FALSE,
-                               port_handling = "exclude",
-                               scheme_policy = "require",
-                               scheme_acceptance = "general",
-                               url_standard = "whatwg",
-                               fixup_posture = "none",
-                               engine = NULL,
-                               profile_authorized = NULL,
-                               credential_handling = "strip",
-                               clean_only = NULL,
-                               include_www = NULL) {
+# - include_www: get_subdomain()'s argument.
+# - ...: the options that differ from their defaults, for .parse_options().
+.extract_from_urls <- function(url, field, null_value = NA_character_,
+                               transform = identity, include_www = NULL, ...) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -64,39 +30,7 @@
       call. = FALSE
     )
   }
-  # Validate + normalize the option profile once (match.arg + subdomain check),
-  # then parse the entire vector through the shared cached engine in one call.
-  # `fixup_posture` / `profile_authorized` default to inert values and are only
-  # non-default when a public named profile (ADR 0012 D6) sets them.
-  opts <- .parse_options(
-    protocol_handling = protocol_handling,
-    www_handling = www_handling,
-    tld_source = tld_source,
-    case_handling = case_handling,
-    trailing_slash_handling = trailing_slash_handling,
-    index_page_handling = index_page_handling,
-    path_normalization = path_normalization,
-    scheme_relative_handling = scheme_relative_handling,
-    subdomain_levels_to_keep = subdomain_levels_to_keep,
-    host_encoding = host_encoding,
-    path_encoding = path_encoding,
-    query_handling = query_handling,
-    params_keep = params_keep,
-    params_drop = params_drop,
-    params_case_sensitive = params_case_sensitive,
-    sort_params = sort_params,
-    empty_param_handling = empty_param_handling,
-    decode_plus = decode_plus,
-    port_handling = port_handling,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    url_standard = url_standard,
-    fixup_posture = fixup_posture,
-    engine = engine,
-    profile_authorized = profile_authorized,
-    credential_handling = credential_handling,
-    clean_only = clean_only
-  )
+  opts <- .parse_options(...)
   if (!is.null(field) && field %in% c("host", "domain")) {
     opts$host_component <- field
   } else if (!is.null(include_www)) {
@@ -371,146 +305,12 @@ get_clean_url <- function(url,
                           profile = NULL,
                           credential_handling = c("strip", "reject"),
                           path_normalisation = NULL) {
-  # `path_normalisation` is the British-spelling alias (SEOR-oytkybis). The
-  # assignment clears missing(path_normalization), so the alias counts as
-  # explicitly supplied below, exactly like the US spelling.
-  if (!is.null(path_normalisation)) {
-    path_normalization <- .resolve_path_normalisation_alias(
-      !missing(path_normalization), path_normalisation
-    )
-  }
-  # Capture query_handling's supplied-ness BEFORE match.arg() reassigns it (an
-  # assignment to a formal clears its missing() status), so profile resolution
-  # can tell an explicit query_handling from the default (seo governs it).
-  # Same for credential_handling (every bundle carries it, RUL-001) and for
-  # port_handling (seo pins `strip_default`, RUL-016).
-  query_handling_supplied <- !missing(query_handling)
-  credential_handling_supplied <- !missing(credential_handling)
-  port_handling_supplied <- !missing(port_handling)
-  source <- match.arg(source)
-  query_handling <- match.arg(query_handling)
-  empty_param_handling <- match.arg(empty_param_handling)
-  port_handling <- match.arg(port_handling)
-  credential_handling <- match.arg(credential_handling)
-  url_standard_supplied <- !missing(url_standard)
-  url_standard <- .validate_url_standard(url_standard)
-  profile <- .validate_profile(profile)
-  # get_clean_url()'s governed formals default to scalars, so match.arg() needs
-  # the explicit choice sets to resolve/validate a supplied value.
-  # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
-  # .resolve_profile() runs the same check on the profile path.
-  # ADR 0020 D4a: under "whatwg" a governed value that can be confined to
-  # clean_url comes back as `confined` and is applied below.
-  if (is.null(profile)) {
-    confined <- .check_url_standard_conflicts(url_standard, .governed_supplied(
-      path_normalization = if (missing(path_normalization)) {
-        NULL
-      } else {
-        match.arg(path_normalization, .opt_path_normalization)
-      },
-      case_handling = if (missing(case_handling)) {
-        NULL
-      } else {
-        match.arg(case_handling, .opt_case_handling)
-      }
-    ))
-  }
-  extract_args <- list(url, "clean_url",
-    protocol_handling = protocol_handling,
-    www_handling = www_handling,
-    tld_source = source,
-    case_handling = case_handling,
-    trailing_slash_handling = trailing_slash_handling,
-    index_page_handling = index_page_handling,
-    path_normalization = path_normalization,
-    scheme_relative_handling = scheme_relative_handling,
-    subdomain_levels_to_keep = subdomain_levels_to_keep,
-    host_encoding = host_encoding,
-    path_encoding = path_encoding,
-    query_handling = query_handling,
-    params_keep = params_keep,
-    params_drop = params_drop,
-    params_case_sensitive = params_case_sensitive,
-    sort_params = sort_params,
-    empty_param_handling = empty_param_handling,
-    decode_plus = decode_plus,
-    port_handling = port_handling,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    url_standard = url_standard,
-    engine = engine,
-    credential_handling = credential_handling
-  )
-  if (!is.null(profile)) {
-    extract_args <- .merge_profile_args(extract_args, .resolve_profile(
-      profile,
-      list(
-        # The profile's own standard holds unless the caller passed one; an
-        # explicit NULL is read as "whatwg" here too (ADR 0020 D4).
-        url_standard = if (url_standard_supplied) url_standard,
-        scheme_acceptance = if (missing(scheme_acceptance)) {
-          NULL
-        } else {
-          match.arg(scheme_acceptance, .opt_scheme_acceptance)
-        },
-        scheme_policy = if (missing(scheme_policy)) {
-          NULL
-        } else {
-          match.arg(scheme_policy, .opt_scheme_policy)
-        },
-        scheme_relative_handling = if (missing(scheme_relative_handling)) {
-          NULL
-        } else {
-          match.arg(scheme_relative_handling, .opt_scheme_relative_handling)
-        },
-        path_normalization = if (missing(path_normalization)) {
-          NULL
-        } else {
-          match.arg(path_normalization, .opt_path_normalization)
-        },
-        case_handling = if (missing(case_handling)) {
-          NULL
-        } else {
-          match.arg(case_handling, .opt_case_handling)
-        },
-        protocol_handling = if (missing(protocol_handling)) {
-          NULL
-        } else {
-          match.arg(protocol_handling, .opt_protocol_handling)
-        },
-        www_handling = if (missing(www_handling)) {
-          NULL
-        } else {
-          match.arg(www_handling, .opt_www_handling)
-        },
-        trailing_slash_handling = if (missing(trailing_slash_handling)) {
-          NULL
-        } else {
-          match.arg(trailing_slash_handling, .opt_trailing_slash_handling)
-        },
-        index_page_handling = if (missing(index_page_handling)) {
-          NULL
-        } else {
-          match.arg(index_page_handling, .opt_index_page_handling)
-        },
-        host_encoding = if (missing(host_encoding)) {
-          NULL
-        } else {
-          match.arg(host_encoding, .opt_host_encoding)
-        },
-        query_handling = if (query_handling_supplied) query_handling else NULL,
-        port_handling = if (port_handling_supplied) port_handling else NULL,
-        credential_handling = if (credential_handling_supplied) {
-          credential_handling
-        } else {
-          NULL
-        }
-      )
-    ))
-  } else {
-    extract_args <- .apply_clean_only(extract_args, confined)
-  }
-  do.call(.extract_from_urls, extract_args)
+  # .extract_from_urls() checks `url` before .parse_options() sees these.
+  args <- .caller_args(environment(), first = c(
+    "tld_source", "query_handling", "empty_param_handling", "port_handling",
+    "credential_handling"
+  ), before_rest = url)
+  do.call(.extract_from_urls, c(list(url, "clean_url"), args))
 }
 
 # The host cleaning options shape `clean_url` only, so an accessor that returns
@@ -1246,7 +1046,6 @@ get_port <- function(url, protocol_handling = "keep",
   url_standard <- .validate_url_standard(url_standard)
   .extract_from_urls(url, "port",
     null_value = NA_integer_,
-    fun_value = integer(1),
     transform = as.integer,
     protocol_handling = protocol_handling,
     scheme_policy = scheme_policy,

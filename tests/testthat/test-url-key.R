@@ -267,7 +267,7 @@ test_that("the key posture differs from surface (b)'s in exactly one axis", {
   # moves is `scheme_policy` -- which it must, or every missing-scheme row of
   # the truth table would be a parse failure instead of a key. If a cleaning or
   # display knob ever diverges here, it shows up as a second name in this diff.
-  fsss <- rurl:::.fsss_parse_options("whatwg")
+  fsss <- rurl:::.standard_parse_options("whatwg")
   key_opts <- rurl:::.url_key_parse_options(policy())
   nm <- union(names(fsss), names(key_opts))
   differing <- nm[!vapply(

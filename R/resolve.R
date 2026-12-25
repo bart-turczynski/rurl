@@ -939,7 +939,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     }
   }
   # The standard the RESOLUTION reads (RURL-nwujwmft). A named profile bundles
-  # a `url_standard` (`.URL_PROFILES`, R/parse.R) and the parse below reads it
+  # a `url_standard` (`.URL_PROFILES`, R/options.R) and the parse below reads it
   # through `...`; the rules that run before the parse -- the undecodable-octet
   # reading, the rfc3986 URI-reference gate, the refused-base rule and the
   # merge -- must read the same one, or `profile = "rfc-syntax"` parses as

@@ -113,8 +113,9 @@
   )
 }
 
-# The key's own parse posture. Two axes differ from `.fsss_parse_options()` and
-# both are forced by the contract, not by preference:
+# The key's own parse posture. Two axes differ from the serializer's
+# (`.standard_parse_options()`), and both are forced by the contract, not by
+# preference:
 #
 #   * `scheme_policy = "infer"` -- unlike the serializer, the key needs
 #     missing-scheme rows to be KEYABLE and distinguishable ("missing scheme/no
@@ -126,25 +127,18 @@
 #   * `scheme_acceptance = "general"` -- the key must cover opaque and
 #     non-web schemes, not just the web set.
 #
-# Every remaining knob is the standard's own identity posture, inherited from
-# the same profile surface (b) uses. Nothing here is a caller-visible dial.
+# Every remaining knob is the standard's own identity posture, from the profile
+# the serializer uses. Nothing here is a caller-visible dial.
 .url_key_parse_options <- function(policy, engine = NULL) {
-  bundle <- .URL_PROFILES[[.FSSS_PROFILE[[policy$standard]]]]
-  authorized <- bundle[intersect(
-    names(bundle), c("path_normalization", "path_identity")
-  )]
-  args <- bundle[setdiff(names(bundle), "path_identity")]
-  args$engine <- engine
-  args$scheme_policy <- "infer"
-  args$scheme_acceptance <- "general"
-  if (length(authorized) > 0L) {
-    args$profile_authorized <- authorized
-  }
-  do.call(.parse_options, args)
+  .standard_parse_options(
+    policy$standard, engine,
+    scheme_policy = "infer", scheme_acceptance = "general"
+  )
 }
 
-# Scheme SOURCE state, framed independently of the effective scheme (`:80`), from
-# what the router recorded about a parsed row (`.route_scheme()`, R/route.R).
+# Scheme SOURCE state, framed independently of the effective scheme (`:80`),
+# from what the router recorded about a parsed row (`.route_scheme()`,
+# R/route.R).
 #
 # `//host` is scheme-relative, an unresolved-reference kind that ratification Q4
 # pins as DISTINCT from "missing" and therefore never collapsed by
@@ -154,10 +148,10 @@
 # cannot tell a scheme from a host:port: `h.com` satisfies RFC 3986's `scheme`
 # production. Under `whatwg` the key's inference reads `h.com:80/` as host
 # `h.com`, port 80, and the truth table calls it "missing scheme `:80`" (row 9).
-# Under `rfc3986` inference does not reach the shape, which parses as the written
-# scheme `h.com` and the path `80/` (RFC 3986 section 3.1; RUL-014, RUL-038).
-# Calling that scheme inferred also split `tel:1` from `tel:1#f`, although a
-# fragment is no part of the key (#60).
+# Under `rfc3986` inference does not reach the shape, which parses as the
+# written scheme `h.com` and the path `80/` (RFC 3986 section 3.1; RUL-014,
+# RUL-038). Calling that scheme inferred also split `tel:1` from `tel:1#f`,
+# although a fragment is no part of the key (#60).
 #
 # Getting this wrong was NOT harmless. Misreading presence as `explicit` also
 # makes `.url_key_port()` eligible to normalize the row's `:80` away under the

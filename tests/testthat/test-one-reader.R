@@ -148,7 +148,7 @@ test_that("a row's spelling is recorded only where the parse folded it", {
     "HTTP://u:@%68.com:080/p", "http://u:p@h.com:80/p", "http://h.com:/p",
     "https://[64:ff9b::192.0.2.33]/", "http://@h/"
   )
-  a <- ._parse_stage_a_vec(url, .fsss_parse_options("rfc3986"))
+  a <- ._parse_stage_a_vec(url, .standard_parse_options("rfc3986"))
   expect_identical(a$source_scheme, c("HTTP", NA, NA, NA, NA))
   expect_identical(
     a$source_host, c("%68.com", NA, NA, "[64:ff9b::192.0.2.33]", NA)

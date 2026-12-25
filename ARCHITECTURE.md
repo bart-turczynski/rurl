@@ -29,7 +29,8 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → utils.R → strings-base.R →
 percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → route.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
+parse-phases.R → route.R → clean-url.R → options.R → parse.R →
+verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
@@ -54,10 +55,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   overview examples. No code, and first in `Collate:` so the block is in place
   before anything documents against it.
 - **R/parse.R** / **R/parse-phases.R** — the parsing engine. `parse.R` holds
-  `safe_parse_url()` (scalar) and `safe_parse_urls()` (vector), option
-  validation, the `url_standard` profile/conflict machinery
-  (`.URL_STANDARD_PROFILES`, `.validate_url_standard()`,
-  `.check_url_standard_conflicts()`), and the Stage-A/Stage-B split
+  `safe_parse_url()` (scalar) and `safe_parse_urls()` (vector), and the
+  Stage-A/Stage-B split
   (`._parse_stage_a_vec` / `._parse_stage_b_vec`) plus the cache-key derivation
   (`.parse_cache_keys()`). `parse-phases.R` holds the decomposed per-phase
   helpers `.classify_input_host_vec()` … `.assemble_parse_result_vec()`, including
@@ -132,6 +131,16 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   neither, which leaves `NA`. The policies only it uses live beside it:
   `www_handling` and `subdomain_levels_to_keep` (`.cleaned_host_vec()`) and the
   query filter.
+- **R/options.R** — the parse options (#45). `.OPTIONS` is the one table of
+  them, with each option's allowed values and default; `.parse_options()` checks
+  a set of values against it and adds what the standard sets. `.caller_args()`
+  reads the arguments of `safe_parse_url()`, `safe_parse_urls()` and
+  `get_clean_url()` in their own frame: the British alias, which options were
+  supplied, the profile (`.URL_PROFILES`, `.resolve_profile()`) and the conflict
+  checks (`.URL_STANDARD_PROFILES`, `.check_url_standard_conflicts()`).
+  `.standard_parse_options()` gives the serializer and the key the posture of
+  their standard. A new option is a row of the table and an argument of the
+  functions that offer it.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
@@ -140,13 +149,14 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   status-deciding path and the companion cannot drift from the column.
 - **R/profiles.R** — the exported profile inspector `url_profile()` and nothing
   else (ADR 0012 Layer 6 / D6). The resolution machinery (`.URL_PROFILES`,
-  `.validate_profile()`, `.resolve_profile()`) stays in `parse.R` next to the
+  `.validate_profile()`, `.resolve_profile()`) stays in `options.R` next to the
   knobs it bundles; the inspector calls that same `.resolve_profile()`, so
   "what does this profile do" and "what does the parse path do" cannot diverge.
   Explicit arguments always override a profile (the iron rule), and the result
   is flagged `customized = TRUE` when they do.
 - **R/accessors.R** — public `get_*()` accessors, all built on the shared
-  `.extract_from_urls()` helper over `safe_parse_url()`.
+  `.extract_from_urls()` helper over the cached engine. It takes any option of
+  `.parse_options()` and passes it on.
 - **R/domain.R** — Punycode helpers (`.normalize_and_punycode()`,
   `.punycode_to_unicode()`) and the `pslr` query seam
   (`.psl_registered_domain()`, `.psl_public_suffix()`, `.psl_suffix_extract()`,

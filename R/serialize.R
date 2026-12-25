@@ -25,39 +25,6 @@
 #     The parser that owned the row recorded both. Nothing here reads the URL's
 #     text a second time (#44; test-one-reader.R).
 
-# Parse posture per standard. Both are EXISTING public profiles, deliberately:
-# the FSSS serializes what the standard's own parser accepted, so the parse
-# posture must be the standard's, not rurl's web-cleaning default.
-#
-#   whatwg     -> scheme_acceptance "general", scheme_policy "require"
-#                 (absolute-URL, no-base spec posture; scheme-less input is a
-#                 parse failure under WHATWG without a base URL, so `require`
-#                 is the conformant reading, not a foot-gun).
-#   rfc-syntax -> the same acceptance/policy with no normalization at all, which
-#                 is what `form = "source"` needs. `form = "normalized"` uses
-#                 the SAME parse posture and applies RFC 3986 sec 6.2.2/6.2.3
-#                 inside the serializer, so the two forms differ only in
-#                 normalization and never in what was accepted.
-.FSSS_PROFILE <- c(whatwg = "whatwg", rfc3986 = "rfc-syntax")
-
-# Build the `.parse_options()` bundle for a standard, mirroring how the public
-# `profile =` seam expands (.merge_profile_args): profile knobs become
-# arguments, `path_identity` is handed over as `profile_authorized` so it
-# survives the url_standard profile expansion, and nothing else is supplied --
-# every presentation dial keeps its identity default.
-.fsss_parse_options <- function(standard, engine = NULL) {
-  bundle <- .URL_PROFILES[[.FSSS_PROFILE[[standard]]]]
-  authorized <- bundle[intersect(
-    names(bundle), c("path_normalization", "path_identity")
-  )]
-  args <- bundle[setdiff(names(bundle), "path_identity")]
-  args$engine <- engine
-  if (length(authorized) > 0L) {
-    args$profile_authorized <- authorized
-  }
-  do.call(.parse_options, args)
-}
-
 # The lossless serializer-input record for a character vector of URLs, under one
 # standard. Returns a columnar list plus `ok`, the mask of rows that parsed.
 #
@@ -122,7 +89,7 @@
   # where it used to throw out of the whole call.
   url <- .prepare_url_input(url)$url
   if (is.null(opts)) {
-    opts <- .fsss_parse_options(standard, engine)
+    opts <- .standard_parse_options(standard, engine)
   }
 
   # The Stage A rows the parse surface caches, so a URL parsed under this

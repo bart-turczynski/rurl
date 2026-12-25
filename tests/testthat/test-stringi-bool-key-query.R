@@ -126,9 +126,9 @@ test_that("the migrated files call no boolean or replacement stringi call", {
   # The case-insensitive arm of .param_matches() stays in stringi (ADR 0019,
   # "Semantic exceptions"); nothing else of this family may come back.
   root <- testthat::test_path("..", "..")
-  files <- file.path(root, "R", c("url-key.R", "parse.R", "path-query.R",
-                                  "utils.R", "zzz.R", "accessors.R",
-                                  "resolve.R"))
+  files <- file.path(root, "R", c("url-key.R", "options.R", "parse.R",
+                                  "path-query.R", "utils.R", "zzz.R",
+                                  "accessors.R", "resolve.R"))
   skip_if_not(all(file.exists(files)), "package sources not available")
   family <- "^stri_(detect|startswith|endswith|count|replace)_"
   found <- character(0)
