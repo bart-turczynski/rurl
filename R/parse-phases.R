@@ -184,7 +184,7 @@
 .ICU_TRAILING_DOT <- paste0("\\.", .ICU_END)
 # The dotted-quad tail of a bracketed IPv6 host, matched whole. The ICU
 # capture it replaces was `^(.*:)(<quad>)$`; the quad holds no ":", so it can
-# only follow the last ":". `.serialize_whatwg_ipv6_host()` cuts at the last
+# only follow the last ":". `.whatwg_ipv6_fold_quad()` cuts at the last
 # ":" and tests the rest against this pattern. In one regex, an atomic
 # `(?>.*:)` gave bytes back to the last ":" one by one (RURL-yqmoztoj), and
 # possessive `(?:[^:]*+:)++` counted a step per ":", so both hit PCRE's
@@ -1311,6 +1311,17 @@
 # and the genuinely scalar steps (index stripping, decoding), which run via
 # vapply, see only the rows that can change (a `.bytes_detect()` mask), so real
 # data pays for them on ~0 rows.
+#
+# Two ORTHOGONAL axes (ADR 0011), applied as independent, composing steps:
+#   1. path IDENTITY (`path_identity`) -- the url_standard profile's
+#      normalization of which percent-octets are canonicalized in the path a
+#      URL denotes (".rfc3986_unreserved" / ".whatwg_preserve"; "none" =
+#      default). Profile-internal; never a public argument.
+#   2. path PRESENTATION (`path_encoding`) -- the public keep/encode/decode
+#      readable-vs-browser rendering, which LAYERS on any identity mode.
+# Presentation is terminal: identity normalization and the cleaning policies
+# must inspect the pre-presentation path, where an encoded separator is data
+# rather than structure.
 .normalize_path_vec <- function(raw_path,
                                 path_encoding,
                                 path_normalization,
@@ -1319,165 +1330,160 @@
                                 path_identity = "none",
                                 collapse_after_dots = FALSE,
                                 index_slash_eligible = TRUE) {
-  path_work <- raw_path
-
-  # Two ORTHOGONAL axes (ADR 0011), applied as independent, composing steps:
-  #   1. path IDENTITY (`path_identity`) -- the url_standard profile's
-  #      normalization of which percent-octets are canonicalized in the path a
-  #      URL denotes (".rfc3986_unreserved" / ".whatwg_preserve"; "none" =
-  #      default). Profile-internal; never a public argument.
-  #   2. path PRESENTATION (`path_encoding`) -- the public keep/encode/decode
-  #      readable-vs-browser rendering, which LAYERS on any identity mode.
-  # Presentation is terminal: identity normalization and the cleaning policies
-  # below must inspect the pre-presentation path, where an encoded separator is
-  # data rather than structure. `encode` escapes with the WHATWG path
-  # percent-encode set under the WHATWG profile and with what RFC 3986 `pchar`
-  # leaves out otherwise; both preserve existing percent spellings.
-  whatwg_encode <- path_encoding == "encode" &&
-    identical(path_identity, ".whatwg_preserve")
-
-  # Identity: apply the profile's path-identity normalization (independent of
-  # the presentation step above).
-  if (path_identity == ".rfc3986_unreserved") {
-    # url_standard = "rfc3986" (RURL-gjltzwmp, PRD S6.1): decode ONLY
-    # unreserved percent-encoded octets, and do it BEFORE dot-segment removal
-    # -- ordering is normative, not incidental. Decoding first folds an
-    # encoded dot (%2E / %2E%2E) to a literal "."/".." segment, which the
-    # dot_segments step below then resolves via the existing literal matcher.
-    # Reserved bytes (%2F, %3F, %23, ...) are never decoded here.
-    mask <- !is.na(path_work) & .bytes_detect(path_work, "%", fixed = TRUE)
-    if (any(mask)) {
-      path_work[mask] <- vapply(
-        path_work[mask], .rfc_unreserved_normalize, character(1),
-        USE.NAMES = FALSE
-      )
-    }
-  } else if (path_identity == ".whatwg_preserve" && !whatwg_encode) {
-    # url_standard = "whatwg" (RURL-bbmuehsx, PRD S6.1): never decode or
-    # canonicalize existing percent-triplets. Dot-segment resolution below uses
-    # the encoded-dot-aware remover, so encoded dot segments (%2e/%2e%2e) still
-    # resolve without a general decode.
-    mask <- !is.na(path_work) & .bytes_detect(path_work, "%", fixed = TRUE)
-    if (any(mask)) {
-      path_work[mask] <- vapply(
-        path_work[mask], .whatwg_preserve_normalize, character(1),
-        USE.NAMES = FALSE
-      )
-    }
+  path <- raw_path
+  if (path_identity != "none") {
+    path <- .path_identity_step(path, path_encoding, path_identity)
   }
-  # "none" (`profile = "rfc-syntax"`: RFC 3986 syntax, no normalization) has
-  # no identity step, so a triplet keeps its source hex case. The retired
-  # no-selector profile uppercased it here, which is RFC 3986 section 6.2.2.1
-  # case normalization (RURL-mbhuhwzk).
-
-  # Slash collapsing.
   if (path_normalization %in% c("collapse_slashes", "both")) {
-    mask <- !is.na(path_work) & nzchar(path_work)
-    path_work[mask] <- gsub("/+", "/", path_work[mask], perl = TRUE)
+    path <- .path_collapse_slashes(path)
   }
-
-  # Dot-segment resolution (RFC 3986 S5.2.4), or -- under the "whatwg" path
-  # profile (RURL-bbmuehsx) -- the encoded-dot-aware variant that recognizes
-  # "%2e"/"%2E" alongside literal "." without a general path decode. Both
-  # removers are identity for paths without a matching dot segment, so only
-  # candidate rows are processed.
   if (path_normalization %in% c("dot_segments", "both")) {
-    is_whatwg <- identical(path_identity, ".whatwg_preserve")
-    dot_remover <- if (is_whatwg) {
-      ._remove_dot_segments_whatwg
-    } else {
-      ._remove_dot_segments
-    }
-    # Byte mode (ADR 0019): `%2e` either case is `%2[eE]`, which loses no fold
-    # (ICU folds nothing else to "e").
-    detect_pattern <- if (is_whatwg) {
-      "(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|\\z)"
-    } else {
-      "(?:^|/)\\.{1,2}(?:/|\\z)"
-    }
-    mask <- !is.na(path_work) & nzchar(path_work) &
-      .bytes_detect(path_work, detect_pattern)
-    if (any(mask)) {
-      path_work[mask] <- dot_remover(path_work[mask])
-    }
+    path <- .path_resolve_dots(path, path_identity)
   }
-
   # Slash collapsing on the dot-resolved path: the `whatwg` arm's clean_url-only
   # "both" (ADR 0020 D4a), where the WHATWG path state removes dot segments
   # first. It runs before index and trailing-slash handling, which then see
   # the collapsed path.
   if (isTRUE(collapse_after_dots)) {
-    mask <- !is.na(path_work) & nzchar(path_work)
-    path_work[mask] <- gsub("/+", "/", path_work[mask], perl = TRUE)
+    path <- .path_collapse_slashes(path)
   }
-
-  # Index/default page stripping (only where such a trailing segment appears).
   if (index_page_handling == "strip") {
-    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
-      .bytes_detect(path_work, .INDEX_PAGE_TAIL)
-    if (any(mask)) {
-      path_work[mask] <- vapply(
-        path_work[mask], ._strip_index_page, character(1), USE.NAMES = FALSE
-      )
-    }
+    path <- .path_strip_index(path, index_slash_eligible)
   }
-
-  # Trailing-slash policy (after normalization/index handling). Base R, and the
-  # strip cuts the final "/" as a byte: stri_sub() reads past a U+FEFF that
-  # starts its input while stri_length() counts it (see .starts_with_bom()),
-  # so `\ufeff/a/` lost the mark and kept the slash, `/a/` (RURL-zxnxczsw).
-  if (trailing_slash_handling == "strip") {
-    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
-      path_work != "/" & endsWith(path_work, "/")
-    path_work[mask] <- .bytes_cut(
-      path_work[mask], 1L, .byte_length(path_work[mask]) - 1L
+  if (trailing_slash_handling != "none") {
+    path <- .path_trailing_slash(
+      path, trailing_slash_handling, index_slash_eligible
     )
-  } else if (trailing_slash_handling == "keep") {
-    mask <- index_slash_eligible & !is.na(path_work) & nzchar(path_work) &
-      path_work != "/" & !endsWith(path_work, "/")
-    path_work[mask] <- paste0(path_work[mask], "/")
   }
+  if (path_encoding != "keep") {
+    path <- .path_present(path, path_encoding, path_identity)
+  }
+  path
+}
 
-  # Terminal path presentation. Decode only after identity normalization and
-  # cleaning have decided which structural rules fire; both presentation
-  # operations happen after index/trailing-slash handling.
-  # "decode" decodes only what RFC 3986 lets it decode without naming another
-  # path: a triplet for an unreserved octet (section 6.2.2.2) and a run that
-  # forms well-formed non-ASCII UTF-8 (the readable rendering). Every other
-  # ASCII triplet stays as written -- reserved (`%2F`, `%3F`, `%23`, ...),
-  # `%25`, controls, space and the other octets outside unreserved -- since
-  # a reserved character and its triplet are not equivalent (section 2.2)
-  # and `%2541` must not become a new triplet `%41` (RURL-eokizmdi). It used
-  # to decode every triplet, so `/a%2Fb/c` presented as `/a/b/c`.
-  if (path_encoding == "decode" && !whatwg_encode) {
-    ok <- !is.na(path_work)
-    mask <- ok & .bytes_detect(path_work, "%", fixed = TRUE)
+# `fun`, a function of one string, on the rows of `path` that `at` marks.
+.path_map <- function(path, at, fun) {
+  if (any(at)) {
+    path[at] <- vapply(path[at], fun, character(1), USE.NAMES = FALSE)
+  }
+  path
+}
+
+# Identity: apply the profile's path-identity normalization.
+.path_identity_step <- function(path, path_encoding, path_identity) {
+  normalize <- if (path_identity == ".rfc3986_unreserved") {
+    # url_standard = "rfc3986" (RURL-gjltzwmp, PRD S6.1): decode ONLY
+    # unreserved percent-encoded octets, and do it BEFORE dot-segment removal
+    # -- ordering is normative, not incidental. Decoding first folds an
+    # encoded dot (%2E / %2E%2E) to a literal "."/".." segment, which the
+    # dot_segments step then resolves via the existing literal matcher.
+    # Reserved bytes (%2F, %3F, %23, ...) are never decoded here.
+    .rfc_unreserved_normalize
+  } else if (path_identity == ".whatwg_preserve" && path_encoding != "encode") {
+    # url_standard = "whatwg" (RURL-bbmuehsx, PRD S6.1): never decode or
+    # canonicalize existing percent-triplets. Dot-segment resolution uses
+    # the encoded-dot-aware remover, so encoded dot segments (%2e/%2e%2e) still
+    # resolve without a general decode.
+    .whatwg_preserve_normalize
+  }
+  # "none" (`profile = "rfc-syntax"`: RFC 3986 syntax, no normalization) has
+  # no identity step, so a triplet keeps its source hex case. The retired
+  # no-selector profile uppercased it here, which is RFC 3986 section 6.2.2.1
+  # case normalization (RURL-mbhuhwzk).
+  if (is.null(normalize)) {
+    return(path)
+  }
+  .path_map(
+    path, !is.na(path) & .bytes_detect(path, "%", fixed = TRUE), normalize
+  )
+}
+
+.path_collapse_slashes <- function(path) {
+  mask <- !is.na(path) & nzchar(path)
+  path[mask] <- gsub("/+", "/", path[mask], perl = TRUE)
+  path
+}
+
+# Dot-segment resolution (RFC 3986 S5.2.4), or -- under the "whatwg" path
+# profile (RURL-bbmuehsx) -- the encoded-dot-aware variant that recognizes
+# "%2e"/"%2E" alongside literal "." without a general path decode. Both
+# removers are identity for paths without a matching dot segment, so only
+# candidate rows are processed.
+.path_resolve_dots <- function(path, path_identity) {
+  # Byte mode (ADR 0019): `%2e` either case is `%2[eE]`, which loses no fold
+  # (ICU folds nothing else to "e").
+  if (identical(path_identity, ".whatwg_preserve")) {
+    dot_remover <- ._remove_dot_segments_whatwg
+    detect_pattern <- "(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|\\z)"
+  } else {
+    dot_remover <- ._remove_dot_segments
+    detect_pattern <- "(?:^|/)\\.{1,2}(?:/|\\z)"
+  }
+  mask <- !is.na(path) & nzchar(path) & .bytes_detect(path, detect_pattern)
+  if (any(mask)) {
+    path[mask] <- dot_remover(path[mask])
+  }
+  path
+}
+
+# Index/default page stripping (only where such a trailing segment appears).
+.path_strip_index <- function(path, eligible) {
+  mask <- eligible & !is.na(path) & nzchar(path) &
+    .bytes_detect(path, .INDEX_PAGE_TAIL)
+  .path_map(path, mask, ._strip_index_page)
+}
+
+# Trailing-slash policy (after normalization/index handling). Base R, and the
+# strip cuts the final "/" as a byte: stri_sub() reads past a U+FEFF that
+# starts its input while stri_length() counts it (see .starts_with_bom()),
+# so `\ufeff/a/` lost the mark and kept the slash, `/a/` (RURL-zxnxczsw).
+.path_trailing_slash <- function(path, handling, eligible) {
+  mask <- eligible & !is.na(path) & nzchar(path) & path != "/"
+  if (handling == "strip") {
+    mask <- mask & endsWith(path, "/")
+    path[mask] <- .bytes_cut(path[mask], 1L, .byte_length(path[mask]) - 1L)
+  } else {
+    mask <- mask & !endsWith(path, "/")
+    path[mask] <- paste0(path[mask], "/")
+  }
+  path
+}
+
+# Terminal path presentation, after identity normalization and cleaning have
+# decided which structural rules fire.
+.path_present <- function(path, path_encoding, path_identity) {
+  if (path_encoding == "decode") {
+    # "decode" decodes only what RFC 3986 lets it decode without naming another
+    # path: a triplet for an unreserved octet (section 6.2.2.2) and a run that
+    # forms well-formed non-ASCII UTF-8 (the readable rendering). Every other
+    # ASCII triplet stays as written -- reserved (`%2F`, `%3F`, `%23`, ...),
+    # `%25`, controls, space and the other octets outside unreserved -- since
+    # a reserved character and its triplet are not equivalent (section 2.2)
+    # and `%2541` must not become a new triplet `%41` (RURL-eokizmdi). It used
+    # to decode every triplet, so `/a%2Fb/c` presented as `/a/b/c`.
+    ok <- !is.na(path)
+    mask <- ok & .bytes_detect(path, "%", fixed = TRUE)
     # The decoded path is declared UTF-8, as `.pct_unescape()` declared it.
     pass <- ok & !mask
     if (any(pass)) {
-      Encoding(path_work[pass]) <- "UTF-8"
+      Encoding(path[pass]) <- "UTF-8"
     }
-    if (any(mask)) {
-      path_work[mask] <- vapply(
-        path_work[mask], .path_decode_readable_one, character(1),
-        USE.NAMES = FALSE
-      )
-    }
-  }
-
-  # "encode" only adds escapes, under every standard: it never decodes, so an
-  # existing triplet (`%2F`, `%00`, `%41`) and every "/" and empty segment
-  # stay as written (RURL-dbyavcjt). It used to decode the whole path and
-  # escape each segment again, which turned `%2F` into a separator and lost
-  # trailing empty segments: `/a%2Fb/` came back `/a/b/`, `/a//` came back
-  # `/a/`.
-  if (whatwg_encode) {
-    path_work <- .whatwg_path_percent_encode(path_work)
+    path <- .path_map(path, mask, .path_decode_readable_one)
   } else if (path_encoding == "encode") {
-    path_work <- .rfc3986_path_percent_encode(path_work)
+    # "encode" only adds escapes, under every standard: it never decodes, so an
+    # existing triplet (`%2F`, `%00`, `%41`) and every "/" and empty segment
+    # stay as written (RURL-dbyavcjt). It used to decode the whole path and
+    # escape each segment again, which turned `%2F` into a separator and lost
+    # trailing empty segments: `/a%2Fb/` came back `/a/b/`, `/a//` came back
+    # `/a/`. It escapes with the WHATWG path percent-encode set under the
+    # WHATWG profile and with what RFC 3986 `pchar` leaves out otherwise.
+    path <- if (identical(path_identity, ".whatwg_preserve")) {
+      .whatwg_path_percent_encode(path)
+    } else {
+      .rfc3986_path_percent_encode(path)
+    }
   }
-
-  path_work
+  path
 }
 
 # The `path_encoding = "decode"` rendering of one path holding a "%"
@@ -1722,42 +1728,47 @@
 # builds a bracketed host must validate it first, as `.web_parse_host()` and
 # `.whatwg_file_ipv6_host()` do (RURL-ohtwkdgi).
 .serialize_whatwg_ipv6_host <- function(host) {
-  if (!.ipv6_bracketed_shape(host)) {
-    return(host)
-  }
-
   # The shape test lets one final line terminator follow the "]". The stringi
   # cut `stri_sub(host, 2L, -2L)` then dropped only the terminator, `inner`
   # kept the "]", no hextet parsed and the host came back unchanged, as it
   # does here directly. Every other row ends in "]" and holds no terminator,
   # so `inner` is bytes 2 to n - 1 (ADR 0019).
-  if (!endsWith(host, "]")) {
+  if (!.ipv6_bracketed_shape(host) || !endsWith(host, "]")) {
     return(host)
   }
   inner <- .bytes_cut(host, 2L, nchar(host, type = "bytes") - 1L)
-  # The test runs base R on a constant of this file, as `.const_detect()`
-  # does. `colon` is the byte length of the head through the last ":".
-  colon <- .last_byte_index(inner, ":")
-  quad <- if (colon > 0L) {
-    .bytes_cut(inner, colon + 1L, nchar(inner, type = "bytes"))
-  } else {
-    ""
+  hextets <- .whatwg_ipv6_hextets(.whatwg_ipv6_fold_quad(inner))
+  if (is.null(hextets)) {
+    return(host)
   }
-  if (colon > 0L &&
-        grepl(.IPV6_QUAD_TAIL, quad, perl = TRUE, useBytes = TRUE)) {
-    quad <- strsplit(quad, ".", fixed = TRUE)[[1L]]
-    octets <- suppressWarnings(as.integer(quad))
-    if (length(octets) != 4L || anyNA(octets) ||
-        any(octets < 0L | octets > 255L)) {
-      return(host)
-    }
-    inner <- paste0(
-      .bytes_cut(inner, 1L, colon),
-      sprintf("%x", octets[1L] * 256L + octets[2L]), ":",
-      sprintf("%x", octets[3L] * 256L + octets[4L])
-    )
-  }
+  words <- strtoi(hextets, base = 16L)
+  paste0("[", .ipv6_text(words, .ipv6_zero_run(words)), "]")
+}
 
+# An address with its dotted-quad tail, if it has one, written as two hextets.
+.whatwg_ipv6_fold_quad <- function(inner) {
+  # The byte length of the head through the last ":".
+  colon <- .last_byte_index(inner, ":")
+  if (colon == 0L) {
+    return(inner)
+  }
+  # The test runs base R on a constant of this file, as `.const_detect()`
+  # does. It admits only octets of 0 to 255.
+  quad <- .bytes_cut(inner, colon + 1L, nchar(inner, type = "bytes"))
+  if (!grepl(.IPV6_QUAD_TAIL, quad, perl = TRUE, useBytes = TRUE)) {
+    return(inner)
+  }
+  octets <- as.integer(strsplit(quad, ".", fixed = TRUE)[[1L]])
+  paste0(
+    .bytes_cut(inner, 1L, colon),
+    sprintf("%x", octets[1L] * 256L + octets[2L]), ":",
+    sprintf("%x", octets[3L] * 256L + octets[4L])
+  )
+}
+
+# The eight hextets of an address, "0" for each one its "::" stands for, or
+# NULL where it is not one.
+.whatwg_ipv6_hextets <- function(inner) {
   # Both splits keep a trailing empty field (the stri_split_fixed() reading,
   # ADR 0005), not strsplit()'s: strsplit() drops an empty last field, so
   # `"1::"` split to "1" and `[1:2:3:4:5:6:7::]` went down the no-"::" branch
@@ -1765,82 +1776,25 @@
   # an invalid trailing ":". Empty fields now survive and fail.
   parts <- .const_split_keep_trailing(inner, "::")
   if (length(parts) > 2L) {
-    return(host)
+    return(NULL)
   }
-
   split_side <- function(x) {
     if (is.na(x) || x == "") {
       return(character(0))
     }
     .const_split_keep_trailing(x, ":")
   }
-  if (length(parts) == 1L) {
-    hextets <- split_side(parts[1L])
-    if (length(hextets) != 8L) {
-      return(host)
-    }
-  } else {
-    left <- split_side(parts[1L])
+  hextets <- split_side(parts[1L])
+  if (length(parts) == 2L) {
+    # A "::" stands for at least one hextet, so beside eight written ones the
+    # count comes out wrong and the address fails below.
     right <- split_side(parts[2L])
-    zero_count <- 8L - length(left) - length(right)
-    if (zero_count < 1L) {
-      return(host)
-    }
-    hextets <- c(left, rep("0", zero_count), right)
+    zero_count <- 8L - length(hextets) - length(right)
+    hextets <- c(hextets, rep("0", max(zero_count, 1L)), right)
   }
-  if (length(hextets) != 8L ||
-      !all(grepl("^[0-9A-Fa-f]{1,4}$", hextets))) {
-    return(host)
+  if (length(hextets) == 8L && all(grepl("^[0-9A-Fa-f]{1,4}$", hextets))) {
+    hextets
   }
-
-  pieces <- suppressWarnings(strtoi(hextets, base = 16L))
-  if (anyNA(pieces) || any(pieces < 0L | pieces > 65535L)) {
-    return(host)
-  }
-
-  is_zero <- pieces == 0L
-  run <- rle(is_zero)
-  ends <- cumsum(run$lengths)
-  starts <- ends - run$lengths + 1L
-  zero_runs <- which(run$values & run$lengths > 1L)
-  compress_start <- NA_integer_
-  compress_len <- 0L
-  if (length(zero_runs) > 0L) {
-    best <- zero_runs[which.max(run$lengths[zero_runs])]
-    compress_start <- starts[best]
-    compress_len <- run$lengths[best]
-  }
-
-  # sprintf(), not as.character(as.hexmode()): before R 4.2.0 the hexmode
-  # method zero-padded every element to the widest one, so a vector holding
-  # 0x7f00 rendered 1 as "0001" and broke WHATWG's shortest-hex form.
-  rendered <- sprintf("%x", pieces)
-  if (is.na(compress_start)) {
-    return(paste0("[", paste(rendered, collapse = ":"), "]"))
-  }
-
-  compress_end <- compress_start + compress_len - 1L
-  before <- if (compress_start > 1L) {
-    rendered[seq_len(compress_start - 1L)]
-  } else {
-    character(0)
-  }
-  after <- if (compress_end < 8L) {
-    rendered[(compress_end + 1L):8L]
-  } else {
-    character(0)
-  }
-
-  serialized <- if (length(before) == 0L && length(after) == 0L) {
-    "::"
-  } else if (length(before) == 0L) {
-    paste0("::", paste(after, collapse = ":"))
-  } else if (length(after) == 0L) {
-    paste0(paste(before, collapse = ":"), "::")
-  } else {
-    paste0(paste(before, collapse = ":"), "::", paste(after, collapse = ":"))
-  }
-  paste0("[", serialized, "]")
 }
 
 # Phase 5b helper (vector): delegates IPv6 WHATWG serialization to the scalar
