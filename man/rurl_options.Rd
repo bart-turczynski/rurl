@@ -14,8 +14,9 @@ standard, and builds each result from that reading. The groups follow those
 steps.
 \itemize{
 \item Profile: \code{profile} sets several options at once.
-\item What to let in: \code{scheme_policy}, \code{scheme_relative_handling} and
-\code{scheme_acceptance} decide which strings are read at all.
+\item What to let in: \code{missing_scheme}, \code{scheme_policy},
+\code{scheme_relative_handling} and \code{scheme_acceptance} decide which strings are
+read at all.
 \item Standard: \code{url_standard} decides how a URL is read.
 \item Cleaning: three groups, for the scheme and host, the path and the query.
 They change only the clean URL.
@@ -45,11 +46,18 @@ result is still a clean URL. For the whole URL use \code{\link[=serialize_url]{s
 \section{What to let in}{
 
 \describe{
+\item{\code{missing_scheme}}{What to do with \code{example.com/a} and
+\verb{//example.com/a}. \code{"https"} and \code{"http"} read both as if that scheme
+stood in front of them. \code{NULL} (default) leaves the two to the next two
+options. It reads every string that looks like a host, \code{localhost},
+\code{example.com:8080} and also \code{tel:123}, so use it only for a list of web
+addresses. RFC 3986 still reads the last two as a scheme and a path.
+\code{\link[=get_clean_url]{get_clean_url()}} doesn't take it, and naming one of the next two options
+too is an error.}
 \item{\code{scheme_policy}}{What to do with \code{example.com/a}. \code{"require"}
 (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 path without a host. \code{"infer"} puts \verb{http://} in front of a string that
-looks like a host. That includes \code{example.com:8080} and also \code{tel:123},
-so use it only for a list of web addresses. With \code{profile = "seo"} the
+looks like a host, as \code{missing_scheme} does. With \code{profile = "seo"} the
 clean URL then has \code{https}, unless it shows a port.}
 \item{\code{scheme_relative_handling}}{What to do with \verb{//example.com/a}.
 \code{"keep"} (default) supplies no scheme, so WHATWG refuses the string and

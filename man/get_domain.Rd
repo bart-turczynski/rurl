@@ -14,7 +14,8 @@ get_domain(
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
-  engine = NULL
+  engine = NULL,
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -24,7 +25,7 @@ get_domain(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -65,6 +66,14 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \item{engine}{\strong{Domain list.} \code{NULL} (default) uses the current Public
 Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
 An engine works only in the R process that made it.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A character vector. \code{NA} for an IP address, a host with an unknown
@@ -85,7 +94,7 @@ get_domain("https://user.github.io/")
 get_domain("https://user.github.io/", source = "icann")
 
 # A host without a scheme.
-get_domain("www.example.com", scheme_policy = "infer")
+get_domain("www.example.com", missing_scheme = "https")
 }
 \seealso{
 \code{\link[=get_host]{get_host()}}, \code{\link[=get_subdomain]{get_subdomain()}}, \code{\link[=get_tld]{get_tld()}}

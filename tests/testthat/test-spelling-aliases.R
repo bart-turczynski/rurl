@@ -199,11 +199,14 @@ test_that("serialise_url() is serialize_url()", {
 
 .pn_functions <- names(.pn_formals_before)
 
-test_that("path_normalisation is the last formal, defaulting to NULL", {
+# `missing_scheme` (#105) came later, so it stands behind it. get_clean_url()
+# has no such option.
+test_that("path_normalisation comes after the older formals, NULL by default", {
   for (fn_name in .pn_functions) {
     fml <- formals(get(fn_name, envir = asNamespace("rurl")))
     expect_named(fml, c(
-      .pn_formals_before[[fn_name]], "path_normalisation"
+      .pn_formals_before[[fn_name]], "path_normalisation",
+      if (fn_name != "get_clean_url") "missing_scheme"
     ), label = fn_name)
     expect_null(fml$path_normalisation, label = fn_name)
   }

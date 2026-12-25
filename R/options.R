@@ -4,8 +4,9 @@
 #
 # To add an option, give it a row in `.OPTIONS` and an argument in the public
 # functions that offer it. `safe_parse_url()`, `safe_parse_urls()` and
-# `get_clean_url()` offer every row but `fixup_posture`, and need no other
-# change: `.caller_args()` reads their arguments by the names in the table.
+# `get_clean_url()` offer every row but `fixup_posture`, the last one without
+# `missing_scheme` either, and need no other change: `.caller_args()` reads
+# their arguments by the names in the table.
 
 # --- url_standard selector (RURL-eqzkkohm) ------------------------------------
 #
@@ -127,6 +128,49 @@
   x
 }
 
+# Validate `missing_scheme`: NULL, or the scheme to supply.
+.validate_missing_scheme <- function(x) {
+  can <- c("http", "https")
+  if (is.null(x)) {
+    return(NULL)
+  }
+  if (!(is.character(x) && length(x) == 1L && x %in% can)) {
+    stop("missing_scheme must be NULL, \"http\" or \"https\".", call. = FALSE)
+  }
+  # The plain word: a name or a class on `x` would go on to `identical()`.
+  can[[match(x, can)]]
+}
+
+# The options that `missing_scheme` replaces: each decides about one of the two
+# strings without a scheme, `example.com/a` and `//example.com/a`.
+.MISSING_SCHEME_REPLACES <- c("scheme_policy", "scheme_relative_handling")
+
+# The valid `missing_scheme` of the public function whose frame `frame` is, or
+# an error if the call names an option it replaces beside it (#105): two answers
+# to one question. Ask before `match.arg()` writes to one of those, since
+# `missing()` then says that the caller gave it.
+.missing_scheme <- function(frame = parent.frame()) {
+  value <- .validate_missing_scheme(get("missing_scheme", envir = frame))
+  if (is.null(value)) {
+    return(NULL)
+  }
+  has <- vapply(
+    .MISSING_SCHEME_REPLACES, exists, NA, envir = frame, inherits = FALSE
+  )
+  named <- Filter(
+    function(name) !eval(call("missing", as.name(name)), frame),
+    .MISSING_SCHEME_REPLACES[has]
+  )
+  if (length(named) > 0L) {
+    stop(
+      "Use `missing_scheme` without `", named[[1L]], "`: it decides about ",
+      "`example.com/a` and `//example.com/a` alike.",
+      call. = FALSE
+    )
+  }
+  value
+}
+
 # --- the options --------------------------------------------------------------
 
 # An option that is no choice from a list: its default, and the function that
@@ -161,6 +205,12 @@
   # Inference is an explicit input repair. With no repair the selected standard
   # decides whether the input can be a reference (ADR 0010).
   scheme_policy = c("require", "infer"),
+  # One answer for the two strings without a scheme, `example.com/a` and
+  # `//example.com/a` (#105). It wins over the two options above that decide
+  # about one each, whoever set them; see `.with_missing_scheme()`.
+  missing_scheme = .checked_option(
+    NULL, function(x, arg_name) .validate_missing_scheme(x)
+  ),
   # Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
   # and interpretation. Only explicit "web" or the SEO profile limits schemes.
   scheme_acceptance = c("general", "web"),
@@ -237,6 +287,7 @@
       }
     )
   }
+  opts <- .with_missing_scheme(opts)
   opts$scheme_relative_handling <- .resolve_scheme_relative(
     opts$scheme_relative_handling, opts$url_standard
   )
@@ -253,6 +304,17 @@
   opts
 }
 
+# `inferred_scheme` is what inference writes in front of a bare host
+# (`.route_input()`): http, unless `missing_scheme` says https.
+.with_missing_scheme <- function(opts) {
+  opts$inferred_scheme <- .if_null(opts$missing_scheme, "http")
+  if (!is.null(opts$missing_scheme)) {
+    opts$scheme_policy <- "infer"
+    opts$scheme_relative_handling <- opts$missing_scheme
+  }
+  opts
+}
+
 .option_default <- function(name) {
   option <- .OPTIONS[[name]]
   if (is.character(option)) option[[1L]] else option$default
@@ -263,7 +325,8 @@
 # What `.parse_options()` takes, from the arguments of the public function whose
 # frame `frame` is: the British alias, which options the caller supplied, the
 # profile and the conflict checks. The frame has an argument for every row of
-# `.OPTIONS` but `fixup_posture`, and `path_normalisation` and `profile`.
+# `.OPTIONS` but `fixup_posture`, and `path_normalisation` and `profile`. Only
+# the parse functions have `missing_scheme`, which wins over a profile.
 #
 # Only the frame can tell a supplied argument from its default, so `missing()`
 # is asked there; the answer is right for an argument a wrapper passed on, too.
@@ -289,6 +352,9 @@
     supplied <- union(supplied, "path_normalization")
   }
   force(ready)
+  if ("missing_scheme" %in% formal) {
+    args["missing_scheme"] <- list(.missing_scheme(frame))
+  }
   for (name in first) {
     args[[name]] <- .option_value(name, value(name), .arg_name(name, frame))
   }
@@ -331,7 +397,7 @@
 
 # Resolve the British-spelling alias `path_normalisation` (SEOR-oytkybis).
 # Every public function that takes `path_normalization` also takes
-# `path_normalisation = NULL` as its LAST formal, so no positional call shifts,
+# `path_normalisation = NULL` behind the others, so no positional call shifts,
 # and calls this only when the alias is non-NULL, assigning the result to its
 # own `path_normalization`. `path_normalization_supplied` is the caller's
 # !missing(path_normalization) (or, across a `...` seam, whether the US name is

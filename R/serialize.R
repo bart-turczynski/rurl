@@ -44,9 +44,9 @@
 #     which is why the serializer emits whatever port it is handed. RFC keeps
 #     it; the normalized form elides it per sec 6.2.3.
 #
-# `opts` exists ONLY so a second identity surface can reuse this builder under a
-# DIFFERENT parse posture without duplicating it. Surface (b) never passes it
-# and is byte-for-byte unaffected; surface (e), the comparison key, passes its
+# `opts` lets a caller read under a DIFFERENT parse posture without duplicating
+# this builder. Surface (b), serialize_url(), passes the standard's own, plus
+# the `missing_scheme` of the call; surface (e), the comparison key, passes its
 # bundle because the key interprets bare hosts under explicit inference
 # (`contracts/key-join-contracts.md:112-115`).
 # Porting the general-parse kind merge into a private copy is the alternative,
@@ -58,8 +58,8 @@
 #                   of no use.
 #   scheme          folded to lower case; NA where the URL has none
 #   source_scheme   as spelled; read by `form = "source"` alone (RUL-007)
-#   scheme_inferred inference supplied the `http` in `scheme`. Only the key's
-#                   posture infers.
+#   scheme_inferred inference supplied the `scheme`. Only the key's posture
+#                   and `missing_scheme` infer.
 #   scheme_relative the source is a `//host` network-path reference. A posture
 #                   with `scheme_relative_handling = "keep"` (`rfc-syntax`)
 #                   parses it behind a stand-in `http:`, and `scheme` is NA for
@@ -531,7 +531,8 @@
 #'
 #' @section URLs without a scheme:
 #' `example.com/x` and `//example.com/x` give `NA`: alone, neither is a full
-#' address. Use [resolve_url()] if you know the page they were found on.
+#' address. Use [resolve_url()] if you know the page they were found on, and
+#' `missing_scheme` if somebody just left out the `https://`.
 #'
 #' @param url A character vector of URLs.
 #' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
@@ -540,9 +541,13 @@
 #'   spelling.
 #' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
 #'   copy of the Public Suffix List. It doesn't change the result.
+#' @param missing_scheme `"https"` or `"http"` reads `example.com/x` and
+#'   `//example.com/x` as if that scheme stood in front of them. `NULL`
+#'   (default) gives `NA` for them. Use it for a list of web addresses only:
+#'   `tel:123` would become the host `tel` with the port 123.
 #'
-#' @return A character vector. `NA` for a string the standard rejects and for a
-#'   URL without a scheme.
+#' @return A character vector. `NA` for a string the standard rejects, and for a
+#'   URL without a scheme unless `missing_scheme` supplies one.
 #'
 #' @seealso [url_readings()] for both standards side by side,
 #'   [safe_parse_urls()] for the parts of a URL, [get_url_key()] to compare
@@ -561,12 +566,14 @@
 #'
 #' # Any scheme will do, but there must be one.
 #' serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))
+#' serialize_url("example.com/x", missing_scheme = "https")
 #'
 #' @export
 serialize_url <- function(url,
                           standard = c("whatwg", "rfc3986"),
                           form = c("source", "normalized"),
-                          engine = NULL) {
+                          engine = NULL,
+                          missing_scheme = NULL) {
   # `NULL` is rejected rather than absorbed, exactly as `url_key_policy()` does
   # (R/url-key.R). `match.arg(NULL, choices)` quietly returns `choices[[1]]`,
   # which would make `standard = NULL` a silent "whatwg". A serialization is
@@ -582,7 +589,10 @@ serialize_url <- function(url,
   }
   standard <- match.arg(standard)
   form <- match.arg(form)
-  engine <- .validate_engine(engine)
+  opts <- .standard_parse_options(
+    standard, .validate_engine(engine),
+    missing_scheme = .validate_missing_scheme(missing_scheme)
+  )
 
   # Input coercion matches `safe_parse_urls()`: factors parse as their labels,
   # names are not data (RURL-vhdsqaln), and a non-character (or non-scalar
@@ -622,10 +632,15 @@ serialize_url <- function(url,
   }
 
   rec <- .fsss_encode_record_vec(
-    .fsss_record_vec(url, standard, engine), standard
+    .fsss_record_vec(url, standard, opts = opts), standard
   )
-  # Only serialize absolute URLs. The RFC parser accepts references
-  # without a scheme, including network paths (RFC 3986 section 4.2).
+  # The record says how the source spelled the authority. Behind a scheme that
+  # `missing_scheme` supplied, the string that was read has its `//`.
+  rec$authority_delimiter_present <-
+    rec$authority_delimiter_present | rec$scheme_inferred
+  # Only serialize absolute URLs. The RFC parser accepts references without a
+  # scheme, including network paths (RFC 3986 section 4.2). `missing_scheme`
+  # makes a URL of the ones that start with a host.
   keep <- which(rec$ok & !is.na(rec$scheme))
   if (length(keep) == 0L) {
     return(rep(NA_character_, n))

@@ -31,7 +31,8 @@ safe_parse_urls(
   engine = NULL,
   profile = NULL,
   credential_handling = c("strip", "reject"),
-  path_normalisation = NULL
+  path_normalisation = NULL,
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -41,7 +42,7 @@ safe_parse_urls(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -159,6 +160,14 @@ wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a pr
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
 (\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
 (default) removes it. \code{"reject"} gives \code{NA} for such a URL.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A data frame with one row per URL and the columns \code{original_url},

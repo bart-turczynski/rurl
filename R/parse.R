@@ -27,7 +27,7 @@
 #'   effect in a function that doesn't return one. `"keep"` (default) leaves it
 #'   as read. `"https"` or `"http"` writes that scheme on every http and https
 #'   URL, and `"strip"` leaves it off them. `"none"` leaves off only the scheme
-#'   that `scheme_policy = "infer"` added. Other schemes, such as `ftp:`, stay.
+#'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
@@ -121,6 +121,13 @@
 #' @param credential_handling **Cleaning.** A user name or password in the URL
 #'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
 #'   (default) removes it. `"reject"` gives `NA` for such a URL.
+#' @param missing_scheme **What to let in.** For URLs without a scheme.
+#'   `"https"` or `"http"` reads `example.com/a` and `//example.com/a` as if
+#'   that scheme stood in front of them. `NULL` (default) leaves them as they
+#'   are, and most functions give `NA` for them. Use it for a list of web
+#'   addresses only: `tel:123` would become the host `tel` with the port 123. It
+#'   replaces `scheme_policy` and `scheme_relative_handling`, so naming one of
+#'   those too is an error, and it wins over a profile.
 #' @return A named list:
 #'   \describe{
 #'     \item{`original_url`}{The string you gave.}
@@ -155,8 +162,8 @@
 #'           list. `"warning-public-suffix"`: the host is itself a suffix, such
 #'           as `co.uk`. The URL is read in all three cases.
 #'         \item `"warning-userinfo"`: a string such as `user@example.com`, read
-#'           with `scheme_policy = "infer"`. It may be an email address, so
-#'           `clean_url` is `NA`.
+#'           with `missing_scheme` or `scheme_policy = "infer"`. It may be an
+#'           email address, so `clean_url` is `NA`.
 #'         \item `"error"`: not a URL under this standard, or not let in.
 #'       }}
 #'   }
@@ -180,7 +187,7 @@
 #'
 #' # A string without a scheme is refused, unless you say how to read it.
 #' safe_parse_url("example.com/a")
-#' safe_parse_url("example.com/a", scheme_policy = "infer")$host
+#' safe_parse_url("example.com/a", missing_scheme = "https")$host
 safe_parse_url <- function(url,
                            protocol_handling = c(
                              "keep", "none", "strip", "http", "https"
@@ -221,7 +228,8 @@ safe_parse_url <- function(url,
                            engine = NULL,
                            profile = NULL,
                            credential_handling = c("strip", "reject"),
-                           path_normalisation = NULL) {
+                           path_normalisation = NULL,
+                           missing_scheme = NULL) {
   opts <- do.call(
     .parse_options, .caller_args(environment(), ready = .check_one_url(url))
   )
@@ -316,7 +324,8 @@ safe_parse_urls <- function(url,
                             engine = NULL,
                             profile = NULL,
                             credential_handling = c("strip", "reject"),
-                            path_normalisation = NULL) {
+                            path_normalisation = NULL,
+                            missing_scheme = NULL) {
   opts <- do.call(.parse_options, .caller_args(environment()))
 
   # Coerce factors to their labels up front so factor input parses as the
@@ -486,7 +495,8 @@ safe_parse_urls <- function(url,
   # (AC #9). Option (a) from the PRD: one extra cache entry per URL per standard
   # actually used. opts$url_standard always names a standard (NULL reads as
   # "whatwg" before it reaches opts, ADR 0020 D4).
-  # Inference changes the parser input, so it must enter the cache key.
+  # Inference changes the parser input, so it must enter the cache key, and so
+  # must the scheme it supplies.
   # scheme_acceptance is Stage-A-affecting (ADR 0012 D3): under "web" a
   # scheme-bearing input outside the curated allowlist is folded into the
   # reject set in Phase 1, whereas "general" admits it. So it changes which
@@ -506,7 +516,7 @@ safe_parse_urls <- function(url,
   cache_key <- paste(urls, opts$protocol_handling,
     opts$tld_source, opts$scheme_relative_handling,
     opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
-    opts$fixup_posture, .engine_cache_token(opts$engine),
+    opts$inferred_scheme, opts$fixup_posture, .engine_cache_token(opts$engine),
     sep = "\x1F"
   )
   # No enc2utf8()/escape here: enc2utf8() transcodes *from the session locale*,

@@ -9,7 +9,8 @@ get_url_diagnostics(
   url_standard = "whatwg",
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
-  scheme_relative_handling = "keep"
+  scheme_relative_handling = "keep",
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -34,6 +35,14 @@ work on all five.}
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
 \code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
 \code{"error"} refuses it under both standards.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 For one URL, a character vector of codes, empty if there are none.

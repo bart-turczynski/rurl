@@ -99,9 +99,11 @@ get_parse_status <- function(url,
                              source = c("all", "private", "icann"),
                              scheme_policy = c("require", "infer"),
                              scheme_acceptance = c("general", "web"),
-                             url_standard = "whatwg") {
+                             url_standard = "whatwg",
+                             missing_scheme = NULL) {
   source <- match.arg(source)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # case_handling does not affect the parse_status output (it is derived from
   # parse success, host, domain and TLD, none of which depend on the clean_url
   # case policy). "lower" is kept here purely as an explicit, stable profile;
@@ -110,6 +112,7 @@ get_parse_status <- function(url,
   # cache-key/output perturbation for a micro-optimization (RURL-actrnerd).
   .extract_from_urls(url, "parse_status",
     null_value = "error",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     protocol_handling = protocol_handling,
@@ -343,7 +346,7 @@ get_clean_url <- function(url,
 #' get_domain("https://user.github.io/", source = "icann")
 #'
 #' # A host without a scheme.
-#' get_domain("www.example.com", scheme_policy = "infer")
+#' get_domain("www.example.com", missing_scheme = "https")
 get_domain <- function(url,
                        protocol_handling = "keep",
                        www_handling = "none",
@@ -353,10 +356,12 @@ get_domain <- function(url,
                        scheme_policy = c("require", "infer"),
                        scheme_acceptance = c("general", "web"),
                        url_standard = "whatwg",
-                       engine = NULL) {
+                       engine = NULL,
+                       missing_scheme = NULL) {
   source <- match.arg(source)
   host_encoding <- match.arg(host_encoding)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # parsed$domain is the registered domain for the requested section (pslr
   # resolves it consistently with the TLD), so every source reads one field.
   # case_handling is immaterial to the domain output (the registered domain is
@@ -364,6 +369,7 @@ get_domain <- function(url,
   # "lower" is retained as an explicit, stable profile rather than aligned to
   # the "lower_host" default to avoid a cache-key/output change (RURL-actrnerd).
   .extract_from_urls(url, "domain",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     protocol_handling = protocol_handling,
@@ -396,11 +402,14 @@ get_scheme <- function(url, protocol_handling = "keep",
                        scheme_relative_handling = "keep",
                        scheme_policy = c("require", "infer"),
                        scheme_acceptance = c("general", "web"),
-                       url_standard = "whatwg") {
+                       url_standard = "whatwg",
+                       missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # Scheme is unaffected by www/subdomain/case handling, so "lower" is pinned
   # here as a stable profile and never conflicts with `url_standard`.
   .extract_from_urls(url, "scheme",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     protocol_handling = protocol_handling,
@@ -456,10 +465,12 @@ get_host <- function(url,
                      scheme_policy = c("require", "infer"),
                      scheme_acceptance = c("general", "web"),
                      url_standard = "whatwg",
-                     engine = NULL) {
+                     engine = NULL,
+                     missing_scheme = NULL) {
   source <- match.arg(source)
   host_encoding <- match.arg(host_encoding)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # missing() must be read before match.arg() reassigns case_handling below.
   # The host is a parsed component, so no value is confined to clean_url here
   # (ADR 0020 D4a). "lower" folds the host exactly as the governed
@@ -478,6 +489,7 @@ get_host <- function(url,
   ), clean_only = FALSE, component = "host")
   case_handling <- match.arg(case_handling)
   .extract_from_urls(url, "host",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     protocol_handling = protocol_handling,
@@ -527,7 +539,8 @@ get_path <- function(
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
-  path_normalisation = NULL
+  path_normalisation = NULL,
+  missing_scheme = NULL
 ) {
   # `path_normalisation` is the British-spelling alias (SEOR-oytkybis). The
   # assignment clears missing(path_normalization), so the alias counts as
@@ -540,6 +553,7 @@ get_path <- function(
   # url_standard validation + conflict check must read missing() BEFORE the
   # match.arg() reassignments below (assignment can make missing() FALSE).
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # `path_encoding` is orthogonal (ADR 0011): not passed here, never conflicts.
   # The path is a parsed component, so no value is confined to clean_url here
   # (ADR 0020 D4a). "keep" leaves the path's case exactly as the governed
@@ -565,6 +579,7 @@ get_path <- function(
   path_encoding <- match.arg(path_encoding)
   # Path is unaffected by www/subdomain handling.
   .extract_from_urls(url, "path",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     protocol_handling = protocol_handling,
@@ -643,24 +658,26 @@ get_query <- function(url,
                       decode_plus = FALSE,
                       scheme_policy = c("require", "infer"),
                       scheme_acceptance = c("general", "web"),
-                      url_standard = "whatwg") {
+                      url_standard = "whatwg",
+                      missing_scheme = NULL) {
   format <- match.arg(format)
   query_handling <- match.arg(query_handling)
   empty_param_handling <- match.arg(empty_param_handling)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
 
   .check_character_url(url)
 
   if (!.query_engine_active(query_handling, sort_params, empty_param_handling,
     decode_plus)) {
     return(.get_query_fast_path(url, protocol_handling, format, decode,
-      scheme_policy, scheme_acceptance, url_standard))
+      scheme_policy, scheme_acceptance, url_standard, missing_scheme))
   }
 
   .get_query_engine_path(
     url, protocol_handling, format, decode, query_handling, params_keep,
     params_drop, params_case_sensitive, sort_params, empty_param_handling,
-    decode_plus, scheme_policy, scheme_acceptance, url_standard
+    decode_plus, scheme_policy, scheme_acceptance, url_standard, missing_scheme
   )
 }
 
@@ -684,10 +701,11 @@ get_query <- function(url,
 
 .get_query_fast_path <- function(url, protocol_handling, format, decode,
                                  scheme_policy, scheme_acceptance,
-                                 url_standard) {
+                                 url_standard, missing_scheme) {
   if (identical(format, "string")) {
     raw <- .component_with_empty_presence(url, "query",
       protocol_handling = protocol_handling,
+      missing_scheme = missing_scheme,
       scheme_policy = scheme_policy,
       scheme_acceptance = scheme_acceptance,
       url_standard = url_standard
@@ -701,6 +719,7 @@ get_query <- function(url,
   raw <- .extract_from_urls(url, "query",
     protocol_handling = protocol_handling,
     case_handling = "keep",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -774,7 +793,7 @@ get_query <- function(url,
                                    params_case_sensitive, sort_params,
                                    empty_param_handling, decode_plus,
                                    scheme_policy, scheme_acceptance,
-                                   url_standard) {
+                                   url_standard, missing_scheme) {
   # A bare `?` reads as "" in the string form, as any present query does
   # under "drop". The list form gives list() either way.
   extract <- if (identical(format, "string")) {
@@ -784,6 +803,7 @@ get_query <- function(url,
   }
   raw <- extract(url, "query",
     protocol_handling = protocol_handling,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -931,10 +951,13 @@ get_query <- function(url,
 get_fragment <- function(url, protocol_handling = "keep",
                          scheme_policy = c("require", "infer"),
                          scheme_acceptance = c("general", "web"),
-                         url_standard = "whatwg") {
+                         url_standard = "whatwg",
+                         missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   .component_with_empty_presence(url, "fragment",
     protocol_handling = protocol_handling,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -961,12 +984,15 @@ get_fragment <- function(url, protocol_handling = "keep",
 get_port <- function(url, protocol_handling = "keep",
                      scheme_policy = c("require", "infer"),
                      scheme_acceptance = c("general", "web"),
-                     url_standard = "whatwg") {
+                     url_standard = "whatwg",
+                     missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   .extract_from_urls(url, "port",
     null_value = NA_integer_,
     transform = as.integer,
     protocol_handling = protocol_handling,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -993,10 +1019,13 @@ get_port <- function(url, protocol_handling = "keep",
 get_user <- function(url, protocol_handling = "keep",
                      scheme_policy = c("require", "infer"),
                      scheme_acceptance = c("general", "web"),
-                     url_standard = "whatwg") {
+                     url_standard = "whatwg",
+                     missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   .extract_from_urls(url, "user",
     protocol_handling = protocol_handling,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -1020,10 +1049,13 @@ get_user <- function(url, protocol_handling = "keep",
 get_password <- function(url, protocol_handling = "keep",
                          scheme_policy = c("require", "infer"),
                          scheme_acceptance = c("general", "web"),
-                         url_standard = "whatwg") {
+                         url_standard = "whatwg",
+                         missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   .extract_from_urls(url, "password",
     protocol_handling = protocol_handling,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
@@ -1045,9 +1077,12 @@ get_password <- function(url, protocol_handling = "keep",
 get_userinfo <- function(url, protocol_handling = "keep",
                          scheme_policy = c("require", "infer"),
                          scheme_acceptance = c("general", "web"),
-                         url_standard = "whatwg") {
+                         url_standard = "whatwg",
+                         missing_scheme = NULL) {
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   .extract_from_urls(url, NULL,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard,
@@ -1170,11 +1205,13 @@ get_subdomain <- function(url,
                           scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web"),
                           url_standard = "whatwg",
-                          engine = NULL) {
+                          engine = NULL,
+                          missing_scheme = NULL) {
   source <- match.arg(source)
   format <- match.arg(format)
   host_encoding <- match.arg(host_encoding)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
 
   # One engine pass with the deliberate subdomain profile (case = "lower" so the
   # suffix comparison is case-insensitive; host_encoding shared by host+domain),
@@ -1182,6 +1219,7 @@ get_subdomain <- function(url,
   # transform, which returns the per-row label list.
   results <- .extract_from_urls(url, NULL,
     include_www = include_www,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     transform = function(cols) {
@@ -1234,15 +1272,18 @@ get_tld <- function(url, source = c("all", "private", "icann"),
                     scheme_policy = c("require", "infer"),
                     scheme_acceptance = c("general", "web"),
                     url_standard = "whatwg",
-                    engine = NULL) {
+                    engine = NULL,
+                    missing_scheme = NULL) {
   source <- match.arg(source)
   host_encoding <- match.arg(host_encoding)
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   # case_handling is immaterial to the tld output (the TLD is derived from the
   # normalized host, independent of the clean_url case policy); "lower" is
   # retained as an explicit, stable profile rather than aligned to the
   # "lower_host" default to avoid a cache-key/output change (RURL-actrnerd).
   .extract_from_urls(url, "tld",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     tld_source = source,
@@ -1281,7 +1322,8 @@ get_tld <- function(url, source = c("all", "private", "icann"),
 #' get_host_type("http://2130706433/", url_standard = "rfc3986")
 get_host_type <- function(url, url_standard = "whatwg",
                           scheme_policy = c("require", "infer"),
-                          scheme_acceptance = c("general", "web")) {
+                          scheme_acceptance = c("general", "web"),
+                          missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1290,7 +1332,9 @@ get_host_type <- function(url, url_standard = "whatwg",
     )
   }
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   opts <- .parse_options(url_standard = url_standard,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
   ._url_metadata_vec(url, opts)$host_type
 }
@@ -1520,7 +1564,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 get_url_diagnostics <- function(url, url_standard = "whatwg",
                                 scheme_policy = c("require", "infer"),
                                 scheme_acceptance = c("general", "web"),
-                                scheme_relative_handling = "keep") {
+                                scheme_relative_handling = "keep",
+                                missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1529,7 +1574,9 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
     )
   }
   url_standard <- .validate_url_standard(url_standard)
+  missing_scheme <- .missing_scheme()
   opts <- .parse_options(url_standard = url_standard,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance,
     scheme_relative_handling = scheme_relative_handling)
   diagnostics <- ._url_metadata_vec(url, opts)$diagnostics
@@ -1562,7 +1609,8 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' ))
 get_scheme_class <- function(url, url_standard = "whatwg",
                              scheme_policy = c("require", "infer"),
-                             scheme_acceptance = c("general", "web")) {
+                             scheme_acceptance = c("general", "web"),
+                             missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -1571,9 +1619,14 @@ get_scheme_class <- function(url, url_standard = "whatwg",
     )
   }
   url_standard <- .validate_url_standard(url_standard)
-  scheme <- get_scheme(url,
+  missing_scheme <- .missing_scheme()
+  # As get_scheme() reads it, which would take the options passed on to it here
+  # for ones that the caller named beside `missing_scheme`.
+  scheme <- .extract_from_urls(url, "scheme",
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
+    case_handling = "lower",
     url_standard = url_standard
   )
   .scheme_class_vec(scheme)

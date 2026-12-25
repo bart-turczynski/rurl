@@ -95,9 +95,10 @@
 # logical vector per rule, NA where there is no host to judge) and `reasons`
 # (the evidence, one character vector per URL).
 .gather_host_policy <- function(url, url_standard, scheme_policy,
-                                scheme_acceptance) {
+                                scheme_acceptance, missing_scheme) {
   opts <- .parse_options(
     url_standard = url_standard,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance
   )
@@ -220,7 +221,8 @@ is_valid_host <- function(url,
                           rule = c("web", "dns", "registrable", "seo", "url"),
                           url_standard = "whatwg",
                           scheme_policy = c("require", "infer"),
-                          scheme_acceptance = c("general", "web")) {
+                          scheme_acceptance = c("general", "web"),
+                          missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -229,11 +231,14 @@ is_valid_host <- function(url,
     )
   }
   rule <- match.arg(rule)
+  missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)
   scheme_acceptance <- match.arg(scheme_acceptance)
   url_standard <- .validate_url_standard(url_standard)
-  .gather_host_policy(url, url_standard, scheme_policy, scheme_acceptance)$
-    rules[[rule]]
+  policy <- .gather_host_policy(
+    url, url_standard, scheme_policy, scheme_acceptance, missing_scheme
+  )
+  policy$rules[[rule]]
 }
 
 #' Check the hosts in a list of URLs
@@ -270,7 +275,8 @@ check_hosts <- function(url,
                         rules = c("url", "dns", "web", "registrable", "seo"),
                         url_standard = "whatwg",
                         scheme_policy = c("require", "infer"),
-                        scheme_acceptance = c("general", "web")) {
+                        scheme_acceptance = c("general", "web"),
+                        missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -279,11 +285,14 @@ check_hosts <- function(url,
     )
   }
   rules <- match.arg(rules, .HOST_POLICY_RULES, several.ok = TRUE)
+  missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)
   scheme_acceptance <- match.arg(scheme_acceptance)
   url_standard <- .validate_url_standard(url_standard)
 
-  g <- .gather_host_policy(url, url_standard, scheme_policy, scheme_acceptance)
+  g <- .gather_host_policy(
+    url, url_standard, scheme_policy, scheme_acceptance, missing_scheme
+  )
   out <- data.frame(
     url = url,
     host = g$host,

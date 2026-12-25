@@ -277,7 +277,8 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
                                ),
                                scheme_policy = c("require", "infer"),
                                scheme_acceptance = c("general", "web"),
-                               tld_source = c("all", "private", "icann")) {
+                               tld_source = c("all", "private", "icann"),
+                               missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -289,6 +290,7 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
     url_standard = .validate_url_standard(url_standard),
     protocol_handling = protocol_handling,
     scheme_relative_handling = scheme_relative_handling,
+    missing_scheme = .missing_scheme(),
     scheme_policy = scheme_policy,
     scheme_acceptance = scheme_acceptance,
     tld_source = tld_source

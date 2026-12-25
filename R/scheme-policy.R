@@ -69,7 +69,8 @@ check_schemes <- function(url,
                           allowed_schemes = NULL,
                           url_standard = "whatwg",
                           scheme_policy = c("require", "infer"),
-                          scheme_acceptance = c("general", "web")) {
+                          scheme_acceptance = c("general", "web"),
+                          missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -78,10 +79,12 @@ check_schemes <- function(url,
     )
   }
   allowed_schemes <- .clean_allowed_schemes(allowed_schemes)
+  missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)
   scheme_acceptance <- match.arg(scheme_acceptance)
   url_standard <- .validate_url_standard(url_standard)
   opts <- .parse_options(url_standard = url_standard,
+    missing_scheme = missing_scheme,
     scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
 
   # One read of the cached parse, each distinct URL judged once (#53). The
@@ -131,9 +134,12 @@ check_schemes <- function(url,
 # section 3), special scheme or not.
 .scheme_policy_facts <- function(a, allowed_schemes, opts) {
   # The parsed scheme, as get_scheme() gives it: none for a failed row, nor for
-  # a `//host` reference, which was parsed behind a stand-in.
+  # a `//host` reference that was parsed behind a stand-in, which is one that
+  # `missing_scheme` gives no scheme.
   scheme <- .ascii_tolower(a$raw_scheme)
-  scheme[a$null_row | a$is_scheme_relative] <- NA_character_
+  stand_in <- a$is_scheme_relative &
+    identical(opts$scheme_relative_handling, "keep")
+  scheme[a$null_row | stand_in] <- NA_character_
   have <- !is.na(scheme)
   class <- .scheme_class_vec(scheme)
   web <- scheme %in% .SUPPORTED_SCHEMES

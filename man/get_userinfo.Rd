@@ -9,7 +9,8 @@ get_userinfo(
   protocol_handling = "keep",
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
-  url_standard = "whatwg"
+  url_standard = "whatwg",
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -19,7 +20,7 @@ get_userinfo(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -35,6 +36,14 @@ work on all five.}
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
 \code{"whatwg"}. See \code{vignette("url-standard")}.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A character vector: \code{user}, \code{user:password}, or \verb{:password} for a URL

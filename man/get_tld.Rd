@@ -11,7 +11,8 @@ get_tld(
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
-  engine = NULL
+  engine = NULL,
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -45,6 +46,14 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \item{engine}{\strong{Domain list.} \code{NULL} (default) uses the current Public
 Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
 An engine works only in the R process that made it.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A character vector. \code{NA} where \code{\link[=get_domain]{get_domain()}} gives it, except for a

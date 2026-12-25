@@ -9,14 +9,16 @@ serialize_url(
   url,
   standard = c("whatwg", "rfc3986"),
   form = c("source", "normalized"),
-  engine = NULL
+  engine = NULL,
+  missing_scheme = NULL
 )
 
 serialise_url(
   url,
   standard = c("whatwg", "rfc3986"),
   form = c("source", "normalized"),
-  engine = NULL
+  engine = NULL,
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -30,10 +32,15 @@ spelling.}
 
 \item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
 copy of the Public Suffix List. It doesn't change the result.}
+
+\item{missing_scheme}{\code{"https"} or \code{"http"} reads \code{example.com/x} and
+\verb{//example.com/x} as if that scheme stood in front of them. \code{NULL}
+(default) gives \code{NA} for them. Use it for a list of web addresses only:
+\code{tel:123} would become the host \code{tel} with the port 123.}
 }
 \value{
-A character vector. \code{NA} for a string the standard rejects and for a
-URL without a scheme.
+A character vector. \code{NA} for a string the standard rejects, and for a
+URL without a scheme unless \code{missing_scheme} supplies one.
 }
 \description{
 Gives each URL as one full string, spelled the way a browser (WHATWG) or
@@ -69,7 +76,8 @@ no default port, and \code{/} for an empty path after a host, so
 \section{URLs without a scheme}{
 
 \code{example.com/x} and \verb{//example.com/x} give \code{NA}: alone, neither is a full
-address. Use \code{\link[=resolve_url]{resolve_url()}} if you know the page they were found on.
+address. Use \code{\link[=resolve_url]{resolve_url()}} if you know the page they were found on, and
+\code{missing_scheme} if somebody just left out the \verb{https://}.
 }
 
 \examples{
@@ -85,6 +93,7 @@ serialize_url(u, standard = "rfc3986", form = "normalized")
 
 # Any scheme will do, but there must be one.
 serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))
+serialize_url("example.com/x", missing_scheme = "https")
 
 }
 \seealso{

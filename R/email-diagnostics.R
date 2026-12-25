@@ -641,7 +641,8 @@
 get_mailto_recipients <- function(url, url_standard = "rfc3986",
                                   scheme_policy = c("require", "infer"),
                                   scheme_acceptance = c("general", "web"),
-                                  smtp_wire = FALSE) {
+                                  smtp_wire = FALSE,
+                                  missing_scheme = NULL) {
   if (!is.character(url)) {
     stop(
       "`url` must be a character vector of URL strings; ",
@@ -652,6 +653,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   smtp_wire <- .validate_flag(smtp_wire, "smtp_wire")
   scheme_acceptance <- match.arg(scheme_acceptance)
   opts <- .parse_options(url_standard = url_standard,
+    missing_scheme = .missing_scheme(),
     scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
 
   empty <- data.frame(

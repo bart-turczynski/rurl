@@ -51,8 +51,9 @@ NULL
 #' steps.
 #'
 #' * Profile: `profile` sets several options at once.
-#' * What to let in: `scheme_policy`, `scheme_relative_handling` and
-#'   `scheme_acceptance` decide which strings are read at all.
+#' * What to let in: `missing_scheme`, `scheme_policy`,
+#'   `scheme_relative_handling` and `scheme_acceptance` decide which strings are
+#'   read at all.
 #' * Standard: `url_standard` decides how a URL is read.
 #' * Cleaning: three groups, for the scheme and host, the path and the query.
 #'   They change only the clean URL.
@@ -77,11 +78,18 @@ NULL
 #'
 #' @section What to let in:
 #' \describe{
+#'   \item{`missing_scheme`}{What to do with `example.com/a` and
+#'     `//example.com/a`. `"https"` and `"http"` read both as if that scheme
+#'     stood in front of them. `NULL` (default) leaves the two to the next two
+#'     options. It reads every string that looks like a host, `localhost`,
+#'     `example.com:8080` and also `tel:123`, so use it only for a list of web
+#'     addresses. RFC 3986 still reads the last two as a scheme and a path.
+#'     [get_clean_url()] doesn't take it, and naming one of the next two options
+#'     too is an error.}
 #'   \item{`scheme_policy`}{What to do with `example.com/a`. `"require"`
 #'     (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 #'     path without a host. `"infer"` puts `http://` in front of a string that
-#'     looks like a host. That includes `example.com:8080` and also `tel:123`,
-#'     so use it only for a list of web addresses. With `profile = "seo"` the
+#'     looks like a host, as `missing_scheme` does. With `profile = "seo"` the
 #'     clean URL then has `https`, unless it shows a port.}
 #'   \item{`scheme_relative_handling`}{What to do with `//example.com/a`.
 #'     `"keep"` (default) supplies no scheme, so WHATWG refuses the string and

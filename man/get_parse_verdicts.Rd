@@ -11,7 +11,8 @@ get_parse_verdicts(
   scheme_relative_handling = c("keep", "http", "https", "error"),
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
-  tld_source = c("all", "private", "icann")
+  tld_source = c("all", "private", "icann"),
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -25,7 +26,7 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{scheme_relative_handling}{\strong{What to let in.} How to read
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
@@ -46,6 +47,14 @@ work on all five.}
 \item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A data frame with one row per URL and three character columns:
