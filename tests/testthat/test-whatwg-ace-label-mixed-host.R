@@ -80,3 +80,48 @@ test_that("a host that is no UTF-8 fails without a warning", {
   expect_no_warning(out <- serialize_url(url))
   expect_identical(out, rep(NA_character_, 2L))
 })
+
+test_that("an xn-- label that decodes to another fails such a host (#103)", {
+  # UTS #46 section 4.1 lets no decoded label start with "xn--". punycoder does
+  # not ask for it, in 1.3.0 and in later builds. Node 26.15.1 refuses these.
+  nested <- c("xn--xn---ooa", "XN--XN---ooa", "\uff38\uff2e--xn---ooa",
+              "x\u00adn--xn---ooa")
+  url <- c(
+    paste0("http://", nested, ".\u00df/"),
+    paste0("http://\u00df.", nested, "/"),
+    paste0("ftp://a.", nested, ".b.\u05d0/"),
+    paste0("ws://", nested, "\u3002de/"),
+    paste0("file://", nested, ".\u00df/p"),
+    "http://xn--xn---ooa.%C3%9F/", "http://a.b\u00fccher.xn--xn---ooa./"
+  )
+  expect_identical(serialize_url(url), rep(NA_character_, length(url)))
+  expect_identical(get_parse_status(url), rep("error", length(url)))
+  # An ASCII host keeps its label: the standard lets it pass.
+  expect_identical(
+    get_host(c("http://xn--xn---ooa.test/", "http://xn--a.test/")),
+    c("xn--xn---ooa.test", "xn--a.test")
+  )
+  # A label that only looks like it: `xn--xn-a-ooa` is "xn-a" and a letter.
+  expect_identical(
+    get_host("http://xn--xn-a-ooa.\u00df/", host_encoding = "unicode"),
+    "xn-a\u00e4.\u00df"
+  )
+  # The host of a scheme that is not special is opaque: nothing is mapped.
+  expect_identical(serialize_url("foo://xn--xn---ooa.\u00df/"),
+                   "foo://xn--xn---ooa.%C3%9F/")
+})
+
+test_that("punycoder's answer and the label table agree on any host (#103)", {
+  # Whatever version is installed, a host beyond ASCII parses exactly when each
+  # of its `xn--` labels is one that UTS #46 accepts.
+  labels <- c(
+    "xn--bcher-kva", "xn--a_-wia", "xn--n3h", "xn--4dbrk0ce", "xn--evil-",
+    "xn--", "xn---", "xn--a", "xn--zz", "xn--xn---ooa", "xn--80ak6aa92e",
+    "xn--b-eha", "xn--B-eha", "xn--ls8h", "xn--0ca", "xn--a-ecp", "xn--1ug"
+  )
+  bad <- .ace_label_table(as.list(labels))$invalid
+  expect_true(all(c("xn--evil-", "xn--a", "xn--xn---ooa") %in% bad))
+  parses <- !is.na(get_host(paste0("http://\u00df.", labels, "/")))
+  # "xn--4dbrk0ce" is a Hebrew label: valid, and fine beside a Latin one.
+  expect_identical(parses, !labels %in% bad)
+})

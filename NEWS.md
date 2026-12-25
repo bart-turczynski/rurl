@@ -157,6 +157,7 @@
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 - An `xn--` label over 16,384 octets gets `domain-invalid-ace-label` without being decoded, and long `xn--` labels take far less time, in the parse too (#97).
 - Under `"whatwg"`, a Unicode label beside a valid `xn--` label with a `_` parses: `http://bücher.xn--a_-wia/` failed with some punycoder builds, in 3.1.0 too (WHATWG URL §3.3) (#99).
+- Under `"whatwg"`, a Unicode host of a web address fails if an `xn--` label in it decodes to another one, as in browsers: `http://xn--xn---ooa.ß/`; 3.1.0 took it (UTS #46 §4.1) (#103).
 - `get_url_diagnostics()` and `check_hosts()` give `domain-empty-label` for a label of invisible characters alone, such as U+200B, if the installed punycoder accepts the host; 3.1.0 did not (UTS #46 §4) (#100).
 - `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).

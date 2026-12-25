@@ -854,11 +854,9 @@
 
 # The same for a host as typed, whose `xn--` labels can be spelled with code
 # points that UTS #46 maps first: fullwidth letters, a soft hyphen, another full
-# stop. A host with an invalid `xn--` label comes back as it is.
+# stop. Returns the hosts and whether each has an invalid `xn--` label, in which
+# case it comes back as it is.
 .decode_mapped_ace_vec <- function(host) {
-  if (length(host) == 0L) {
-    return(host)
-  }
   parts <- .split_host_labels(.bytes_replace(
     host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
   ))
@@ -868,9 +866,11 @@
   label[ace] <- mapped[ace]
   parts <- utils::relist(label, parts)
   table <- .ace_label_table(parts)
-  fine <- !.invalid_ace_label_any(parts, table$invalid)
-  host[fine] <- .decode_valid_ace_vec(host[fine], parts[fine], table$decoded)
-  host
+  invalid <- .invalid_ace_label_any(parts, table$invalid)
+  host[!invalid] <- .decode_valid_ace_vec(
+    host[!invalid], parts[!invalid], table$decoded
+  )
+  list(host = host, invalid = invalid)
 }
 
 # Each host with every label that UTS #46 maps to nothing written as the empty

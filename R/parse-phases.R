@@ -905,17 +905,25 @@
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
 #
+# A host that is not ASCII fails with an invalid `xn--` label too (#103):
+# punycoder accepts one that decodes to another `xn--` label, which UTS #46
+# section 4.1 forbids. An ASCII host keeps punycoder's answer, since the
+# standard lets its invalid label pass.
+#
 # A host that fails is asked about once more with its valid `xn--` labels
 # decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
 # character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
-# host with an invalid label is not: some versions take a label that decodes to
-# another `xn--` label. Nor is one that is no UTF-8.
+# host with an invalid label is not, nor one that is no UTF-8.
 .whatwg_domain_to_ascii <- function(host) {
   out <- .normalize_without_dns_length(host)
-  failed <- which(is.na(out) & !is.na(host) & validUTF8(host))
-  decoded <- .decode_mapped_ace_vec(host[failed])
-  again <- decoded != host[failed]
-  out[failed[again]] <- .normalize_without_dns_length(decoded[again])
+  mixed <- .bytes_detect(host, .NON_ASCII_BYTE)
+  asked <- which(!is.na(host) & (mixed | is.na(out)) & validUTF8(host))
+  if (length(asked) > 0L) {
+    read <- .decode_mapped_ace_vec(host[asked])
+    out[asked[read$invalid & mixed[asked]]] <- NA_character_
+    again <- is.na(out[asked]) & read$host != host[asked]
+    out[asked[again]] <- .normalize_without_dns_length(read$host[again])
+  }
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }
