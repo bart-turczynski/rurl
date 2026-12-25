@@ -88,12 +88,27 @@
     scheme_inferred = web & scheme$bare,
     scheme_less_userinfo = web & scheme$bare & host$has_userinfo,
     authority_delimiter_present = scheme$slashes | scheme$relative,
-    input_host = host$host_token,
+    input_host = .written_host_vec(text$web, host$host_token),
     is_ipv4_attempt = host$is_ipv4ish,
     backslash_rewritten = text$backslash_rewritten,
     control_char_stripped = text$control_char_stripped,
     leading_trailing_stripped = text$leading_trailing_stripped
   )
+}
+
+# The host token of each URL as written. The classifier's own, `token`, is it,
+# save where a raw line terminator follows the authority: the classifier cuts
+# within one line, which leaves path text in its token (#68). Such a row is read
+# again without its path, so that no diagnostic takes that text for a host.
+.written_host_vec <- function(url, token) {
+  asked <- which(.detects(url, .ICU_TERMINATOR))
+  if (length(asked) > 0L) {
+    authority <- .bytes_capture(
+      url[asked], "\\A(?:(?:[a-zA-Z][a-zA-Z0-9+.-]*+:)?//)?[^/?#]*+"
+    )[, 1L]
+    token[asked] <- .classify_input_host_vec(authority)$host_token
+  }
+  token
 }
 
 # The two readings of the source the routes choose between.

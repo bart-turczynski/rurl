@@ -179,11 +179,10 @@ it. Earlier design documents (including the v1 selector PRD's section 7
 table) are historical records of what the vocabulary was when they were
 accepted --- they are not registries and do not track it.
 
-Every token below is emitted only when \code{url_standard} is not
-\code{NULL}. Tokens marked \emph{general} additionally require
-\code{scheme_acceptance = "general"}; the rest fire under both acceptance
-postures and, unless noted, under both \code{"rfc3986"} and
-\code{"whatwg"}.
+Tokens marked \emph{general} require \code{scheme_acceptance =
+  "general"}; the rest fire under both acceptance postures. Unless noted,
+a token fires under both \code{"rfc3986"} and \code{"whatwg"}
+(\code{url_standard = NULL} means \code{"whatwg"}).
 
 \strong{Host --- IPv4 shape.} Facts about a host written as, or coerced
 to, an IPv4 address; security filters typically reject all of them.

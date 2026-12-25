@@ -171,6 +171,34 @@ test_that("a numeric host is told behind a dot, fullwidth or escaped (#63)", {
   )
 })
 
+test_that("a raw line terminator behind the host hides no number (#63)", {
+  # WHATWG percent-encodes these in a path, and none of it is the host.
+  number <- c("ipv4-number-form", "ipv4-non-dotted")
+  for (raw in c("\u2028", "\u2029", "\u0085", "\x0b", "\x0c")) {
+    urls <- paste0(
+      c("http://134744072", "http://134744072.", "http://u:p@%31:80",
+        "http://example.com", "foo://example.com"),
+      "/a@%31:x", raw, "b"
+    )
+    expect_identical(
+      lapply(get_url_diagnostics(urls, "whatwg"), grep, pattern = "^ipv4-",
+             value = TRUE),
+      list(number, number, number, character(), character()),
+      label = encodeString(raw)
+    )
+  }
+  expect_true(check_hosts("http://example.com/a@%31:x\u2028b")$seo)
+})
+
+test_that("a name of very many numbers costs no reading of them (#63)", {
+  local_mocked_bindings(
+    .parse_ipv4_part_value = function(part) stop("a part was read")
+  )
+  facts <- .ipv4_shape_facts(c("1.2.3.4.5", "7", paste(1:500, collapse = ".")))
+  expect_identical(which(facts$`ipv4-number-form`), 2L)
+  expect_false(any(facts$`ipv4-out-of-range`))
+})
+
 test_that("get_host_type reads a missing or NULL url_standard as whatwg", {
   u <- c("http://example.com/", "http://2130706433/", "not-a-url")
   # ADR 0020 D4 supersedes ADR 0015: omitted and explicitly NULL are both

@@ -568,11 +568,13 @@
   # Out of range is only meaningful for 2 to 4 parts: a whole-host number is a
   # valid shorthand, and more parts are no IPv4 address at all. Each part but
   # the last holds one octet; the last fills the octets that are left.
-  distinct <- unique(part)
-  value <- vapply(distinct, .parse_ipv4_part_value, 1)[match(part, distinct)]
   most <- rep(255, length(part))
   most[cumsum(k)] <- 256^(5 - k) - 1
-  over <- any_part(which(value > most)) & k >= 2L & k <= 4L
+  asked <- which(k[row] %in% 2:4)
+  distinct <- unique(part[asked])
+  value <- vapply(distinct, .parse_ipv4_part_value, 1)
+  value <- value[match(part[asked], distinct)]
+  over <- any_part(asked[which(value > most[asked])])
 
   facts <- list(
     `ipv4-number-form` = k == 1L,
