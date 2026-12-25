@@ -156,6 +156,7 @@
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 - An `xn--` label over 16,384 octets gets `domain-invalid-ace-label` without being decoded, and long `xn--` labels take far less time, in the parse too (#97).
 - Under `"whatwg"`, a Unicode label beside a valid `xn--` label with a `_` parses: `http://bücher.xn--a_-wia/` failed with some punycoder builds, in 3.1.0 too (WHATWG URL §3.3) (#99).
+- `get_url_diagnostics()` and `check_hosts()` give `domain-empty-label` for a label of invisible characters alone, such as U+200B, if the installed punycoder accepts the host; 3.1.0 did not (UTS #46 §4) (#100).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
 ### Breaking changes

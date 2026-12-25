@@ -270,9 +270,7 @@ test_that("a label past punycoder's ceiling is invalid without a decode", {
   expect_false(is.na(rurl:::.rfc3492_decode(sub("^xn--", "", label)[2L])))
   table <- rurl:::.ace_label_table(as.list(label))
   expect_true(label[2L] %in% table$invalid)
-  expect_identical(
-    diag_has_ace(paste0("http://", label[2L], ".test/"), "whatwg"), TRUE
-  )
+  expect_true(diag_has_ace(paste0("http://", label[2L], ".test/"), "whatwg"))
   if ("cap_label_length" %in% names(formals(punycoder::host_normalize))) {
     expect_true(label[1L] %in% names(table$decoded))
   }

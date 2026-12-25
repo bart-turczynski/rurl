@@ -522,7 +522,10 @@
 #     pin all of this; `?get_url_diagnostics` states the completeness
 #     guarantee consumers rely on. Genuine A-labels also reach the baseline
 #     decoded, for the same reason.
-#   * `domain-empty-label` is a direct strsplit check, not a probe call: it is
+#   * `domain-empty-label` is asked of the mapped host: UTS #46 section 4 maps
+#     before it breaks the name into labels, so a label of ignored code points
+#     alone (U+200B) is an empty one (#100, `.empty_ignored_labels_vec()`). It
+#     is a direct strsplit check, not a probe call: it is
 #     cheaper than a scoped `validate_domain()` call and does not compete with
 #     `host_normalize()`'s ambiguity at all (it never inspects other rules).
 #   * Length subtyping (label-too-long vs. name-too-long, independent and
@@ -578,7 +581,7 @@
     return(out)
   }
 
-  h <- host[probe_idx]
+  h <- .empty_ignored_labels_vec(host[probe_idx])
 
   # domain-empty-label: direct structural detector, no host_normalize() call.
   # strsplit(..., fixed = TRUE) drops a trailing "" for a trailing dot
@@ -666,9 +669,10 @@
   }
   b <- max(which(cp == 45L), 1L) - 1L
   basic <- cp[seq_len(b)]
-  digits <- .RFC3492_DIGITS[cp[seq.int(if (b > 0L) b + 2L else 1L,
-                                       length.out = length(cp) - b - (b > 0L))] +
-                              1L]
+  at <- seq.int(
+    if (b > 0L) b + 2L else 1L, length.out = length(cp) - b - (b > 0L)
+  )
+  digits <- .RFC3492_DIGITS[cp[at] + 1L]
   read <- .rfc3492_read_insertions(digits, b)
   if (is.null(read)) {
     return(NA_character_)
@@ -868,6 +872,25 @@
   table <- .ace_label_table(parts)
   fine <- !.invalid_ace_label_any(parts, table$invalid)
   host[fine] <- .decode_valid_ace_vec(host[fine], parts[fine], table$decoded)
+  host
+}
+
+# Each host with every label that UTS #46 maps to nothing written as the empty
+# label it is.
+.empty_ignored_labels_vec <- function(host) {
+  asked <- which(.bytes_detect(host, .NON_ASCII_BYTE))
+  if (length(asked) == 0L) {
+    return(host)
+  }
+  parts <- .split_host_labels(host[asked])
+  label <- unlist(parts, use.names = FALSE)
+  ignored <- .is(.ascii_mapped_label_vec(label), "")
+  if (any(ignored)) {
+    label[ignored] <- ""
+    host[asked] <- vapply(
+      utils::relist(label, parts), paste, "", collapse = ".", USE.NAMES = FALSE
+    )
+  }
   host
 }
 
