@@ -198,12 +198,12 @@
 )
 
 # `.bytes_detect()` and `.bytes_replace()` for a pattern that is a constant of
-# this file. They skip `.bytes_check_pattern()`, whose walk over the bytes of
-# a long pattern such as `.ICU_IPV6_IPV4_TAIL` cost more than the match in the
-# per-host helpers; tests/testthat/test-stringi-bool-parse-phases.R runs each
-# constant passed here through that check instead. The rest is the wrappers'
-# own handling: the input check, NA in and NA out, and a result declared
-# UTF-8.
+# this file. They skip `.bytes_check_pattern()`, whose first walk over the bytes
+# of a long pattern such as `.ICU_IPV6_IPV4_TAIL` costs more than the match in
+# the per-host helpers; tests/testthat/test-stringi-bool-parse-phases.R runs
+# each constant passed here through that check instead. The rest is the
+# wrappers' own handling: the input check, NA in and NA out, and a result
+# declared UTF-8.
 .const_detect <- function(x, re) {
   .bytes_check_input(x)
   out <- grepl(re, x, perl = TRUE, useBytes = TRUE)

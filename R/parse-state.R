@@ -427,8 +427,8 @@
 # Byte-mode test for the per-row helpers of the grammar walk and the opaque
 # and RFC host parsers (ADR 0019: `perl = TRUE, useBytes = TRUE`). They run
 # once per component per row, so they call `grepl()` directly rather than
-# `.bytes_detect()`, whose per-call pattern check walks the pattern's bytes in
-# R: about 0.9 ms a call for `.RFC3986_IPV6_RE`, against 0.08 ms for the match
+# `.bytes_detect()`, whose first call with a pattern walks the pattern's bytes
+# in R: about 0.9 ms for `.RFC3986_IPV6_RE`, against 0.08 ms for the match
 # itself. Every pattern passed here is a constant of this file, and
 # tests/testthat/test-stringi-bool-state-diag.R runs each through
 # `.bytes_check_pattern()`, so none uses a construct that reads the locale.
@@ -498,9 +498,9 @@
 #
 # `.scheme_prefix_len()` runs a constant byte-mode `regexpr()` rather than
 # `.bytes_capture()`: the scalar grammar walk and the opaque decomposer call it
-# once per row, and the wrapper's interpreted pattern check cost more than the
-# match. A test holds the pattern to `.bytes_check_pattern()`, as
-# `.TOKEN_OPAQUE_RE` is held (RURL-oahhlnvf review).
+# once per row, and the wrapper's own checks cost more than the match. A test
+# holds the pattern to `.bytes_check_pattern()`, as `.TOKEN_OPAQUE_RE` is held
+# (RURL-oahhlnvf review).
 .SCHEME_PREFIX_RE <- "\\A[A-Za-z][A-Za-z0-9+.\\-]*+:"
 .scheme_prefix_len <- function(x) {
   m <- regexpr(.SCHEME_PREFIX_RE, x, perl = TRUE, useBytes = TRUE)

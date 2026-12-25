@@ -331,7 +331,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `perl = TRUE, useBytes = TRUE`, so a leading U+FEFF is data, an
   invalid-UTF-8 row gets its own result, and positions and cuts are both in
   bytes. Each result is declared UTF-8 again. `.bytes_check_pattern()` refuses
-  regex constructs whose byte-mode meaning depends on the locale.
+  regex constructs whose byte-mode meaning depends on the locale. It reads each
+  regex once a session; `.bytes_checked` holds those that passed.
 - **R/input-boundary.R** — how rurl reads a caller's string:
   `.prepare_url_input()`, the one input boundary, and the helpers it is made of
   (`.latin1_input_to_utf8()`, `.neutralize_bytes_input()`), plus
