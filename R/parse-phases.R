@@ -969,34 +969,36 @@
   .bytes_replace(path, "^/([A-Za-z])\\|(?=/|\\z)", "/\\1:")
 }
 
-# WHATWG "path state" for a `file:` path rooted at a normalized Windows drive
-# letter (RURL-msefniuz). The standard's `..` step calls "shorten a URL's
-# path", which returns WITHOUT removing anything when "url's scheme is 'file',
-# path's size is 1, and path[0] is a normalized Windows drive letter" -- so
+# WHATWG "path state" for a `file:` path that a Windows drive letter can root
+# (RURL-msefniuz). The standard's `..` step calls "shorten a URL's path", which
+# returns WITHOUT removing anything when "url's scheme is 'file', path's size
+# is 1, and path[0] is a normalized Windows drive letter" -- so
 # `file:///C:/../` is `file:///C:/`, and `file:///C:/a/../..` is `file:///C:/`.
 # The dot-segment resolution every other row gets, Phase 3's
 # `._remove_dot_segments_whatwg()` (`.normalize_path_vec()` below), is RFC 3986
 # section 5.2.4's algorithm and knows no drive letter: it shortened past `C:`
 # and produced `file:///`.
 #
-# Phase 3 receives the path but not the scheme, and `http://h/C:/..` MUST
-# still shorten to `/` -- the drive-letter clause is `file:`-only -- so the
-# rule lives here, in the one parser that only ever sees `file:` rows, and is
-# scoped to the rows where section 5.2.4 gives the wrong answer: a path whose
-# FIRST segment is a normalized drive letter and which carries a dot segment.
-# Every other `file:` path still reaches Phase 3 with its dots intact, exactly
-# as before. The resolver's `.whatwg_file_remove_dot_segments()` (R/resolve.R,
-# the same "shorten" rule for a relative reference) does the walk; WHATWG's
-# dot segments are ATOMS (`.`, `%2e`, case-insensitive; a double-dot is any two
-# of them), and that routine reads only the literal spellings, so whole
-# encoded dot segments are folded to literals first. Phase 3 then finds no dot
-# segment in these rows and leaves them untouched.
+# Phase 3 receives the path but not the scheme, and `http://h/C:/..` MUST still
+# shorten to `/` -- the drive-letter clause is `file:`-only -- so the rule
+# lives here, in the one parser that only ever sees `file:` rows, and is scoped
+# to the rows where section 5.2.4 can give the wrong answer: a path that holds
+# a segment spelled as a drive letter and a dot segment. The letter need not
+# come first: `/x/../C:/../p` is `/C:/p`, because the first `..` leaves `C:` at
+# the root (#78). Every other `file:` path still reaches Phase 3 with its dots
+# intact, exactly as before. The resolver's
+# `.whatwg_file_remove_dot_segments()` (R/resolve.R, the same "shorten" rule
+# for a relative reference) does the walk; WHATWG's dot segments are ATOMS
+# (`.`, `%2e`, case-insensitive; a double-dot is any two of them), and that
+# routine reads only the literal spellings, so whole encoded dot segments are
+# folded to literals first. Phase 3 then finds no dot segment in these rows and
+# leaves them untouched.
 .whatwg_file_shorten_drive_path <- function(path) {
   # Byte mode (ADR 0019): `%2e` either case is spelled `%2[eE]`, which loses
   # no fold (ICU folds nothing else to "e").
   end <- "(?:/|\\z)"
   mask <- !is.na(path) &
-    .bytes_detect(path, "^/[A-Za-z]:(?=/|\\z)") &
+    .bytes_detect(path, "/[A-Za-z][:|](?=/|\\z)") &
     .bytes_detect(path, paste0("/(?:\\.|%2[eE]){1,2}", end))
   if (!any(mask)) {
     return(path)

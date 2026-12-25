@@ -269,34 +269,38 @@
     return(path)
   }
   rooted <- startsWith(path, "/")
-  body <- if (rooted) substring(path, 2L, .Machine$integer.max) else path
+  body <- if (rooted) .bytes_cut(path, 2L, .Machine$integer.max) else path
   segs <- .bytes_split_fixed(body, "/", keep_trailing_empty = TRUE)[[1L]]
-  out <- character(0)
-  n <- length(segs)
-  for (i in seq_len(n)) {
-    s <- segs[[i]]
-    last <- i == n
+  # The path so far is the first `depth` elements of `out`. Growing and cutting
+  # a vector instead copied it at every segment.
+  out <- character(length(segs))
+  depth <- 0L
+  for (s in segs) {
     if (identical(s, "..")) {
-      keep_drive <- length(out) == 1L &&
-        grepl("^[A-Za-z]:$", out[[1L]], perl = TRUE)
-      if (!keep_drive && length(out) > 0L) {
-        out <- out[-length(out)]
+      depth <- .whatwg_file_shortened(depth, out[[1L]])
+    } else if (!identical(s, ".")) {
+      if (depth == 0L) {
+        s <- .bytes_replace(s, "^([A-Za-z])\\|\\z", "\\1:")
       }
-      if (last) {
-        out <- c(out, "")
-      }
-    } else if (identical(s, ".")) {
-      if (last) {
-        out <- c(out, "")
-      }
-    } else {
-      if (length(out) == 0L) {
-        s <- sub("^([A-Za-z])\\|$", "\\1:", s, perl = TRUE)
-      }
-      out <- c(out, s)
+      depth <- depth + 1L
+      out[[depth]] <- s
     }
   }
-  paste0(if (rooted) "/" else "", paste(out, collapse = "/"))
+  # A final dot segment leaves an empty one. `s` is the last segment here.
+  if (s %in% c(".", "..")) {
+    depth <- depth + 1L
+    out[[depth]] <- ""
+  }
+  paste0(if (rooted) "/" else "", paste(out[seq_len(depth)], collapse = "/"))
+}
+
+# "Shorten a URL's path" for a `file:` path of `depth` segments, `first` the
+# first of them: how many are left.
+.whatwg_file_shortened <- function(depth, first) {
+  if (depth == 1L && .bytes_detect(first, "^[A-Za-z]:\\z")) {
+    return(depth)
+  }
+  max(depth - 1L, 0L)
 }
 
 # RFC 3986 section 5.2.3: merge a relative-reference path with the base path.
