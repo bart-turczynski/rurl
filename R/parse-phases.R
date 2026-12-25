@@ -916,7 +916,7 @@
   # hyphen) missed the UTS-46 mapping that `file://a<U+00AD>b/p` gets and the
   # row was rejected. `.mark_host_utf8()` DECLARES the decoded octets UTF-8
   # (`Encoding<-`; never `enc2utf8()`, which would transcode from the session
-  # locale) so the forbidden-code-point gate and `host_normalize()` below see
+  # locale) so `host_normalize()` and the forbidden-code-point gate below see
   # the same host in every locale.
   decoded <- host
   if (grepl("%", host, fixed = TRUE)) {
@@ -926,18 +926,24 @@
     }
     decoded <- .mark_host_utf8(decoded)
   }
+  # On failure the decoded host is kept; the host model
+  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
+  normalized <- .whatwg_domain_to_ascii(decoded)
+  if (!is.na(normalized)) {
+    decoded <- normalized
+  }
+  # The host parser asks for forbidden code points in the MAPPED host, step
+  # "if asciiDomain contains a forbidden domain code point": the mapping turns
+  # a fullwidth colon into ":", and the host model would then take `a:b` for
+  # an address (#72). The mapping drops no forbidden code point, so this one
+  # test covers the host as written too.
+  #
   # Byte mode, `perl = TRUE, useBytes = TRUE` (ADR 0019), base R rather than
   # `.bytes_detect()`: this runs once per `file:` host, inside a vapply, and
   # the pattern is a constant ASCII class. `decoded` is declared UTF-8 above.
   if (grepl(.WHATWG_FORBIDDEN_HOST_CP_BYTES, decoded, perl = TRUE,
             useBytes = TRUE)) {
     return("\u0001")
-  }
-  # On failure the decoded host is kept; the host model
-  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
-  normalized <- .whatwg_domain_to_ascii(decoded)
-  if (!is.na(normalized)) {
-    decoded <- normalized
   }
   if (identical(.ascii_tolower(decoded), "localhost")) {
     return("")

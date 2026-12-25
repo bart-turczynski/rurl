@@ -767,3 +767,31 @@ test_that("whatwg fails a file: host that keeps a stray percent", {
     expect_null(safe_parse_url(u, url_standard = "whatwg"), info = u)
   }
 })
+
+# --- A file: host that maps to a forbidden code point (#72) ------------------
+#
+# The host parser asks for forbidden domain code points after domain-to-ASCII
+# (WHATWG URL Standard section 3.5), and the mapping turns U+FF1A into ":".
+# Hex digits around that ":" looked like an address to the host model.
+
+test_that("whatwg fails a file: host that maps to a forbidden code point", {
+  bad <- c(
+    "file://a\uff1ab/x", "file://a%EF%BC%9Ab/x", "file://C\uff1a/x",
+    "file://\uff1a/x", "file://\uff11\uff1a/x", "file://g\uff1ah/x",
+    "file://a\uff0fb/x", "file://a\uff05/x"
+  )
+  expect_true(all(is.na(serialize_url(bad))))
+  expect_identical(get_parse_status(bad), rep("error", length(bad)))
+  expect_true(all(is.na(get_url_key(bad, url_key_policy("whatwg")))))
+  expect_identical(
+    resolve_url("//\uff1a/x", "file://base.test/a", output = "serialized"),
+    NA_character_
+  )
+
+  ok <- c("file://\uff41b/x", "file://a\u3002b/x", "file://C:/x",
+    "file://\uff4cocalhost/x")
+  expect_identical(
+    serialize_url(ok),
+    c("file://ab/x", "file://a.b/x", "file:///C:/x", "file:///x")
+  )
+})

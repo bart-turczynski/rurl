@@ -62,6 +62,7 @@
 - Under `"whatwg"`, a `file:` path keeps a drive letter that `..` brings to its root: `file:/x/../C:/../p` is `file:///C:/p`, not `file:///p` (WHATWG URL §4.4) (#78).
 - Under `"whatwg"`, `scheme_relative_handling = "http"` or `"https"` reads `//good.com\@evil.com` as host `good.com`, not `evil.com`, and skips every separator before a host: `\\h`, `///h` (WHATWG URL §4.4) (#69).
 - Under `"whatwg"`, an inferred scheme reads `\` as `/`: `good.com\@evil.com` names `good.com`. Its key and joins change with it, and `h.com\p` now has a key (WHATWG URL §4.4) (#71).
+- Under `"whatwg"`, a `file:` host that maps to a forbidden character is refused: `file://a：b/x` was read as host `a:b` (WHATWG URL §3.5) (#72).
 - `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).
