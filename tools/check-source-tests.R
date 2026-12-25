@@ -4,6 +4,7 @@
 # A cheap gate of the fleet-ci local gate's full tier (.fleet-ci.yml):
 #
 #   Rscript tools/check-source-tests.R
+#   LC_ALL=C LANG=C Rscript tools/check-source-tests.R
 #
 # R CMD check runs the suite against the installed package, where tools/,
 # design/ and R/ do not exist, so these tests skip there by design (each

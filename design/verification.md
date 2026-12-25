@@ -11,7 +11,8 @@ cannot carry comments.
 | The local gate's steps, docs-tier exclusions, locales, test exclusions and allowed skips | `.fleet-ci.yml` |
 | The manifest-gate runner's modes (`--gates`, `--list`, `--verbose`, `--release`), `watch = <regex>`, and what it does not cover | `tools/verify.R` header |
 | Which manifest gates exist, and each gate's trigger and self-test | `tools/verify-manifest.yml` header |
-| The test suite under `LC_ALL=C`, and why the assertion is positive | `tools/check-locale-tests.R` header |
+| Which test files the gate also runs under `LC_ALL=C`, and why the rest wait for the weekly run | `.fleet-ci.yml`, the comment on `gate_locale_tests` |
+| Why a new test file with non-ASCII text must be on that list | `tools/check-new-locale-tests.sh` header |
 | The tests R CMD check skips because they read the source tree, run from it | `tools/check-source-tests.R` header |
 | Why the gate rebuilds punycoder from source, and the libidn2 and fallback cells | `.fleet-ci.yml`, the comment on `variant`; [ci.md](ci.md), "Gaps accepted in the fleet-ci migration" |
 | The pinned template, the package's switches and its `x-fossa` job | `.gitlab-ci.yml` header |

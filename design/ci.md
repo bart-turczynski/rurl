@@ -10,8 +10,8 @@ settings, and `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's
 | --- | --- | --- |
 | hygiene hooks | pre-commit, at commit and at push | `.pre-commit-config.yaml`. At commit and again at push: the hygiene fixers (end of file, trailing whitespace, line endings), the large-file, merge-conflict, YAML and case-conflict checks, and codespell. At push only: the citation, BugReports, NEWS and toolchain checks, the `check-news.py` and `bestpractices-url.py` self-tests when those scripts change, and the `fleet-ci-hook-installed` check (refuses the push when fleet-ci's hook is not installed) |
 | T0 | every push whose diff against `main` is docs-only (`design/**/*.md` and the like, minus `.fleet-ci.yml`'s `docs_exclude`), locally, the pre-push hook | the gate's docs tier, `.fleet-ci/gate` in the fleet image (`fleet-r-idn2`): spelling and `pkgdown::check_pkgdown()` |
-| T1 | every other push, locally, the pre-push hook | the gate's full tier: punycoder rebuilt from source with libidn2 and asserted (the gate's own step on `fleet-r-idn2`), T0's checks, the manifest gates and their self-tests (`tools/verify.R --gates`), docs drift, lintr, the NEWS heading, the URL check, the test suite under `LC_ALL=C` (`tools/check-locale-tests.R`), the tests that need the source tree, from it (`tools/check-source-tests.R`), and one `R CMD check --as-cran` (incoming checks off) against the rebuilt punycoder |
-| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-locale` (`R CMD check` under `LC_ALL=C`; its tests run under `en_US.UTF-8`, see the gaps), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`, and rurl's `x-fossa` (`fossa analyze`, allowed to fail) |
+| T1 | every other push, locally, the pre-push hook | the gate's full tier: punycoder rebuilt from source with libidn2 and asserted (the gate's own step on `fleet-r-idn2`), T0's checks, the manifest gates and their self-tests (`tools/verify.R --gates`), docs drift, lintr, the NEWS heading, the URL check, the tests that need the source tree, from it, in UTF-8 and under `LC_ALL=C` (`tools/check-source-tests.R`), one `R CMD check --as-cran` (incoming checks off) against the rebuilt punycoder, and the test files on `.fleet-ci.yml`'s `gate_locale_tests` again under `LC_ALL=C` |
+| T2 | the weekly `deep-check` schedule; every T3 run | `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-floor` (R 4.1.3), `t2-locale` (`R CMD check` under `LC_ALL=C`, the whole suite included), `t2-ascran`, `coverage` (fails below 95%), `osv-audit`, `security-audit`, `citation-version`, and rurl's `x-fossa` (`fossa analyze`, allowed to fail) |
 | T3 | a `RELEASE=1` web pipeline on `main`; a `v*` tag | all of T2 plus `t3-manual`; the tag, or `RELEASE=1` on a tag, adds `pages` |
 
 Pushes to `main` or a branch, merge requests and API pipelines (`glab ci run`)
@@ -76,14 +76,14 @@ These live in GitLab's project settings, so a clone does not carry them:
   built without libidn2, and the floor leg, which compiles punycoder where
   libidn2 is missing. No job checks that they still are, and none reports
   which backend the devel leg compiles.
-- **`t2-locale`'s `LC_ALL=C` leg runs the tests under a UTF-8
-  `LC_CTYPE`.** `tests/testthat.R` selects `en_US.UTF-8` when that locale
-  exists, and `t2-locale` builds it from `.fleet-ci.yml`'s `locales`, so
-  the leg checks the build and the examples under C but not the tests. The
-  former locale cell ran `testthat::test_local()`, which skips that file.
-  The local gate's `tools/check-locale-tests.R` does the same: it asserts
-  `LC_CTYPE` is `C` and runs the whole suite (bar the two audits) with
-  `test_local()` before every push, so the non-UTF-8 run is T1's.
+- **A defect that shows only under `LC_ALL=C` can surface up to a week after
+  its merge** (Bart, 2026-12-25, rurl#81). Before a push, the gate runs only
+  the files on `.fleet-ci.yml`'s `gate_locale_tests` under C;
+  `tools/check-new-locale-tests.sh`, a host gate, refuses a push that adds a
+  test file with non-ASCII text and does not list it. The whole suite runs
+  under C in `t2-locale`, once a week, with punycoder built without libidn2:
+  `tests/testthat.R` selects `en_US.UTF-8` elsewhere and leaves the locale
+  alone under `LC_ALL=C`.
 - **The floor leg is unproven.** `t2-floor` installs every dependency,
   `Suggests` included, from one dated snapshot (`FLEET_FLOOR_SNAPSHOT`), and
   rurl's floors (`pslr >= 1.2.2`, on CRAN 2026-10-24; `raddr >= 0.1.2`) put
@@ -108,9 +108,6 @@ These live in GitLab's project settings, so a clone does not carry them:
   legs and calls OSS Index only in `security-audit`. T1 excludes both
   files (`.fleet-ci.yml`'s `exclude_tests`); the offline allow-list tests
   are in `test-security-allowlist.R`, which T1 runs.
-- **Comments in `tests/` still name the former locale cell**
-  (`test-locale-invariance.R`, `test-latin1-input.R`); a CI migration does
-  not edit `tests/`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10).
   `scripts/check-toolchain.R` checks a local pandoc against it, so a local
   `build_readme()` writes what the image reproduces. No gate re-knits

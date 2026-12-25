@@ -4,9 +4,10 @@
 # U+00NN (ISO 8859-1). So `"http://h/?\xfc"` marked latin1 and
 # `"http://h/?\u00fc"` are the same URL, and R agrees -- they compare equal,
 # `unique()` folds them, and the parse cache keys them alike. The tests below
-# hold every arm to that reading. The whole suite also runs under LC_ALL=C (the
-# gate's locale stage), and every expected value here is spelled with \u
-# escapes or raw octets, so the same assertions prove both locales agree.
+# hold every arm to that reading. This file also runs under LC_ALL=C in every
+# gate (.fleet-ci.yml, `gate_locale_tests`), and every expected value here is
+# spelled with \u escapes or raw octets, so the same assertions prove both
+# locales agree.
 #
 # Each latin1 element is BUILT from raw octets, never from a "\xNN" literal,
 # so the test does not depend on how the parser reads one in this locale.

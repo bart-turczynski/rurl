@@ -83,7 +83,7 @@
 # unbalanced brackets.
 ^\.fleet-ci$
 ^\.fleet-ci\.yml$
-^tools/check-locale-tests\.R$
+^tools/check-new-locale-tests\.sh$
 ^tools/check-source-tests\.R$
 # The portable URL cases, a non-R tree. Its data reaches the built package
 # through the link tests/testthat/spec, which R CMD build replaces with the

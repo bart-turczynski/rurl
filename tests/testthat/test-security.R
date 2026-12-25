@@ -53,8 +53,7 @@
 # does not fire there -- and `~/.Renviron` puts the credentials in scope
 # inside R; a new upstream advisory once blocked an unrelated push this way
 # (2026-09-09). `.fleet-ci.yml`'s `exclude_tests` drops this file from the
-# gate's R CMD check, and `tools/check-locale-tests.R` leaves it out
-# (SEOR-fftbjnpl). The offline allow-list tests are in
+# gate (SEOR-fftbjnpl). The offline allow-list tests are in
 # test-security-allowlist.R, which the gate does run. Run this audit by hand
 # with `testthat::test_local(filter = "^security$")`; add
 # `OSSINDEX_AUDIT_REQUIRED=true` to make a missing precondition fail.

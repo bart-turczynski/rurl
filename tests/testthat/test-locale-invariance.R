@@ -4,11 +4,12 @@
 #
 #   1. rurl's output does not depend on `LC_CTYPE`. The same input yields the
 #      same VALUES and the same `Encoding()` marks under `LC_ALL=C` and under a
-#      UTF-8 locale. The cross-locale half of that is enforced by CI: the
-#      `Tests (LC_ALL=C)` cell in tools/verify-manifest.yml runs this whole
-#      suite under a genuinely non-UTF-8 LC_CTYPE. What THIS file asserts is
-#      the in-process half -- the marks and the bytes -- which is what makes
-#      the two runs agree.
+#      UTF-8 locale. The cross-locale half of that is a second run under a
+#      genuinely non-UTF-8 LC_CTYPE: the merge gate runs this file and the
+#      others on .fleet-ci.yml's `gate_locale_tests` under LC_ALL=C, and the
+#      weekly t2-locale job the whole suite. What THIS file asserts is the
+#      in-process half -- the marks and the bytes -- which is what makes the
+#      two runs agree.
 #   2. Every returned character component carries `Encoding() == "UTF-8"` when
 #      it holds non-ASCII. R never marks a pure-ASCII string, so an ASCII
 #      component correctly reports "unknown"; that is asserted too, so a future

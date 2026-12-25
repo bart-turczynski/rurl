@@ -502,7 +502,7 @@ test_that("the per-label call may miss criterion 4 (decoded label is xn--)", {
     expect_identical(relaxed, "xn--xn---ooa")
   }
   # puny_decode() returns UTF-8 bytes without an encoding mark, so under a
-  # non-UTF-8 locale (the gate's LC_ALL=C cell) the strings compare unequal;
+  # non-UTF-8 locale (the weekly LC_ALL=C job) the strings compare unequal;
   # compare the bytes. The probe itself only tests the ASCII "xn--" prefix.
   decoded_bytes <- function(label) {
     charToRaw(punycoder::puny_decode(label, strict = FALSE))

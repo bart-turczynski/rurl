@@ -22,8 +22,9 @@
 # editing THIS file. The non-gate jobs below (lint, readme, check, locale,
 # coverage) are a record of how the old workflow was scoped: lint, docs drift,
 # README drift (`scripts/check-readme-drift.sh`), R CMD check and the
-# `locale` job's whole suite under LC_ALL=C (`tools/check-locale-tests.R`)
-# now run in the fleet-ci gate (`.fleet-ci.yml`).
+# locale-relevant test files under LC_ALL=C (`gate_locale_tests`) now run in
+# the fleet-ci gate (`.fleet-ci.yml`), and the `locale` job's whole suite
+# under C in the weekly `t2-locale` job.
 #
 # Original header: "Fast verification gate: lint + a single Ubuntu R CMD check
 # on every push to main and every PR. Coverage and the specialized evidence

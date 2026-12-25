@@ -24,9 +24,9 @@
 #
 # The expectation matches only "should be one of" and NEVER the quoted
 # alternatives: R renders those with directional quotes under a UTF-8 locale and
-# straight quotes under LC_ALL=C, and the suite runs under both (the
-# `Tests (LC_ALL=C)` CI job). Matching the quotes would make this cell pass on
-# one runner and fail on the other.
+# straight quotes under LC_ALL=C, and the suite runs under both (the weekly
+# t2-locale job). Matching the quotes would make this cell pass on one runner
+# and fail on the other.
 test_that("presentation dials reject an unknown value", {
   dials <- c(
     "protocol_handling", "www_handling", "tld_source", "case_handling",

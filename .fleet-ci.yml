@@ -42,13 +42,9 @@ docs_gates:
 #   the NEWS heading against the version;
 # - every declared URL (the gate's R CMD check runs with remote incoming, and
 #   so its URL check, off);
-# - the whole suite (bar the two audits) under LC_ALL=C, through
-#   test_local(), with the locale-relevant files asserted to have run
-#   (RURL-izzuenjx). It is the only non-UTF-8 test run: t2-locale sets
-#   LC_ALL=C, but R CMD check runs tests/testthat.R, which selects
-#   en_US.UTF-8;
 # - the tests that need the source tree, from it (their R CMD check skips
-#   are allowed below).
+#   are allowed below), also under LC_ALL=C, where no other run reaches them:
+#   the short C leg and the weekly t2-locale test an installed package.
 cheap_gates:
   - Rscript tools/verify.R --gates
   - Rscript scripts/check-docs-drift.R .
@@ -56,21 +52,55 @@ cheap_gates:
   - sh scripts/check-readme-drift.sh
   - sh scripts/check-news-version.sh
   - Rscript scripts/check-urls.R
-  - LC_ALL=C LANG=C Rscript tools/check-locale-tests.R
   - Rscript tools/check-source-tests.R
+  - LC_ALL=C LANG=C Rscript tools/check-source-tests.R
 
 # On the host, which has Python: the portable URL cases against their
 # schemas, and the independent verifier against bad adapters. No R runs here;
 # tools/spec-gate.R, a manifest gate, runs the same cases through rurl.
+# Then, from the git history: a test file the push adds that holds non-ASCII
+# text must be on gate_locale_tests, below.
 host_gates:
   - python3 -B spec/runner/verify.py --self-test
+  - sh tools/check-new-locale-tests.sh
+
+# The gate's run under LC_ALL=C: only these files, against the copy of the
+# package its R CMD check installed, and it fails unless each ran under C, to
+# its end, with no failure and no skip outside allowed_skips (fleet-ci README,
+# "A short C leg"). rurl's output must not depend on LC_CTYPE: the same input
+# gives the same values and Encoding() marks under a UTF-8 locale and under C.
+# First the eight files that compare the two or feed bytes no locale can hold
+# (RURL-izzuenjx, RURL-kmpnbvdl), then every file with non-ASCII text added
+# since the parser rework (rurl#47), which tools/check-new-locale-tests.sh
+# keeps complete. The weekly t2-locale job runs the whole suite under C
+# (tests/testthat.R leaves LC_ALL=C alone), so a defect only another file
+# shows can surface up to a week after its merge (rurl#81).
+gate_locale_tests:
+  - tests/testthat/test-locale-invariance.R
+  - tests/testthat/test-strings-base.R
+  - tests/testthat/test-encoding-fixtures.R
+  - tests/testthat/test-latin1-input.R
+  - tests/testthat/test-resolve-latin1-input.R
+  - tests/testthat/test-invalid-utf8-batch.R
+  - tests/testthat/test-query-invalid-utf8.R
+  - tests/testthat/test-path-invalid-utf8-yarkccco.R
+  - tests/testthat/test-assumed-scheme-slashes.R
+  - tests/testthat/test-cleaning-options-keep-columns.R
+  - tests/testthat/test-diagnostics-cache.R
+  - tests/testthat/test-file-drive-letter-root.R
+  - tests/testthat/test-host-depends-on-parser.R
+  - tests/testthat/test-inferred-scheme-backslash.R
+  - tests/testthat/test-one-reader.R
+  - tests/testthat/test-raw-line-separators.R
+  - tests/testthat/test-route.R
+  - tests/testthat/test-row-facts.R
 
 # test-strings-base.R and test-invalid-utf8-batch.R switch LC_CTYPE to
 # en_US.UTF-8, and test-scheme-policy.R to tr_TR.UTF-8 and az_AZ.UTF-8 (the
 # dotless-i case folds), and each skips when its locale is missing;
-# tests/testthat.R selects en_US.UTF-8. The gate runs as the invoking user
-# and reads compiled locales from its own LOCPATH only (fleet-ci README, "A
-# known local/CI difference: locales").
+# tests/testthat.R selects en_US.UTF-8, except under LC_ALL=C. The gate runs
+# as the invoking user and reads compiled locales from its own LOCPATH only
+# (fleet-ci README, "A known local/CI difference: locales").
 locales:
   - en_US.UTF-8
   - tr_TR.UTF-8
