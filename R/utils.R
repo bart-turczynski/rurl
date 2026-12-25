@@ -430,12 +430,14 @@
   # through `.unpack_parse_state()` or, for one part's presence,
   # `.recorded_presence()` (R/parse-state.R). NA for a null row.
   list(name = "parse_state", default = NA_character_, template = character(1)),
-  # These five and `route` serve the diagnostics alone (#40), cached so that
+  # These six and `route` serve the diagnostics alone (#40), cached so that
   # they parse nothing a second time: the host token as written, which of
-  # WHATWG's input steps changed the row, and whether a WHATWG host holds a code
-  # point of `.WEB_HOST_GAP_BYTES`. No public column shows them.
+  # WHATWG's input steps changed the row, whether its backslash step decides
+  # which host the row names (#77), and whether a WHATWG host holds a code point
+  # of `.WEB_HOST_GAP_BYTES`. No public column shows them.
   list(name = "input_host", default = NA_character_, template = character(1)),
   list(name = "backslash_rewritten", default = FALSE, template = logical(1)),
+  list(name = "host_in_doubt", default = FALSE, template = logical(1)),
   list(name = "control_char_stripped", default = FALSE, template = logical(1)),
   list(
     name = "leading_trailing_stripped", default = FALSE, template = logical(1)

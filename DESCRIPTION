@@ -44,6 +44,7 @@ Collate:
     'resolve.R'
     'serialize.R'
     'format.R'
+    'url-readings.R'
     'url-key.R'
     'url-join.R'
     'zzz.R'

@@ -19,26 +19,23 @@
 .ROUTE <- c("web", "whatwg_file", "general")
 
 # The reasons. Settings give the first four, and they are checked before any
-# route is picked. The last three are checks on what the web parser can read,
+# route is picked. The last two are checks on what the web parser can read,
 # so they are asked of web rows only: `urn:ietf:rfc:2648` holds no host, and
 # the general parser needs none.
 #
 #   missing          the input is NA
 #   scheme-relative  `//host` under `scheme_relative_handling = "error"`
 #   scheme           a scheme web acceptance does not take (ADR 0012 D3): one
-#                    off the web allowlist or, under `whatwg`, one on it that is
-#                    not `.route_scheme()`'s `accepted`, such as `ftps:h.com/x`.
-#                    The one reason the verdict layers report as a policy
-#                    rejection
+#                    off the web allowlist or, under `whatwg`, an `ftps:` URL
+#                    without a host; see `.route_scheme()`'s `accepted`. The one
+#                    reason the verdict layers report as a policy rejection
 #   no-scheme        no scheme under `scheme_policy = "require"`, where the
 #                    settings do not admit an RFC 3986 relative reference
-#   no-authority     `ftps:80/x` under `whatwg` with inference off: a supported
-#                    scheme with no authority for the web parser to read
 #   malformed-ip     an IP attempt that is no canonical literal (D2/D3)
 #   not-a-host       a scheme-less token that is not host-shaped (D1)
 .REFUSAL <- c(
   "missing", "scheme-relative", "scheme", "no-scheme",
-  "no-authority", "malformed-ip", "not-a-host"
+  "malformed-ip", "not-a-host"
 )
 
 # Give every row of `urls` its route or its refusal, under validated `opts`.
@@ -64,7 +61,8 @@
 #   - input_host, is_ipv4_attempt: the host token as written, for the numeric
 #     host rules and the host diagnostics.
 #   - backslash_rewritten, control_char_stripped, leading_trailing_stripped:
-#     what the WHATWG input steps changed, for the diagnostics.
+#     what the WHATWG input steps changed, for the diagnostics; host_in_doubt:
+#     that a parser without the backslash step can read another host.
 .route_urls <- function(urls, opts) {
   text <- .route_text(urls, opts)
   scheme <- .route_scheme(text, opts)
@@ -94,6 +92,7 @@
     input_host = host$host_token,
     is_ipv4_attempt = host$is_ipv4ish,
     backslash_rewritten = text$backslash_rewritten,
+    host_in_doubt = text$host_in_doubt,
     control_char_stripped = text$control_char_stripped,
     leading_trailing_stripped = text$leading_trailing_stripped
   )
@@ -127,6 +126,7 @@
     web = .map_whatwg_domain_separators_vec(bare$url, std)$url,
     backslash_rewritten = slashes$backslash_rewritten |
       bare$backslash_rewritten,
+    host_in_doubt = slashes$host_in_doubt | bare$host_in_doubt,
     control_char_stripped = strip$control_char_stripped,
     leading_trailing_stripped = strip$leading_trailing_stripped
   )
@@ -144,16 +144,16 @@
 #   whatwg_file  a `file:` row under `whatwg`
 #   host_port    reads as a bare `host:port` under inference
 #   bare         no scheme and no `//`: inference reads it behind `http://`
-#   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`), so that a failure
-#                is the URL's own and not the setting's. `ftps` needs its `//`
-#                under `whatwg`: it is not special there, so `ftps:h.com/x` is
-#                valid and has no host to give web acceptance (#64). Only its
-#                `numeric_ftps` rows go on, to the refusal `no-authority`. A
-#                special scheme needs none: `http:` and `http:?q` have no host,
-#                and the web parser fails them (WHATWG URL section 4.4). Nor
-#                does an `rfc3986` URL (sections 3 and 3.1): whether `http:x/a`
-#                may go without a host is the verdict layers' question (#37).
-#   numeric_ftps `ftps:80/x` under `whatwg` with inference off
+#   accepted     web acceptance admits it, so that a failure is the URL's own
+#                and not the setting's. The scheme is on the web allowlist
+#                (`.SUPPORTED_SCHEMES`), and an `ftps:` URL under `whatwg` names
+#                a host too: `ftps` is not special there, so `ftps:h.com/x`,
+#                `ftps:80/x` and `ftps:///x` are valid and have none (#64, #66,
+#                #70). A special scheme needs none: `http:` and `http:?q` have
+#                no host, and the web parser fails them (WHATWG URL section
+#                4.4). Nor does an `rfc3986` URL (sections 3 and 3.1): whether
+#                `http:x/a` may go without a host is the verdict layers'
+#                question (#37).
 .route_scheme <- function(text, opts) {
   whatwg <- .is_whatwg(opts$url_standard)
   infer <- identical(opts$scheme_policy, "infer")
@@ -166,15 +166,13 @@
   whatwg_file <- whatwg & .is(name, "file")
   relative <- !is.na(url) & startsWith(url, "//")
 
-  # Asked once, here. A row with `//` behind its scheme is not of this shape,
-  # and `file:80` under `whatwg` is a path.
-  shape <- rep(FALSE, length(url))
-  asked <- which(written & !slashes & !whatwg_file)
-  shape[asked] <- .host_port_shape_vec(url[asked])
-  host_port <- infer & shape
-  # A `?` or `#` ends the port only under inference (RUL-040).
-  numeric_ftps <- whatwg & !infer & shape & .is(name, "ftps") &
-    !.detects(url, "\\A[^/:]+:[0-9]++[?#]")
+  # A row with `//` behind its scheme is not of this shape, and `file:80` under
+  # `whatwg` is a path.
+  host_port <- rep(FALSE, length(url))
+  asked <- which(infer & written & !slashes & !whatwg_file)
+  host_port[asked] <- .host_port_shape_vec(url[asked])
+  special <- name %in% .WHATWG_SPECIAL_SCHEMES
+  has_authority <- slashes & .detects(url, "\\A[^:]++://[^/?#]")
 
   list(
     spelled = spelled,
@@ -185,10 +183,7 @@
     whatwg_file = whatwg_file,
     host_port = host_port,
     bare = !relative & (!written | host_port),
-    accepted = supported & (
-      !whatwg | slashes | name %in% .WHATWG_SPECIAL_SCHEMES | numeric_ftps
-    ),
-    numeric_ftps = numeric_ftps
+    accepted = supported & (!whatwg | special | has_authority)
   )
 }
 
@@ -205,7 +200,8 @@
 # Which rows the general parser owns.
 #
 # Under `whatwg` they are the non-special schemes (`foo:`, `mailto:`, `ftps:`),
-# and only general acceptance admits them. A bare `example.com:8080` also has
+# whatever the acceptance, which only says which of them are admitted: `ftps:`
+# alone under web acceptance (#70). A bare `example.com:8080` also has
 # the shape of a scheme; inference reads it as a host and a port (ADR 0010).
 # With inference off the scheme state has no exception for a dotted token, so
 # `tel:123` and `www.php.net:80/x` are a scheme and an opaque path
@@ -215,12 +211,13 @@
 # ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )` admits dots, so `example.com` IS
 # the scheme of `example.com:8080/x`, and `8080/x` its rootless path.
 .route_general <- function(text, scheme, opts) {
-  general <- identical(opts$scheme_acceptance, "general")
   if (.is_whatwg(opts$url_standard)) {
-    return(general & scheme$written & !scheme$host_port &
+    return(scheme$written & !scheme$host_port &
              !(scheme$name %in% .WHATWG_SPECIAL_SCHEMES))
   }
-  .route_general_rfc3986(text$source, scheme, opts, general)
+  .route_general_rfc3986(
+    text$source, scheme, opts, identical(opts$scheme_acceptance, "general")
+  )
 }
 
 # The `rfc3986` half. Which GRAMMAR a string is read under is `url_standard`'s
@@ -253,9 +250,9 @@
 }
 
 # TRUE where an http(s)/ftp(s) string has no shape the web parser models.
-# That parser reads a special-scheme authority, which always has a host and
-# skips any run of slashes. RFC 3986's generic syntax does neither, so these go
-# to the parser that reads it (RURL-xfbzkico, RURL-ajikcwkh, RURL-kkuirsnz):
+# That parser reads two slashes and an authority with a host. RFC 3986's generic
+# syntax allows other shapes, so these go to the parser that reads it
+# (RURL-xfbzkico, RURL-ajikcwkh, RURL-kkuirsnz):
 #
 #   http:a/b      0 slashes   path-rootless, no authority
 #   http:/a       1           path-absolute, no authority
@@ -318,7 +315,6 @@
   refusal[scheme$bare & !host_like] <- "not-a-host"
   refusal[host$is_ipish & !host$is_canonical_ip & !host$is_ipv4ish] <-
     "malformed-ip"
-  refusal[scheme$numeric_ftps] <- "no-authority"
   refusal
 }
 

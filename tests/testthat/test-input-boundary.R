@@ -227,6 +227,7 @@ ib_export_pins <- c(
   "serialize_url rfc3986 2 url" = "5b00ec80f41c9b025f8eea66fe5afb67",
   "serialise_url whatwg 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialise_url rfc3986 1 url" = "5b00ec80f41c9b025f8eea66fe5afb67",
+  "url_readings none 1 url" = "81cb50340df8041ada7b23f4ac7935f5",
   "format_url none 1 url" = "6630961e2fa6af41a87d4928ec3b522a",
   "get_url_key whatwg 1 url" = "b084a4f758b61d251e5f950b01fbdb25",
   "get_url_key rfc3986 1 url" = "45a9a90a2d9908c298236048ad1c4e3c",

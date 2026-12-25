@@ -187,10 +187,8 @@ a path beginning with \code{//} after no authority, and the WHATWG URL
 serializer emits the same guard, so \code{resolve_url("/..//path",
 "non-spec:/p", url_standard = "whatwg", output = "serialized")} is
 \code{"non-spec:/.//path"} rather than a string that re-reads as the
-authority \code{path}. Under \code{"whatwg"} a reference with a scheme of
-its own reaches the parse as written, so the WHATWG serializer, not the
-resolver, writes its guard: \code{"non-spec:/..//x"} gives
-\code{"non-spec:/.//x"}. Second, a scheme is
+authority \code{path}. An absolute reference gets the guard too:
+\code{"non-spec:/..//x"} gives \code{"non-spec:/.//x"}. Second, a scheme is
 \code{ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )} -- RFC 3986 section 3.1's
 own grammar, and WHATWG's -- so a relative path whose first segment merely
 \emph{contains} a colon is a path, not an absolute reference:

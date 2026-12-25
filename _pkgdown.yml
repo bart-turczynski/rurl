@@ -80,9 +80,11 @@ reference:
 
   - title: "Standard diagnostics"
     desc: >
-      Companion helpers for the url_standard selector: host classification,
-      scheme classification, and non-fatal validation/safety facts.
+      Companion helpers for the url_standard selector: both standards' readings
+      side by side, host classification, scheme classification, and non-fatal
+      validation/safety facts.
     contents:
+      - url_readings
       - get_host_type
       - get_scheme_class
       - get_url_diagnostics

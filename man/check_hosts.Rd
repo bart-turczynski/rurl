@@ -22,7 +22,11 @@ each rule's meaning.}
 
 \item{url_standard}{Standard profile governing host interpretation:
 \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020).}
+\code{"whatwg"} (ADR 0020). Another program can read another host, and
+\code{reasons} does not say so (\code{\link{get_url_diagnostics}} has a
+token for one such shape). Before you download a URL whose host you
+checked, see \dQuote{Check the URL you download} in
+\code{vignette("url-standard")}.}
 
 \item{scheme_policy}{Whether to supply a scheme before parsing.
 \itemize{
@@ -49,7 +53,9 @@ Other schemes give \code{parse_status = "error"}. The \code{seo} profile
 selects this policy. Under RFC 3986 it also refuses an \code{http},
 \code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
 \verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted.}
+path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
+is no special scheme: a URL without a host is refused here
+(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
 \item{"general": (Default) Admit any syntactically valid scheme token.
 \code{url_standard} decides how to parse the URL. WHATWG opaque hosts
 receive no www-stripping, domain/TLD derivation or IDNA conversion.

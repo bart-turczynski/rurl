@@ -47,10 +47,9 @@
 #   scheme    ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":" -- any scheme is
 #             accepted here (the allowed set is gated upstream), and the
 #             reported spelling is ASCII-lowercased.
-#   slashes   1..3 "/" may follow the scheme; 0 or >=4 is a parse error. Three
-#             slashes means an EMPTY authority, and libcurl then promotes the
-#             first path segment into the host (`http:///a/b` -> host "a",
-#             path "/b").
+#   slashes   exactly two "/" follow the scheme: `.route_input()` writes them
+#             where WHATWG reads another run, and an RFC 3986 URL without an
+#             authority goes to the general parser.
 #   authority up to the first "/" of what remains (after "#" and "?" are cut).
 #             An empty authority is a parse error.
 #   userinfo  split from the host at the "@"; `last_at_userinfo` says what a
@@ -267,6 +266,15 @@
     return(NULL)
   }
   .web_escaped_string(b, bad)
+}
+
+# `.web_escape_pqf_bytes()` under `"encode"` for a vector: only the rows that
+# hold such a byte are taken apart.
+.escape_unwritable_bytes <- function(x) {
+  at <- which(.bytes_detect(x, "[\\x01-\\x20\\x7F]"))
+  x[at] <- vapply(x[at], .web_escape_pqf_bytes, character(1),
+                  pqf_bytes = "encode", USE.NAMES = FALSE)
+  x
 }
 
 # The byte codes `b` with the selected bytes written as uppercase triplets, as
@@ -1020,8 +1028,7 @@
 #               now (`.encode_userinfo_charset_vec()`)
 #   raw_path    the path with its dot segments and triplets as written. Bytes no
 #               path may hold are escaped, as in the query. It is `path` where
-#               none was written, and behind three slashes, where the source's
-#               own path starts with the host (only `ftps:///h` gets here: #70)
+#               none was written
 #
 # `observe_presence` is no reading rule. TRUE adds `query_kind` and
 # `fragment_kind` to a SUCCESSFUL parse, read from this parser's own slices;
@@ -1056,16 +1063,12 @@
   scheme <- .ascii_tolower(.web_chr(b[seq_len(i - 1L)]))
   pos <- i + 1L
 
-  # 1..3 slashes. Three means an EMPTY authority, and libcurl then promotes the
-  # first path segment into the host.
-  slashes <- 0L
-  while (pos <= n && b[pos] == 0x2FL) {
-    slashes <- slashes + 1L
-    pos <- pos + 1L
-  }
-  if (slashes < 1L || slashes > 3L) {
+  # Two slashes, which the router gives every web row. A third one starts the
+  # path behind an empty authority, which fails below.
+  if (pos >= n || b[pos] != 0x2FL || b[pos + 1L] != 0x2FL) {
     return(NULL)
   }
+  pos <- pos + 2L
 
   # Remaining byte range [pos, end]; "#" then "?" trim it from the right.
   end <- n
@@ -1246,7 +1249,7 @@
   if (!nzchar(path) && (had_path || identical(rules$empty_path, "slash"))) {
     path <- "/"
   }
-  raw_path <- if (had_path && slashes < 3L) {
+  raw_path <- if (had_path) {
     .web_escape_pqf_bytes(written_path, rules$pqf_bytes)
   } else {
     path

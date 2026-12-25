@@ -32,6 +32,7 @@
   # above 2147483647, which the `integer` `port` column cannot hold (RUL-036).
   "port-out-of-integer-range",
   "invalid-reverse-solidus",
+  "host-depends-on-parser",
   "control-char-stripped",
   "leading-trailing-stripped",
   "host-charset-shimmed",
@@ -237,10 +238,10 @@
 
 # Which of the `asked` rows have a registrable domain. Asked of pslr on every
 # call, not read off the cached `domain_ascii`: that one is as old as its cache
-# entry, and the answer must follow `pslr::psl_use()`. A host the general parser
-# read is no DNS name (ADR 0012 D2), so it has none under general acceptance.
+# entry, and the answer must follow `pslr::psl_use()`. An opaque host has none
+# (`.general_hosts_opaque()`).
 .has_registrable_domain <- function(a, asked, opts) {
-  if (identical(opts$scheme_acceptance, "general")) {
+  if (.general_hosts_opaque(opts)) {
     asked <- asked & !.is(a$route, "general")
   }
   out <- rep(FALSE, length(asked))
@@ -308,6 +309,8 @@
 # host parser let through. None fires under `rfc3986`, which has no such step.
 #
 #   invalid-reverse-solidus    a "\" was read as "/" (RURL-ledntyab)
+#   host-depends-on-parser     that "\" ends the host, with an "@" behind it
+#                              (#77)
 #   control-char-stripped      step 1 removed a tab, LF or CR (RURL-tyetpjym)
 #   leading-trailing-stripped  step 1 cut C0 controls or spaces off an end, a
 #                              tab, LF or CR there included (RURL-yvxpanix)
@@ -318,6 +321,10 @@
 .input_step_diagnostics <- function(diag, a, live) {
   diag <- .diag_add(
     diag, live & a$backslash_rewritten, "invalid-reverse-solidus"
+  )
+  has_host <- !is.na(a$final_host) & nzchar(a$final_host)
+  diag <- .diag_add(
+    diag, live & has_host & a$host_in_doubt, "host-depends-on-parser"
   )
   diag <- .diag_add(
     diag, live & a$control_char_stripped, "control-char-stripped"

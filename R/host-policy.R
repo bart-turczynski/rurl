@@ -284,7 +284,11 @@ is_valid_host <- function(url,
 #'   each rule's meaning.
 #' @param url_standard Standard profile governing host interpretation:
 #'   \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-#'   \code{"whatwg"} (ADR 0020).
+#'   \code{"whatwg"} (ADR 0020). Another program can read another host, and
+#'   \code{reasons} does not say so (\code{\link{get_url_diagnostics}} has a
+#'   token for one such shape). Before you download a URL whose host you
+#'   checked, see \dQuote{Check the URL you download} in
+#'   \code{vignette("url-standard")}.
 #' @inheritParams safe_parse_url
 #' @return A \code{data.frame} with one row per input URL (input order
 #'   preserved): \code{url}, \code{host} (the parsed host, or \code{NA}),

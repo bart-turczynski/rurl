@@ -133,6 +133,10 @@ capability_manifest <- list(
     cap_named, "vector", selector = "standard", unsupported = "NULL",
     echoes = c("path", "query", "fragment", "userinfo", "host")
   ),
+  url_readings = cap_entry(
+    "none", "frame", selector = "none",
+    echoes = c("path", "query", "fragment", "userinfo", "host")
+  ),
   format_url = cap_entry("none", "vector", selector = "none",
                          echoes = c("path", "query", "fragment")),
   get_url_key = cap_entry(

@@ -62,6 +62,13 @@
 - Under `"whatwg"`, a `file:` path keeps a drive letter that `..` brings to its root: `file:/x/../C:/../p` is `file:///C:/p`, not `file:///p` (WHATWG URL §4.4) (#78).
 - Under `"whatwg"`, `scheme_relative_handling = "http"` or `"https"` reads `//good.com\@evil.com` as host `good.com`, not `evil.com`, and skips every separator before a host: `\\h`, `///h` (WHATWG URL §4.4) (#69).
 - Under `"whatwg"`, an inferred scheme reads `\` as `/`: `good.com\@evil.com` names `good.com`. Its key and joins change with it, and `h.com\p` now has a key (WHATWG URL §4.4) (#71).
+- Under `"whatwg"`, a `file:` host that maps to a forbidden character is refused: `file://a：b/x` was read as host `a:b` (WHATWG URL §3.5) (#72).
+- Under `"whatwg"`, `resolve_url()` reads `\` as `/` before it resolves `..`: against a `file:` base, `//good.com\a/../evil.com/` named host `good.comevil.com` (WHATWG URL §4.4) (#73).
+- Under `"whatwg"`, `resolve_url()` resolves `%2e%2e` and `..` in one pass: `a/%2e%2e/../x` no longer keeps the wrong folder (WHATWG URL §4.4) (#79).
+- Under `"whatwg"`, `resolve_url()` keeps the right drive letter: `//D:/x/../C:/../p` against `file:///` is `file:///D:/p`, not `file:///D:/C:/p` (WHATWG URL §4.4) (#80).
+- Under `"whatwg"` with `scheme_acceptance = "web"` (the `seo` profile), an `ftps:` URL reads as under `"general"`: opaque host, no domain, a missing path stays empty (WHATWG URL §3.5) (#70).
+- Under `"whatwg"`, `clean_url` percent-encodes a space or control character in a `file:` path, as in an `http:` one: `file://h/a ?q` lost the space when parsed again (WHATWG URL §4.4) (#70).
+- Under `"whatwg"` with `scheme_acceptance = "web"`, `ftps:///h` and `ftps:80/x` give the verdicts of `ftps:h.com/x`: valid syntax, scheme not admitted (WHATWG URL §4.4) (#66).
 - `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).
@@ -95,6 +102,9 @@
 - Under `url_standard = "whatwg"`, U+3002, U+FF0E and U+FF61 map to `.` in the host only: an IPv6 literal holding one fails, and userinfo percent-encodes them (WHATWG host parsing) (`RURL-mkbfseqs`).
 - Under `url_standard = "whatwg"`, an IPv6 host ending in `::` is serialized canonically (`[1:2:3:4:5:6:7::]` becomes `[1:2:3:4:5:6:7:0]`); `serialize_url()`, `clean_url` and `get_url_key()` follow (WHATWG IPv6 serializer) (`RURL-sqmhtldq`).
 - `url_key_policy()` and `get_url_key()` now carry key version 2: no key minted by rurl 3.1.0 matches a new one under either policy, so regenerate persisted keys from their URLs (`RURL-rntskojq`).
+- New `url_readings()` shows how the WHATWG URL Standard and RFC 3986 read each URL, side by side, and says whether they name different hosts (#55).
+- `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
+- `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).

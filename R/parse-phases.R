@@ -375,6 +375,7 @@
 # ALREADY all forward slashes (a plain "http://", or the spec-accurate
 # multi-slash collapse of e.g. "http:///host") changes no backslash, so it does
 # NOT set this flag even though the string may still be rewritten.
+# `host_in_doubt` marks the rewritten rows `.at_behind_host_backslash()` finds.
 #
 # `scheme_assumed` says that the caller supplies an `http:` or `https:` to a row
 # without a scheme that starts with two separators. Such a row takes the same
@@ -384,7 +385,10 @@
 .rewrite_whatwg_backslashes_vec <- function(url, url_standard,
                                             scheme_assumed = FALSE) {
   n <- length(url)
-  no_op <- list(url = url, backslash_rewritten = rep(FALSE, n))
+  no_op <- list(
+    url = url, backslash_rewritten = rep(FALSE, n),
+    host_in_doubt = rep(FALSE, n)
+  )
   if (!.is_whatwg(url_standard)) {
     return(no_op)
   }
@@ -478,7 +482,18 @@
     prefix[eligible], rewritten_before[eligible], after[eligible]
   )
 
-  list(url = url_out, backslash_rewritten = changed)
+  in_doubt <- changed
+  in_doubt[changed] <- .at_behind_host_backslash(before[changed])
+
+  list(url = url_out, backslash_rewritten = changed, host_in_doubt = in_doubt)
+}
+
+# Whether a "\" ends the host in `before`, a URL from behind its scheme to its
+# query or fragment, with an "@" before the next "/": `//good.com\@evil.com/`. A
+# parser to which "\" is plain data, as it is to curl, takes `good.com\` for
+# credentials and `evil.com` for the host (#77).
+.at_behind_host_backslash <- function(before) {
+  .detects(before, "\\A[/\\\\]*+[^/\\\\]++\\\\[^/]*@")
 }
 
 # The same reading for a row that inference puts `http://` in front of (#71): a
@@ -492,6 +507,7 @@
 # is .rewrite_whatwg_backslashes_vec()'s, and in any other `\` is data.
 .rewrite_bare_backslashes_vec <- function(url, opts) {
   rewritten <- rep(FALSE, length(url))
+  in_doubt <- rewritten
   if (.is_whatwg(opts$url_standard) && identical(opts$scheme_policy, "infer")) {
     at <- which(.detects(url, "\\A[^?#\\\\]*+\\\\"))
     before <- .bytes_capture(url[at], "\\A([^?#]*+)")[, 2L]
@@ -506,8 +522,9 @@
     )
     url[at[bare]] <- twin[bare]
     rewritten[at[bare]] <- TRUE
+    in_doubt[at[bare]] <- .at_behind_host_backslash(before[bare])
   }
-  list(url = url, backslash_rewritten = rewritten)
+  list(url = url, backslash_rewritten = rewritten, host_in_doubt = in_doubt)
 }
 
 # Whether each string starts with U+FEFF, matched as bytes with base R. Some
@@ -916,7 +933,7 @@
   # hyphen) missed the UTS-46 mapping that `file://a<U+00AD>b/p` gets and the
   # row was rejected. `.mark_host_utf8()` DECLARES the decoded octets UTF-8
   # (`Encoding<-`; never `enc2utf8()`, which would transcode from the session
-  # locale) so the forbidden-code-point gate and `host_normalize()` below see
+  # locale) so `host_normalize()` and the forbidden-code-point gate below see
   # the same host in every locale.
   decoded <- host
   if (grepl("%", host, fixed = TRUE)) {
@@ -926,18 +943,24 @@
     }
     decoded <- .mark_host_utf8(decoded)
   }
+  # On failure the decoded host is kept; the host model
+  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
+  normalized <- .whatwg_domain_to_ascii(decoded)
+  if (!is.na(normalized)) {
+    decoded <- normalized
+  }
+  # The host parser asks for forbidden code points in the MAPPED host, step
+  # "if asciiDomain contains a forbidden domain code point": the mapping turns
+  # a fullwidth colon into ":", and the host model would then take `a:b` for
+  # an address (#72). The mapping drops no forbidden code point, so this one
+  # test covers the host as written too.
+  #
   # Byte mode, `perl = TRUE, useBytes = TRUE` (ADR 0019), base R rather than
   # `.bytes_detect()`: this runs once per `file:` host, inside a vapply, and
   # the pattern is a constant ASCII class. `decoded` is declared UTF-8 above.
   if (grepl(.WHATWG_FORBIDDEN_HOST_CP_BYTES, decoded, perl = TRUE,
             useBytes = TRUE)) {
     return("\u0001")
-  }
-  # On failure the decoded host is kept; the host model
-  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
-  normalized <- .whatwg_domain_to_ascii(decoded)
-  if (!is.na(normalized)) {
-    decoded <- normalized
   }
   if (identical(.ascii_tolower(decoded), "localhost")) {
     return("")
@@ -987,13 +1010,11 @@
 # a segment spelled as a drive letter and a dot segment. The letter need not
 # come first: `/x/../C:/../p` is `/C:/p`, because the first `..` leaves `C:` at
 # the root (#78). Every other `file:` path still reaches Phase 3 with its dots
-# intact, exactly as before. The resolver's
-# `.whatwg_file_remove_dot_segments()` (R/resolve.R, the same "shorten" rule
-# for a relative reference) does the walk; WHATWG's dot segments are ATOMS
-# (`.`, `%2e`, case-insensitive; a double-dot is any two of them), and that
-# routine reads only the literal spellings, so whole encoded dot segments are
-# folded to literals first. Phase 3 then finds no dot segment in these rows and
-# leaves them untouched.
+# intact, exactly as before. `.whatwg_file_remove_dot_segments()` below does the
+# walk; WHATWG's dot segments are ATOMS (`.`, `%2e`, case-insensitive; a
+# double-dot is any two of them), and that routine reads only the literal
+# spellings, so whole encoded dot segments are folded to literals first. Phase 3
+# then finds no dot segment in these rows and leaves them untouched.
 .whatwg_file_shorten_drive_path <- function(path) {
   # Byte mode (ADR 0019): `%2e` either case is spelled `%2[eE]`, which loses
   # no fold (ICU folds nothing else to "e").
@@ -1012,6 +1033,58 @@
     p, .whatwg_file_remove_dot_segments, character(1), USE.NAMES = FALSE
   )
   path
+}
+
+# WHATWG "path state" over a whole path, replacing RFC 3986 section
+# 5.2.4 for a `file:` result: `..` shortens the path EXCEPT past a lone
+# normalized drive letter ("shorten a URL's path"), `.` and a final `..` leave
+# an empty segment behind exactly as section 5.2.4 does, and a first segment
+# spelled `C|` is rewritten to `C:` (the "(platform-independent) Windows drive
+# letter quirk"). The segment cut keeps a TRAILING empty segment -- plain
+# `strsplit` drops one, and `/C:/` is ["C:", ""] -- which is the same trap the
+# serializer's `/.` guard records (R/parse-phases.R); hence
+# `keep_trailing_empty = TRUE`, which is also what the stringi split it
+# replaces did (ADR 0019). The split runs in byte mode, so a U+FEFF that
+# starts the body is data and stays on its segment: the "/" once spliced on
+# to shield it from stringi's mark skipping (RURL-dglgcwit) is no longer
+# needed. An empty body (`path` is "/") gives one empty segment, as before.
+.whatwg_file_remove_dot_segments <- function(path) {
+  if (is.na(path) || !nzchar(path)) {
+    return(path)
+  }
+  rooted <- startsWith(path, "/")
+  body <- if (rooted) .bytes_cut(path, 2L, .Machine$integer.max) else path
+  segs <- .bytes_split_fixed(body, "/", keep_trailing_empty = TRUE)[[1L]]
+  # The path so far is the first `depth` elements of `out`. Growing and cutting
+  # a vector instead copied it at every segment.
+  out <- character(length(segs))
+  depth <- 0L
+  for (s in segs) {
+    if (identical(s, "..")) {
+      depth <- .whatwg_file_shortened(depth, out[[1L]])
+    } else if (!identical(s, ".")) {
+      if (depth == 0L) {
+        s <- .bytes_replace(s, "^([A-Za-z])\\|\\z", "\\1:")
+      }
+      depth <- depth + 1L
+      out[[depth]] <- s
+    }
+  }
+  # A final dot segment leaves an empty one. `s` is the last segment here.
+  if (s %in% c(".", "..")) {
+    depth <- depth + 1L
+    out[[depth]] <- ""
+  }
+  paste0(if (rooted) "/" else "", paste(out[seq_len(depth)], collapse = "/"))
+}
+
+# "Shorten a URL's path" for a `file:` path of `depth` segments, `first` the
+# first of them: how many are left.
+.whatwg_file_shortened <- function(depth, first) {
+  if (depth == 1L && .bytes_detect(first, "^[A-Za-z]:\\z")) {
+    return(depth)
+  }
+  max(depth - 1L, 0L)
 }
 
 .parse_whatwg_file_urls_vec <- function(url) {

@@ -379,7 +379,11 @@ test_that("isolated check_hyphens covers leading/trailing/position-3-4 rules", {
 # 1024-octet label limit under `verify_dns_length = FALSE` and bumps the
 # profile to `-v5`, which is `-v4` plus that cap. Its witness is a label whose
 # A-label is 1025 octets (U+00E9 then 1016 "a"): `-v5` returns NA for it, and
-# one "a" shorter it encodes the 1024-octet A-label. Measured 2026-12-01: the
+# one "a" shorter it encodes the 1024-octet A-label. That is the last revision
+# pinned here (#75): a later one may move the Unicode table (18.0.0 is planned)
+# and apply criterion 4 (`-v6`, punycoder#16), and rurl must pass its tests
+# beside it on CRAN. So from `-v5` on the revision and the table are lower
+# bounds. Measured 2026-12-01: the
 # default-library 1.3.0.9000 build (`-v3`) and origin/main 7e8ee52 (`-v4`)
 # encode the 1025-octet witness; fix/PUNY-pcjmitrh-encoder-cap (`-v5`) returns
 # NA for it (RURL-jvhrzwvx).
@@ -415,20 +419,27 @@ test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
   expect_true(!capped || kept_witness,
     info = "a -v5 build must include the -v4 behavior"
   )
-  expected <- if (kept_witness && capped) {
-    list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v5")
-  } else if (kept_witness) {
-    list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v4")
-  } else if (keeps) {
-    list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v3")
-  } else if (version >= "1.2.1.9000") {
-    list(unicode_version = "17.0.0", profile = "uts46-nontransitional-std3-v2")
+  expect_match(info$profile, "^uts46-nontransitional-std3-v[0-9]+$")
+  revision <- punycoder_revision()
+  unicode <- numeric_version(info$unicode_version)
+  if (capped) {
+    expect_gte(revision, 5L)
+    expect_true(unicode >= "17.0.0", info = info$unicode_version)
   } else {
-    list(unicode_version = "16.0.0", profile = "uts46-nontransitional-std3-v1")
+    expected <- if (kept_witness) {
+      4L
+    } else if (keeps) {
+      3L
+    } else if (version >= "1.2.1.9000") {
+      2L
+    } else {
+      1L
+    }
+    expect_identical(revision, expected)
+    expect_identical(
+      info$unicode_version, if (expected == 1L) "16.0.0" else "17.0.0"
+    )
   }
-  expect_identical(info$unicode_version, expected$unicode_version)
-  expect_length(info$profile, 1L)
-  expect_true(info$profile %in% expected$profile, info = info$profile)
 })
 
 # --- domain-invalid-ace-label: the per-label call (RURL-vicyvlvh) -----------
@@ -475,19 +486,21 @@ test_that("the all-relaxed per-label call rejects every invalid ACE class", {
   expect_identical(relaxed("XN--BCHER-KVA"), "xn--bcher-kva")
 })
 
-test_that("the per-label call misses criterion 4 (decoded label is xn--)", {
+test_that("the per-label call may miss criterion 4 (decoded label is xn--)", {
   # UTS #46 section 4.1 criterion 4: "If not CheckHyphens, the label must not
-  # begin with 'xn--'." "xn--xn---ooa" decodes to "xn--" + U+00E4; punycoder
-  # accepts it with check_hyphens = FALSE, so rurl tests the decoded label
-  # itself. If this starts failing, punycoder closed the gap and rurl's own
-  # check has become redundant, not wrong.
-  expect_identical(
-    punycoder::host_normalize(
-      "xn--xn---ooa",
-      check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
-    ),
-    "xn--xn---ooa"
+  # begin with 'xn--'." "xn--xn---ooa" decodes to "xn--" + U+00E4. punycoder up
+  # to profile revision -v5 accepts it with check_hyphens = FALSE, so rurl tests
+  # the decoded label itself; a later one rejects it (punycoder#16), which makes
+  # rurl's own check redundant, not wrong (#75).
+  relaxed <- punycoder::host_normalize(
+    "xn--xn---ooa",
+    check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
   )
+  if (is.na(relaxed)) {
+    expect_gte(punycoder_revision(), 6L)
+  } else {
+    expect_identical(relaxed, "xn--xn---ooa")
+  }
   # puny_decode() returns UTF-8 bytes without an encoding mark, so under a
   # non-UTF-8 locale (the gate's LC_ALL=C cell) the strings compare unequal;
   # compare the bytes. The probe itself only tests the ASCII "xn--" prefix.

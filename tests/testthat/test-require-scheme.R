@@ -13,8 +13,8 @@ test_that("web policy checks the scheme independently of an RFC authority", {
   ftps <- safe_parse_urls("ftps:/example.com/", profile = "seo")
   expect_identical(ftps$parse_status, "error")
   v <- get_parse_verdicts("ftps:1234", scheme_acceptance = "web")
-  expect_identical(v$layer2_policy_verdict, "admitted")
-  expect_identical(v$layer1_syntax_verdict, "fail")
+  expect_identical(v$layer2_policy_verdict, "rejected-scheme")
+  expect_identical(v$layer1_syntax_verdict, "pass")
 })
 
 test_that("a named standard selects the same grammar in either cache order", {

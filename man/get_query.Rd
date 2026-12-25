@@ -138,7 +138,9 @@ Other schemes give \code{parse_status = "error"}. The \code{seo} profile
 selects this policy. Under RFC 3986 it also refuses an \code{http},
 \code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
 \verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted.}
+path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
+is no special scheme: a URL without a host is refused here
+(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
 \item{"general": (Default) Admit any syntactically valid scheme token.
 \code{url_standard} decides how to parse the URL. WHATWG opaque hosts
 receive no www-stripping, domain/TLD derivation or IDNA conversion.
@@ -182,7 +184,10 @@ See \code{\link{resolve_url}} for \code{url_standard}-governed
 reference resolution. The selector does \strong{not} govern whether
 \code{port_handling} may be set (it is a standalone editorial knob), nor does it
 govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling.}
+on any profile), IDNA rendering, or query handling. Another program can
+read another host than the standard does: before you download a URL whose
+host you checked, see "Check the URL you download" in
+\code{vignette("url-standard")}.}
 }
 \value{
 A character vector (format="string") or list (format="list"). In
