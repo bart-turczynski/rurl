@@ -999,14 +999,13 @@
 # host model behind it reads any bracketed hex-and-colon run as an IP literal
 # and only reserializes it, so `[1:]`, `[1::2::3]`, `[:::]` and `[12345::]`
 # parsed as written. The check is the one the `http:` route runs,
-# `.web_ipv6_serialize()` (NULL on an invalid literal). A failure returns the
-# "\u0001" marker the normalizer's other failures use, which the host model
-# rejects. A valid host goes on as written, not in the libcurl spelling that
-# function returns, and the host model's WHATWG IPv6 serializer writes it.
+# `.web_ipv6_valid()`. A failure returns the "\u0001" marker the normalizer's
+# other failures use, which the host model rejects. A valid host goes on as
+# written, and the host model's WHATWG IPv6 serializer writes it.
 .whatwg_file_ipv6_host <- function(host) {
   hb <- .web_bytes(host)
   if (hb[length(hb)] != 0x5DL ||
-      is.null(.web_ipv6_serialize(.web_chr(hb[-c(1L, length(hb))])))) {
+      !.web_ipv6_valid(.web_chr(hb[-c(1L, length(hb))]))) {
     return("\u0001")
   }
   host

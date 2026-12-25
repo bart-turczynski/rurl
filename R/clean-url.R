@@ -243,8 +243,11 @@
   removed <- semantic & !nzchar(query) &
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
+  # The host as the `host` column has it, in the clean URL's letter case: an IP
+  # literal, and the name of a `file:` URL (#88). Any other name stays as parsed.
+  host <- .clean_rendered_host_vec(a, facts, .clean_case_handling(opts), opts)
   .serialize_rfc_generic_vec(
-    scheme = scheme, host = a$final_host, host_kind = state$host_kind,
+    scheme = scheme, host = host, host_kind = state$host_kind,
     authority_delimiter_present = state$authority_delimiter_present,
     path = .clean_rfc_path_vec(a$raw_path, facts, opts),
     rfc_path_form = state$rfc_path_form, query = query,

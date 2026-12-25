@@ -42,7 +42,8 @@ URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
 front is not counted; \code{www_handling} decides about it.}
 
 \item{case_handling}{Leave it out. The standard decides the letter case:
-lower case for http, https, ftp, ws, wss and file. \code{"lower"} (default) and
+lower case for http, https, ftp, ws, wss and file, and for an IP address in
+brackets under any scheme. \code{"lower"} (default) and
 \code{"lower_host"} are the same, and the other values are an error. For the
 host as written, use \code{safe_parse_urls(url, profile = "rfc-syntax")}.}
 

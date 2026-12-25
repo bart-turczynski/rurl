@@ -416,7 +416,8 @@ get_scheme <- function(url, protocol_handling = "keep",
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
 #' @param case_handling Leave it out. The standard decides the letter case:
-#'   lower case for http, https, ftp, ws, wss and file. `"lower"` (default) and
+#'   lower case for http, https, ftp, ws, wss and file, and for an IP address in
+#'   brackets under any scheme. `"lower"` (default) and
 #'   `"lower_host"` are the same, and the other values are an error. For the
 #'   host as written, use `safe_parse_urls(url, profile = "rfc-syntax")`.
 #' @return A character vector. `NA` for a URL without a host, such as

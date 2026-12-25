@@ -202,14 +202,15 @@ test_that("the parse record does not move; the default is whatwg", {
     "http://[0:00::0:1]/", "http://[::ffff:127.0.0.1]/",
     "http://[2001:0:0:0:0:0:0:1]/"
   )
-  # Hosts as measured before the fix, per arm.
+  # Hosts as measured before the fix, per arm, but for the zeros, which
+  # `rfc3986` keeps (#88).
   expect_identical(
     get_host(urls, url_standard = "whatwg"),
     c("[::1]", "[::ffff:7f00:1]", "[2001::1]")
   )
   expect_identical(
     get_host(urls, url_standard = "rfc3986"),
-    c("[::1]", "[::ffff:127.0.0.1]", "[2001::1]")
+    c("[0:00::0:1]", "[::ffff:127.0.0.1]", "[2001:0:0:0:0:0:0:1]")
   )
   for (std in c("whatwg", "rfc3986")) {
     expect_identical(get_host_type(urls, std), rep("ipv6", 3L))

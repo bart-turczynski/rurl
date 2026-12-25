@@ -7,12 +7,10 @@
 
 ipvf_urls <- c("http://[v1.x]/", "http://[v7.aBc]/", "http://[v1.fe80::1]/")
 ipvf_hosts <- c("[v1.x]", "[v7.aBc]", "[v1.fe80::1]")
-# The parser stores the literal as written (test-parse-web.R), and the general
-# route reports it so. The rfc3986 profile's web-route case handling then
-# lowercases a bracketed host exactly as it does an IPv6 one (`[AB::CD]` is
-# `[ab::cd]` there too); the profile refuses an explicit `case_handling`.
+# The parser stores the literal as written (test-parse-web.R). The case option
+# then lowercases it as it does an IPv6 one, under every scheme and acceptance
+# (#88); the profile refuses an explicit `case_handling`.
 ipvf_lower <- c("[v1.x]", "[v7.abc]", "[v1.fe80::1]")
-ipvf_by_route <- list(general = ipvf_hosts, web = ipvf_lower)
 
 test_that("both RFC routes accept either case of the IPvFuture version flag", {
   # Quoted ABNF strings are case-insensitive (RFC 5234 sec 2.3).
@@ -23,7 +21,7 @@ test_that("both RFC routes accept either case of the IPvFuture version flag", {
     r <- safe_parse_urls(urls, url_standard = "rfc3986",
                          scheme_acceptance = acc)
     expect_identical(r$parse_status, c("ok", "ok"))
-    expect_identical(r$host, if (acc == "web") rep("[v1.x]", 2L) else hosts)
+    expect_identical(r$host, rep("[v1.x]", 2L))
     expect_identical(r$is_ip_host, c(TRUE, TRUE))
     expect_identical(
       get_host_type(urls, url_standard = "rfc3986", scheme_acceptance = acc),
@@ -46,12 +44,12 @@ test_that("rfc3986 parses an IPvFuture host on the web route, as written", {
     r <- safe_parse_urls(ipvf_urls, url_standard = "rfc3986",
                          scheme_acceptance = acc)
     expect_identical(r$parse_status, rep("ok", 3L))
-    expect_identical(r$host, ipvf_by_route[[acc]])
+    expect_identical(r$host, ipvf_lower)
     expect_identical(r$is_ip_host, rep(TRUE, 3L))
     expect_identical(r$domain, rep(NA_character_, 3L))
     expect_identical(r$tld, rep(NA_character_, 3L))
   }
-  expect_identical(get_host(ipvf_urls, url_standard = "rfc3986"), ipvf_hosts)
+  expect_identical(get_host(ipvf_urls, url_standard = "rfc3986"), ipvf_lower)
   for (acc in c("general", "web")) {
     expect_identical(
       get_host_type(ipvf_urls, url_standard = "rfc3986",
@@ -66,7 +64,7 @@ test_that("rfc3986 parses an IPvFuture host on the web route, as written", {
   )
 })
 
-test_that("an IPvFuture host is kept as written under every host_encoding", {
+test_that("host_encoding does not touch an IPvFuture host", {
   # No IDNA or Unicode mapping touches an IP literal: each encoding gives the
   # `keep` answer on both routes.
   for (enc in c("keep", "idna", "unicode")) {
@@ -74,12 +72,12 @@ test_that("an IPvFuture host is kept as written under every host_encoding", {
       expect_identical(
         safe_parse_urls(ipvf_urls, url_standard = "rfc3986",
                         scheme_acceptance = acc, host_encoding = enc)$host,
-        ipvf_by_route[[acc]]
+        ipvf_lower
       )
       expect_identical(
         get_host(ipvf_urls, url_standard = "rfc3986", host_encoding = enc,
                  scheme_acceptance = acc),
-        ipvf_by_route[[acc]]
+        ipvf_lower
       )
     }
   }

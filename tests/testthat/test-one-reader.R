@@ -155,9 +155,8 @@ test_that("a row's spelling is recorded only where the parse folded it", {
   )
   a <- ._parse_stage_a_vec(url, .standard_parse_options("rfc3986"))
   expect_identical(a$source_scheme, c("HTTP", NA, NA, NA, NA))
-  expect_identical(
-    a$source_host, c("%68.com", NA, NA, "[64:ff9b::192.0.2.33]", NA)
-  )
+  # An address is parsed as written (#88).
+  expect_identical(a$source_host, c("%68.com", NA, NA, NA, NA))
   # The user and the password join to `u:p`, and none to "", but not to `u:`.
   expect_identical(a$source_userinfo, c("u:", NA, NA, NA, NA))
   state <- .unpack_parse_state(a$parse_state, a$raw_port)
