@@ -2,6 +2,7 @@
 
 - `vignette("upgrading")` shows the changes most likely to affect your code, most of them silent, and what to write instead (#56).
 - `vignette("comparing-parsers")` shows how to compare rurl with another URL parser, and `?rurl_options` explains every option by group (#56).
+- A stray `%` in a query or fragment no longer changes the letters after it: 3.1.0 read `?sale=100%&city=rome` as `City=rome`. `serialize_url()`, `get_query()` and URL keys are fixed (WHATWG URL §4.4).
 - The default `url_standard` is now `"whatwg"`, and `NULL` means `"whatwg"`; `get_mailto_recipients()` keeps its `"rfc3986"` default. Pass `url_standard = "rfc3986"` for the RFC 3986 reading (`RURL-mbhuhwzk`).
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
@@ -89,7 +90,7 @@
 - Under `profile = "browser"` with `url_standard = "rfc3986"`, a fixed-up URL (trim, `;` to `:`, `//` insertion) parses as its fixed spelling typed directly, `file:`, `ws:` and `wss:` included (`RURL-vmsmlflr`).
 - Under that combination, `//` is completed on every `http:`, `https:`, `ftp:`, `ws:` and `wss:` URL with zero or one slash: `http:/a` and `http:a/b` now have host `a` (`RURL-vmsmlflr`).
 - Under `url_standard = "rfc3986"`, an existing percent-triplet in `http`, `https`, `ftp` and `ftps` userinfo keeps its hex-digit case; `form = "normalized"` still uppercases it (RFC 3986 §6.2.2.1) (`RURL-bxrbpzet`).
-- Under `url_standard = "whatwg"`, existing percent-triplets in the userinfo, query and fragment keep their hex-digit case, and a `%` starting no triplet is not uppercased; `get_url_key()` follows (`RURL-djvqopjk`).
+- Under `url_standard = "whatwg"`, existing percent-triplets in the userinfo, query and fragment keep their hex-digit case; `get_url_key()` follows (`RURL-djvqopjk`).
 - Under `url_standard = "whatwg"`, a `file:` URL with an invalid bracketed IPv6 host, such as `file://[1:]/`, now fails to parse like its `http:` twin (WHATWG IPv6 parser) (`RURL-ohtwkdgi`).
 - `profile = "browser"` no longer inserts `//` after a `file:` with no slashes, so `file:p` parses as `file:///p`, not host `p` (WHATWG file state) (`RURL-anubcmpd`).
 - `profile = "browser"` reads input starting with a single `/` as a local file path (`file:///Users/me/a.pdf`); `scheme_policy = "require"` or `url_standard = "rfc3986"` turns this off (`RURL-anubcmpd`).

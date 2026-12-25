@@ -13,9 +13,9 @@ library(rurl)
 ```
 
 rurl 4.0.0 reads a URL as browsers do. Most code that works on full `https://`
-addresses gives the same results as before, and `serialize_url()` differs only for
-a few rare spellings. The changes below are the ones most
-likely to affect you, and **the first five mostly give no error and no warning**.
+addresses gives the same results as before. So does `serialize_url()`, apart from
+links with a stray `%` and a few rare spellings. The changes below are the ones most
+likely to affect you, and **most of them give no error and no warning**.
 
 | Your URLs or your code | 3.1.0 | 4.0.0 | Write |
 |---|---|---|---|
@@ -25,6 +25,7 @@ likely to affect you, and **the first five mostly give no error and no warning**
 | `bücher.example.com`, `/école` | as written | `xn--bcher-kva.example.com`, `/%C3%A9cole` | `host_encoding = "unicode"`, `path_encoding = "decode"` |
 | cleaning options, then a part such as `$scheme` or `$path` | the part is cleaned | only `clean_url` is cleaned | take the part from `clean_url` |
 | `canonical_join()` | joins by clean URL | gone | `url_left_join()` and its siblings, or `merge()` |
+| `?sale=100%&city=rome`, a stray `%` | `City=rome` | `city=rome` | nothing, but remake stored results |
 
 The results for 3.1.0 on this page come from the version on CRAN. Those for 4.0.0
 are computed when the page is built.
@@ -73,8 +74,8 @@ get_clean_url("//example.com/a", scheme_relative_handling = "https")
 safe_parse_urls("//example.com/a", scheme_relative_handling = "https")$host
 ```
 
-`get_host()`, `get_domain()`, `get_path()` and the other functions for one part
-don't have that option. Use RFC 3986 there, which reads such a string:
+`get_scheme()` has that option too, but `get_host()`, `get_domain()`, `get_path()`
+and the others for one part don't. Use RFC 3986 there, which reads such a string:
 
 ```{r relative-host}
 get_host("//example.com/a", url_standard = "rfc3986")
@@ -195,8 +196,8 @@ URLs need them. Two things differ:
   `canonical_join()` didn't unless you set
   `join_parse_status = "ok_or_warning"`.
 
-If the query matters, use the new joins instead. They match rows with the same
-address, however it is spelled, so here only the second row matches:
+If the query matters, use the new joins instead. They match rows that hold the same
+address in full, so here only the second row matches:
 
 ```{r url-join}
 url_inner_join(visits[c("URL", "visits")], costs[c("URL", "cost")], by = "URL")
@@ -204,6 +205,22 @@ url_inner_join(visits[c("URL", "visits")], costs[c("URL", "cost")], by = "URL")
 
 `url_left_join()`, `url_right_join()` and `url_full_join()` take the place of
 `join = "left"`, `"right"` and `"full"`.
+
+# A stray % no longer changes the letters after it
+
+Links often hold a `%` that is no escape, as in `?sale=100%&city=rome`. In a query
+or fragment, 3.1.0 turned letters right after it into capitals:
+
+| Call | 3.1.0 | 4.0.0 |
+|---|---|---|
+| `serialize_url("http://example.com/?a=5%&bcd=1")` | `http://example.com/?a=5%&Bcd=1` | `http://example.com/?a=5%&bcd=1` |
+| `get_query("http://example.com/?a=50%off")` | `a=50%OFf` | `a=50%off` |
+| `names(get_query("http://example.com/?sale=100%&city=rome", format = "list")[[1]])[2]` | `City` | `city` |
+
+4.0.0 leaves the text alone, so there is nothing to change in your code. But queries,
+fragments, addresses and keys that you stored with 3.1.0 can hold the wrong
+letters. Make them again from the original URLs. If your code works around a name
+such as `City`, take that out.
 
 # Smaller changes
 
@@ -214,6 +231,7 @@ url_inner_join(visits[c("URL", "visits")], costs[c("URL", "cost")], by = "URL")
 | `get_host("http://127.1/")` | `NA` | `127.0.0.1` | nothing: a browser goes there |
 | `get_query("https://example.com/?a=x%26y")` | `a=x&y` | `a=x%26y` | `format = "list"` for the plain values |
 | `get_query("https://example.com/?")` | `NA` | `""` | test for both |
+| `get_clean_url("ftp://example.com/a?b=1")` | `ftp://example.com/a` | `ftp://example.com/a?b=1` | `scheme_acceptance = "web"` |
 | `get_clean_url("ftp://example.com/a", protocol_handling = "https")` | `https://example.com/a` | `ftp://example.com/a` | nothing: it is another address |
 
 Keys from `get_url_key()` that you stored with 3.1.0 match none of the new ones.
@@ -223,7 +241,8 @@ Make them again from the URLs.
 
 # Find the rows it affects
 
-This function marks the URLs in your data that the first four changes touch:
+This function marks the URLs in your data that the first four changes touch, and
+those with a stray `%` in the query or fragment:
 
 ```{r find}
 affected <- function(url) {
@@ -236,13 +255,15 @@ affected <- function(url) {
     two_slashes = startsWith(url, "//") %in% TRUE,
     other_scheme = !added & !is.na(scheme) &
       !scheme %in% c("http", "https", "ftp", "ftps", "file"),
-    international = grepl("[^ -~]", url)
+    international = grepl("[^ -~]", url),
+    stray_percent = grepl("[?#].*%(?![0-9A-Fa-f]{2})", url, perl = TRUE)
   )
 }
 
 affected(c(
   "https://example.com/", "example.com/a", "example.com:8080/a",
-  "//example.com/a", "mailto:jane@example.com", "https://example.com/\u00e9cole"
+  "//example.com/a", "mailto:jane@example.com", "https://example.com/\u00e9cole",
+  "https://example.com/?sale=100%&city=rome"
 ))
 ```
 
