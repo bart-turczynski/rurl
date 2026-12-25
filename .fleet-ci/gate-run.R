@@ -15,7 +15,8 @@
 #            destination rule and check_pkgdown()
 #   full     the full tier: locales, the dependency install from
 #            /out/pkg.lock into a private run library, the docs tier, the
-#            cheap gates, one R CMD check through fleet_check(), and, as
+#            cheap gates, the base_gates (which compare with the merge base's
+#            tree at /base), one R CMD check through fleet_check(), and, as
 #            t2-locale: one more check per `locale_legs` entry (default C
 #            when there are locale assertions or gate_locale_tests) under LC_ALL=<leg>, the
 #            locale assertions against it; a leg in the main check's own
@@ -44,6 +45,7 @@ if (!exists("fleet_check")) {
 
 src <- "/src"
 out <- "/out"
+base <- "/base"
 cfg <- jsonlite::read_json(file.path(out, "config.json"), simplifyVector = TRUE)
 status <- list(step = step, gates = list(), check = NULL)
 started <- Sys.time()
@@ -55,10 +57,12 @@ save_status <- function() {
   jsonlite::write_json(status, file.path(out, "status.json"), auto_unbox = TRUE, null = "null", pretty = TRUE)
 }
 
-# A gate command: sh -c in the export, with the tooling library reachable
+# A gate command: sh -c in the export (or in dir), with the tooling library reachable
 # through R's profile the way the fleet-tools wrapper gives it, and run_lib
 # (when there is one) on R_LIBS. Records name, exit status and seconds.
-run_gate <- function(kind, cmd, run_lib = NULL, extra = character()) {
+run_gate <- function(kind, cmd, run_lib = NULL, extra = character(), dir = getwd()) {
+  back <- setwd(dir)
+  on.exit(setwd(back))
   say(kind, ": ", cmd, if (length(extra)) paste0(" (", paste(extra, collapse = " "), ")"))
   t0 <- Sys.time()
   env <- c(
@@ -493,6 +497,12 @@ status$install_seconds <- round(as.numeric(difftime(Sys.time(), install_start, u
 Sys.unsetenv("R_PKG_CACHE_DIR")
 invisible(file.create(file.path(out, "installed")))
 say("dependencies installed into the private run library ", run_lib)
+# What base_gates run in: the pushed tree as it came. The docs and cheap gates
+# may write into src, as a roxygen2 run does that compiles the package there.
+pushed <- file.path(tempdir(), "pushed")
+if (length(cfg$base_gates) && system2("cp", c("-a", shQuote(src), shQuote(pushed))) != 0L) {
+  stop("base_gates: could not copy the pushed tree", call. = FALSE)
+}
 # The docs and cheap phase: every gate in it runs, whatever the others report.
 phase_start <- length(status$gates)
 punycoder_gate(run_lib, cfg$variant)
@@ -503,6 +513,16 @@ if (any(file.exists(pkgdown_cfgs))) {
   run_gate("docs", "Rscript -e 'pkgdown::check_pkgdown()'", run_lib)
 }
 for (cmd in cfg$cheap_gates) run_gate("cheap", cmd, run_lib)
+
+# base_gates: commands that compare the pushed tree with the merge base's.
+# bin/gate puts that tree and the messages of the commits since here; there
+# is no git history. A missing base is a failure and never a skip.
+# What such a command writes to FLEET_GATE_ARTIFACTS outlives the run (bin/gate's keep_artifacts()).
+base_env <- c(paste0("FLEET_GATE_BASE_TREE=", base, "/tree"), paste0("FLEET_GATE_BASE_MESSAGES=", base, "/messages"),
+              paste0("FLEET_GATE_ARTIFACTS=", out, "/artifacts"))
+if (length(cfg$base_gates) && !(dir.exists(file.path(base, "tree")) && file.exists(file.path(base, "messages")))) {
+  stop("base_gates: the merge base is not at ", base, call. = FALSE)
+}
 
 legs <- unlist(cfg$locale_legs)
 # Without `locale_legs` the assertions run where t2-locale runs them: one
@@ -520,13 +540,18 @@ phase <- status$gates[seq_along(status$gates) > phase_start]
 failed <- vapply(Filter(function(g) g$exit != 0L, phase),
                  function(g) paste0(g$kind, ": ", g$cmd), character(1))
 if (length(failed)) {
-  what <- c("R CMD check", if (length(legs)) paste0("locale legs ", paste(legs, collapse = ", ")))
+  what <- c(if (length(cfg$base_gates)) "base gates", "R CMD check",
+            if (length(legs)) paste0("locale legs ", paste(legs, collapse = ", ")))
   status$skipped <- list(after = I(failed), what = I(what))
   say(paste(what, collapse = " and "), " skipped: a docs or cheap gate failed (",
       paste(failed, collapse = "; "), ")")
   save_status()
   quit(status = 0L)
 }
+
+# A failed one does not skip the check: a difference from the base is a question, not a broken tree.
+if (length(cfg$base_gates)) dir.create(file.path(out, "artifacts"))
+for (cmd in cfg$base_gates) run_gate("base", cmd, run_lib, base_env, pushed)
 
 manual <- isTRUE(cfg$manual)
 check_dir <- file.path(out, "check")
