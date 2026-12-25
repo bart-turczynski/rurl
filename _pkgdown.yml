@@ -51,6 +51,7 @@ articles:
     navbar: ~
     contents:
       - getting-started
+      - upgrading
       - comparing-parsers
       - url-standard
 

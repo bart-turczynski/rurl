@@ -29,6 +29,9 @@ compare rurl with a library that follows it.
 To choose, pass `url_standard = "rfc3986"` to the functions that read addresses.
 In `serialize_url()` and `url_key_policy()` the argument is called `standard`.
 
+WHATWG is the default since rurl 4.0.0. `vignette("upgrading")` shows what that
+changes in code written for an earlier version.
+
 # See where they differ
 
 ```{r readings}

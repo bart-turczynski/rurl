@@ -1,5 +1,6 @@
 ## rurl (development version)
 
+- `vignette("upgrading")` shows the changes most likely to affect your code, most of them silent, and what to write instead (#56).
 - `vignette("comparing-parsers")` shows how to compare rurl with another URL parser, and `?rurl_options` explains every option by group (#56).
 - The default `url_standard` is now `"whatwg"`, and `NULL` means `"whatwg"`; `get_mailto_recipients()` keeps its `"rfc3986"` default. Pass `url_standard = "rfc3986"` for the RFC 3986 reading (`RURL-mbhuhwzk`).
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).

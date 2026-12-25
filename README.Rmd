@@ -221,6 +221,8 @@ groups, and `?rurl_options` explains each option:
 
 - `vignette("getting-started")` walks through the tasks above. It is also
   [online](https://bart-turczynski.gitlab.io/rurl/articles/getting-started.html).
+- `vignette("upgrading")` is for code written for rurl 3: what 4.0.0 reads
+  differently, and what to write instead.
 - `vignette("comparing-parsers")` shows how to compare rurl with another parser:
   which function answers which question, and with which settings.
 - `vignette("url-standard")` explains the two standards. It is also
