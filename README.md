@@ -196,9 +196,9 @@ clean address.
 ## Match and join
 
 `get_url_key()` tells whether two addresses are the same one, spelled
-differently. Capitals in the host, `:443` on https, `/a/../b` and the
-`#fragment` don’t count. The query, a trailing slash, `www.` and `http`
-against `https` do. The joins use this key:
+differently. Capitals in the host, `:443` on https, `/a/../b`, a user
+name and the `#fragment` don’t count. The query, a trailing slash,
+`www.` and `http` against `https` do. The joins use this key:
 
 ``` r
 clicks <- data.frame(url = c("https://Example.com:443/a", "http://example.com/b"),

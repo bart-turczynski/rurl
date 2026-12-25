@@ -124,7 +124,9 @@ copy of the Public Suffix List. It matters only for \code{warnings}.}
 }
 \value{
 A data frame with the columns of \code{x} and then those of \code{y}. Both URL
-columns are kept. The semi and anti joins give the columns of \code{x} only.
+columns are kept: under their own names if these differ, and otherwise with
+the \code{suffix}, such as \code{url.x} and \code{url.y}. The semi and anti joins give the
+columns of \code{x} only.
 }
 \description{
 Joins that match rows whose URLs are the same address, however they are
@@ -159,6 +161,9 @@ several times on both sides, you get every pair.
 
 They never match, not even each other. They stay in the result where
 unmatched rows do, unless you set \code{invalid}.
+
+\code{example.com/a}, without a scheme, can be read here. It matches the same
+address without a scheme, but not \verb{http://example.com/a}.
 }
 
 \section{Errors}{

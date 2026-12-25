@@ -531,9 +531,11 @@
 #' * `standard = "rfc3986"` leaves the string as it is. RFC 3986 doesn't rewrite
 #'   a valid URL, so this only tells you whether it is one.
 #' * `standard = "rfc3986", form = "normalized"` applies the changes that RFC
-#'   3986 calls equivalent (section 6.2): lower case in the scheme and host,
-#'   capital letters in escapes, no escape for a character that needs none
-#'   (`%7E` becomes `~`), resolved `.` and `..` steps, and no default port.
+#'   3986 calls equivalent. From section 6.2.2: lower case in the scheme and
+#'   host, capital letters in escapes, no escape for a character that needs none
+#'   (`%7E` becomes `~`), and resolved `.` and `..` steps. From section 6.2.3:
+#'   no default port, and `/` for an empty path after a host, so
+#'   `http://example.com` becomes `http://example.com/`.
 #'
 #' @section URLs without a scheme:
 #' `example.com/x` and `//example.com/x` give `NA`: alone, neither is a full

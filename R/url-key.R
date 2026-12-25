@@ -539,13 +539,16 @@ url_key_policy <- function(standard = c("whatwg", "rfc3986"),
 #'
 #' For two tables use [url_left_join()] and its siblings, which do this for you.
 #'
-#' `http` and `https`, or `/a` and `/a/`, are different addresses and get
-#' different keys. [url_key_policy()] lists what counts, and can treat `http`
-#' and `https` as one.
+#' These make no difference: letter case in the scheme and host, `:80` on http,
+#' `:443` on https, `.` and `..` steps, the user name, the password and the
+#' `#fragment`. `http` and `https`, or `/a` and `/a/`, are different addresses
+#' and get different keys. [url_key_policy()] lists what counts, and can treat
+#' `http` and `https` as one.
 #'
 #' @section URLs that can't be read:
 #' Their key is `NA`, and `attr(key, "keyability")` says why: `"missing-input"`,
-#' `"empty-input"` or `"invalid-parse"`.
+#' `"empty-input"` or `"invalid-parse"`. `example.com/a`, without a scheme, has
+#' a key, but `//example.com/a` has one only with `standard = "rfc3986"`.
 #'
 #' Take care with [duplicated()], [match()] and `%in%`: base R treats all `NA`s
 #' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as

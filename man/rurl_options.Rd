@@ -11,15 +11,18 @@ Most tasks need none, or only \code{profile = "seo"}.
 \details{
 rurl works in three steps: it decides what to let in, reads the URL by one
 standard, and builds each result from that reading. The groups follow those
-steps.\tabular{lll}{
-   Group \tab Options \tab What they change \cr
-   Profile \tab \code{profile} \tab sets several options at once \cr
-   What to let in \tab \code{scheme_policy}, \code{scheme_relative_handling}, \tab  \cr
-   \code{scheme_acceptance} \tab which strings are read at all \tab  \cr
-   \code{url_standard} \tab how a URL is read \tab  \cr
-   clean URL \tab  \tab Display \cr
-   paths are spelled \tab  \tab Domain list \cr
-   domain and suffix, and the status \tab  \tab  \cr
+steps.
+\itemize{
+\item Profile: \code{profile} sets several options at once.
+\item What to let in: \code{scheme_policy}, \code{scheme_relative_handling} and
+\code{scheme_acceptance} decide which strings are read at all.
+\item Standard: \code{url_standard} decides how a URL is read.
+\item Cleaning: three groups, for the scheme and host, the path and the query.
+They change only the clean URL.
+\item Display: \code{host_encoding} and \code{path_encoding} decide how names and paths are
+spelled.
+\item Domain list: \code{tld_source} or \code{source}, and \code{engine}, decide the domain, the
+suffix and the status.
 }
 }
 \section{Profile}{
@@ -91,8 +94,7 @@ http and https URLs change.}
 removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
-\code{0}
-none, \code{1} the one next to the registered domain. It works after
+\code{0} none, \code{1} the one next to the registered domain. It works after
 \code{www_handling}, and a \code{www.} that is still there stays.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
@@ -119,8 +121,7 @@ which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} int
 \item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
 \code{index.html}, \code{index.php} or \code{default.aspx}.}
 \item{\code{path_normalization}, \code{path_normalisation}}{\code{"both"} writes \verb{//} in
-the
-path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
+the path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
 \code{"dot_segments"} resolves \code{.} and \code{..}, \code{"collapse_slashes"} treats
 repeated slashes, and \code{"none"} does neither.}
 }
@@ -133,8 +134,7 @@ repeated slashes, and \code{"none"} does neither.}
 \code{"keep"}. \code{\link[=query_param_summary]{query_param_summary()}} shows which parameters \code{"filter"} would
 drop.}
 \item{\code{params_keep}, \code{params_drop}}{Parameter names, where \code{*} stands for
-any
-text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
+any text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
 \code{params_keep} saves a name from \code{"filter"}, and is the whole list for
 \code{"allow"}.}
 \item{\code{params_case_sensitive}}{Whether the case of names counts in these
@@ -142,8 +142,7 @@ lists. Default \code{FALSE}.}
 \item{\code{empty_param_handling}}{\code{"drop"} removes \verb{?ref=}, but not a name that
 \code{params_keep} saves under \code{"filter"}.}
 \item{\code{sort_params}}{\code{TRUE} sorts by name. Parameters with the same name
-keep
-their order.}
+keep their order.}
 \item{\code{decode_plus}}{\code{TRUE} reads \code{+} as a space.}
 }
 
@@ -182,9 +181,8 @@ decides where \code{subdomain_levels_to_keep} starts to count, and whether the
 status is a warning. The argument is \code{tld_source} in \code{\link[=safe_parse_url]{safe_parse_url()}}
 and \code{\link[=safe_parse_urls]{safe_parse_urls()}}, and \code{source} in the \verb{get_*()} functions.}
 \item{\code{engine}}{Another Public Suffix List, from \code{pslr::psl_engine()}.
-Create
-it in the R process that uses it: it can't be saved or sent to a parallel
-worker.}
+Create it in the R process that uses it: it can't be saved or sent to a
+parallel worker.}
 }
 }
 

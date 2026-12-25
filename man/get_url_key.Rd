@@ -23,14 +23,17 @@ address, however they are spelled: \verb{HTTP://Example.com:80/a} and
 \details{
 For two tables use \code{\link[=url_left_join]{url_left_join()}} and its siblings, which do this for you.
 
-\code{http} and \code{https}, or \verb{/a} and \verb{/a/}, are different addresses and get
-different keys. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat \code{http}
-and \code{https} as one.
+These make no difference: letter case in the scheme and host, \verb{:80} on http,
+\verb{:443} on https, \code{.} and \code{..} steps, the user name, the password and the
+\verb{#fragment}. \code{http} and \code{https}, or \verb{/a} and \verb{/a/}, are different addresses
+and get different keys. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat
+\code{http} and \code{https} as one.
 }
 \section{URLs that can't be read}{
 
 Their key is \code{NA}, and \code{attr(key, "keyability")} says why: \code{"missing-input"},
-\code{"empty-input"} or \code{"invalid-parse"}.
+\code{"empty-input"} or \code{"invalid-parse"}. \code{example.com/a}, without a scheme, has
+a key, but \verb{//example.com/a} has one only with \code{standard = "rfc3986"}.
 
 Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{match()}} and \code{\%in\%}: base R treats all \code{NA}s
 as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as

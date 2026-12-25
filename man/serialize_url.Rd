@@ -57,9 +57,11 @@ it.
 \item \code{standard = "rfc3986"} leaves the string as it is. RFC 3986 doesn't rewrite
 a valid URL, so this only tells you whether it is one.
 \item \verb{standard = "rfc3986", form = "normalized"} applies the changes that RFC
-3986 calls equivalent (section 6.2): lower case in the scheme and host,
-capital letters in escapes, no escape for a character that needs none
-(\verb{\%7E} becomes \code{~}), resolved \code{.} and \code{..} steps, and no default port.
+3986 calls equivalent. From section 6.2.2: lower case in the scheme and
+host, capital letters in escapes, no escape for a character that needs none
+(\verb{\%7E} becomes \code{~}), and resolved \code{.} and \code{..} steps. From section 6.2.3:
+no default port, and \code{/} for an empty path after a host, so
+\verb{http://example.com} becomes \verb{http://example.com/}.
 }
 }
 

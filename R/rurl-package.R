@@ -48,15 +48,16 @@ NULL
 #' standard, and builds each result from that reading. The groups follow those
 #' steps.
 #'
-#' | Group | Options | What they change |
-#' |---|---|---|
-#' | Profile | `profile` | sets several options at once |
-#' | What to let in | `scheme_policy`, `scheme_relative_handling`,
-#' `scheme_acceptance` | which strings are read at all | | Standard |
-#' `url_standard` | how a URL is read | | Cleaning | the 16 below | only the
-#' clean URL | | Display | `host_encoding`, `path_encoding` | how names and
-#' paths are spelled | | Domain list | `tld_source` or `source`, `engine` | the
-#' domain and suffix, and the status |
+#' * Profile: `profile` sets several options at once.
+#' * What to let in: `scheme_policy`, `scheme_relative_handling` and
+#'   `scheme_acceptance` decide which strings are read at all.
+#' * Standard: `url_standard` decides how a URL is read.
+#' * Cleaning: three groups, for the scheme and host, the path and the query.
+#'   They change only the clean URL.
+#' * Display: `host_encoding` and `path_encoding` decide how names and paths are
+#'   spelled.
+#' * Domain list: `tld_source` or `source`, and `engine`, decide the domain, the
+#'   suffix and the status.
 #'
 #' @section Profile:
 #' A profile is a named set of options. An option you name yourself wins over
@@ -119,8 +120,7 @@ NULL
 #'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
 #'     it to a bare domain. Numbered ones such as `www2.` count as `www.`.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
-#'   `0`
-#'     none, `1` the one next to the registered domain. It works after
+#'     `0` none, `1` the one next to the registered domain. It works after
 #'     `www_handling`, and a `www.` that is still there stays.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
@@ -145,8 +145,7 @@ NULL
 #'   \item{`index_page_handling`}{`"strip"` removes a last path segment such as
 #'     `index.html`, `index.php` or `default.aspx`.}
 #'   \item{`path_normalization`, `path_normalisation`}{`"both"` writes `//` in
-#'   the
-#'     path as `/`. The other values are for `profile = "rfc-syntax"`:
+#'     the path as `/`. The other values are for `profile = "rfc-syntax"`:
 #'     `"dot_segments"` resolves `.` and `..`, `"collapse_slashes"` treats
 #'     repeated slashes, and `"none"` does neither.}
 #' }
@@ -157,8 +156,7 @@ NULL
 #'     `"keep"`. [query_param_summary()] shows which parameters `"filter"` would
 #'     drop.}
 #'   \item{`params_keep`, `params_drop`}{Parameter names, where `*` stands for
-#'   any
-#'     text. `params_drop` adds to the trackers that `"filter"` drops.
+#'     any text. `params_drop` adds to the trackers that `"filter"` drops.
 #'     `params_keep` saves a name from `"filter"`, and is the whole list for
 #'     `"allow"`.}
 #'   \item{`params_case_sensitive`}{Whether the case of names counts in these
@@ -166,8 +164,7 @@ NULL
 #'   \item{`empty_param_handling`}{`"drop"` removes `?ref=`, but not a name that
 #'     `params_keep` saves under `"filter"`.}
 #'   \item{`sort_params`}{`TRUE` sorts by name. Parameters with the same name
-#'   keep
-#'     their order.}
+#'     keep their order.}
 #'   \item{`decode_plus`}{`TRUE` reads `+` as a space.}
 #' }
 #'
@@ -202,9 +199,8 @@ NULL
 #'     status is a warning. The argument is `tld_source` in [safe_parse_url()]
 #'     and [safe_parse_urls()], and `source` in the `get_*()` functions.}
 #'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
-#'   Create
-#'     it in the R process that uses it: it can't be saved or sent to a parallel
-#'     worker.}
+#'     Create it in the R process that uses it: it can't be saved or sent to a
+#'     parallel worker.}
 #' }
 #'
 #' @seealso [get_clean_url()], [safe_parse_urls()], [url_profile()],

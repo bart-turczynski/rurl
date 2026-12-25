@@ -672,6 +672,9 @@
 #' They never match, not even each other. They stay in the result where
 #' unmatched rows do, unless you set `invalid`.
 #'
+#' `example.com/a`, without a scheme, can be read here. It matches the same
+#' address without a scheme, but not `http://example.com/a`.
+#'
 #' @section Errors:
 #' An error names the rows by number and never shows a URL, which could hold a
 #' password. For `tryCatch()`, all errors have the class `rurl_url_join_error`,
@@ -703,7 +706,9 @@
 #'   copy of the Public Suffix List. It matters only for `warnings`.
 #'
 #' @return A data frame with the columns of `x` and then those of `y`. Both URL
-#'   columns are kept. The semi and anti joins give the columns of `x` only.
+#'   columns are kept: under their own names if these differ, and otherwise with
+#'   the `suffix`, such as `url.x` and `url.y`. The semi and anti joins give the
+#'   columns of `x` only.
 #'
 #' @seealso [get_url_key()], [url_key_policy()]
 #'

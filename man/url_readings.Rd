@@ -53,7 +53,8 @@ ASCII case, an escaped letter, digit, \code{-}, \code{.}, \verb{_} or \code{~} (
 two spellings of an international name do: \verb{http://b\%C3\%BCcher.de/} has
 the host \code{xn--bcher-kva.de} under WHATWG, and RFC 3986 leaves it as
 written, although a program may look up the same name for both.}
-\item{\code{"rejected"}}{Exactly one standard rejects the string.}
+\item{\code{"rejected"}}{Exactly one standard rejects the string. Its
+\verb{_url} column is \code{NA}.}
 \item{\code{NA}}{There is nothing to compare: neither standard gives an
 address. \code{url} is \code{NA}, both reject it, or it has no scheme and needs a
 base (\code{\link[=resolve_url]{resolve_url()}}).}

@@ -158,6 +158,9 @@ checked(
 `get_host()`. For an address without a scheme, check and download what
 `get_clean_url(url, scheme_policy = "infer")` returns.
 
+If you pass the string to the `curl` program, add its option `-g`. Without it,
+`curl` turns an address with `{a,b}` or `[1-3]` in it into several downloads.
+
 Don't check with `url_standard = "rfc3986"` instead. It refuses every `\`, but it
 takes the host of `http://0x7f.1/` for a name, and curl connects to `127.0.0.1`.
 The diagnostic above marks one shape only, so its absence doesn't prove that every

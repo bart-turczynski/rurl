@@ -11,8 +11,9 @@
 #' the options that a profile sets. It doesn't read any URL.
 #'
 #' * `"seo"` cleans addresses for a report: https, no `www.`, trailing slash,
-#'   index page or query, and no port if it is the scheme's own. It lets in
-#'   http, https, ftp, ftps and file. `"canonical"` is another name for it.
+#'   index page or query, and no port if it is the scheme's own. The letter case
+#'   of the path stays. It lets in http, https, ftp, ftps and file.
+#'   `"canonical"` is another name for it.
 #' * `"browser"` reads what a person types into an address bar: it adds the
 #'   missing `http://`, and takes a string that starts with one `/` for a file
 #'   on your computer.

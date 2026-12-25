@@ -157,7 +157,8 @@ A data frame with one row per URL and the columns \code{original_url},
 \code{scheme}, \code{host}, \code{port}, \code{path}, \code{query}, \code{fragment}, \code{user}, \code{password},
 \code{domain}, \code{tld}, \code{domain_ascii}, \code{domain_unicode}, \code{tld_ascii},
 \code{tld_unicode}, \code{is_ip_host}, \code{clean_url} and \code{parse_status}.
-\code{\link[=safe_parse_url]{safe_parse_url()}} describes each one.
+The port is an integer, and the query isn't decoded. \code{\link[=safe_parse_url]{safe_parse_url()}}
+describes each column.
 
 A URL that can't be read has \code{NA} in its parts and \code{"error"} in
 \code{parse_status}. A missing part is \code{NA}. An empty query or fragment is \code{NA}

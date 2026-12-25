@@ -248,7 +248,8 @@ safe_parse_url <- function(url,
 #'   `scheme`, `host`, `port`, `path`, `query`, `fragment`, `user`, `password`,
 #'   `domain`, `tld`, `domain_ascii`, `domain_unicode`, `tld_ascii`,
 #'   `tld_unicode`, `is_ip_host`, `clean_url` and `parse_status`.
-#'   [safe_parse_url()] describes each one.
+#'   The port is an integer, and the query isn't decoded. [safe_parse_url()]
+#'   describes each column.
 #'
 #'   A URL that can't be read has `NA` in its parts and `"error"` in
 #'   `parse_status`. A missing part is `NA`. An empty query or fragment is `NA`

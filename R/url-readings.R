@@ -26,7 +26,8 @@
 #'     two spellings of an international name do: `http://b%C3%BCcher.de/` has
 #'     the host `xn--bcher-kva.de` under WHATWG, and RFC 3986 leaves it as
 #'     written, although a program may look up the same name for both.}
-#'   \item{`"rejected"`}{Exactly one standard rejects the string.}
+#'   \item{`"rejected"`}{Exactly one standard rejects the string. Its
+#'     `_url` column is `NA`.}
 #'   \item{`NA`}{There is nothing to compare: neither standard gives an
 #'     address. `url` is `NA`, both reject it, or it has no scheme and needs a
 #'     base ([resolve_url()]).}
