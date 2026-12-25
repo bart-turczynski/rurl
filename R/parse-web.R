@@ -513,10 +513,11 @@
 )
 .WEB_RULE_NAMES <- names(.WEB_READING_RULES$whatwg)
 
-# Stop unless `rules` is a complete row: every column, in the table's order.
-# This runs once per URL, so it is one comparison of names, not of values.
+# Stop unless `rules` is a complete row: every column, in the table's order,
+# and one value in each. This runs once per URL, so it does not ask whether a
+# value is one of the column's.
 .check_web_rules <- function(rules) {
-  if (!identical(names(rules), .WEB_RULE_NAMES)) {
+  if (!identical(names(rules), .WEB_RULE_NAMES) || any(lengths(rules) != 1L)) {
     stop(
       "`rules` must be a complete row of .WEB_READING_RULES.",
       call. = FALSE

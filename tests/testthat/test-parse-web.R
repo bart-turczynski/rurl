@@ -73,6 +73,11 @@ test_that("each standard has one complete row, and the parser needs one", {
         .parse_web_url_one(u, row[setdiff(names(row), column)]), msg,
         fixed = TRUE, info = column
       )
+      # A column without its value is no answer either.
+      row_without <- row
+      row_without[column] <- list(NULL)
+      expect_error(.parse_web_url_one(u, row_without), msg, fixed = TRUE,
+                   info = column)
     }
     expect_error(.parse_web_url_one(u, rev(row)), msg, fixed = TRUE)
   }
