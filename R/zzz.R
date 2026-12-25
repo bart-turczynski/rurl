@@ -324,18 +324,31 @@ rurl_clear_caches <- function() {
   out
 }
 
-# Batch store: assign each value under its key. Keys are ASCII-derived once for
-# the whole vector, then stored one at a time via .cache_set_derived() so the
-# enable switch, the reset-watermark bound, and the NULL-caching semantics are
-# applied identically to the scalar path (peak size still never exceeds
-# max_full_parse, even mid-batch).
+# Batch store: the same result as .cache_set() on each key in turn. Keys are
+# ASCII-derived once for the whole vector.
+#
+# length() of an environment walks its whole hash table, so asking it before
+# each entry made a cold parse quadratic in the entries held. It is asked once:
+# a batch that fits whole is stored whole. One that might reach the bound goes
+# in entry by entry through .cache_set_derived(), whose reset watermark keeps
+# the peak size at max_full_parse even mid-batch.
 .cache_set_many <- function(cache_name, keys, values) {
-  if (length(keys) == 0L) {
+  if (length(keys) == 0L || !.cache_enabled(cache_name)) {
     return(invisible(NULL))
   }
   keys <- .cache_key_ascii(keys)
-  for (i in seq_along(keys)) {
-    .cache_set_derived(cache_name, keys[[i]], values[[i]])
+  env <- .rurl_cache[[cache_name]]
+  fits <- cache_name != "full_parse" ||
+    length(env) + length(keys) <= .rurl_config$full_parse_max
+  if (fits) {
+    usable <- .cache_key_usable(keys)
+    entries <- values[usable]
+    names(entries) <- keys[usable]
+    list2env(entries, envir = env)
+  } else {
+    for (i in seq_along(keys)) {
+      .cache_set_derived(cache_name, keys[[i]], values[[i]])
+    }
   }
   invisible(NULL)
 }

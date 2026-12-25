@@ -101,6 +101,46 @@ test_that("full_parse honors max_full_parse and never exceeds it", {
   reset_caches()
 })
 
+test_that("a batch is stored whole or entry by entry, with one result", {
+  reset_caches()
+  withr::defer(reset_caches())
+  held <- function(max, ...) {
+    rurl_clear_caches()
+    rurl_cache_config(max_full_parse = max)
+    for (keys in list(...)) {
+      rurl:::.cache_set_many("full_parse", keys, as.list(keys))
+    }
+    env <- rurl:::.rurl_cache$full_parse
+    unlist(mget(sort(ls(env)), envir = env), use.names = FALSE)
+  }
+  # It fits, exactly at the bound too, and a key already held is written again.
+  expect_identical(held(4, c("a", "b"), c("c", "d")), c("a", "b", "c", "d"))
+  expect_identical(held(4, c("a", "b"), c("a", "b", "c")), c("a", "b", "c"))
+  # The entry past the bound empties the cache, in the middle of a batch too.
+  expect_identical(held(4, c("a", "b", "c"), c("d", "e")), "e")
+  expect_identical(held(2, c("a", "b", "c", "d", "e")), "e")
+  # A key too long to store is left out of either path.
+  long <- strrep("x", 10001)
+  expect_identical(held(4, c("a", long, "b")), c("a", "b"))
+  expect_identical(held(2, c("a", long, "b")), c("a", "b"))
+  rurl_clear_caches()
+  rurl_cache_config(full_parse = FALSE)
+  rurl:::.cache_set_many("full_parse", "a", list("a"))
+  expect_length(rurl:::.rurl_cache$full_parse, 0L)
+})
+
+test_that("storing a batch does not count the cache for every entry", {
+  # length() of an environment walks its whole table, so a count per entry made
+  # a cold parse quadratic. The scalar path, which counts, must not run.
+  reset_caches()
+  withr::defer(reset_caches())
+  local_mocked_bindings(
+    .cache_set_derived = function(...) stop("counted for one entry")
+  )
+  expect_no_error(safe_parse_urls(paste0("http://h.com/", 1:20)))
+  expect_identical(rurl_cache_info()$entries[1], 20L)
+})
+
 test_that("rurl_cache_config validates max_full_parse", {
   reset_caches()
   expect_error(rurl_cache_config(max_full_parse = 0), "max_full_parse")
