@@ -518,20 +518,17 @@ test_that("punycoder's non-LDH basic code point decode varies by version", {
   # letter-digit-hyphen basic code points, so host_normalize(), which always
   # uses it, returns NA. puny_decode() tries libidn2 first where punycoder was
   # built with it (CRAN's Debian checks, not its Windows ones), and libidn2
-  # still decodes the label; without libidn2 it returns NA too. That move is
-  # why rurl decodes ACE payloads itself (RURL-mfmgauos); these expectations
-  # describe punycoder, and rurl depends on none of these answers.
+  # still decodes the label; without libidn2 it returns NA too. The version
+  # after 1.3.0 accepts the label in host_normalize() again, and there too
+  # puny_decode() returns NA without libidn2 (#101). That move is why rurl
+  # decodes ACE payloads itself (RURL-mfmgauos); these expectations describe
+  # punycoder, and rurl depends on none of these answers.
   relaxed <- punycoder::host_normalize(
     "xn--a_-wia",
     check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
   )
   lenient <- punycoder::puny_decode("xn--a_-wia", strict = FALSE)
   expect_true(identical(relaxed, "xn--a_-wia") || is.na(relaxed))
-  # No punycoder version or backend accepts the label in host_normalize()
-  # while rejecting it in the raw decoder.
-  if (!is.na(relaxed)) {
-    expect_false(is.na(lenient))
-  }
   if (!is.na(lenient)) {
     expect_identical(charToRaw(lenient), charToRaw("a_ä"))
   }
