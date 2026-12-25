@@ -1681,8 +1681,8 @@
 # Phase 4 (vector): the scheme `clean_url` PRESENTS under protocol policy
 # (ADR 0010: the dial answers only how the scheme is presented in clean_url).
 # It is never the parsed scheme: the `scheme` column, the verdicts and every
-# parse-path classifier read `raw_scheme` (RURL-uxkksgtu; the diagnostics and
-# serialize seams still read `final_scheme`, but they always run with
+# parse-path classifier read `raw_scheme` (RURL-uxkksgtu; the serialize seam
+# still reads `final_scheme`, but it always runs with
 # protocol_handling = "keep", where the two agree). "http", "https" and
 # "strip" act only on a row the parse read as http or https: a web
 # presentation is not a license to rewrite or drop an arbitrary admitted

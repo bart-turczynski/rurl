@@ -355,7 +355,7 @@
   # The scheme clean_url PRESENTS under `protocol_handling` (ADR 0010). It
   # reaches clean_url assembly and nothing else (RURL-uxkksgtu): the record,
   # the verdicts and every parse-path classifier read `raw_scheme`; the
-  # diagnostics and serialize seams read this field but always run with
+  # serialize seam reads this field but always runs with
   # protocol_handling = "keep", where it equals `raw_scheme`. Cached because
   # the Stage-A key already carries `protocol_handling`.
   list(name = "final_scheme", default = NA_character_, template = character(1)),
@@ -392,8 +392,11 @@
   list(name = "tld_unicode", default = NA_character_, template = character(1)),
   list(name = "host_is_ace", default = FALSE, template = logical(1)),
   list(name = "looks_like_protocol", default = FALSE, template = logical(1)),
-  # Why no parser got the row (`.REFUSAL`, R/route.R), NA where one did. By it
-  # the verdict layers tell a scheme the settings refuse from a syntax failure.
+  # Which parser got the row (`.ROUTE`, R/route.R), or why none did
+  # (`.REFUSAL`): one of the two is NA. By the refusal the verdict layers tell a
+  # scheme the settings refuse from a syntax failure. The route is known for a
+  # row its parser failed too, where `parse_state` is NA.
+  list(name = "route", default = NA_character_, template = character(1)),
   list(name = "refusal", default = NA_character_, template = character(1)),
   list(name = "is_scheme_relative", default = FALSE, template = logical(1)),
   # host:port input (RURL-aldwnots): matches the scheme regex but reads as a
@@ -420,6 +423,17 @@
   # read only through `.unpack_parse_state()` (R/parse-state.R). NA for a null
   # row.
   list(name = "parse_state", default = NA_character_, template = character(1)),
+  # These five and `route` serve the diagnostics alone (#40), cached so that
+  # they parse nothing a second time: the host token as written, which of
+  # WHATWG's input steps changed the row, and whether a WHATWG host holds a code
+  # point of `.WEB_HOST_GAP_BYTES`. No public column shows them.
+  list(name = "input_host", default = NA_character_, template = character(1)),
+  list(name = "backslash_rewritten", default = FALSE, template = logical(1)),
+  list(name = "control_char_stripped", default = FALSE, template = logical(1)),
+  list(
+    name = "leading_trailing_stripped", default = FALSE, template = logical(1)
+  ),
+  list(name = "host_charset_shimmed", default = FALSE, template = logical(1)),
   # Whether Stage A produced NO usable parse for this row (a refusal or a parse
   # failure). Cached WITH the other fields rather than signaled by caching a
   # NULL value, so a null row's `refusal`, which is what distinguishes an

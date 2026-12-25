@@ -127,6 +127,7 @@
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
 - `get_url_diagnostics()` and the other host helpers no longer slow down sharply on vectors with many unusual numeric hosts such as `0x7f.1` (#50).
 - `resolve_url()` is faster on many links, most of all when they share one base URL: each distinct base is prepared once per call (#51).
+- `get_url_diagnostics()`, `get_host_type()` and `check_hosts()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#40).
 
 ### Deprecated
 

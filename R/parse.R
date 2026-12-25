@@ -1992,7 +1992,8 @@ safe_parse_urls <- function(url,
 # (.spu_stage_a_fields order) or NULL for a null row, so NULL-caching semantics
 # hold and hit reconstruction is a builtin `[[` gather. NA and the empty
 # reference never enter the cache. `._stage_a_rows_cached()` owns that half, and
-# the serializer record (`.fsss_record_vec()`) reads the same rows through it.
+# the serializer record (`.fsss_record_vec()`) and the diagnostics
+# (`._url_metadata_vec()`) read the same rows through it.
 ._parse_urls_cached <- function(parse_input, opts, with_clean_url = TRUE) {
   rows <- ._stage_a_rows_cached(parse_input, opts)
   uniq <- rows$uniq
@@ -2102,7 +2103,8 @@ safe_parse_urls <- function(url,
     if (length(store_idx) > 0L) {
       cells <- lapply(a_fields, function(nm) {
         .shared_cells(
-          a_uniq[[nm]][store_idx], ascii = nm %in% c("parse_state", "refusal")
+          a_uniq[[nm]][store_idx],
+          ascii = nm %in% c("parse_state", "route", "refusal")
         )
       })
       store_vals <- lapply(seq_along(store_idx), function(i) {
@@ -2315,8 +2317,7 @@ safe_parse_urls <- function(url,
   # Phases 1 and 2: each row's route or refusal, and the components its parser
   # read (R/route.R). Callers map non-character input to NA before the engine;
   # the empty string is a reference (RFC 3986 section 4.2).
-  read <- .read_components(urls, opts)
-  row <- .without_failed_general(read)
+  row <- .without_failed_general(.read_components(urls, opts))
   null_row <- !row$parsed
   general_route <- .is(row$route, "general")
   web_ok <- row$parsed & .is(row$route, "web")
@@ -2344,7 +2345,7 @@ safe_parse_urls <- function(url,
   # Phase 4: the scheme clean_url presents, per protocol policy. It is
   # presentation only (ADR 0010, RURL-uxkksgtu): the record, the verdicts and
   # every parse-path classifier read `raw_scheme`, the scheme the parse settled
-  # on (diagnostics and serialize run with protocol_handling = "keep").
+  # on (the serializer runs with protocol_handling = "keep").
   # Only a web row can carry an inferred scheme; the other parsers read the
   # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
@@ -2452,37 +2453,17 @@ safe_parse_urls <- function(url,
     tld_ascii = dt_ascii$tld,
     tld_unicode = dt_unicode$tld,
     host_is_ace = host_is_ace,
+    route = row$route,
     refusal = row$refusal,
     looks_like_protocol = row$looks_like_protocol,
     is_scheme_relative = row$is_scheme_relative,
     looks_like_host_port = row$looks_like_host_port,
     scheme_less_userinfo = row$scheme_less_userinfo,
-    # What the owning parser read, failed rows included: NOT a cached Stage-A
-    # field. The diagnostics read the general rows' components and the routes
-    # from it, so they never parse a URL a second time to ask.
-    components = read,
-    # Original (pre-parse) host token: NOT a cached Stage-A field (absent from
-    # .spu_stage_a_fields) and never surfaced in the 14-column result, so it
-    # widens no public output. The url_standard metadata seam
-    # (.derive_url_metadata_vec) reads it off the direct ._parse_stage_a_vec()
-    # call to compute shape-keyed host diagnostics (RURL-luwvkwhd / T2 seam).
+    # With `route`, the facts only the diagnostics read (#40).
     input_host = row$input_host,
-    # WHATWG backslash recognition (RURL-ledntyab): NOT a cached Stage-A field
-    # either, read the same way by the metadata seam to emit
-    # `invalid-reverse-solidus` only where a rewrite actually happened.
     backslash_rewritten = row$backslash_rewritten,
-    # WHATWG control-char strip (RURL-tyetpjym): same seam, emits
-    # `control-char-stripped` only where a tab/LF/CR was actually removed.
     control_char_stripped = row$control_char_stripped,
-    # WHATWG leading/trailing strip (RURL-yvxpanix, step 1's first half): same
-    # seam and likewise NOT a cached Stage-A field, emits
-    # `leading-trailing-stripped` only where a leading/trailing
-    # C0-control-or-space run was actually removed.
     leading_trailing_stripped = row$leading_trailing_stripped,
-    # WHATWG host-charset acceptance (RURL-dxwxeamq, ADR 0009 -> ADR 0013):
-    # emits `host-charset-shimmed` where a WHATWG parse kept a host code point
-    # in `.WEB_HOST_GAP_BYTES`. Derived above from the PARSED host, not from a
-    # Phase-1 rewrite flag.
     host_charset_shimmed = host_charset_shimmed,
     # Also a cached Stage-A FIELD (not only the attribute below), so a cache
     # hit can report null-ness without the cache having to encode it as a NULL

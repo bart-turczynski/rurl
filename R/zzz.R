@@ -399,10 +399,12 @@ rurl_cache_info <- function() {
 #' keyed by url, protocol/scheme handling and
 #' \code{tld_source}; set \code{max_full_parse = Inf} for the historical
 #' unbounded behavior). Parsing fills it, and so do
-#' \code{\link{serialize_url}}, \code{\link{format_url}} and
-#' \code{\link{get_url_key}}. A key is parsed with scheme inference, so its
-#' entries are separate from those of a default parse. The cache does not notice
-#' a new session-wide suffix list: call \code{\link{rurl_clear_caches}} after
+#' \code{\link{serialize_url}}, \code{\link{format_url}},
+#' \code{\link{get_url_key}} and the helpers that describe a URL, such as
+#' \code{\link{get_url_diagnostics}} and \code{\link{check_hosts}}. A key is
+#' parsed with scheme inference, so its entries are separate from those of a
+#' default parse. The cached domain and TLD do not notice a new session-wide
+#' suffix list: call \code{\link{rurl_clear_caches}} after
 #' \code{pslr::psl_use()}. The
 #' \code{puny_encode} and \code{puny_decode} caches are unbounded by design
 #' (each stays small — bounded by the number of unique hosts/labels seen, not

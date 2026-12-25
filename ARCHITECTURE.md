@@ -170,9 +170,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   paths have always used. Do not merge them.
 - **R/diagnostics.R** — `url_standard` diagnostics + `host_type`
   infrastructure: the vocab constants (`.URL_DIAGNOSTICS`, `.HOST_TYPES`), the
-  per-URL diagnostics accumulator (`.diag_new()` / `.diag_add()`), the single
-  emit seam (`.derive_url_metadata_vec()`), and the companion-helper engine
-  (`._url_metadata_vec()`). Metadata is surfaced ONLY through
+  per-URL diagnostics accumulator (`.diag_new()` / `.diag_add()`), the functions
+  that read each family of facts (`.derive_url_metadata_vec()` calls them), and
+  the companion-helper engine (`._url_metadata_vec()`). It reads Stage A's cached
+  rows and the row facts, and parses nothing but the repaired twin of a failed
+  `rfc3986` row, to say why that row failed. Metadata is surfaced ONLY through
   `get_host_type()` / `get_url_diagnostics()` / `get_scheme_class()` — never as
   widened parse columns/fields (see ADR 0006).
 - **R/email-diagnostics.R** — the email/userinfo diagnostic vocabulary behind
@@ -364,12 +366,15 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   and the other columns cannot say: the route, empty against absent query and
   fragment, the path and host kinds, whether a `//` introduces the authority,
   and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
-  `.unpack_parse_state()` is its only reader; it is `NA` for a null row.
+  `.unpack_parse_state()` is its only reader; it is `NA` for a null row, whose
+  route or refusal has a field of its own.
   `._stage_a_rows_cached()` is the one door to the cached rows. The parse
-  surface and the serializer record (`serialize_url()`, `format_url()`,
-  `get_url_key()`) both use it, so either one warms the cache for the other
-  where their Stage A options agree, as the default parse and the default
-  `serialize_url()` do.
+  surface, the serializer record (`serialize_url()`, `format_url()`,
+  `get_url_key()`) and the diagnostics all use it, so each one warms the cache
+  for the others where their Stage A options agree, as they do by default for all
+  but the key, which is parsed with scheme inference. Six of the fields serve the
+  diagnostics alone, such as the host as written. A host type is the one fact not
+  read off the row: it asks `pslr` each time, so it follows `pslr::psl_use()`.
 - **Stage B (`._parse_stage_b_vec`)** — the presentation layer. It never
   parses: the kinds it dispatches on come from `parse_state`. It starts with
   the row facts (`.row_facts_vec()`, `R/parse-state.R`): each row's route, path
