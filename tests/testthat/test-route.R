@@ -193,10 +193,12 @@ test_that("the parser reads the source, plus the scheme a setting supplies", {
     scheme <- if (handling == "https") "https:" else "http:"
     # Under `whatwg` a relative reference needs a base, so "keep" refuses it.
     for (standard in c(if (handling != "keep") "whatwg", "rfc3986")) {
+      # `whatwg` skips the third slash (#69); in RFC 3986 it starts the path.
+      hostless <- if (standard == "whatwg") "//p" else "///p"
       expect_identical(
         input(c("//h.com/p", "///p"), url_standard = standard,
               scheme_relative_handling = handling),
-        paste0(scheme, c("//h.com/p", "///p")), info = handling
+        paste0(scheme, c("//h.com/p", hostless)), info = handling
       )
     }
   }

@@ -374,7 +374,14 @@
 # ALREADY all forward slashes (a plain "http://", or the spec-accurate
 # multi-slash collapse of e.g. "http:///host") changes no backslash, so it does
 # NOT set this flag even though the string may still be rewritten.
-.rewrite_whatwg_backslashes_vec <- function(url, url_standard) {
+#
+# `scheme_assumed` says that the caller supplies an `http:` or `https:` to a row
+# without a scheme that starts with two separators. Such a row takes the same
+# two states, relative slash and special authority ignore slashes, so its run
+# and its later backslashes are read the same way (#69): `///h`, `/\h` and `\\h`
+# name the host `h`, and `//h\@x` does too, not `x`.
+.rewrite_whatwg_backslashes_vec <- function(url, url_standard,
+                                            scheme_assumed = FALSE) {
   n <- length(url)
   no_op <- list(url = url, backslash_rewritten = rep(FALSE, n))
   if (!.is_whatwg(url_standard)) {
@@ -386,15 +393,19 @@
   # (RURL-iiehsbfg); the close-out removed it (RURL-dddxutjf).
   scheme_match <- .bytes_capture(url, "^([a-zA-Z][a-zA-Z0-9+.-]*):")
   scheme_lower <- .ascii_tolower(scheme_match[, 2L])
-  eligible <- !is.na(scheme_lower) &
-    scheme_lower %in% .WHATWG_SPECIAL_SCHEMES
+  relative <- scheme_assumed & .detects(url, "\\A[/\\\\]{2}")
+  eligible <- relative | (
+    !is.na(scheme_lower) & scheme_lower %in% .WHATWG_SPECIAL_SCHEMES
+  )
   if (!any(eligible)) {
     return(no_op)
   }
 
-  # `nchar(NA, type = "bytes")` is 2 by default; `keepNA = TRUE` keeps a row
-  # with no scheme NA.
-  colon_len <- nchar(scheme_match[, 1L], type = "bytes", keepNA = TRUE)
+  # What stands in front of the run: "scheme:", or nothing. `nchar(NA, type =
+  # "bytes")` is 2 by default; `keepNA = TRUE` keeps a row with neither NA.
+  prefix <- scheme_match[, 1L]
+  prefix[relative] <- ""
+  colon_len <- nchar(prefix, type = "bytes", keepNA = TRUE)
 
   # Every span below is located in and cut from `url` itself, which starts with
   # the scheme, in bytes from locator to cut (ADR 0019). Some stringi
@@ -413,10 +424,10 @@
     is.na(qf_start), "", .bytes_cut(url, qf_start, .Machine$integer.max)
   )
 
-  # Leading run of one or more '/'/'\' right after "scheme:" -- the
+  # Leading run of one or more '/'/'\' right after `prefix` -- the
   # authority-introducing marker, of any length/composition. Neither character
   # is '?' or '#', so the run always lies inside `before`.
-  run <- .bytes_capture(url, "^[^:]*:([/\\\\]+)")[, 2L]
+  run <- .bytes_capture(before, "\\A([/\\\\]+)")[, 2L]
   has_run <- !is.na(run)
 
   run_len <- ifelse(has_run, nchar(run, type = "bytes"), 0L)
@@ -463,7 +474,7 @@
 
   url_out <- url
   url_out[eligible] <- paste0(
-    scheme_match[eligible, 1L], rewritten_before[eligible], after[eligible]
+    prefix[eligible], rewritten_before[eligible], after[eligible]
   )
 
   list(url = url_out, backslash_rewritten = changed)

@@ -1020,8 +1020,8 @@
 #               now (`.encode_userinfo_charset_vec()`)
 #   raw_path    the path with its dot segments and triplets as written. Bytes no
 #               path may hold are escaped, as in the query. It is `path` where
-#               none was written, and behind three slashes (#69), where the
-#               source's own path starts with the host.
+#               none was written, and behind three slashes, where the source's
+#               own path starts with the host (only `ftps:///h` gets here: #70)
 #
 # `observe_presence` is no reading rule. TRUE adds `query_kind` and
 # `fragment_kind` to a SUCCESSFUL parse, read from this parser's own slices;

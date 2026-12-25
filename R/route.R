@@ -79,13 +79,13 @@
   route[!is.na(refusal)] <- NA_character_
   web <- !is.na(route) & route == "web"
 
-  assumed <- opts$scheme_relative_handling %in% c("http", "https")
   list(
     route = route,
     refusal = refusal,
     input = .route_input(text, scheme, route, opts),
     written_scheme = scheme$spelled,
-    looks_like_protocol = scheme$written | (assumed & scheme$relative),
+    looks_like_protocol = scheme$written |
+      (.assumes_scheme(opts) & scheme$relative),
     is_scheme_relative = scheme$relative,
     looks_like_host_port = scheme$host_port,
     scheme_inferred = web & scheme$bare,
@@ -105,8 +105,10 @@
 #           "browser"`) and WHATWG step 1's strip (a no-op under `rfc3986`).
 #           Both steps come before any scheme is known, so every route reads
 #           their output (RURL-lsgdeisl, RURL-vmsmlflr).
-#   web     `source` with the two rewrites WHATWG makes for a special scheme: a
-#           `\` read as `/`, and a full-stop variant in the host read as `.`.
+#   web     `source` with the two rewrites WHATWG makes for a special scheme,
+#           written or assumed: a `\` read as `/`, with every separator in
+#           front of the host skipped, and a full-stop variant in the host read
+#           as `.`.
 #           They must not reach another scheme's string, so the general and
 #           WHATWG `file:` parsers read `source`. The same string under
 #           `rfc3986`.
@@ -116,7 +118,9 @@
     urls, opts$fixup_posture, std, opts$scheme_policy
   )
   strip <- .strip_whatwg_control_chars_vec(fixed, std)
-  slashes <- .rewrite_whatwg_backslashes_vec(strip$url, std)
+  slashes <- .rewrite_whatwg_backslashes_vec(
+    strip$url, std, .assumes_scheme(opts)
+  )
   list(
     source = strip$url,
     web = .map_whatwg_domain_separators_vec(slashes$url, std)$url,
@@ -184,6 +188,11 @@
     ),
     numeric_ftps = numeric_ftps
   )
+}
+
+# Whether the settings supply the scheme of a `//host` row.
+.assumes_scheme <- function(opts) {
+  opts$scheme_relative_handling %in% c("http", "https")
 }
 
 # `x == value` with NA read as "no".

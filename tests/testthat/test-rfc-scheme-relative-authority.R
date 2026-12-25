@@ -115,20 +115,21 @@ test_that("without a base or a repair WHATWG rejects every // row", {
   }
 })
 
-# With a repair the special authority state can still read ///p as host p.
+# With a repair the special authority ignore slashes state reads ///p and ////p
+# as host p.
 srel_empty_fields <- function(scheme, path, clean_url) {
   list(
-    scheme = c(scheme, rep(NA, 5L)),
-    host = c("p", rep(NA, 5L)),
+    scheme = c(scheme, scheme, rep(NA, 4L)),
+    host = c("p", "p", rep(NA, 4L)),
     port = rep(NA, 6L),
-    path = c(path, rep(NA, 5L)),
+    path = c(path, path, rep(NA, 4L)),
     query = rep(NA, 6L),
-    clean_url = c(clean_url, rep(NA, 5L)),
-    parse_status = c("warning-no-tld", rep("error", 5L))
+    clean_url = c(clean_url, clean_url, rep(NA, 4L)),
+    parse_status = rep(c("warning-no-tld", "error"), c(2L, 4L))
   )
 }
 
-test_that("other postures keep reading the empty-authority shapes as before", {
+test_that("an assumed scheme reads the empty-authority shapes as whatwg does", {
   srel_expect(srel_empty, list(scheme_relative_handling = "http"),
               srel_empty_fields("http", "/", "http://p/"), "NULL http")
   srel_expect(srel_empty, list(scheme_relative_handling = "https"),
