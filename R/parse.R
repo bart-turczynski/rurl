@@ -85,8 +85,10 @@
 #' @param params_case_sensitive **Cleaning.** `TRUE` makes the case of parameter
 #'   names count in `params_keep`, `params_drop` and the list of trackers.
 #'   Default `FALSE`.
-#' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the query as a space,
-#'   as search pages write it. Default `FALSE`.
+#' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the value of a
+#'   parameter as a space, as search pages write it, and the clean URL has `%20`
+#'   there. `FALSE` (default) leaves the `+`. A value with a `%` that starts no
+#'   escape, as in `100%+x`, stays as written.
 #' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although

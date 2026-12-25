@@ -592,8 +592,8 @@ get_path <- function(
 #' @param query_handling `"keep"` (default) gives the whole query. `"filter"`
 #'   drops known trackers, such as `utm_source` and `gclid`, `"allow"` keeps
 #'   only the parameters named in `params_keep`, and `"drop"` removes all.
-#' @param decode_plus `TRUE` reads a `+` as a space, as search pages write it.
-#'   Default `FALSE`.
+#' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
+#'   as search pages write it. Default `FALSE`.
 #' @param decode `TRUE` (default) makes the query readable, as the details say.
 #'   `FALSE` gives it as it stands in the URL, or, if you filter or sort it, in
 #'   one standard spelling.
@@ -1580,6 +1580,8 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #' @param urls A character vector of URLs.
 #' @param level `"param"` (default) for one row per parameter name, or `"value"`
 #'   for one row per name and value.
+#' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
+#'   as search pages write it. Default `FALSE`.
 #' @inheritParams safe_parse_url
 #' @return A data frame.
 #'   * `level = "param"`: `param`, `n` (how often it occurs), `n_urls` (how many

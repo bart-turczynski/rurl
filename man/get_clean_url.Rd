@@ -118,7 +118,8 @@ their order makes no difference. Default \code{FALSE}.}
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
 \item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as search pages write it. Default \code{FALSE}.}
+as search pages write it, and writes \verb{\%20}. \code{FALSE} (default) leaves the
+\code{+}.}
 
 \item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
 (default) and \code{"strip_all"} remove every port, so that

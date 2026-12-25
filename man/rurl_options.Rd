@@ -145,7 +145,7 @@ lists. Default \code{FALSE}.}
 \item{\code{sort_params}}{\code{TRUE} sorts by name. Parameters with the same name
 keep their order.}
 \item{\code{decode_plus}}{\code{TRUE} reads \code{+} as a space, as search pages write it:
-\code{?q=red+shoes} becomes \verb{?q=red\%20shoes}.}
+\code{?q=red+shoes} becomes \verb{?q=red\%20shoes}. Default \code{FALSE}: the \code{+} stays.}
 }
 
 Unless it is dropped, the query is written in one spelling, with a space as

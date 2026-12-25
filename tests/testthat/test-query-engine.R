@@ -125,10 +125,17 @@ test_that("malformed percent tokens are opaque (byte-for-byte, no %25)", {
 
 test_that("decode_plus: '+' is space in values only, literal elsewhere", {
   f <- rurl:::._filter_query_params
-  # FALSE: '+' is literal, canonicalizes to %2B.
-  expect_equal(f("a=x+y", "keep", decode_plus = FALSE), "a=x%2By")
+  # FALSE: '+' stays as written, and so does its triplet: a form reads the one
+  # as a space and the other as a plus sign (#82).
+  expect_equal(f("a=x+y", "keep", decode_plus = FALSE), "a=x+y")
+  expect_equal(f("a=x%2by", "keep", decode_plus = FALSE), "a=x%2By")
+  expect_equal(
+    f("+=+&%2B=%41+%2b%20+", "keep", decode_plus = FALSE),
+    "+=+&%2B=A+%2B%20+"
+  )
   # TRUE: '+' in the VALUE becomes space (%20); '+' in the KEY stays literal.
-  expect_equal(f("a+b=x+y", "keep", decode_plus = TRUE), "a%2Bb=x%20y")
+  expect_equal(f("a+b=x+y", "keep", decode_plus = TRUE), "a+b=x%20y")
+  expect_equal(f("a=x+%2By", "keep", decode_plus = TRUE), "a=x%20%2By")
 })
 
 # --- sort + empty handling --------------------------------------------------

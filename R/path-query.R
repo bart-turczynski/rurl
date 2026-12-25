@@ -706,8 +706,9 @@
 # nothing survives. Scalar (one query in, one query out); the vector engine
 # maps it over the queries of the unique URLs. The canonical form always
 # re-encodes (uppercase hex, %20 for space, %26/%3D for embedded delimiters,
-# empty value -> "key="); opaque tokens pass through byte-for-byte. This is NOT
-# the faithful original -- that lives untouched on the `query` result field.
+# "+" as written, empty value -> "key="); opaque tokens pass through
+# byte-for-byte. This is NOT the faithful original -- that lives untouched on the
+# `query` result field.
 ._filter_query_params <- function(query,
                                   query_handling = "keep",
                                   params_keep = NULL,
@@ -728,11 +729,29 @@
     return("")
   }
 
-  # Re-encode key and value separately. Opaque tokens emit their raw bytes; the
-  # .pct_escape() of an opaque token is computed but discarded by ifelse().
-  enc_key <- ifelse(sp$key_opaque, sp$raw_key, .pct_escape(sp$dec_key))
-  enc_val <- ifelse(
-    sp$val_opaque, sp$raw_value, .pct_escape(sp$dec_value)
+  # `decode_plus` reads a value's "+" as a space, never a key's.
+  key <- .write_query_tokens(sp$raw_key, sp$key_opaque, FALSE)
+  value <- .write_query_tokens(sp$raw_value, sp$val_opaque, decode_plus)
+  paste(paste0(key, "=", value), collapse = "&")
+}
+
+# The canonical spelling of keys or of values, from their raw one. An opaque
+# token is written byte for byte. A "+" and its triplet `%2B` are two things to
+# a form, a space and a plus sign, so each stays what it is (#82), as it does in
+# the WHATWG query state: no query percent-encode set holds "+". `plus_is_space`
+# writes a "+" as `%20`.
+.write_query_tokens <- function(tokens, opaque, plus_is_space) {
+  recode <- function(x) .pct_escape(.query_unescape(x))
+  x <- tokens[!opaque]
+  if (plus_is_space) {
+    x <- .bytes_replace(x, "+", "%20", all = TRUE, fixed = TRUE)
+  }
+  plus <- .bytes_detect(x, "+", fixed = TRUE)
+  parts <- .bytes_split_fixed(x[plus], "+", keep_trailing_empty = TRUE)
+  x[plus] <- vapply(
+    parts, function(part) paste(recode(part), collapse = "+"), character(1)
   )
-  paste(paste0(enc_key, "=", enc_val), collapse = "&")
+  x[!plus] <- recode(x[!plus])
+  tokens[!opaque] <- x
+  tokens
 }

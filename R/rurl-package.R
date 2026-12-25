@@ -169,7 +169,7 @@ NULL
 #'   \item{`sort_params`}{`TRUE` sorts by name. Parameters with the same name
 #'     keep their order.}
 #'   \item{`decode_plus`}{`TRUE` reads `+` as a space, as search pages write it:
-#'     `?q=red+shoes` becomes `?q=red%20shoes`.}
+#'     `?q=red+shoes` becomes `?q=red%20shoes`. Default `FALSE`: the `+` stays.}
 #' }
 #'
 #' Unless it is dropped, the query is written in one spelling, with a space as

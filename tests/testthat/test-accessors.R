@@ -494,7 +494,7 @@ test_that("get_query decode_plus converts '+' to space in values only", {
     "q=a+b"
   )
   # Canonical form (engine active): '+' -> %20 under decode_plus, else the
-  # literal '+' re-encoded to %2B. decode_plus = TRUE alone activates the
+  # '+' as written. decode_plus = TRUE alone activates the
   # engine; the decode_plus = FALSE case needs another opt-in (sort_params) to
   # leave the raw-passthrough fast path.
   expect_equal(
@@ -508,7 +508,7 @@ test_that("get_query decode_plus converts '+' to space in values only", {
       "http://e.com/?q=a+b", decode = FALSE, decode_plus = FALSE,
       sort_params = TRUE
     )),
-    "q=a%2Bb"
+    "q=a+b"
   )
   # The default keep path with decode = FALSE returns the raw query verbatim.
   expect_equal(

@@ -35,7 +35,8 @@ Default \code{FALSE}.}
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
 \item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as search pages write it. Default \code{FALSE}.}
+as search pages write it, and writes \verb{\%20}. \code{FALSE} (default) leaves the
+\code{+}.}
 }
 \value{
 A data frame.
