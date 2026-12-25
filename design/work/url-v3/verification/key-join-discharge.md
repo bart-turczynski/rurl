@@ -133,7 +133,7 @@ chain and under `Rscript tools/verify.R`:
 | scheme source | `test-url-key.R :: "a host:port input frames as a missing (inferred) scheme"`; `:: "an explicit scheme still frames as explicit"`; `:: "scheme-relative stays its own presence state, never missing"` | presence framed independently of the effective scheme, so inference never exists only to erase missing |
 | scheme equality | `test-url-key.R :: "http_https is accepted and recorded in the policy"`; `:: "both standards agree on the whole http_https column"`; `:: "the collapse never reaches a non-web scheme pair"`; `:: "the collapsed token cannot be spelled by any real scheme"`; `:: "exact stays exact -- the mode cannot leak across policies"` | `exact` and `http_https` in full. `http_https_missing` is a **residual** — see below |
 | scheme case | `test-url-key.R :: "scheme and host case are normalized case-insensitively"` | normalized case-insensitive identity |
-| port | `test-url-key.R :: "HTTP and HTTPS default ports normalize against absent"`; `:: "a non-default port stays significant"`; `:: "another scheme's default port stays significant"`; `:: "ftp, ws, wss and custom default ports stay literal in v1"` | HTTP/S-only normalization under each row's own explicit scheme (ratification Q3/Q4/Q8) |
+| port | `test-url-key.R :: "HTTP and HTTPS default ports normalize against absent"`; `:: "a non-default port stays significant"`; `:: "another scheme's default port stays significant"`; `:: "the default ports of ftp, ws and wss normalize against absent"` | the five schemes' own default ports, under each row's own explicit scheme (ratification Q3/Q4; RUL-044) |
 | authority | `test-url-key.R :: "the authority delimiter is framed independently of the host"`; `:: "delimiter framing inherits the standard's own fix-ups"` | P1.2 D-A's `authority_delimiter_present` framed independently of `host_kind`; absent and empty never collapsed; the delimiter fact comes from the parse, so WHATWG's special-scheme slash fix-up is inherited rather than re-litigated |
 | host kind | `test-url-key.R :: "a Unicode host and its A-label share one key"` | one identity per host, whatever its display spelling |
 | domain spelling (KJ-O2) | `test-url-key.R :: "the trailing root dot is key-significant (P3.2 D-B)"` | KJ-O2's root-dot question, closed DISTINCT by P3.2 D-B |
@@ -165,9 +165,9 @@ Each row is one cell. The `exact` and `http_https` columns are both covered;
 | 9 | missing scheme `:80` / HTTP no port | `test-url-key.R :: "a missing scheme does not guess an effective scheme for its port"`; `:: "a missing-scheme port is never normalized away (Q4, rows 9-10)"` |
 | 10 | missing scheme `:443` / HTTPS no port | same pair |
 | 11 | scheme-relative/no port / missing host-shaped/no port | `test-url-key.R :: "scheme-relative is its own kind, not 'missing'"`; `:: "scheme-relative stays its own presence state, never missing"` — see the residual note on the rfc3986 posture |
-| 12 | FTP `:21` / FTP no port | `test-url-key.R :: "ftp, ws, wss and custom default ports stay literal in v1"` |
+| 12 | FTP `:21` / FTP no port | `test-url-key.R :: "the default ports of ftp, ws and wss normalize against absent"` |
 | 13 | WS `:80` / WSS `:443` vs same scheme absent | same test; plus `:: "the collapse never reaches a non-web scheme pair"`, which is the ws/wss trap: they share http/https's default ports and must NOT collapse |
-| 14 | custom `:123` / same custom scheme no port | `test-url-key.R :: "ftp, ws, wss and custom default ports stay literal in v1"` |
+| 14 | custom `:123` / same custom scheme no port | `test-url-key.R :: "the default ports of ftp, ws and wss normalize against absent"` |
 
 ### Block 4 — the six join operations (6 cells, contract `## Six-join matrix`)
 

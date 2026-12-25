@@ -127,8 +127,8 @@ rs_table <- matrix(c(
     "explicit // present list abempty NA",
     "explicit // present list abempty NA",
   "ftp://h.com:21/", "ftp://h.com/", "ftp://h.com:21/", "ftp://h.com/",
-    "explicit // present list abempty 21",
-    "explicit // present list abempty 21",
+    "explicit // present list abempty NA",
+    "explicit // present list abempty NA",
   "foo://h:/", "foo://h/", "foo://h:/", "foo://h/",
     "explicit // present list NA NA", "explicit // present list abempty NA",
   "file://h.com:/p", NA, "file://h.com:/p", "file://h.com/p", NA,
@@ -166,11 +166,11 @@ rs_table <- matrix(c(
   "foo:", "foo:", "foo:", "foo:", "explicit - absent opaque NA NA",
     "explicit - absent list empty NA",
   "file:/p", "file:///p", "file:/p", "file:/p",
-    "explicit - empty list abempty NA", "explicit - absent list absolute NA",
+    "explicit // empty list abempty NA", "explicit - absent list absolute NA",
   "file:///p", "file:///p", "file:///p", "file:///p",
     "explicit // empty list abempty NA", "explicit // empty list abempty NA",
   "file:p", "file:///p", "file:p", "file:p",
-    "explicit - empty list abempty NA", "explicit - absent list rootless NA",
+    "explicit // empty list abempty NA", "explicit - absent list rootless NA",
   "file://h/p", "file://h/p", "file://h/p", "file://h/p",
     "explicit // present list abempty NA",
     "explicit // present list abempty NA",
@@ -281,9 +281,9 @@ test_that("each family serializes and keys as before, in every cache state", {
   }
 })
 
-test_that("a file: path keys apart by its spelled authority under whatwg", {
+test_that("a file: path has one key under whatwg, however it is spelled", {
   k <- get_url_key(c("file:/p", "file:p", "file:///p", "file:\\p"))
-  expect_identical(match(k, k), c(1L, 1L, 3L, 3L))
+  expect_identical(match(k, k), rep(1L, 4L))
 })
 
 test_that("every input representation answers alike from the cache", {

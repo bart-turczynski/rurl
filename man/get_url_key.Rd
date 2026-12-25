@@ -23,11 +23,12 @@ Use keys to find duplicates, to group or to match.
 \details{
 For two tables use \code{\link[=url_left_join]{url_left_join()}} and its siblings, which do this for you.
 
-These make no difference: letter case in the scheme and host, \verb{:80} on http,
-\verb{:443} on https, \code{.} and \code{..} steps, the user name, the password and the
-\verb{#fragment}. These do: \code{http} or \code{https}, \verb{/a} or \verb{/a/}, and an escape such
-as \verb{/\%7Ea} for \verb{/~a}. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat
-\code{http} and \code{https} as one.
+By default these make no difference: letter case in the scheme and host, the
+scheme's own port (\verb{:80} on http, \verb{:443} on https, \verb{:21} on ftp), \code{.} and
+\code{..} steps, the user name, the password and the \verb{#fragment}. These do: \code{http}
+or \code{https}, \verb{/a} or \verb{/a/}, and an escape such as \verb{/\%7Ea} for \verb{/~a}.
+\code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat \code{http} and \code{https} as
+one.
 }
 \section{URLs that can't be read}{
 

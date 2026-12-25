@@ -36,10 +36,13 @@ query's parameters, a trailing slash, letter case in the path, and a bare
 \item The user name, password and fragment don't.
 \item Escapes count as written: \verb{/\%7Ea} and \verb{/~a} are two URLs, and so are
 \verb{/\%c3\%a9} and \verb{/\%C3\%A9}.
-\item The letter case of the host doesn't count for http, https, ftp, ws, wss and
-file. Under WHATWG it does for other schemes, such as ftps.
-\item \verb{:80} under http and \verb{:443} under https are the same as no port. No other
-port is ignored, not even \verb{:21} under ftp.
+\item Under WHATWG, the letter case of the host doesn't count for http, https,
+ftp, ws, wss and file. It does for other schemes, such as ftps, and always
+under RFC 3986.
+\item The scheme's own port is the same as no port: \verb{:80} under http and ws,
+\verb{:443} under https and wss, \verb{:21} under ftp. No other port is ignored.
+\item \verb{file:/a}, \code{file:a} and \verb{file:///a} are the same under WHATWG. Under
+RFC 3986 they are three URLs.
 \item A host without a scheme, such as \code{example.com}, gets a key too. It equals
 neither the key of \verb{http://example.com} nor that of \verb{https://example.com}.
 }
