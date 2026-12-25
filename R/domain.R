@@ -804,6 +804,9 @@
 # ignored code point, or one not in NFC, would otherwise be repaired rather
 # than rejected. The round trip goes through rurl's own decode, so punycoder's
 # decoder is never consulted.
+#
+# A label past punycoder's ceiling (`.ACE_LABEL_MAX_OCTETS`) is invalid without
+# being decoded (#97): nothing could read its decoded form back.
 .ace_label_table <- function(labels_list) {
   all_labels <- unlist(labels_list, use.names = FALSE)
   ace <- unique(grep("^[Xx][Nn]--", all_labels, value = TRUE))
@@ -819,7 +822,9 @@
   folded <- chartr(
     "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", ace
   )
-  decoded <- decode(folded)
+  decoded <- rep(NA_character_, length(folded))
+  readable <- .byte_length(folded) <= .ACE_LABEL_MAX_OCTETS
+  decoded[readable] <- decode(folded[readable])
   all_ascii <- nchar(decoded, type = "bytes") == nchar(decoded, type = "chars")
   bad <- is.na(decoded) | all_ascii | startsWith(decoded, "xn--")
   check <- which(!bad)
@@ -856,9 +861,7 @@
 # has neither.
 #
 # Empty labels are left out: without VerifyDnsLength they are no error (section
-# 4.2 step 4), and punycoder up to 1.3.0 refuses them. An `xn--` label past
-# punycoder's ceiling counts as an error, since nothing could read its decoded
-# form back; it is not decoded, which takes time quadratic in its length.
+# 4.2 step 4), and punycoder up to 1.3.0 refuses them.
 .uts46_error_vec <- function(host) {
   error <- rep(FALSE, length(host))
   asked <- which(
@@ -874,10 +877,8 @@
   label <- unlist(parts, use.names = FALSE)
   row <- rep(seq_along(parts), lengths(parts))
 
-  too_long <- .byte_length(label) > .ACE_LABEL_MAX_OCTETS &
-    .bytes_detect(label, "^[Xx][Nn]--")
-  table <- .ace_label_table(label[!too_long])
-  failed <- seq_along(parts) %in% row[too_long | label %in% table$invalid]
+  table <- .ace_label_table(label)
+  failed <- seq_along(parts) %in% row[label %in% table$invalid]
 
   at <- match(label, names(table$decoded))
   label[!is.na(at)] <- table$decoded[at[!is.na(at)]]

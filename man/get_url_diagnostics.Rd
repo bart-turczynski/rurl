@@ -160,7 +160,8 @@ WHATWG URL Standard's non-strict flags (\code{CheckHyphens},
 judged on its own, so criterion 9 applies as though the label were
 the whole name: a label that is valid alone but fails the Bidi rule
 only because another label makes the name a Bidi domain name does not
-fire it. The host still
+fire it. A label longer than 16,384 octets, which no DNS name can
+hold, fires it without being decoded. The host still
 parses: under \code{"whatwg"} the domain parser keeps an ASCII host
 whose ToASCII fails, lowercased. Unlike the rest of this vocabulary,
 this token is \strong{complete}: it fires on every host meeting the
