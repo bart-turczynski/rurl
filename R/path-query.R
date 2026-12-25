@@ -528,8 +528,10 @@
 }
 
 # TRUE where a token is malformed-opaque: it contains a '%' NOT followed by two
-# hex digits. Opaque tokens are used as-is for matching and emitted byte-for-
-# byte on output (their '%' is never turned into '%25'). Vectorized.
+# hex digits. Opaque tokens are emitted byte-for-byte on output (their '%' is
+# never turned into '%25'). They are decoded like any other for matching,
+# sorting and the list form: WHATWG's percent-decode keeps such a '%' and
+# decodes every triplet beside it (URL Standard section 1.3; #94). Vectorized.
 # Byte mode (ADR 0019): the pattern is ASCII, so the answer on valid UTF-8 is
 # the one stringi gave, and a token that is not valid UTF-8 gets its own answer
 # where stringi gave NA (RURL-kzbqvxpk).
@@ -538,9 +540,9 @@
 # runs twice per query row on the filter path (RURL-oahhlnvf review).
 .TOKEN_OPAQUE_RE <- "%(?![0-9A-Fa-f]{2})"
 
-# A token holding `%00` is opaque too (RURL-fpujlvoq): an R string cannot
-# hold the NUL it decodes to, so the token is matched and emitted as written,
-# and `%00` stays apart from a decoded `%2500`.
+# A token holding `%00` is opaque too (RURL-fpujlvoq): an R string cannot hold
+# the NUL it decodes to, so its text keeps the triplet, and writing that text
+# back would give `%2500`.
 .token_is_opaque <- function(x) {
   out <- grepl(.TOKEN_OPAQUE_RE, x, perl = TRUE, useBytes = TRUE) |
     grepl("%00", x, fixed = TRUE, useBytes = TRUE)
@@ -548,23 +550,16 @@
   out
 }
 
-# Decode non-opaque tokens (opaque ones pass through unchanged). decode_plus
-# applies to VALUES only: '+' -> space before percent-decoding. The '+'
-# rewrite runs in bytes, so a token that is not valid UTF-8 does not stop the
-# call (RURL-kzbqvxpk). The result is text to match, sort and show; the
-# canonical query is written from the raw tokens, so that `%E9` stays `%E9`.
-.decode_query_tokens <- function(tokens, opaque, is_value, decode_plus,
-                                 url_standard) {
-  out <- tokens
-  live <- !opaque
-  if (any(live)) {
-    x <- tokens[live]
-    if (is_value && decode_plus) {
-      x <- .bytes_replace(x, "+", " ", all = TRUE, fixed = TRUE)
-    }
-    out[live] <- .query_text_vec(x, url_standard)
+# Decode tokens to the text to match, sort and show. decode_plus applies to
+# VALUES only: '+' -> space before percent-decoding. The '+' rewrite runs in
+# bytes, so a token that is not valid UTF-8 does not stop the call
+# (RURL-kzbqvxpk). The canonical query is written from the raw tokens, so that
+# `%E9` stays `%E9`.
+.decode_query_tokens <- function(tokens, is_value, decode_plus, url_standard) {
+  if (is_value && decode_plus) {
+    tokens <- .bytes_replace(tokens, "+", " ", all = TRUE, fixed = TRUE)
   }
-  out
+  .query_text_vec(tokens, url_standard)
 }
 
 # Compile a set of glob patterns into a single case-aware matcher, or NULL when
@@ -682,18 +677,13 @@
   if (length(pairs$key) == 0L) {
     return(NULL)
   }
-  key_opaque <- .token_is_opaque(pairs$key)
-  val_opaque <- .token_is_opaque(pairs$value)
-  dec_key <- .decode_query_tokens(
-    pairs$key, key_opaque, FALSE, decode_plus, url_standard
-  )
-  dec_val <- .decode_query_tokens(
-    pairs$value, val_opaque, TRUE, decode_plus, url_standard
-  )
+  dec_key <- .decode_query_tokens(pairs$key, FALSE, decode_plus, url_standard)
+  dec_val <- .decode_query_tokens(pairs$value, TRUE, decode_plus, url_standard)
   list(
     raw_key = pairs$key, raw_value = pairs$value,
     dec_key = dec_key, dec_value = dec_val,
-    key_opaque = key_opaque, val_opaque = val_opaque,
+    key_opaque = .token_is_opaque(pairs$key),
+    val_opaque = .token_is_opaque(pairs$value),
     survives = ._select_params(
       dec_key, dec_val, query_handling, params_keep, params_drop,
       params_case_sensitive, empty_param_handling, denylist_source

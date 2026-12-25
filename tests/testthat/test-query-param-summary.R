@@ -113,10 +113,14 @@ test_that("values are decoded before grouping; decode_plus honored", {
   expect_identical(res_noplus$value, "a+b")
 })
 
-test_that("opaque tokens group by their raw form", {
-  # Malformed %zz is opaque and grouped raw; the default whatwg query state
-  # copies a "%" that starts no triplet and what follows it unchanged
-  # (RUL-026), so it stays %zz.
+test_that("a stray % keeps its place and the triplets beside it decode", {
+  # Percent-decode keeps a "%" that starts no triplet (WHATWG URL section 1.3;
+  # #94), and the default whatwg query state copies it and what follows it
+  # unchanged (RUL-026).
+  expect_identical(
+    query_param_summary("http://e.com/?%61%=caf%C3%A9%")[1:4],
+    data.frame(param = "a%", n = 1L, n_urls = 1L, example_value = "caf\u00e9%")
+  )
   res <- query_param_summary(
     c("http://e.com/?a=%zz", "http://e.com/?a=%zz"),
     level = "value"

@@ -95,6 +95,7 @@ gate_locale_tests:
   - tests/testthat/test-inferred-scheme-backslash.R
   - tests/testthat/test-one-reader.R
   - tests/testthat/test-query-list-valid-utf8.R
+  - tests/testthat/test-query-stray-percent.R
   - tests/testthat/test-raw-line-separators.R
   - tests/testthat/test-route.R
   - tests/testthat/test-row-facts.R
