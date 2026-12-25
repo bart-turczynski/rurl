@@ -658,6 +658,14 @@
 .UTS46_FULL_STOP_VARIANTS <-
   "(?:\\xe3\\x80\\x82|\\xef\\xbc\\x8e|\\xef\\xbd\\xa1)"
 
+# TRUE where a host holds one of them and no other non-ASCII code point.
+.ascii_but_for_full_stops <- function(host) {
+  .bytes_detect(host, .UTS46_FULL_STOP_VARIANTS) & !.bytes_detect(
+    .bytes_replace(host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE),
+    .NON_ASCII_BYTE
+  )
+}
+
 # WHATWG / UTS-46 alternative full-stop mapping (RURL-odsmwsxu). UTS-46
 # domain-to-ASCII -- the "map" step the WHATWG host parser runs for special
 # schemes -- maps three alternative full-stop code points to ASCII "." before a
@@ -692,9 +700,11 @@
 # percent-encoded form ("%E3%80%82") is left as written here; the WHATWG host
 # model maps it once the host is decoded (.apply_host_standard_model_vec()). No
 # diagnostic is emitted -- this is ordinary WHATWG host normalization (like
-# host-lowercasing), not a lossy repair of malformed input.
+# host-lowercasing), not a lossy repair of malformed input. `mapped` marks the
+# rows whose host it changed: such a host was not ASCII as given, which the
+# host model has to know (#84).
 .map_whatwg_domain_separators_vec <- function(url, url_standard) {
-  no_op <- list(url = url)
+  no_op <- list(url = url, mapped = rep(FALSE, length(url)))
   if (!.is_whatwg(url_standard)) {
     return(no_op)
   }
@@ -746,8 +756,7 @@
   url_out[eligible] <- paste0(
     before_host[eligible], mapped_host_port[eligible], after_authority[eligible]
   )
-  no_op$url <- url_out
-  no_op
+  list(url = url_out, mapped = eligible)
 }
 
 # WHATWG userinfo charset acceptance (RURL-micalqvh, half (a)). The parser
@@ -944,10 +953,14 @@
     decoded <- .mark_host_utf8(decoded)
   }
   # On failure the decoded host is kept; the host model
-  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
-  normalized <- .whatwg_domain_to_ascii(decoded)
-  if (!is.na(normalized)) {
-    decoded <- normalized
+  # (`.apply_host_standard_model_vec()`) maps it again and fails the row. So is
+  # a host that is ASCII but for its full stops: the model maps them, and must
+  # still see that the host was not ASCII as given (#84).
+  if (!.ascii_but_for_full_stops(decoded)) {
+    normalized <- .whatwg_domain_to_ascii(decoded)
+    if (!is.na(normalized)) {
+      decoded <- normalized
+    }
   }
   # The host parser asks for forbidden code points in the MAPPED host, step
   # "if asciiDomain contains a forbidden domain code point": the mapping turns
@@ -1830,11 +1843,14 @@
 #     replaces the host; a failure (out-of-range, > 4 parts, a digit outside
 #     its radix) makes the row fatal.
 # Non-attempt hosts (ordinary names, IPv6, missing) pass through untouched.
+# `stops_mapped` marks the hosts whose full stops were not all ASCII before the
+# parse (`.map_whatwg_domain_separators_vec()`).
 # Returns updated `host`, `is_ip`, and a `fatal` mask the caller folds into the
 # null-row set.
 .apply_host_standard_model_vec <- function(input_host, engine_host,
                                            is_ip_engine, url_standard,
-                                           is_attempt) {
+                                           is_attempt,
+                                           stops_mapped = rep(FALSE, n)) {
   n <- length(engine_host)
   host <- engine_host
   is_ip <- is_ip_engine
@@ -1891,6 +1907,7 @@
     # host can hold one, and a host that held nothing else is ASCII after it.
     nonascii_all <- reg_like & .bytes_detect(host, .NON_ASCII_BYTE)
     nonascii_all[is.na(nonascii_all)] <- FALSE
+    given_nonascii <- nonascii_all | (reg_like & stops_mapped)
     if (any(nonascii_all)) {
       host[nonascii_all] <- .bytes_replace(
         host[nonascii_all], .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
@@ -1913,6 +1930,12 @@
       is_ip[att] <- canonical
       fatal[att] <- !canonical
     }
+    # The domain parser lets a failed ToASCII pass only where the domain is
+    # ASCII as given (WHATWG URL section 3.3). A host that is ASCII now but held
+    # another full stop is not, so an invalid `xn--` label fails it (#84). The
+    # hosts that are still not ASCII went through ToASCII above.
+    asked <- which(given_nonascii & !nonascii_all)
+    fatal[asked] <- fatal[asked] | .uts46_error_vec(host[asked])
 
     # WHATWG forbidden host/domain code points (RURL-jfuqpwvh). A special-scheme
     # host is a DOMAIN: WHATWG fails the host parse if domain-to-ASCII produces

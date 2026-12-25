@@ -60,6 +60,8 @@
 #     report their own.
 #   - input_host, is_ipv4_attempt: the host token as written, for the numeric
 #     host rules and the host diagnostics.
+#   - host_stops_mapped: that a full stop of the host was not ASCII, so that the
+#     host was not either (#84).
 #   - backslash_rewritten, control_char_stripped, leading_trailing_stripped:
 #     what the WHATWG input steps changed, for the diagnostics; host_in_doubt:
 #     that a parser without the backslash step can read another host.
@@ -91,6 +93,7 @@
     authority_delimiter_present = scheme$slashes | scheme$relative,
     input_host = host$host_token,
     is_ipv4_attempt = host$is_ipv4ish,
+    host_stops_mapped = text$host_stops_mapped,
     backslash_rewritten = text$backslash_rewritten,
     host_in_doubt = text$host_in_doubt,
     control_char_stripped = text$control_char_stripped,
@@ -121,9 +124,11 @@
     strip$url, std, .assumes_scheme(opts)
   )
   bare <- .rewrite_bare_backslashes_vec(slashes$url, opts)
+  stops <- .map_whatwg_domain_separators_vec(bare$url, std)
   list(
     source = strip$url,
-    web = .map_whatwg_domain_separators_vec(bare$url, std)$url,
+    web = stops$url,
+    host_stops_mapped = stops$mapped,
     backslash_rewritten = slashes$backslash_rewritten |
       bare$backslash_rewritten,
     host_in_doubt = slashes$host_in_doubt | bare$host_in_doubt,

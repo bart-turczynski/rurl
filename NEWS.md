@@ -151,6 +151,7 @@
 - `get_url_diagnostics()` and `check_hosts()` now report the `ipv4-*` facts of a number behind a trailing dot, percent-escapes or fullwidth digits, such as `http://134744072./` (WHATWG URL §3.5) (#63).
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `get_parse_verdicts()` reports a hostless `http:` or `HTTPS:#f` as a syntax failure, not a rejected scheme (WHATWG URL §4.4) (#64).
 - `host_encoding = "unicode"` and `profile = "seo"` keep a host in ASCII when its decoded form is invalid: `xn--evil-.test` no longer becomes `evil.test` (WHATWG URL §3.3) (#83).
+- Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 
 ### Deprecated
 

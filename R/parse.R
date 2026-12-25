@@ -802,7 +802,7 @@ safe_parse_urls <- function(url,
   # set so they present as parse errors.
   model <- .apply_host_standard_model_vec(
     row$input_host, raw_host, is_ip_host, opts$url_standard,
-    row$is_ipv4_attempt
+    row$is_ipv4_attempt, row$host_stops_mapped
   )
   model_host <- model$host
   is_ip_host <- model$is_ip
