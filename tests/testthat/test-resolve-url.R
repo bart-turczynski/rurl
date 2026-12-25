@@ -840,18 +840,18 @@ test_that("a resolved path whose first segment is empty keeps its `/.` guard", {
   # RFC 3986 section 5.2.4 merges `/..//path` against `non-spec:/p` to the
   # path `//path`, and section 3.3 forbids writing that after no authority: it
   # re-reads as the authority `path`. WHATWG's serializer emits `/.` for the
-  # same shape and `serialize_url()` already does (test-wpt-full-suite.R); the
-  # resolver was LOSING it by handing the serializer the unguarded string.
+  # same shape (test-wpt-full-suite.R). Under whatwg the resolver only merges,
+  # and the parse of the merged string removes the dots (#79).
   refs <- c("/.//path", "/..//path", "..//path", "a/..//path")
   for (std in c("whatwg", "rfc3986")) {
     for (ref in refs) {
       expect_identical(
-        rurl:::.resolve_raw_vec(ref, "non-spec:/p", std), "non-spec:/.//path",
+        resolve_url(ref, "non-spec:/p", std, "serialized"), "non-spec:/.//path",
         label = paste(std, ref)
       )
     }
     expect_identical(
-      rurl:::.resolve_raw_vec("path", "non-spec:/..//p", std),
+      resolve_url("path", "non-spec:/..//p", std, "serialized"),
       "non-spec:/.//path"
     )
     # An absolute reference recomposes through the same seam under rfc3986.
@@ -887,9 +887,6 @@ test_that("the default recomposes the guarded string", {
   # The frozen NULL selector's unguarded recomposition was retired with it
   # (ADR 0020); the default and NULL are "whatwg".
   for (ref in c("/.//path", "/..//path", "..//path", "a/..//path")) {
-    expect_identical(
-      rurl:::.resolve_raw_vec(ref, "non-spec:/p"), "non-spec:/.//path"
-    )
     expect_identical(
       resolve_url(ref, "non-spec:/p", url_standard = NULL,
                   output = "serialized"),
@@ -1117,4 +1114,75 @@ test_that("a vector of links resolves as each link does alone (#51)", {
       expect_false(all(is.na(alone)))
     }
   }
+})
+
+# WHATWG URL section 4.4, path state: under a special scheme a "\\" ends a
+# segment, so a ".." behind one removes only what is behind it (#73). Expected
+# values are Node's.
+test_that("whatwg reads a backslash as a slash before it resolves dots", {
+  ref <- c(
+    "x\\y/..", "x\\/../z", "/x\\/..", "http://h/x\\/..", "//h\\x\\/..",
+    "x//..", "x\\\\..", "x\\y?a\\/..#b\\/.."
+  )
+  expect_identical(
+    resolve_url(ref, "http://b.test/a/b", output = "serialized"),
+    c(
+      "http://b.test/a/x/", "http://b.test/a/x/z", "http://b.test/x/",
+      "http://h/x/", "http://h/x/", "http://b.test/a/x/",
+      "http://b.test/a/x/", "http://b.test/a/x/y?a\\/..#b\\/.."
+    )
+  )
+  expect_identical(
+    resolve_url(c("C|\\a\\/..", "\\x\\/.."), "file:///D:/p/q",
+                output = "serialized"),
+    c("file:///C:/a/", "file:///D:/x/")
+  )
+  # Behind a `file:` host the path lost its root, and with it the host's end.
+  expect_identical(
+    resolve_url(
+      c("//good.com\\/../x", "//good.com\\a/../evil.com/",
+        "//\\good.com\\/../evil.com/", "\\\\\\a/../.\\evil.com\\"),
+      "file://base.org/a", output = "serialized"
+    ),
+    c("file://good.com/x", "file://good.com/evil.com/",
+      "file:///good.com/evil.com/", "file:///evil.com/")
+  )
+  # Another scheme's path keeps its "\\".
+  expect_identical(
+    resolve_url("x\\y/..", "foo://b.test/a/b", output = "serialized"),
+    "foo://b.test/a/"
+  )
+})
+
+# The path state reads `.` and `%2e` in one pass (WHATWG URL section 4.4), so
+# the two spellings mix (#79). Expected values are Node's.
+test_that("whatwg resolves %2e and literal dots in one pass", {
+  ref <- c("a/%2e%2e/../x", "a/%2E/../x", "%2e%2e/../x", "../%2e%2e/x",
+           "a\\%2e%2e\\..\\x", "x/.%2E")
+  want <- c("http://b.test/p/x", "http://b.test/p/q/x", "http://b.test/x",
+            "http://b.test/x", "http://b.test/p/x", "http://b.test/p/q/")
+  base <- "http://b.test/p/q/r"
+  expect_identical(resolve_url(ref, base, output = "serialized"), want)
+  expect_identical(resolve_url(ref, base), want)
+  expect_identical(
+    resolve_url(ref, "foo://b.test/p/q/r", output = "serialized")[1:4],
+    sub("http", "foo", want[1:4], fixed = TRUE)
+  )
+  # RFC 3986 decodes `%2e` only when it normalizes, after the merge.
+  expect_identical(
+    resolve_url("a/%2e%2e/../x", base, url_standard = "rfc3986",
+                output = "serialized"),
+    "http://b.test/p/q/a/x"
+  )
+})
+
+# A drive letter where a host would stand is the first segment of the path, so
+# it is the one `..` must keep (#80). Expected value is Node's.
+test_that("whatwg keeps the drive letter that stands where a host would", {
+  expect_identical(
+    resolve_url("//D:/x/../C:/../p",
+                c("file:///", "file:///C:/a", "file://h/a"),
+                output = "serialized"),
+    rep("file:///D:/p", 3L)
+  )
 })

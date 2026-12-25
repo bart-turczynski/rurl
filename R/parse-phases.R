@@ -993,13 +993,11 @@
 # a segment spelled as a drive letter and a dot segment. The letter need not
 # come first: `/x/../C:/../p` is `/C:/p`, because the first `..` leaves `C:` at
 # the root (#78). Every other `file:` path still reaches Phase 3 with its dots
-# intact, exactly as before. The resolver's
-# `.whatwg_file_remove_dot_segments()` (R/resolve.R, the same "shorten" rule
-# for a relative reference) does the walk; WHATWG's dot segments are ATOMS
-# (`.`, `%2e`, case-insensitive; a double-dot is any two of them), and that
-# routine reads only the literal spellings, so whole encoded dot segments are
-# folded to literals first. Phase 3 then finds no dot segment in these rows and
-# leaves them untouched.
+# intact, exactly as before. `.whatwg_file_remove_dot_segments()` below does the
+# walk; WHATWG's dot segments are ATOMS (`.`, `%2e`, case-insensitive; a
+# double-dot is any two of them), and that routine reads only the literal
+# spellings, so whole encoded dot segments are folded to literals first. Phase 3
+# then finds no dot segment in these rows and leaves them untouched.
 .whatwg_file_shorten_drive_path <- function(path) {
   # Byte mode (ADR 0019): `%2e` either case is spelled `%2[eE]`, which loses
   # no fold (ICU folds nothing else to "e").
@@ -1018,6 +1016,58 @@
     p, .whatwg_file_remove_dot_segments, character(1), USE.NAMES = FALSE
   )
   path
+}
+
+# WHATWG "path state" over a whole path, replacing RFC 3986 section
+# 5.2.4 for a `file:` result: `..` shortens the path EXCEPT past a lone
+# normalized drive letter ("shorten a URL's path"), `.` and a final `..` leave
+# an empty segment behind exactly as section 5.2.4 does, and a first segment
+# spelled `C|` is rewritten to `C:` (the "(platform-independent) Windows drive
+# letter quirk"). The segment cut keeps a TRAILING empty segment -- plain
+# `strsplit` drops one, and `/C:/` is ["C:", ""] -- which is the same trap the
+# serializer's `/.` guard records (R/parse-phases.R); hence
+# `keep_trailing_empty = TRUE`, which is also what the stringi split it
+# replaces did (ADR 0019). The split runs in byte mode, so a U+FEFF that
+# starts the body is data and stays on its segment: the "/" once spliced on
+# to shield it from stringi's mark skipping (RURL-dglgcwit) is no longer
+# needed. An empty body (`path` is "/") gives one empty segment, as before.
+.whatwg_file_remove_dot_segments <- function(path) {
+  if (is.na(path) || !nzchar(path)) {
+    return(path)
+  }
+  rooted <- startsWith(path, "/")
+  body <- if (rooted) .bytes_cut(path, 2L, .Machine$integer.max) else path
+  segs <- .bytes_split_fixed(body, "/", keep_trailing_empty = TRUE)[[1L]]
+  # The path so far is the first `depth` elements of `out`. Growing and cutting
+  # a vector instead copied it at every segment.
+  out <- character(length(segs))
+  depth <- 0L
+  for (s in segs) {
+    if (identical(s, "..")) {
+      depth <- .whatwg_file_shortened(depth, out[[1L]])
+    } else if (!identical(s, ".")) {
+      if (depth == 0L) {
+        s <- .bytes_replace(s, "^([A-Za-z])\\|\\z", "\\1:")
+      }
+      depth <- depth + 1L
+      out[[depth]] <- s
+    }
+  }
+  # A final dot segment leaves an empty one. `s` is the last segment here.
+  if (s %in% c(".", "..")) {
+    depth <- depth + 1L
+    out[[depth]] <- ""
+  }
+  paste0(if (rooted) "/" else "", paste(out[seq_len(depth)], collapse = "/"))
+}
+
+# "Shorten a URL's path" for a `file:` path of `depth` segments, `first` the
+# first of them: how many are left.
+.whatwg_file_shortened <- function(depth, first) {
+  if (depth == 1L && .bytes_detect(first, "^[A-Za-z]:\\z")) {
+    return(depth)
+  }
+  max(depth - 1L, 0L)
 }
 
 .parse_whatwg_file_urls_vec <- function(url) {

@@ -206,8 +206,9 @@
 #
 # WHATWG parses a reference against a `file:` base through its own chain --
 # "file state" -> "file slash state" -> "file host state" -> "path state" --
-# and three of its rules have no RFC 3986 section 5 counterpart. All three are
-# about Windows drive letters, and each is spelled once below:
+# and two of the rules that read the reference have no RFC 3986 section 5
+# counterpart. Both are about Windows drive letters, and each is spelled once
+# below:
 #
 #   * "file state": a scheme-less, slash-less reference that BEGINS with a
 #     drive letter (`C|/foo`, `C|`, `C|?`, `C|#`) EMPTIES the base path instead
@@ -216,16 +217,14 @@
 #   * "file slash state": a reference that is a lone `/`-rooted path (`/`,
 #     `/x`) INHERITS the base's drive letter when the base path starts with a
 #     normalized one and the reference does not (`.whatwg_file_base_drive()`).
-#   * "shorten a URL's path": `..` never removes a path whose only segment is a
-#     normalized drive letter, and "path state" rewrites `C|` to `C:` when it
-#     is the first segment (`.whatwg_file_remove_dot_segments()`).
 #
-# The fourth rule, "file host state" -- an authority that IS a drive letter
-# becomes an empty host plus a path segment -- lives in the ABSOLUTE parser
-# (`.parse_whatwg_file_urls_vec()`, R/parse-phases.R), because the resolver's
-# output is re-parsed there and the same rule applies to `file://C:/` typed
-# directly. Every rule here is reached only from `.whatwg_special_base_scheme()`
-# reporting `file`, so `"rfc3986"` never sees them.
+# The others -- an authority that IS a drive letter is an empty host plus a path
+# segment ("file host state"), and a drive letter at the root stays when `..`
+# would remove it ("shorten a URL's path") -- live in the ABSOLUTE parser
+# (`.parse_whatwg_file_urls_vec()`, R/parse-phases.R), which reads the
+# resolver's output. Every rule here is reached only from
+# `.whatwg_special_base_scheme()` reporting `file`, so `"rfc3986"` never sees
+# them.
 
 # WHATWG "Windows drive letter": two code points, an ASCII alpha then `:` or
 # `|`. "Normalized" narrows the second to `:`. Both spellings are recognized
@@ -249,58 +248,6 @@
     regexec(paste0("^/([A-Za-z])[:|](/|$)"), base_path, perl = TRUE)
   )[[1]]
   if (length(m) < 2L) NA_character_ else m[[2L]]
-}
-
-# WHATWG "path state" over an already-merged path, replacing RFC 3986 section
-# 5.2.4 for a `file:` result: `..` shortens the path EXCEPT past a lone
-# normalized drive letter ("shorten a URL's path"), `.` and a final `..` leave
-# an empty segment behind exactly as section 5.2.4 does, and a first segment
-# spelled `C|` is rewritten to `C:` (the "(platform-independent) Windows drive
-# letter quirk"). The segment cut keeps a TRAILING empty segment -- plain
-# `strsplit` drops one, and `/C:/` is ["C:", ""] -- which is the same trap the
-# serializer's `/.` guard records (R/parse-phases.R); hence
-# `keep_trailing_empty = TRUE`, which is also what the stringi split it
-# replaces did (ADR 0019). The split runs in byte mode, so a U+FEFF that
-# starts the body is data and stays on its segment: the "/" once spliced on
-# to shield it from stringi's mark skipping (RURL-dglgcwit) is no longer
-# needed. An empty body (`path` is "/") gives one empty segment, as before.
-.whatwg_file_remove_dot_segments <- function(path) {
-  if (is.na(path) || !nzchar(path)) {
-    return(path)
-  }
-  rooted <- startsWith(path, "/")
-  body <- if (rooted) .bytes_cut(path, 2L, .Machine$integer.max) else path
-  segs <- .bytes_split_fixed(body, "/", keep_trailing_empty = TRUE)[[1L]]
-  # The path so far is the first `depth` elements of `out`. Growing and cutting
-  # a vector instead copied it at every segment.
-  out <- character(length(segs))
-  depth <- 0L
-  for (s in segs) {
-    if (identical(s, "..")) {
-      depth <- .whatwg_file_shortened(depth, out[[1L]])
-    } else if (!identical(s, ".")) {
-      if (depth == 0L) {
-        s <- .bytes_replace(s, "^([A-Za-z])\\|\\z", "\\1:")
-      }
-      depth <- depth + 1L
-      out[[depth]] <- s
-    }
-  }
-  # A final dot segment leaves an empty one. `s` is the last segment here.
-  if (s %in% c(".", "..")) {
-    depth <- depth + 1L
-    out[[depth]] <- ""
-  }
-  paste0(if (rooted) "/" else "", paste(out[seq_len(depth)], collapse = "/"))
-}
-
-# "Shorten a URL's path" for a `file:` path of `depth` segments, `first` the
-# first of them: how many are left.
-.whatwg_file_shortened <- function(depth, first) {
-  if (depth == 1L && .bytes_detect(first, "^[A-Za-z]:\\z")) {
-    return(depth)
-  }
-  max(depth - 1L, 0L)
 }
 
 # RFC 3986 section 5.2.3: merge a relative-reference path with the base path.
@@ -334,31 +281,25 @@
 # `b` into the target components. Returns a component list (scheme / authority /
 # path / query / fragment). This step is standard-agnostic; what is NOT is which
 # reference reaches it as scheme-bearing (see
-# `.whatwg_reference_is_relative()`), what a scheme-bearing one's path gets
-# (`whatwg`, below), and -- under `whatwg_file` only -- the three drive-letter
-# rules of WHATWG's `file:` chain documented above.
-# `._remove_dot_segments()` (R/path-query.R) is reused for the mandated
-# dot-segment removal; `whatwg_file` swaps in the drive-letter-aware one.
+# `.whatwg_reference_is_relative()`), who removes the dot segments (`whatwg`,
+# below), and -- under `whatwg_file` only -- the drive-letter rules of WHATWG's
+# `file:` chain documented above.
 #
-# `whatwg` (RURL-rdkewxlx): a reference that is still scheme-bearing here is
-# one the WHATWG basic URL parser reads WITHOUT the base, so its path is left
-# exactly as written and the re-parse of the recomposed string does the rest:
-# "path state" removes `.` and `..` (and shortens past a drive letter only as
-# "shorten a URL's path" allows) and "opaque path state" removes nothing. Doing
-# section 5.2.4 here instead turned `foo:a/../b` into `foo:/b`, lost the drive
-# letter of `file:/C:/../x`, and, for a special scheme with no `//`, removed
-# dots from what the re-parse then read as a HOST (`ws:a/../b` gave `ws://b/`).
+# Under "rfc3986" the dot segments go here, by section 5.2.4. Under `whatwg`
+# the path is only merged, and the parser that reads the recomposed string
+# removes them. Its path state does so in one pass over the segments, in which a
+# "\" ends a segment as "/" does, `%2e` is a dot and a drive letter at the root
+# stays. A pass here that knew only literal dots and slashes dropped the wrong
+# segment wherever the spellings met (#73, #79). It also has no business in a
+# reference with a scheme of its own, whose path may be opaque (`foo:a/../b`) or
+# start with what the parser reads as the HOST (`ws:a/../b`) (RURL-rdkewxlx).
 .transform_reference <- function(r, b, whatwg_file = FALSE, whatwg = FALSE) {
-  remove_dots <- if (whatwg_file) {
-    .whatwg_file_remove_dot_segments
-  } else {
-    ._remove_dot_segments
-  }
+  remove_dots <- if (whatwg) identity else ._remove_dot_segments
   if (!is.na(r$scheme)) {
     return(list(
       scheme = r$scheme,
       authority = r$authority,
-      path = if (whatwg) r$path else ._remove_dot_segments(r$path),
+      path = remove_dots(r$path),
       query = r$query,
       fragment = r$fragment
     ))
@@ -429,8 +370,9 @@
 # implements (`.serialize_whatwg_full_vec()`, R/serialize.R) and was LOSING
 # here because it was handed the unguarded string.
 #
-# It applies under both standards: it is RFC 3986's own section 3.3
-# constraint under "rfc3986" and the serializer's guard under "whatwg".
+# Only "rfc3986" needs it here, for its own section 3.3 constraint. Under
+# "whatwg" a merged path still holds its dot segments (`/..//path`), and the
+# serializer writes the guard once they are gone.
 .recompose_uri <- function(t) {
   out <- ""
   if (!is.na(t$scheme)) {
@@ -572,10 +514,8 @@
 # (`.resolve_base()`) to a raw absolute URI string, or NA when
 # resolution cannot yield an absolute URL (base not absolute and reference not
 # absolute either; under "whatwg", also a non-fragment reference against a
-# base with an opaque path). ._remove_dot_segments happens inside
-# .transform_reference(),
-# except for a scheme-bearing reference under "whatwg", whose path is passed
-# through as written for the WHATWG re-parse (RURL-rdkewxlx).
+# base with an opaque path). Under "whatwg" the dot segments are still in it;
+# see .transform_reference().
 # `url_standard` selects the reference-parsing rules that precede the merge
 # (P2.7 D-B); "rfc3986" reproduces the pre-D-B behavior exactly.
 .resolve_one_raw <- function(ref, base, url_standard) {
@@ -633,7 +573,9 @@
   # scheme is special, so this is the WHATWG `file:` chain's gate and nothing
   # else's.
   whatwg_file <- identical(base_scheme, "file")
-  .recompose_uri(.transform_reference(r, b, whatwg_file))
+  .recompose_uri(
+    .transform_reference(r, b, whatwg_file, whatwg = .is_whatwg(url_standard))
+  )
 }
 
 #' Resolve a URL reference against a base URL
@@ -736,10 +678,8 @@
 #' serializer emits the same guard, so \code{resolve_url("/..//path",
 #' "non-spec:/p", url_standard = "whatwg", output = "serialized")} is
 #' \code{"non-spec:/.//path"} rather than a string that re-reads as the
-#' authority \code{path}. Under \code{"whatwg"} a reference with a scheme of
-#' its own reaches the parse as written, so the WHATWG serializer, not the
-#' resolver, writes its guard: \code{"non-spec:/..//x"} gives
-#' \code{"non-spec:/.//x"}. Second, a scheme is
+#' authority \code{path}. An absolute reference gets the guard too:
+#' \code{"non-spec:/..//x"} gives \code{"non-spec:/.//x"}. Second, a scheme is
 #' \code{ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )} -- RFC 3986 section 3.1's
 #' own grammar, and WHATWG's -- so a relative path whose first segment merely
 #' \emph{contains} a colon is a path, not an absolute reference:
