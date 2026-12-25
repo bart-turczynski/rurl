@@ -426,14 +426,16 @@ test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
     expect_gte(revision, 5L)
     expect_true(unicode >= "17.0.0", info = info$unicode_version)
   } else {
-    expected <- if (kept_witness) {
+    # punycoder 1.2.1 (`-v1`), the oldest that rurl allows, keeps the `-v4`
+    # witness too, so its version is checked first.
+    expected <- if (version < "1.2.1.9000") {
+      1L
+    } else if (kept_witness) {
       4L
     } else if (keeps) {
       3L
-    } else if (version >= "1.2.1.9000") {
-      2L
     } else {
-      1L
+      2L
     }
     expect_identical(revision, expected)
     expect_identical(
