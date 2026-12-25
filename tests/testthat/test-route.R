@@ -335,21 +335,17 @@ test_that("get_mailto_recipients() reads only rows spelled like a mailto:", {
   expect_identical(nrow(get_mailto_recipients(odd)), 0L)
 })
 
-test_that("only R/route.R calls a parser", {
-  skip_if_not(dir.exists(test_path("..", "..", "R")), "source tree only")
-  # By name, since lapply() is handed a parser; a definition is no call.
+test_that("only the readers in R/route.R call a parser", {
+  # all.names() sees a parser handed to lapply() as well as one called.
   parsers <- c(
     ".parse_web_url_one", ".parse_whatwg_file_urls_vec", ".general_parse_vec"
   )
-  files <- list.files(test_path("..", "..", "R"), full.names = TRUE)
-  callers <- character()
-  for (file in files) {
-    code <- sub("#.*", "", readLines(file, encoding = "UTF-8"))
-    code <- code[!grepl("^\\.[a-z_]+ <- function", code)]
-    used <- vapply(parsers, function(p) any(grepl(p, code, fixed = TRUE)), NA)
-    if (any(used)) {
-      callers <- c(callers, basename(file))
-    }
-  }
-  expect_identical(callers, "route.R")
+  ns <- asNamespace("rurl")
+  callers <- Filter(function(name) {
+    f <- get(name, envir = ns)
+    is.function(f) && any(parsers %in% all.names(body(f)))
+  }, ls(ns, all.names = TRUE))
+  expect_setequal(
+    callers, c(".read_web_rows", ".read_whatwg_file_rows", ".read_general_rows")
+  )
 })
