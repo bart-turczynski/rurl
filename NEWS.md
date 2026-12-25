@@ -166,6 +166,7 @@
 - Under `"rfc3986"`, an IP address in brackets is written in lower case under every scheme, with its zeros: `[0ABC::1]` is `[0abc::1]`; 3.1.0 gave `[abc::1]` (RFC 3986 §3.2.2) (#88).
 - Under `"rfc3986"`, the clean URL of a `file:` URL has its host in lower case, as `host` has it: `file://H.TEST/a` becomes `file://h.test/a` (RFC 3986 §6.2.2.1) (#88).
 - `www_handling` and `profile = "seo"` leave a `www.` that is part of the registered domain or the whole host: `www.de` became `de`, and `file://www./a` became `file:///a`, in 3.1.0 too (#90).
+- `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
 ### Breaking changes

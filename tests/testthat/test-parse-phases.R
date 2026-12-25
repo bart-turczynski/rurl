@@ -66,7 +66,7 @@ test_that("Phase 3 applies decode, normalization, index, trailing", {
     rurl:::.normalize_path_vec(
       "/dir/index.html", "keep", "none", "strip", "none"
     ),
-    "/dir"
+    "/dir/"
   )
   expect_equal(
     rurl:::.normalize_path_vec("/dir/sub", "keep", "none", "keep", "strip"),

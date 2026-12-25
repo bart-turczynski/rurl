@@ -234,6 +234,9 @@ such as `City`, take that out.
 | `get_query("https://example.com/?")` | `NA` | `""` | test for both |
 | `get_clean_url("ftp://example.com/a?b=1")` | `ftp://example.com/a` | `ftp://example.com/a?b=1` | `scheme_acceptance = "web"` |
 | `get_clean_url("ftp://example.com/a", protocol_handling = "https")` | `https://example.com/a` | `ftp://example.com/a` | nothing: it is another address |
+| `get_clean_url("https://www.de/", www_handling = "strip")` | `https://de/` | `https://www.de/` | nothing: `de` is no site |
+| `get_clean_url("https://example.com/a/index.html", index_page_handling = "strip")` | `https://example.com/a` | `https://example.com/a/` | `trailing_slash_handling = "strip"` |
+| `get_clean_url("https://example.com/?q=a+b", query_handling = "keep")` | `https://example.com/?q=a%2Bb` | `https://example.com/?q=a+b` | nothing: `%2B` asks for a plus sign |
 
 Keys from `get_url_key()` that you stored with 3.1.0 match none of the new ones.
 Make them again from the URLs.

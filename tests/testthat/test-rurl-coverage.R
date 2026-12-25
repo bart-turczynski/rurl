@@ -241,7 +241,7 @@ test_that("internal path helpers cover edge cases", {
   expect_equal(rurl:::._remove_dot_segments(".."), "")
 
   expect_equal(rurl:::._strip_index_page(NA_character_), NA_character_)
-  expect_equal(rurl:::._strip_index_page("foo/index.html"), "/foo")
+  expect_equal(rurl:::._strip_index_page("foo/index.html"), "/foo/")
 
   expect_equal(
     rurl:::.rfc3986_path_percent_encode(NA_character_), NA_character_

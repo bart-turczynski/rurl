@@ -214,12 +214,15 @@
 # classes (ICU folds no non-ASCII code point to them) and the true end. Its
 # `[^/]+/?` admits no "/" but one just before the end, so at most one "/" in
 # a path can start a match, and the unanchored search finds it in linear time
-# with no `.*` to give bytes back. The kept directory is everything before that
-# "/", cut in bytes. A leading U+FEFF is data, so no splice is needed, and so is
+# with no `.*` to give bytes back. The kept directory is everything up to that
+# "/", cut in bytes: `/a/index.html` is a page of `/a/`, and `/a` is another
+# path (RFC 3986 section 6.2.3; #91). `slash` is FALSE where the trailing slash
+# goes too, so that `/a//index.html` gives `/a` there, as it always did.
+# A leading U+FEFF is data, so no splice is needed, and so is
 # a raw line separator (#68). The pattern is a constant held to
 # `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
 # call runs base R directly.
-._strip_index_page <- function(path) {
+._strip_index_page <- function(path, slash = TRUE) {
   if (is.na(path) || !nzchar(path)) {
     return(path)
   }
@@ -250,12 +253,11 @@
   # constant that test-stringi-bool-key-query.R holds to .bytes_check_pattern().
   # `base` is a byte cut declared UTF-8, never latin1 or bytes.
   if (grepl(.DOT_SEGMENT_TAIL_RE, base, perl = TRUE, useBytes = TRUE)) {
+    # What is left ends in "/" already.
     base <- ._remove_dot_segments(base)
-    if (!nzchar(base)) {
-      return("/")
-    }
+    return(if (nzchar(base)) base else "/")
   }
-  base
+  if (slash) paste0(base, "/") else base
 }
 
 # WHATWG percent-encode sets, as octet values beyond the C0-control set that
@@ -735,8 +737,8 @@
 # maps it over the queries of the unique URLs. The canonical form always
 # re-encodes (uppercase hex, %20 for space, %26/%3D for embedded delimiters,
 # "+" as written, empty value -> "key="); opaque tokens pass through
-# byte-for-byte. This is NOT the faithful original -- that lives untouched on the
-# `query` result field.
+# byte-for-byte. This is NOT the faithful original -- that lives untouched on
+# the `query` result field.
 ._filter_query_params <- function(query,
                                   query_handling = "keep",
                                   params_keep = NULL,

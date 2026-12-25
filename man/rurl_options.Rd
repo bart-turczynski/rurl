@@ -121,7 +121,8 @@ and subdomains stay.
 which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
 \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
-\code{index.html}, \code{index.php} or \code{default.aspx}.}
+\code{index.html}, \code{index.php} or \code{default.aspx}, and leaves the slash in
+front of it to \code{trailing_slash_handling}.}
 \item{\code{path_normalization}, \code{path_normalisation}}{\code{"both"} writes \verb{//} in
 the path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
 \code{"dot_segments"} resolves \code{.} and \code{..}, \code{"collapse_slashes"} treats

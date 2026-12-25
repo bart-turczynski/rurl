@@ -44,8 +44,8 @@
 #'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
 #'   `https://example.com/`, and `"keep"` *adds* a missing one.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
-#'   as `index.html` or `default.aspx` from the end of the path. `"keep"` is
-#'   the default.
+#'   as `index.html` or `default.aspx` from the end of the path: `/a/index.html`
+#'   becomes `/a/`. `"keep"` is the default.
 #' @param path_normalization,path_normalisation **Cleaning.** `"both"` writes
 #'   repeated slashes in the path as one. Otherwise leave it out: the steps `.`
 #'   and `..` are resolved anyway, so `"dot_segments"` changes nothing, and

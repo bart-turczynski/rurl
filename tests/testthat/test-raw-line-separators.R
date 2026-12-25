@@ -80,7 +80,7 @@ test_that("a raw line separator in the path is no end of an index page", {
     expect_identical(
       get_clean_url(url, index_page_handling = "strip",
                     path_encoding = "encode"),
-      paste0("http://h.com/", c("index.html/", "a"), mark[2L], c("x", "b"))
+      paste0("http://h.com/", c("index.html/", "a"), mark[2L], c("x", "b/"))
     )
   }
   # At the end, where U+000B and U+000C are trimmed.

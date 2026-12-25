@@ -1370,7 +1370,9 @@
     path <- .path_collapse_slashes(path)
   }
   if (index_page_handling == "strip") {
-    path <- .path_strip_index(path, index_slash_eligible)
+    path <- .path_strip_index(
+      path, index_slash_eligible, slash = trailing_slash_handling != "strip"
+    )
   }
   if (trailing_slash_handling != "none") {
     path <- .path_trailing_slash(
@@ -1449,10 +1451,11 @@
 }
 
 # Index/default page stripping (only where such a trailing segment appears).
-.path_strip_index <- function(path, eligible) {
+# `slash`: whether the slash of the directory stays.
+.path_strip_index <- function(path, eligible, slash) {
   mask <- eligible & !is.na(path) & nzchar(path) &
     .bytes_detect(path, .INDEX_PAGE_TAIL)
-  .path_map(path, mask, ._strip_index_page)
+  .path_map(path, mask, function(p) ._strip_index_page(p, slash))
 }
 
 # Trailing-slash policy (after normalization/index handling). Base R, and the
