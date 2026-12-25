@@ -436,6 +436,12 @@
     source_port[take_port] <- src_port[take_port]
   }
 
+  # A WHATWG `file:` URL has no credentials (WHATWG URL section 4.2). The lexer
+  # reads `file:\p@q` after the rewrite of its `\`, as `file://p@q`, and
+  # finds the user `p` in what the parser read as the path (#67).
+  userinfo <- lex$userinfo
+  userinfo[.is(a$route, "whatwg_file")] <- NA_character_
+
   # Under "keep" a `//` row was parsed behind a stand-in `http:` the source
   # never spelled, and the parse surface already reports its scheme as NA
   # (Phase 13). The record says the same, so the key frames no scheme for a
@@ -454,7 +460,7 @@
     # The scheme AS SPELLED, read by `form = "source"` alone (RUL-007): the
     # key and join surfaces keep reading the folded `scheme` above.
     source_scheme = source_scheme,
-    userinfo = lex$userinfo,
+    userinfo = userinfo,
     host = host,
     host_kind = host_kind,
     authority_delimiter_present = authority_delimiter_present,

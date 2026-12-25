@@ -57,6 +57,7 @@
 - `*` in `params_keep`, `params_drop` and the built-in denylist now matches line terminators; `params_case_sensitive = TRUE` compares names octet for octet (`RURL-yyeohqah`).
 - Under `"rfc3986"`, a `//` row with an empty host (`///p`) reads as an empty authority and path `/p`, not host `p` (RFC 3986 §3.2) (`RURL-ozpxupgq`).
 - Under `"rfc3986"` with `scheme_relative_handling = "http"` or `"https"`, a `//` row with no host (`///p`) now fails under explicit `scheme_acceptance = "web"`, as `http:///p` does (`RURL-kmkyicpt`).
+- `serialize_url()` and `format_url()` no longer invent credentials for a `file:` URL with a backslash: `file:\p@q` is `file:///p@q` (WHATWG URL §4.4) (#67).
 - `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).
