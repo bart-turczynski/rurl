@@ -26,7 +26,9 @@ What it changes:
 codes such as \verb{<U+202E>}.
 \item Letters are decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes that would change
 what the URL says, such as \verb{\%2F}, stay.
-\item An international host is shown in both of its spellings.
+\item An international host is shown in both of its spellings. One without a
+valid Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as
+written.
 }
 }
 \section{The result is not a URL}{

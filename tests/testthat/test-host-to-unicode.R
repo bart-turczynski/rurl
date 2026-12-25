@@ -97,6 +97,22 @@ test_that("an escaped rfc3986 host with an error keeps its source spelling", {
   )
 })
 
+test_that("format_url() shows no name that the host does not have", {
+  ace <- c(
+    "xn--evil-.test", "xn--8i7caa.test", "xn--a.test", "a.xn--xn---epa",
+    "127.0.0.xn--1-", "xn--bcher-kva.xn--evil-"
+  )
+  url <- paste0("http://", ace, "/")
+  expect_identical(as.character(format_url(url)), url)
+  expect_identical(
+    as.character(format_url("http://xn--bcher-kva.test/")),
+    "http://b\u00fccher.test/  [host: xn--bcher-kva.test]"
+  )
+  # The host of a scheme that is not special is opaque (section 3.5).
+  opaque <- "foo://xn--bcher-kva.test/"
+  expect_identical(as.character(format_url(opaque)), opaque)
+})
+
 test_that("the Unicode host parses back to the same host", {
   labels <- c(
     "a", "1a", "-", "xn--", "xn--a", "xn--evil-", "xn--bcher-kva", "xn--0ug",

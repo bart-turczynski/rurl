@@ -304,19 +304,22 @@
 # --- Host: both spellings ----------------------------------------------------
 
 # The display spelling is the Unicode (IDNA) form of the host the WHATWG parse
-# committed to, which is the A-label. `.punycode_to_unicode_vec()` is a no-op on
-# a host with no `xn--` label, so an ordinary ASCII host yields display == ascii
-# and no annotation is produced.
+# committed to, which is the A-label. `.host_to_unicode_vec()` gives a host with
+# no `xn--` label back, and one whose Unicode form is an error (#96), so those
+# yield display == ascii and no annotation is produced. So does the host of a
+# scheme that is not special: it is opaque, not a domain, so its decoded
+# spelling would name another host (URL Standard, section 3.5).
 #
 # IP literals are excluded: a bracketed IPv6 literal is not a domain and is
 # never routed through domain.R (ADR 0002), and a dotted-quad has no A-label.
-.format_host_pair <- function(host, host_kind) {
+.format_host_pair <- function(host, host_kind, scheme) {
   ascii <- host
   display <- host
   cand <- host_kind == "present" & !is.na(host) & !startsWith(host, "[") &
+    scheme %in% .WHATWG_SPECIAL_SCHEMES &
     grepl("xn--", .ascii_tolower(host), fixed = TRUE)
   if (any(cand)) {
-    display[cand] <- .punycode_to_unicode_vec(host[cand])
+    display[cand] <- .host_to_unicode_vec(host[cand])
   }
   list(
     # E1 and E2 apply to the host too. E1 is a SURFACE-wide invariant, not a
@@ -352,7 +355,9 @@
 #'   codes such as `<U+202E>`.
 #' * Letters are decoded, so `caf%C3%A9` reads `café`. Escapes that would change
 #'   what the URL says, such as `%2F`, stay.
-#' * An international host is shown in both of its spellings.
+#' * An international host is shown in both of its spellings. One without a
+#'   valid Unicode form, or under a scheme such as `ftps` or `ssh`, stays as
+#'   written.
 #'
 #' @section The result is not a URL:
 #' Only show it. Don't open, compare or parse it. Use [serialize_url()] for the
@@ -427,7 +432,7 @@ format_url <- function(url, engine = NULL) {
   port <- slice(rec$syntactic_port)
   port_part <- ifelse(is.na(port), "", paste0(":", port))
 
-  hosts <- .format_host_pair(slice(rec$host), host_kind)
+  hosts <- .format_host_pair(slice(rec$host), host_kind, scheme)
 
   body <- .format_escape(path)
   body[is.na(body)] <- ""
