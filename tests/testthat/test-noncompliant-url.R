@@ -145,15 +145,6 @@ test_that("D5: with an explicit scheme, userinfo is dropped into a clean_url", {
   expect_identical(unname(get_parse_status("http://user@example.com")), "ok")
 })
 
-test_that("D5: warning-userinfo rows are non-joinable (NA key)", {
-  a <- data.frame(URL = "user@example.com", x = 1L, stringsAsFactors = FALSE)
-  b <- data.frame(URL = "user@example.com", y = 2L, stringsAsFactors = FALSE)
-  joined <- cj_deprecated(canonical_join(
-    a, b, join = "left", join_parse_status = "ok_or_warning"
-  ))
-  expect_true(all(is.na(joined$y)))
-})
-
 test_that("D6: user:pass@host is an opaque path under general admission", {
   x <- c("user:pass@example.com", "mailto:a@b.com")
   expect_identical(get_parse_status(x), c("ok", "ok"))

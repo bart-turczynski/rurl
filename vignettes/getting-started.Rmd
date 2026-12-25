@@ -15,194 +15,340 @@ knitr::opts_chunk$set(
 library(rurl)
 ```
 
-# Introduction
+This guide goes through the common tasks with web addresses, one by one. You
+don't need to know a URL standard. Each function takes a vector of addresses and
+gives `NA` for one it can't read.
 
-The `rurl` package provides tools to parse, normalize, and extract information
-from URLs using a consistent and safe API.
-It is fully vectorized and delegates domain handling to the `pslr` package,
-which implements the [Public Suffix List](https://publicsuffix.org) for
-accurate domain and TLD extraction.
+# One tidy address per page
 
-# Safe URL Parsing
+A page is often listed under several addresses. `profile = "seo"` gives it one:
 
-Use `safe_parse_url()` to parse URLs robustly:
-
-```{r}
-safe_parse_url("https://sub.example.co.uk/path?q=1")
+```{r clean}
+urls <- c(
+  "HTTP://www.Example.com/shop/index.html?utm_source=news#top",
+  "https://example.com/shop/",
+  "https://example.com:8080/shop/"
+)
+get_clean_url(urls, profile = "seo")
 ```
 
-By default, supply an explicit scheme. For bare hosts, opt into
-`scheme_policy = "infer"` to add HTTP before parsing. With
-`url_standard = "rfc3986"`, the default parser reads `example.com/path`
-as a relative path with no host.
+The profile writes `https`, and removes `www.`, a trailing slash, an index page,
+the query and the `#fragment`. It keeps a port such as `:8080`, because another
+port is another site.
 
-`protocol_handling` controls how `clean_url` presents the parsed scheme.
+If your paths hold accents, add `path_encoding = "decode"`. Without it, `/café` and
+`/caf%C3%A9` stay two addresses:
 
-- `"keep"` (default, includes an inferred scheme)
-- `"none"` (keeps a scheme written in the input and omits an inferred scheme)
-- `"strip"` (`clean_url` drops the scheme of an http or https URL; other schemes are kept)
-- `"http"` (`clean_url` presents an http or https URL as `http://`; other schemes are kept)
-- `"https"` (`clean_url` presents an http or https URL as `https://`; other schemes are kept)
-
-# Extracting URL Components
-
-```{r}
-get_scheme("https://sub.example.com")
-get_host("https://sub.example.com")
-get_path("https://sub.example.com/path/to/page")
+```{r accents}
+u <- c("https://example.com/caf\u00e9", "https://example.com/caf%C3%A9")
+get_clean_url(u, profile = "seo")
+get_clean_url(u, profile = "seo", path_encoding = "decode")
 ```
 
-Each function works on vectors of URLs and gracefully handles `NA`.
+A cleaned address is good for a report or for grouping. It may not open the same
+page: some sites need the `www.`, the slash or the query.
 
-# Domain and TLD Parsing
+`get_clean_url()` returns one address per row. Wrap it in `unique()` for a list of
+pages.
 
-These functions rely on the Public Suffix List:
+## Keep the query, drop the trackers
 
-```{r}
-get_domain("https://a.b.example.co.uk")
+```{r filter}
+u <- "https://www.example.com/watch/?v=abc&utm_source=news&gclid=9"
+get_clean_url(u, profile = "seo", query_handling = "filter")
 ```
 
-Extracting TLDs from different sources:
+An option you name wins over the profile. `"filter"` drops known trackers. To keep
+only the parameters you list, use `"allow"`:
 
-```{r}
-get_tld("https://foo.blogspot.com")
+```{r allow}
+get_clean_url(
+  "https://example.com/p?id=7&ref=mail&color=red",
+  profile = "seo", query_handling = "allow", params_keep = c("id", "color")
+)
 ```
 
-Sources include:
-- `"all"` (default; will match to the longest available TLD)
-- `"private"` (only extract private TLDs)
-- `"icann"` (only extract ICANN TLDs)
+If you keep a query, `sort_params = TRUE` puts its parameters in order, so
+`?a=1&b=2` and `?b=2&a=1` become one.
 
-# Vectorization and Edge Cases
+`query_param_summary()` counts the parameters in a list of addresses, which helps
+you decide. It skips addresses without a scheme:
 
-All core functions support vectors and handle malformed inputs safely:
-
-```{r}
-urls <- c("example.com", "http://example.com", NA)
-get_clean_url(urls)
+```{r summary}
+query_param_summary(c(
+  "https://example.com/?utm_source=news&id=42",
+  "https://example.com/watch?v=abc&utm_source=x"
+))[c("param", "n_urls", "would_drop")]
 ```
 
-# Cleaning the host
+## Addresses without a scheme
 
-`safe_parse_url()` and `safe_parse_urls()` keep the parsed host, domain,
-suffix and status even when you change the host in `clean_url`. Use
-`get_clean_url()` if you only need the cleaned address.
+`example.com/a` has no `https://`, so the standard can't read it and rurl gives
+`NA`. When your list has such rows, tell rurl how to read them:
 
-```{r}
-u <- paste0("https://", "www.three.two.one.example.com/path")
-p <- safe_parse_url(u, www_handling = "strip", subdomain_levels_to_keep = 1)
-p$host
-p$clean_url
+```{r schemeless}
+u <- c("example.com/a", "//example.com/b", "https://example.com/c")
+get_clean_url(u, profile = "seo")
+get_clean_url(
+  u, profile = "seo",
+  scheme_policy = "infer", scheme_relative_handling = "https"
+)
 ```
 
-`www_handling` runs first. Then `subdomain_levels_to_keep` counts labels
-from the registered domain outwards. The default `NULL` keeps them all.
-Zero removes them all except a retained or added `www.` prefix.
+`scheme_policy = "infer"` is for `example.com/a`, and `scheme_relative_handling` is
+for `//example.com/b`.
 
-```{r}
-get_clean_url(u, subdomain_levels_to_keep = 0)
-get_clean_url(u, www_handling = "strip", subdomain_levels_to_keep = 0)
-get_clean_url(u, www_handling = "keep", subdomain_levels_to_keep = 2)
+Use them only for a list of web addresses, not for links taken from a page. There
+`page.php?id=1` would become `https://page.php`, and `tel:123` would become
+`https://tel:123`. For links, see [Relative links](#relative-links).
+
+## Change one thing at a time
+
+`url_profile("seo")` lists what the profile sets. `?rurl_options` explains every
+option. For example, keep the trailing slash and trim subdomains:
+
+```{r change}
+u <- "https://www.three.two.one.example.com/path/"
+get_clean_url(u, profile = "seo", trailing_slash_handling = "none")
+get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 1)
+get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 0)
 ```
 
-`get_host()`, `get_domain()` and `get_subdomain()` raise an error if the
-requested cleaning would change their result for any input. For example,
-stripping `www.` from the address above changes the host and subdomain,
-but `get_domain()` still returns `example.com`. A lone `www` subdomain is
-already omitted by default, so stripping it is harmless unless you ask
-for `include_www = TRUE`.
+Without a profile, `get_clean_url()` keeps `http`, `www.`, slashes and index
+pages. It drops the query of http and https addresses and every port, `:8080`
+included. Add
+`port_handling = "strip_default"` to keep a port that names another site.
 
-```{r}
-get_domain(u, www_handling = "strip")
-get_subdomain("https://www.example.com/", www_handling = "strip")
+# The parts of an address
+
+```{r parts}
+u <- "https://www.blog.example.co.uk:8080/path?a=1&b=2#top"
+get_scheme(u)
+get_host(u)
+get_port(u)
+get_path(u)
+get_query(u)
+get_query(u, format = "list")
+get_fragment(u)
 ```
 
-# Getting the whole URL back
+`safe_parse_urls()` returns all parts as a data frame, one row per address:
 
-`get_clean_url()` is not the only way to turn a parse back into a string, and
-it is often not the one you want. It is a cleaning product: it drops the
-fragment and credentials by design and is driven by two dozen presentation
-dials. Three surfaces exist, and they are deliberately not interchangeable.
+```{r frame}
+p <- safe_parse_urls(c(u, "http://example.com:80/", "not a url"))
+p[c("scheme", "host", "port", "path", "query", "parse_status")]
+```
+
+The second row has no port, because 80 is what `http` uses anyway. The third is
+not an address: its parts are `NA`, and `parse_status` is `"error"`.
+
+Cleaning options change `clean_url` only. The other columns always describe the
+address you gave. If you want the host of the cleaned address, clean first:
+
+```{r clean-host}
+get_host(u)
+get_host(get_clean_url(u, profile = "seo"))
+```
+
+## Rows that can't be read
+
+`get_parse_status()` finds them:
+
+```{r unreadable}
+x <- c("https://example.com/a", "example.com/b", "/shop/c",
+       "https://exa mple.com/", "example.com:8080/d")
+data.frame(x, status = get_parse_status(x), host = get_host(x))
+```
+
+rurl doesn't say what is wrong with a string. Most often it has no scheme, is a
+relative link, or has a space or another forbidden character in the host.
+
+The last row is a trap. By the standard, `example.com:8080/d` is a URL with the
+scheme `example.com`, so its status is `"ok"`. A missing host gives it away, and
+`scheme_policy = "infer"` reads it as you meant it.
+
+## Domains
+
+The Public Suffix List says where the registered domain starts:
+
+```{r domain}
+get_domain(u)
+get_tld(u)
+get_subdomain(u)
+```
+
+The list also holds suffixes that belong to companies, such as `github.io`. With
+`source = "icann"` they don't count:
+
+```{r source}
+get_domain("https://user.github.io/")
+get_domain("https://user.github.io/", source = "icann")
+```
+
+A name that breaks the rules for host names, such as `my_shop.example.com` with its
+`_`, has no domain here: the result is `NA`.
+
+# The whole address
+
+Three functions return a whole address. They answer different questions:
 
 ```{r output-surfaces}
 u <- "https://user:pw@Example.COM:443/a/../b?q=1#frag"
 
-# (c) cleaning -- an SEO/canonicalization product, intentionally lossy
-get_clean_url(u)
-
-# (b) standard serialization -- the full string, exactly as WHATWG would
-#     write it. No presentation dial reaches it.
-serialize_url(u)
-
-# (d) safe display -- for showing a person
-format_url(u)
+serialize_url(u)                   # the address, as a browser writes it
+get_clean_url(u, profile = "seo")  # the page, for a report
+format_url(u)                      # the address, to show a person
 ```
 
-The `:443` that survives only in the display output is deliberate:
-`serialize_url()` elides a default port because WHATWG's *parse* elides it,
-which is a normalization, and a surface whose job is showing what is really
-there does not normalize. It shows the port as written.
-
-Use `serialize_url()` whenever the question is "what does the standard say this
-URL is", and `format_url()` whenever the string is going in front of a human.
-`format_url()` redacts credentials, makes invisible and bidirectional-override
-code points visible as `<U+XXXX>` tokens, and leaves percent-encoded delimiters
-encoded so that reading the string cannot suggest structure the URL does not
-have:
+- `serialize_url()` keeps everything, and only changes the spelling the way the
+  standard does. Use it to store or open an address, or to compare rurl with
+  another parser (see `vignette("comparing-parsers")`).
+- `get_clean_url()` removes what doesn't matter for a report.
+- `format_url()` hides the user name and password, and shows invisible characters
+  as codes. The result is text for people, not an address: don't parse, compare or
+  open it.
 
 ```{r output-display}
-format_url("https://example.com/a%2Fb?x=a%26b%3Dc#%E2%80%AEevil")
+format_url("https://example.com/a%2Fb#%E2%80%AEevil")
 ```
 
-Its output is display only — never feed it back into a parser, a comparison, or
-anything that treats it as an address.
+# The same address, spelled differently
 
-# Caching
+`get_url_key()` makes a key for comparing addresses. Two spellings of one address
+have the same key:
 
-`rurl` memoizes URL parsing and punycode round-trips to speed repeated operations
-over large URL vectors; PSL query caching lives in `pslr`. Inspect, clear, and
-configure the caches:
+```{r key}
+u <- c(
+  "https://example.com/b",
+  "https://EXAMPLE.com:443/a/../b#top",
+  "https://example.com/b/",
+  "not a url"
+)
+key <- get_url_key(u)
+key[1] == key
+```
+
+Capitals in the host, `:443` on `https`, `/a/../b`, a user name and the
+`#fragment` don't count. A trailing slash, `www.`, the query, and `http` against
+`https` do. Escapes count as written, so `/%7Ea` and `/~a` differ. An address that
+can't be read has the key `NA`. `example.com/b`, without a scheme, does get a key,
+but it equals that of no full address.
+
+To drop repeated addresses, keep the rows without a key yourself. `duplicated()`
+takes one `NA` for a repeat of another:
+
+```{r dedupe}
+u[!duplicated(key) | is.na(key)]
+```
+
+# Join two tables by address
+
+`url_left_join()` and its family match rows by that key:
+
+```{r join}
+clicks <- data.frame(
+  page = c("https://Example.com:443/a", "http://example.com/b"),
+  clicks = c(12, 7)
+)
+crawl <- data.frame(
+  address = c("https://example.com/a#top", "https://example.com/b"),
+  status = c(200, 404)
+)
+url_left_join(clicks, crawl, by = c(page = "address"))
+```
+
+The second row has no match, because `http` and `https` differ. If they are the
+same page on your site, say so:
+
+```{r join-scheme}
+url_left_join(
+  clicks, crawl, by = c(page = "address"),
+  policy = url_key_policy(scheme_equality = "http_https")
+)
+```
+
+Rows without a scheme don't match full addresses even then. Put `https://` in front
+of them first.
+
+To match addresses that differ in more than spelling, such as `www.` or a trailing
+slash, clean both columns first and merge on the result. Two things to watch for:
+
+- `profile = "seo"` drops the query. If `?id=1` and `?id=2` are different pages, add
+  `query_handling = "filter"`, or they all match each other.
+- `merge()` gives every pair, so clicks repeat if a clean address occurs twice in
+  the other table. Check with `anyDuplicated()`.
+
+`incomparables = NA` keeps unreadable rows from matching each other:
+
+```{r join-clean}
+clean <- function(x) {
+  get_clean_url(x, profile = "seo", query_handling = "filter")
+}
+clicks$key <- clean(clicks$page)
+crawl$key <- clean(crawl$address)
+anyDuplicated(crawl$key)
+merge(clicks, crawl, by = "key", all.x = TRUE, incomparables = NA)
+```
+
+# Relative links
+
+`resolve_url()` turns a link found on a page into a full address:
+
+```{r resolve}
+resolve_url("../b?x=1#f", "https://example.com/c/d", output = "serialized")
+resolve_url("../b?x=1#f", "https://example.com/c/d")
+```
+
+The default result is cleaned, without the query and fragment. For the full
+address, use `output = "serialized"`.
+
+This also completes bare paths, such as those in a traffic report:
+
+```{r paths}
+resolve_url(
+  c("/shop/a?id=1", "/about"), "https://example.com",
+  output = "serialized"
+)
+```
+
+# Check an address before you download it
+
+When somebody else gives you an address, check its host with `get_host()` or
+`get_domain()`, and then download the string that `serialize_url()` returns. The
+original can fool the program that downloads it:
+
+```{r download}
+u <- "http://example.com\\@evil.example/a.csv"
+get_host(u)      # what a browser and rurl see; curl would go to evil.example
+serialize_url(u) # here curl goes to example.com too
+```
+
+`vignette("url-standard")` has a function you can copy.
+
+# Memory
+
+rurl remembers addresses it has read, so a second call on the same list is faster.
+You rarely have to think about it, but you can look at that memory, empty it and
+limit it:
 
 ```r
-rurl_cache_info()                          # entries / enabled / max per cache
-rurl_clear_caches()                        # free memory in a long-running session
-rurl_cache_config(max_full_parse = 1e4)    # tighten the full-parse bound
-rurl_cache_config(puny_encode = FALSE)     # disable a cache entirely
+rurl_cache_info()                          # entries, limits and what is on
+rurl_clear_caches()                        # free the memory
+rurl_cache_config(max_full_parse = 1e4)    # remember fewer addresses
+rurl_cache_config(puny_encode = FALSE)     # switch one cache off
 ```
 
-`rurl_cache_config()` covers three caches: `full_parse`, `puny_encode`, and
-`puny_decode`. The `full_parse` cache is bounded at 100000 entries by default: a
-hard reset-watermark that caps peak memory (once the bound is hit the cache
-empties completely and rebuilds, rather than evicting per entry). Set
-`max_full_parse = Inf` to opt into the historical unbounded behavior. Parsing
-fills it, and so do `serialize_url()`, `format_url()` and `get_url_key()`. The
-`puny_encode` and `puny_decode` caches are unbounded by design and can be
-disabled for workloads with very many unique hosts.
+The `full_parse` cache is bounded at 100000 entries by default. When it is full, it
+empties and starts again. `max_full_parse = Inf` removes the limit.
 
-# Summary
+# Where to go next
 
-- Vectorized functions for parsing and cleaning URLs
-- Uses the Public Suffix List for domain logic
-- Unicode/punycode support
-- Three distinct full-string output surfaces: `get_clean_url()`,
-  `serialize_url()` and `format_url()`
+- `?rurl_options`: every option, by group.
+- `vignette("comparing-parsers")`: compare rurl with another URL parser.
+- `vignette("url-standard")`: the two standards, and how to choose one.
+- [pslr](https://CRAN.R-project.org/package=pslr) reads the Public Suffix List and
+  [punycoder](https://CRAN.R-project.org/package=punycoder) handles international
+  names. Both also work on their own.
 
-# See also
-
-`rurl` is built on two sibling packages that are also available standalone:
-
-- **[pslr](https://CRAN.R-project.org/package=pslr)** — Public Suffix List engine. Use it directly for eTLD and registrable-domain queries when you do not need full URL parsing.
-- **[punycoder](https://CRAN.R-project.org/package=punycoder)** — Punycode and IDNA codec for internationalized domain names. Useful for host normalization and Unicode ↔ ACE encoding outside the URL context.
-
-# Acknowledgments
-
-`rurl` builds on prior art (notably
-[urltools](https://github.com/Ironholds/urltools)) and follows published
-standards throughout — RFC 3986, the WHATWG URL Standard, the Public Suffix
-List, and UTS #46 for internationalized hosts — while leaning on `stringi`
-and the sibling `punycoder` and `pslr` packages. URL parsing itself is
-in-tree.
-
-The full list of credits — prior art, dependencies, the standards this code
-implements, and the data sources it serves — is in
+rurl builds on the work of others. The credits are in
 [`ACKNOWLEDGMENTS.md`](https://gitlab.com/bart-turczynski/rurl/-/blob/main/ACKNOWLEDGMENTS.md).

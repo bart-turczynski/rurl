@@ -2,61 +2,52 @@
 % Please edit documentation in R/format.R
 \name{format_url}
 \alias{format_url}
-\title{Format a URL for safe human display}
+\title{Show a URL to a person}
 \usage{
 format_url(url, engine = NULL)
 }
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{engine}{Optional \code{psl_engine} object from \code{pslr::psl_engine()} for
-per-request Public Suffix List resolution. \code{NULL} (default) uses the
-session-global engine.}
+\item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
+copy of the Public Suffix List. It doesn't change the result.}
 }
 \value{
-A character vector the same length as \code{url}. \code{NA_character_} for
-input the WHATWG parser does not accept.
+A character vector. \code{NA} for a string that is no URL under WHATWG.
 }
 \description{
-Renders each URL as a string a \strong{person} can read safely: credentials are
-redacted, invisible and bidirectional-override code points are made visible
-as \verb{<U+XXXX>} tokens, percent-encoded delimiters are left encoded so decoding
-cannot fabricate structure, and an internationalized host is shown in both
-its Unicode and its ASCII (punycode) spelling whenever the two differ.
+Writes a URL so that somebody can read it safely, in a report or on a screen.
+}
+\details{
+What it changes:
+\itemize{
+\item The user name and password are hidden.
+\item Invisible characters and those that turn the reading direction show as
+codes such as \verb{<U+202E>}.
+\item Letters are decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes that would change
+what the URL says, such as \verb{\%2F}, stay.
+\item An international host is shown in both of its spellings. One without a
+valid Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as
+written.
+}
 }
 \section{The result is not a URL}{
 
-
-\code{format_url()} output is \strong{display only}. It is not reparsable, has no
-round-trip guarantee, and must never be fed back into \code{\link[=serialize_url]{serialize_url()}}, into
-a comparison key, or into anything that treats it as an address. Use
-\code{\link[=serialize_url]{serialize_url()}} for a standard-exact full string and \code{\link[=get_clean_url]{get_clean_url()}} for
-the cleaning surface.
+Only show it. Don't open, compare or parse it. Use \code{\link[=serialize_url]{serialize_url()}} for the
+URL itself and \code{\link[=get_url_key]{get_url_key()}} to compare URLs.
 }
 
 \examples{
-# Credentials are redacted, never shown.
-format_url("https://user:pw@example.com/a")
+format_url("https://user:pw@example.com/caf\%C3\%A9")
 
-# Percent-encoded delimiters stay encoded: decoding them would fabricate
-# structure that the URL does not have.
-format_url("https://example.com/a\%2Fb?x=a\%26b\%3Dc")
-
-# An internationalized host is shown in both spellings when they differ.
+# Both spellings of an international host.
 format_url("https://xn--mnchen-3ya.de/p")
 
-# Invisible and bidirectional-override code points are made visible.
-format_url("https://example.com/p?q=x#\%E2\%80\%AE\%E2\%80\%8Bevil")
-
-# A byte no valid UTF-8 sequence can contain is emitted, not decoded.
-format_url("https://example.com/\%FF\%00")
-
-# Input the WHATWG parser rejects is NA, not a guess.
-format_url("example.com/x")
+# Escapes that matter stay, invisible characters show.
+format_url("https://example.com/a\%2Fb?x=a\%26b")
+format_url("https://example.com/p#\%E2\%80\%AE\%E2\%80\%8Bevil")
 
 }
 \seealso{
-\code{\link[=serialize_url]{serialize_url()}} for the standard-exact full string,
-\code{\link[=get_clean_url]{get_clean_url()}} for the cleaning surface, and \code{\link[=safe_parse_url]{safe_parse_url()}} for the
-parsed components.
+\code{\link[=serialize_url]{serialize_url()}}, \code{\link[=get_clean_url]{get_clean_url()}}
 }

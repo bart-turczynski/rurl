@@ -304,19 +304,22 @@
 # --- Host: both spellings ----------------------------------------------------
 
 # The display spelling is the Unicode (IDNA) form of the host the WHATWG parse
-# committed to, which is the A-label. `.punycode_to_unicode_vec()` is a no-op on
-# a host with no `xn--` label, so an ordinary ASCII host yields display == ascii
-# and no annotation is produced.
+# committed to, which is the A-label. `.host_to_unicode_vec()` gives a host with
+# no `xn--` label back, and one whose Unicode form is an error (#96), so those
+# yield display == ascii and no annotation is produced. So does the host of a
+# scheme that is not special: it is opaque, not a domain, so its decoded
+# spelling would name another host (URL Standard, section 3.5).
 #
 # IP literals are excluded: a bracketed IPv6 literal is not a domain and is
 # never routed through domain.R (ADR 0002), and a dotted-quad has no A-label.
-.format_host_pair <- function(host, host_kind) {
+.format_host_pair <- function(host, host_kind, scheme) {
   ascii <- host
   display <- host
   cand <- host_kind == "present" & !is.na(host) & !startsWith(host, "[") &
+    scheme %in% .WHATWG_SPECIAL_SCHEMES &
     grepl("xn--", .ascii_tolower(host), fixed = TRUE)
   if (any(cand)) {
-    display[cand] <- .punycode_to_unicode_vec(host[cand])
+    display[cand] <- .host_to_unicode_vec(host[cand])
   }
   list(
     # E1 and E2 apply to the host too. E1 is a SURFACE-wide invariant, not a
@@ -341,53 +344,42 @@
   out
 }
 
-#' Format a URL for safe human display
+#' Show a URL to a person
 #'
-#' Renders each URL as a string a **person** can read safely: credentials are
-#' redacted, invisible and bidirectional-override code points are made visible
-#' as `<U+XXXX>` tokens, percent-encoded delimiters are left encoded so decoding
-#' cannot fabricate structure, and an internationalized host is shown in both
-#' its Unicode and its ASCII (punycode) spelling whenever the two differ.
+#' Writes a URL so that somebody can read it safely, in a report or on a screen.
+#'
+#' What it changes:
+#'
+#' * The user name and password are hidden.
+#' * Invisible characters and those that turn the reading direction show as
+#'   codes such as `<U+202E>`.
+#' * Letters are decoded, so `caf%C3%A9` reads `café`. Escapes that would change
+#'   what the URL says, such as `%2F`, stay.
+#' * An international host is shown in both of its spellings. One without a
+#'   valid Unicode form, or under a scheme such as `ftps` or `ssh`, stays as
+#'   written.
 #'
 #' @section The result is not a URL:
-#'
-#' `format_url()` output is **display only**. It is not reparsable, has no
-#' round-trip guarantee, and must never be fed back into [serialize_url()], into
-#' a comparison key, or into anything that treats it as an address. Use
-#' [serialize_url()] for a standard-exact full string and [get_clean_url()] for
-#' the cleaning surface.
+#' Only show it. Don't open, compare or parse it. Use [serialize_url()] for the
+#' URL itself and [get_url_key()] to compare URLs.
 #'
 #' @param url A character vector of URLs.
-#' @param engine Optional `psl_engine` object from `pslr::psl_engine()` for
-#'   per-request Public Suffix List resolution. `NULL` (default) uses the
-#'   session-global engine.
+#' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
+#'   copy of the Public Suffix List. It doesn't change the result.
 #'
-#' @return A character vector the same length as `url`. `NA_character_` for
-#'   input the WHATWG parser does not accept.
+#' @return A character vector. `NA` for a string that is no URL under WHATWG.
 #'
-#' @seealso [serialize_url()] for the standard-exact full string,
-#'   [get_clean_url()] for the cleaning surface, and [safe_parse_url()] for the
-#'   parsed components.
+#' @seealso [serialize_url()], [get_clean_url()]
 #'
 #' @examples
-#' # Credentials are redacted, never shown.
-#' format_url("https://user:pw@example.com/a")
+#' format_url("https://user:pw@example.com/caf%C3%A9")
 #'
-#' # Percent-encoded delimiters stay encoded: decoding them would fabricate
-#' # structure that the URL does not have.
-#' format_url("https://example.com/a%2Fb?x=a%26b%3Dc")
-#'
-#' # An internationalized host is shown in both spellings when they differ.
+#' # Both spellings of an international host.
 #' format_url("https://xn--mnchen-3ya.de/p")
 #'
-#' # Invisible and bidirectional-override code points are made visible.
-#' format_url("https://example.com/p?q=x#%E2%80%AE%E2%80%8Bevil")
-#'
-#' # A byte no valid UTF-8 sequence can contain is emitted, not decoded.
-#' format_url("https://example.com/%FF%00")
-#'
-#' # Input the WHATWG parser rejects is NA, not a guess.
-#' format_url("example.com/x")
+#' # Escapes that matter stay, invisible characters show.
+#' format_url("https://example.com/a%2Fb?x=a%26b")
+#' format_url("https://example.com/p#%E2%80%AE%E2%80%8Bevil")
 #'
 #' @export
 format_url <- function(url, engine = NULL) {
@@ -440,7 +432,7 @@ format_url <- function(url, engine = NULL) {
   port <- slice(rec$syntactic_port)
   port_part <- ifelse(is.na(port), "", paste0(":", port))
 
-  hosts <- .format_host_pair(slice(rec$host), host_kind)
+  hosts <- .format_host_pair(slice(rec$host), host_kind, scheme)
 
   body <- .format_escape(path)
   body[is.na(body)] <- ""

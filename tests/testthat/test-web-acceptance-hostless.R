@@ -110,14 +110,9 @@ test_that("a hostless URL shares no identity with the host in its path", {
   rfc <- url_key_policy(standard = "rfc3986")
   expect_false(get_url_key(hostless, policy = rfc) ==
                  get_url_key(hosted, policy = rfc))
-  suppressWarnings(
-    joined <- canonical_join(
-      data.frame(u = hostless), data.frame(u = hosted), "u", "u",
-      url_standard = "rfc3986", scheme_acceptance = "web"
-    ),
-    classes = "rurl_canonical_join_deprecated"
-  )
-  expect_identical(nrow(joined), 0L)
+  expect_false(anyDuplicated(get_clean_url(
+    c(hostless, hosted), url_standard = "rfc3986", scheme_acceptance = "web"
+  )) > 0L)
 })
 
 # Web acceptance holds each scheme to its own standard (#37, RUL-039): http(s)
@@ -228,13 +223,6 @@ test_that("diagnostics, state, keys and joins agree on a bare file path", {
   expect_identical(serialize_url(urls, standard = "rfc3986"), urls)
   keys <- get_url_key(urls, policy = url_key_policy(standard = "rfc3986"))
   expect_false(keys[[1L]] == keys[[2L]])
-  left <- data.frame(u = c("file:/etc/hosts", "http:example.com/a"))
-  suppressWarnings(
-    joined <- canonical_join(left, left, "u", "u", url_standard = "rfc3986",
-                             scheme_acceptance = "web"),
-    classes = "rurl_canonical_join_deprecated"
-  )
-  expect_identical(nrow(joined), 1L)
 })
 
 test_that("the default standard still reads these spellings its own way", {

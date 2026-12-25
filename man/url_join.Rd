@@ -8,7 +8,7 @@
 \alias{url_full_join}
 \alias{url_semi_join}
 \alias{url_anti_join}
-\title{Identity-keyed URL joins}
+\title{Join two tables by URL}
 \usage{
 url_inner_join(
   x,
@@ -91,158 +91,117 @@ url_anti_join(
 )
 }
 \arguments{
-\item{x, y}{Data frames to join.}
+\item{x, y}{Data frames.}
 
-\item{by}{The URL columns to key on: either one column name present on both
-sides (\code{"URL"}), or the named form \code{c(x_col = "y_col")} when they differ.}
+\item{by}{The column with the URLs: one name if it is the same in both
+tables, or \code{c(x_column = "y_column")}.}
 
-\item{policy}{A \code{rurl_url_key_policy} from \code{\link[=url_key_policy]{url_key_policy()}}, applied
-symmetrically to both sides. Side-specific rules are prohibited: equality
-has to stay symmetric and transitive.}
+\item{policy}{What counts as the same URL. See \code{\link[=url_key_policy]{url_key_policy()}}.}
 
-\item{suffix}{Length-2 character vector disambiguating column names present
-on both sides. Default \code{c(".x", ".y")}. If the result would still contain a
-duplicate name, the join errors rather than repairing it silently.}
+\item{suffix}{Two endings for column names that occur in both tables. Default
+\code{c(".x", ".y")}.}
 
-\item{key_name}{Optional column name under which to expose the comparison
-key. \code{NULL} (default) hides it. The exposed value is the classed key from
-\code{\link[=get_url_key]{get_url_key()}}, never a URL-looking string, and a name that collides with
-an output column is an error.}
+\item{key_name}{A name for an extra column with the key. Default \code{NULL}: no
+such column.}
 
-\item{relationship}{Cardinality you assert about matching keys, checked
-\emph{before} the result is materialized: \code{"none"} (default, no check),
-\code{"one-to-one"}, \code{"one-to-many"}, \code{"many-to-one"}, or \code{"many-to-many"}
-(no constraint, declared explicitly).}
+\item{relationship}{What you expect: \code{"one-to-one"}, \code{"one-to-many"},
+\code{"many-to-one"} or \code{"many-to-many"}. The join stops if the tables don't
+fit. \code{"none"} (default) doesn't check.}
 
-\item{multiple}{How many \code{y} rows a matching \code{x} row may take: \code{"all"}
-(default, lossless) or the separately named lossy narrowings \code{"first"} /
-\code{"last"}, which take the first or last match in \code{y} row order.}
+\item{multiple}{Which rows of \code{y} to take if several match: \code{"all"}
+(default), \code{"first"} or \code{"last"}.}
 
-\item{invalid}{What to do with rows that cannot be keyed: \code{"keep"}
-(default), \code{"drop"} or \code{"error"}.}
+\item{invalid}{What to do with rows whose URL can't be read: \code{"keep"}
+(default) treats them as unmatched, \code{"drop"} removes them first, \code{"error"}
+stops.}
 
-\item{warnings}{What to do with rows that parsed with a warning: \code{"allow"}
-(default), \code{"reject"} (ineligible to match, but retained) or \code{"error"}.}
+\item{warnings}{What to do with rows whose \code{\link[=get_parse_status]{get_parse_status()}} is a warning,
+such as a host without a known suffix: \code{"allow"} (default) matches them,
+\code{"reject"} treats them as unmatched, \code{"error"} stops.}
 
-\item{engine}{Optional \code{psl_engine} object from \code{pslr::psl_engine()} for
-per-request Public Suffix List resolution. \code{NULL} (default) uses the
-session-global engine. It cannot affect the comparison key -- identity
-frames no public-suffix component -- but it can affect which rows count as
-warning rows under \code{warnings = "reject"}.}
+\item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
+copy of the Public Suffix List. It matters only for \code{warnings}.}
 }
 \value{
-A data frame built by row-slicing \code{x}, so \code{x}'s column types and
-subclass survive. \code{url_inner_join()}, \code{url_left_join()},
-\code{url_right_join()} and \code{url_full_join()} return \code{x}'s columns followed by
-\code{y}'s, disambiguated by \code{suffix}; \code{url_semi_join()} and \code{url_anti_join()}
-return \code{x}'s columns only. A zero-row result is built by the same path, so
-it carries the complete typed schema.
+A data frame with the columns of \code{x} and then those of \code{y}. Both URL
+columns are kept: under their own names if these differ, and otherwise with
+the \code{suffix}, such as \code{url.x} and \code{url.y}. The semi and anti joins give the
+columns of \code{x} only.
 }
 \description{
-Six joins that match rows on URL \emph{identity} rather than on string equality.
-Each side names one URL column; both sides are keyed with one immutable
-\code{\link[=url_key_policy]{url_key_policy()}}, and rows pair up when their comparison keys are equal.
+Joins that match rows whose URLs the standard reads as the same address:
+\verb{http://example.com:80/a} matches \verb{HTTP://Example.com/a#top}. They compare
+the keys that \code{\link[=get_url_key]{get_url_key()}} makes. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts.
 }
-\section{Why not a plain join}{
+\details{
+Often one table says \code{http} and the other \code{https}. Set
+\code{policy = url_key_policy(scheme_equality = "http_https")} to match them.
 
-
-Joining data frames on raw URL strings misses \verb{http://example.com:80/a}
-against \verb{http://example.com/a}. Joining them on a \emph{cleaned} string
-overmatches instead, because cleaning is a display policy: it can strip a
-trailing slash, a query parameter or a \code{www.} that genuinely distinguished
-two resources. These joins use \code{\link[=get_url_key]{get_url_key()}}, so what matches is what rurl
-considers the same resource -- and no cleaning or display option can change
-that.
+A join on cleaned URLs matches more, some of it wrongly: \verb{/a?id=1} and
+\verb{/a?id=2} can be two pages with one clean URL. Here the query, a trailing
+slash and \code{www.} count.
 }
+\section{The six joins}{
 
-\section{Row order}{
-
-
-Order is part of the contract, not an artifact of the implementation:
-
-\describe{
-\item{\code{url_inner_join}}{matching pairs in \code{x} order, \code{y} matches in \code{y}
-order within each \code{x} row.}
-\item{\code{url_left_join}}{every \code{x} row in \code{x} order; unmatched \code{x} rows carry
-a missing \code{y} payload typed from \code{y}'s own columns.}
-\item{\code{url_right_join}}{the exact mirror: every \code{y} row in \code{y} order, \code{x}
-matches in \code{x} order.}
-\item{\code{url_full_join}}{the left-join result, then the \code{y} rows it never
-consumed, in \code{y} order.}
-\item{\code{url_semi_join}}{each \code{x} row with at least one match, once, \code{x}
-columns only.}
-\item{\code{url_anti_join}}{each \code{x} row with no match, once, \code{x} columns only.}
+\itemize{
+\item \code{url_inner_join()}: the rows that match.
+\item \code{url_left_join()}: all rows of \code{x}, with what matches from \code{y}.
+\item \code{url_right_join()}: all rows of \code{y}, with what matches from \code{x}.
+\item \code{url_full_join()}: all rows of both.
+\item \code{url_semi_join()}: the rows of \code{x} that have a match. No columns of \code{y}.
+\item \code{url_anti_join()}: the rows of \code{x} that have none. No columns of \code{y}.
 }
 
-Duplicate keys expand as a Cartesian product. Rows are never silently
-discarded to "resolve" a duplicate -- multiplicity is a fact you declare with
-\code{relationship} or narrow with \code{multiple}.
+Rows come in the order of \code{x}, for \code{url_right_join()} in the order of \code{y}.
+\code{url_full_join()} adds the unmatched rows of \code{y} at the end. If a URL occurs
+several times on both sides, you get every pair.
 }
 
-\section{Rows that cannot be keyed}{
+\section{URLs that can't be read}{
 
+They never match, not even each other. They stay in the result where
+unmatched rows do, unless you set \code{invalid}.
 
-A URL the standard cannot parse, or a missing or empty one, has no identity
-and never matches -- not even another unparseable URL. \code{invalid} decides what
-happens to those rows: \code{"keep"} (default) leaves them in, unmatched, so a
-left join still returns them; \code{"drop"} removes them before matching;
-\code{"error"} refuses the join and reports the offending row positions.
-
-\code{warnings} is a separate axis for rows that \emph{did} parse but carry a note --
-userinfo on a scheme-less input, or a host whose public-suffix annotation did
-not resolve. \code{"allow"} (default) matches them normally, \code{"reject"} makes them
-ineligible to match without removing them, and \code{"error"} refuses the join.
-
-\code{url_anti_join()} keeps non-keyable \code{x} rows, because a row that cannot match
-anything is exactly what an anti join asks for.
+\code{example.com/a}, without a scheme, can be read here. It matches the same
+address without a scheme, but not \verb{http://example.com/a}. Put \verb{http://} in
+front of such rows if they should match full URLs.
 }
 
-\section{Conditions}{
+\section{Errors}{
 
-
-Failures raise typed conditions -- \code{rurl_url_join_input_error},
-\code{rurl_url_join_policy_error}, \code{rurl_url_join_suffix_error},
-\code{rurl_url_join_key_name_error}, \code{rurl_url_join_relationship_error},
-\code{rurl_url_join_invalid_error} and \code{rurl_url_join_warning_error}, all
-inheriting from \code{rurl_url_join_error} -- so they can be caught precisely.
-Messages report row \emph{positions} and truncated keys, never URL content, so a
-credential in the input cannot leak into an error message.
+An error names the rows by number and never shows a URL, which could hold a
+password. For \code{tryCatch()}, all errors have the class \code{rurl_url_join_error},
+and one of these: \code{rurl_url_join_input_error}, \code{rurl_url_join_policy_error},
+\code{rurl_url_join_suffix_error}, \code{rurl_url_join_key_name_error},
+\code{rurl_url_join_relationship_error}, \code{rurl_url_join_invalid_error},
+\code{rurl_url_join_warning_error}.
 }
 
 \examples{
-pages <- data.frame(
-  URL = c("http://example.com:80/a", "https://example.com/b",
-          "http://example.com/c?", "not a url"),
-  clicks = c(10, 20, 30, 40),
-  stringsAsFactors = FALSE
+clicks <- data.frame(
+  url = c("http://example.com:80/a", "https://example.com/b", "not a url"),
+  clicks = c(10, 20, 30)
 )
-meta <- data.frame(
-  URL = c("http://example.com/a", "http://example.com/b",
-          "http://example.com/c"),
-  title = c("A", "B", "C"),
-  stringsAsFactors = FALSE
+titles <- data.frame(
+  url = c("http://example.com/a", "http://example.com/b"),
+  title = c("A", "B")
 )
 
-# Only row 1 matches: `:80` is redundant under http, but http is not https,
-# and a present-but-empty query is not the same resource as no query.
-url_inner_join(pages, meta, by = "URL")
+url_left_join(clicks, titles, by = "url")
 
-# Every left row survives, unmatched ones with a typed missing payload.
-url_left_join(pages, meta, by = "URL")
+# http and https as one.
+either <- url_key_policy(scheme_equality = "http_https")
+url_left_join(clicks, titles, by = "url", policy = either)
 
-# Rows that could not be parsed at all.
-url_anti_join(pages, meta, by = "URL")
+# What has no title?
+url_anti_join(clicks, titles, by = "url", policy = either)
 
-# Expose the key you matched on.
-url_inner_join(pages, meta, by = "URL", key_name = "key")
-
-# Relaxing scheme equality brings row 2 in.
-url_inner_join(pages, meta, by = "URL",
-               policy = url_key_policy(scheme_equality = "http_https"))
+# Columns with different names, and a check of what you expect.
+names(titles)[1] <- "page"
+url_inner_join(clicks, titles, by = c(url = "page"), policy = either,
+  relationship = "one-to-one")
 
 }
 \seealso{
-\code{\link[=get_url_key]{get_url_key()}} and \code{\link[=url_key_policy]{url_key_policy()}} for the identity model, and
-\code{\link[=canonical_join]{canonical_join()}}, deprecated and removed in rurl 5.0.0, for the legacy
-join that matches on cleaned strings.
+\code{\link[=get_url_key]{get_url_key()}}, \code{\link[=url_key_policy]{url_key_policy()}}
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_tld}
 \alias{get_tld}
-\title{Extract the top-level domain (TLD) from a URL}
+\title{Get the public suffix (TLD)}
 \usage{
 get_tld(
   url,
@@ -17,131 +17,49 @@ get_tld(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{source}{Which TLD source to use: "all", "icann", or "private".}
+\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
+\code{"private"} (those of companies, such as \code{github.io}).}
 
-\item{host_encoding}{How to present the host in \code{clean_url}. Defaults to
-"keep".
-\itemize{
-\item{"keep": Leave the host as parsed (may preserve original case).}
-\item{"idna": Convert Unicode host labels to Punycode (IDNA) for the
-cleaned URL.}
-\item{"unicode": Decode Punycode labels to Unicode for the cleaned URL.}
-}
-Under \code{url_standard = "whatwg"} every value renders the UTS-46-mapped
-host, because mapping is part of WHATWG host parsing rather than a
-feature of the \code{idna} dial (RUL-002). There \code{"keep"} returns the host as
-the WHATWG host parser records it, its ASCII form, so it equals \code{"idna"}
-(\code{BÜCHER.example} and \code{xn--bcher-kva.example} both give
-\code{xn--bcher-kva.example}; RUL-034), and \code{"unicode"} gives
-\code{bücher.example}. \code{get_host()} and \code{get_domain()} agree on the same row.
-The host of a scheme that is not special, such as \code{ftps}, is opaque: it
-stays as written, and no option respells or cleans it.
-\code{"rfc3986"} is unaffected.
+\item{host_encoding}{\strong{Display.} How to write an international host, in the
+clean URL and in the host, domain and suffix columns. \code{"keep"} (default) is
+the standard's own form: \verb{xn--mnchen-3ya.de} under WHATWG. \code{"unicode"}
+gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form. A host with no valid
+Unicode form stays as it is: \code{xn--evil-.test} never becomes \code{evil.test}.}
 
-\code{"unicode"} is a display form. Under \code{url_standard = "rfc3986"} it can
-present a host that the same standard rejects on re-parse:
-\verb{http://xn--bcher-kva.de/} presents as \verb{http://bücher.de/}, and RFC 3986
-writes a non-ASCII host only percent-encoded as UTF-8 (sections 2.5,
-3.2.2). Use \code{"idna"} or \code{"keep"} for a host that parses again. A
-\code{path_encoding = "decode"} path is a display form in the same way: under
-\code{"rfc3986"}, \verb{http://h.de/\%C3\%A4} presents as \verb{http://h.de/ä}.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{url_standard}{The standard the URL is parsed under: \code{"whatwg"}
-(default; the WHATWG URL Standard, the URL behavior of the web) or
-\code{"rfc3986"}. \code{NULL} is accepted and means \code{"whatwg"} (ADR 0020). The
-standard selects a coherent set of standard-conformant behaviors for the
-axes it governs — path percent/dot handling, the host IPv4/reg-name
-model, and \code{case_handling} — so callers do not have to hand-assemble the
-low-level knobs. Passing a governed low-level knob (\code{path_normalization}
-or \code{case_handling}) with the value the standard would pick is accepted.
-Under \code{"whatwg"} a value that can shape \code{clean_url} alone
-(\code{case_handling = "lower"} or \code{"upper"}, \code{path_normalization = "both"})
-is applied to \code{clean_url} only, and the parsed components keep the WHATWG
-values; any other value, and any other value under \code{"rfc3986"}, is an
-error that names \code{profile = "rfc-syntax"}, which offers it. Always pass
-it by name. Under \code{"whatwg"} the selector additionally recognizes a
-literal backslash as a path separator for WHATWG-special schemes
-(\code{http}/\code{https}/\code{ftp}) and nulls default ports in parse output; use
-\code{port_handling = "strip_default"} for spec-style clean URL port rendering.
-See \code{\link{resolve_url}} for \code{url_standard}-governed
-reference resolution. The selector does \strong{not} govern whether
-\code{port_handling} may be set (it is a standalone editorial knob), nor does it
-govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling. Another program can
-read another host than the standard does: before you download a URL whose
-host you checked, see "Check the URL you download" in
-\code{vignette("url-standard")}.}
-
-\item{engine}{Optional \pkg{pslr} engine controlling which Public Suffix List
-backs domain / TLD / subdomain extraction: \code{NULL} (default) resolves
-against \pkg{pslr}'s session-global default list — exactly the historical
-behavior — while a \code{pslr::psl_engine()} snapshot resolves against that
-specific list, per request, without mutating any global state (never call
-\code{pslr::psl_use()} for this). Use it to pin a particular list version or to
-load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
-\strong{Process-local:} an engine holds a C++ external pointer that does \strong{not}
-serialize across R sessions or parallel workers — build it in the process
-that uses it; never cache it to disk or send it to a worker (rebuild one
-per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the host in \code{clean_url}) depend on it.}
+\item{engine}{\strong{Domain list.} \code{NULL} (default) uses the current Public
+Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
+An engine works only in the R process that made it.}
 }
 \value{
-A character vector of TLDs.
+A character vector. \code{NA} where \code{\link[=get_domain]{get_domain()}} gives it, except for a
+host that is itself a suffix, such as \code{co.uk}.
 }
 \description{
-Uses safe_parse_url internally to extract the TLD, benefiting from
-all memoization layers for improved performance.
+The ending under which people register names: \code{com}, but also \code{co.uk} and
+\code{github.io}. It comes from the Public Suffix List.
 }
 \examples{
-get_tld("example.com", scheme_policy = "infer")
+get_tld(c("https://example.com/", "https://www.example.co.uk/"))
+
+get_tld("https://user.github.io/")
+get_tld("https://user.github.io/", source = "icann")
+}
+\seealso{
+\code{\link[=get_domain]{get_domain()}}
 }

@@ -74,6 +74,11 @@
   invisible(TRUE)
 }
 
+# The regexes that passed `.bytes_check_pattern()` in this session. rurl builds
+# all of them from its own constants, so they are a few dozen.
+.bytes_checked <- new.env(parent = emptyenv())
+.bytes_checked$patterns <- character()
+
 # Escapes whose meaning in byte mode comes from the locale's character tables
 # (`\w \s \d \b` and their negations), or that match a single high byte which
 # may be a UTF-8 continuation byte (`\h \v \R`: 0xA0 and 0x85), or that read a
@@ -146,18 +151,25 @@
 #' quote or a comment, a loud and safe failure. A bare `$` is
 #' refused: the end anchor is written `\z` (ADR 0019); `\$` and `[$]` match a
 #' dollar sign. `[\s\S]` is written `(?s:.)`.
+#'
+#' A regex that passed is remembered in `.bytes_checked` and not read again: the
+#' check walks the pattern's bytes in R, which took a quarter of a call on one
+#' URL (#98).
 #' @param pattern The pattern.
 #' @param fixed Whether `pattern` is a literal.
 #' @param what The argument's name, for the error message.
+#' @param remember Whether to remember the pattern. `FALSE` for one that is
+#'   built from a caller's input, so that the list stays short.
 #' @return `TRUE`, invisibly.
 #' @noRd
-.bytes_check_pattern <- function(pattern, fixed, what = "pattern") {
+.bytes_check_pattern <- function(pattern, fixed, what = "pattern",
+                                 remember = TRUE) {
   if (!.is_one_string(pattern)) {
     stop(sprintf("internal: `%s` must be one non-empty string", what),
          call. = FALSE)
   }
   .bytes_check_input(pattern, sprintf("`%s`", what))
-  if (fixed) {
+  if (fixed || pattern %in% .bytes_checked$patterns) {
     return(invisible(TRUE))
   }
   refuse <- function(why) {
@@ -193,6 +205,9 @@
       "turns on case-insensitive matching, which folds by the locale's",
       "tables; spell each ASCII letter as a class ([Hh][Tt][Tt][Pp])"
     ))
+  }
+  if (remember) {
+    .bytes_checked$patterns <- c(.bytes_checked$patterns, pattern)
   }
   invisible(TRUE)
 }

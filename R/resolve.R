@@ -587,253 +587,68 @@
   !opaque || startsWith(ref, "#")
 }
 
-#' Resolve a URL reference against a base URL
+#' Turn relative links into full URLs
 #'
-#' Resolves a relative or absolute URL reference against a base URL following
-#' the RFC 3986 section 5 reference-resolution algorithm, then renders the
-#' resolved absolute URL on the output surface \code{output} selects. Under the
-#' default \code{output = "clean"} the result is canonicalized with the same
-#' machinery as \code{\link{safe_parse_url}}; under \code{output = "serialized"}
-#' it is handed to \code{\link{serialize_url}} instead. \code{url_standard} and
-#' any \code{...} options flow straight through to the parse, so the host
-#' IPv4/reg-name model, path percent/dot-segment handling, default-port elision,
-#' WHATWG backslash-as-slash recognition, and diagnostics are exactly those of a
-#' direct \code{safe_parse_url()} call on the resolved URL.
+#' Reads a link such as `../about` or `?page=2` the way a browser does on the
+#' page where it was found.
 #'
-#' @section Reference resolution is standard-aware:
+#' By default the result is a clean URL, like that of [get_clean_url()]: no
+#' query and no fragment. Set `output = "serialized"` to get the full address,
+#' as [serialize_url()] writes it. That is what you need to open or download it.
 #'
-#' The merge itself (empty reference, fragment-only, query-only, scheme-relative
-#' \code{//host} reference, absolute-path reference, and relative-path merge) is
-#' RFC 3986 section 5.2--5.3 under \code{url_standard = "rfc3986"}, with one
-#' exception noted last below. Under \code{url_standard = "whatwg"} (the
-#' default; \code{NULL} means the same, ADR 0020) the WHATWG
-#' URL Standard's reference-parsing rules are applied first, because they are
-#' rules the two standards genuinely disagree on rather than composition of the
-#' axes \code{url_standard} already governs (decision P2.7 D-B,
-#' \code{design/work/url-v3/decisions/P2.7-display-and-resolver-output.md}):
+#' @section The base:
+#' `base_url` is the address of the page, with its scheme. A base that can't be
+#' read or has no scheme gives `NA`. Under WHATWG that holds even if the link is
+#' a full URL itself, except where the base is `NA`. Under RFC 3986 such a link
+#' doesn't need the base.
 #'
-#' \itemize{
-#'   \item \strong{A reference carrying the base's own special scheme is
-#'     relative, not absolute.} WHATWG's \dQuote{special relative or authority
-#'     state} consumes a scheme equal to the base's when that scheme is special
-#'     (\code{http}, \code{https}, \code{ws}, \code{wss}, \code{ftp},
-#'     \code{file}) and keeps parsing against the base, so
-#'     \code{resolve_url("http:foo.com", "http://example.org/foo/bar",
-#'     url_standard = "whatwg")} is \code{"http://example.org/foo/foo.com"},
-#'     while RFC 3986 treats any scheme as making the reference absolute and
-#'     gives \code{"http://foo.com/"}. A \emph{different} scheme stays absolute
-#'     under both, even when it is also special.
-#'   \item \strong{Under a special base, a leading \code{\\} in the reference is
-#'     a \code{/}, and a run of either introduces an authority.} WHATWG's
-#'     \dQuote{relative slash state} reads \code{\\} exactly as \code{/}, so
-#'     \code{resolve_url("\\x", "http://example.org/foo/bar", url_standard =
-#'     "whatwg", output = "serialized")} is \code{"http://example.org/x"}; a
-#'     second slash-or-backslash enters the authority, and
-#'     \dQuote{special authority ignore slashes} then skips the whole run for
-#'     the five non-\code{file} special schemes, so \code{"///example.org/x"}
-#'     and \code{"/\\/\\//example.org/x"} both resolve with the host
-#'     \code{example.org}. \code{file} has its own state machine and consumes
-#'     exactly two. RFC 3986 has neither rule: \code{\\} is an ordinary path
-#'     byte and \code{//} is the entire authority production.
-#'   \item \strong{The reference is stripped before it is read.} The WHATWG
-#'     basic URL parser's step 1 removes a leading and trailing run of C0
-#'     control or SPACE (U+0000--U+0020) and then every ASCII tab, LF and CR,
-#'     so \code{" foo.com "} resolves as \code{"foo.com"} does. A reference that
-#'     strips to the empty string is the empty reference, which resolves to the
-#'     base minus its fragment. RFC 3986 has no strip step -- such bytes are
-#'     required to be percent-encoded -- so under \code{"rfc3986"} they stay
-#'     in the reference. The base gets the same step
-#'     under \code{"whatwg"}, so \code{" http://a/b/c "} is the base
-#'     \code{"http://a/b/c"}; only this step: a base that the parser would
-#'     otherwise respell (a backslash for a slash) is not normalized first.
-#'   \item \strong{A base with an opaque path takes only a fragment.} Under
-#'     \code{"whatwg"}, a base such as \code{"mailto:x"} (a non-special scheme
-#'     with no \code{//} and no leading \code{/}) admits only a reference
-#'     that starts with \code{#}: \code{resolve_url("#f", "mailto:x",
-#'     url_standard = "whatwg", output = "serialized")} is
-#'     \code{"mailto:x#f"}, and any other relative reference is \code{NA}
-#'     (the URL Standard's no scheme state).
-#'   \item \strong{Against a \code{file:} base, Windows drive letters follow
-#'     the WHATWG \code{file:} state machine.} A reference that \emph{begins}
-#'     with a drive letter empties the base path instead of shortening it, so
-#'     \code{resolve_url("C|/foo", "file:///tmp/mock/path", url_standard =
-#'     "whatwg", output = "serialized")} is \code{"file:///C:/foo"}; a rooted
-#'     reference inherits the base's drive letter (\code{"/"} against
-#'     \code{"file:///C:/a/b"} is \code{"file:///C:/"}); \code{..} never
-#'     removes a lone drive letter (\code{".."} against \code{"file:///C:/"}
-#'     is \code{"file:///C:/"}); and \code{C|} in the first segment is
-#'     normalized to \code{C:}. A drive letter in the authority position
-#'     (\code{"//d:"}) is an empty host plus a path segment,
-#'     \code{"file:///d:"}. RFC 3986 has no drive-letter concept, so under
-#'     \code{"rfc3986"} the plain section 5.2 merge applies.
-#'   \item \strong{Any other scheme-bearing reference resolves to its own
-#'     parse.} The base plays no part, and the reference's path is left to the
-#'     WHATWG path state, so an opaque path keeps its dot segments
-#'     (\code{resolve_url("foo:a/../b", "http://h/y", url_standard = "whatwg",
-#'     output = "serialized")} is \code{"foo:a/../b"}) and a \code{file:}
-#'     drive letter survives \code{..} (\code{"file:/C:/../x"} gives
-#'     \code{"file:///C:/x"}). RFC 3986 section 5.2.2 removes the dot segments
-#'     of such a path, so under \code{"rfc3986"} the first is \code{"foo:/b"}.
-#' }
+#' With a base such as `mailto:jane@example.com`, WHATWG takes only full URLs
+#' and links that start with `#`.
 #'
-#' Every rule above applies under \code{url_standard = "whatwg"} (the default)
-#' or a \code{profile} that bundles it (see \code{...}), never under
-#' \code{"rfc3986"} (P2.7 D-C).
+#' @section Where the standards differ:
+#' For ordinary links both standards agree. WHATWG (the default) also does what
+#' browsers do with odd ones:
 #'
-#' Two further rules apply under \strong{both} named profiles, because the two
-#' standards agree on them. First, a resolved path whose first segment is
-#' empty is recomposed with the \code{/.} guard: RFC 3986 section 3.3 forbids
-#' a path beginning with \code{//} after no authority, and the WHATWG URL
-#' serializer emits the same guard, so \code{resolve_url("/..//path",
-#' "non-spec:/p", url_standard = "whatwg", output = "serialized")} is
-#' \code{"non-spec:/.//path"} rather than a string that re-reads as the
-#' authority \code{path}. An absolute reference gets the guard too:
-#' \code{"non-spec:/..//x"} gives \code{"non-spec:/.//x"}. Second, a scheme is
-#' \code{ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )} -- RFC 3986 section 3.1's
-#' own grammar, and WHATWG's -- so a relative path whose first segment merely
-#' \emph{contains} a colon is a path, not an absolute reference:
-#' \code{resolve_url("[61:24:74]:98", "http://example.org/foo/bar",
-#' url_standard = "whatwg", output = "serialized")} is
-#' \code{"http://example.org/foo/[61:24:74]:98"}. \code{"rfc3986"} reads no
-#' scheme there either, but refuses the reference (see below).
+#' * A backslash counts as a slash.
+#' * Spaces and control characters around the link are removed, and so are tabs
+#'   and line breaks inside it.
+#' * `http:page` on an `http:` page is a relative link. RFC 3986 takes it for a
+#'   URL of its own.
+#' * On a `file:` page, Windows drive letters such as `C:` or `C|` stay in
+#'   place.
 #'
-#' Under \code{"rfc3986"} the reference must itself be an RFC 3986
-#' URI-reference (section 4.1: a \code{URI} or a \code{relative-ref}), or the
-#' row is \code{NA}. This is checked on the reference as written, before the
-#' merge, so a segment that dot-segment removal would delete still counts:
-#' \code{resolve_url("a/\\u00e4/../b", "http://b.de/", url_standard =
-#' "rfc3986")} is \code{NA}, since U+00E4 is a raw non-ASCII code point
-#' (sections 2 and 2.5), as are \code{"/\%zz/../b"} (a \code{\%} that starts
-#' no triplet) and
-#' \code{"10.0.0.7:8080/x"} (section 4.2: a first segment holding a colon
-#' cannot start a relative-path reference; write \code{"./10.0.0.7:8080/x"}).
-#' \code{"whatwg"} does not check the reference. Each rule in
-#' this section applies to the standard \code{url_standard} names, or to the
-#' one a \code{profile} in \code{...} bundles.
+#' RFC 3986 gives `NA` for a link that breaks its syntax, such as one with a
+#' space, a stray `%` or an `é` that is not escaped.
 #'
-#' @section Which output surface you want:
+#' Under both, `localhost:80/x` is a URL with the scheme `localhost`. Write
+#' `//localhost:80/x`.
 #'
-#' \code{output} selects between two different products, not two settings of
-#' one (decision P2.7 D-A,
-#' \code{design/work/url-v3/decisions/P2.7-display-and-resolver-output.md}):
-#'
-#' \itemize{
-#'   \item \code{output = "clean"} (the default) returns the \emph{canonical}
-#'     \code{clean_url} of the resolved reference, not a verbatim RFC 3986
-#'     recomposition: as everywhere else in rurl, the fragment and userinfo are
-#'     excluded from \code{clean_url}, the query is included only when
-#'     \code{query_handling != "drop"} (the default drops it), and the port only
-#'     when \code{port_handling != "exclude"}. This surface is
-#'     \strong{intentionally lossy} -- it is a cleaning/SEO product driven by
-#'     presentation policy, and it therefore \strong{cannot carry a conformance
-#'     claim}. This differs from a generic resolver such as
-#'     \code{xml2::url_absolute()} or Python's \code{urljoin}, which preserve
-#'     every component verbatim; \code{resolve_url()} resolves \emph{and}
-#'     canonicalizes.
-#'   \item \code{output = "serialized"} returns
-#'     \code{\link{serialize_url}(<resolved absolute URL>, standard =
-#'     url_standard, form = form)}: the standard's own full-string
-#'     serialization, with the fragment preserved and credentials
-#'     reconstructed. This is the standards surface -- the one a conformance
-#'     claim may be measured on -- and it is where RFC 3986 section 5.4's own
-#'     expectations are reproduced exactly (\code{resolve_url("?y",
-#'     "http://a/b/c/d;p?q", url_standard = "rfc3986", output = "serialized")}
-#'     is \code{"http://a/b/c/d;p?y"}).
-#' }
-#'
-#' \code{output = "serialized"} serializes to \code{url_standard}, which is
-#' \code{"whatwg"} by default (and for \code{NULL}). Because
-#' \code{\link{serialize_url}} accepts no presentation
-#' options at all, \code{output = "serialized"} also rejects any \code{...}
-#' argument: honoring, say, \code{port_handling = "exclude"} is impossible on
-#' that surface, and accepting-then-discarding it would misreport what was
-#' returned.
-#'
-#' To inspect individual resolved components (including the fragment), resolve
-#' first and pass the result to \code{\link{safe_parse_url}}.
-#'
-#' @param relative_or_absolute A character vector of URL references to resolve.
-#'   Each may be relative (\code{"../b"}, \code{"?q=1"}, \code{"#frag"},
-#'   \code{"//host/p"}) or already absolute (\code{"https://host/p"}). An
-#'   absolute reference takes nothing from \code{base_url}, except that under
-#'   \code{url_standard = "whatwg"} (or a \code{profile} that bundles it) a
-#'   base that standard refuses makes the row \code{NA} (see
-#'   \code{base_url}). That includes a scheme-less base such as
-#'   \code{"example.com/a/b"}, even where the profile's own parse would fix
-#'   the base up.
-#' @param base_url A character vector of base URLs, recycled against
-#'   \code{relative_or_absolute}. Each base must itself be an absolute URL
-#'   (carry a scheme); a relative reference resolved against a scheme-less or
-#'   \code{NA} base yields \code{NA}. Under the \code{url_standard}
-#'   (given here, the default, or bundled by a \code{profile}), a base
-#'   that standard's parser refuses (\code{\link{serialize_url}} gives
-#'   \code{NA}) is no base, row by row: under \code{"whatwg"} the row is
-#'   \code{NA} even for an absolute reference (the URL Standard's API URL
-#'   parser fails on a failing base before it reads the input); under
-#'   \code{"rfc3986"} a relative reference is \code{NA} and an absolute one
-#'   still resolves (RFC 3986 sections 5.1 and 5.2.2).
-#' @param url_standard The standard the reference is resolved and parsed
-#'   under: \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL}
-#'   means \code{"whatwg"} (ADR 0020). See \code{\link{safe_parse_url}} for
-#'   the axes it governs, and \emph{Reference resolution is standard-aware}
-#'   for the reference-parsing rules \code{"whatwg"} adds ahead of the
-#'   merge.
-#' @param output Which output surface to return: \code{"clean"} (default,
-#'   today's canonical \code{clean_url} bytes) or \code{"serialized"} (the
-#'   selected standard's full-string serialization of the resolved absolute
-#'   URL, via \code{\link{serialize_url}}). See \emph{Which output surface you
-#'   want}.
-#' @param form For \code{output = "serialized"} with
-#'   \code{url_standard = "rfc3986"} only, the RFC posture forwarded to
-#'   \code{\link{serialize_url}}: \code{"source"} (default, source-preserving)
-#'   or \code{"normalized"}. Ignored for \code{"whatwg"}, whose serializer has a
-#'   single spec-defined form, and ignored under \code{output = "clean"}, whose
-#'   rendering is driven by the cleaning dials instead -- the same
-#'   argument-is-inert-where-it-does-not-apply contract
-#'   \code{\link{serialize_url}} itself holds for \code{form}.
-#' @param ... Additional arguments forwarded to \code{\link{safe_parse_urls}}
-#'   (e.g. \code{port_handling}, \code{query_handling}, \code{host_encoding}).
-#'   Passing a governed low-level knob that conflicts with \code{url_standard}
-#'   errors as in \code{\link{safe_parse_url}}, with a profile too. Only
-#'   \code{profile = "rfc-syntax"} skips the check, under its own standard. A
-#'   \code{profile} passed here selects the standard it bundles (see
-#'   \code{\link{url_profile}}) for the resolution as well as for the parse:
-#'   \code{profile = "rfc-syntax"} resolves as \code{url_standard = "rfc3986"}
-#'   and \code{"whatwg"}, \code{"browser"}, \code{"seo"} and its alias
-#'   \code{"canonical"} as \code{"whatwg"}. An explicit
-#'   \code{url_standard} overrides the profile's, as it does for
-#'   \code{\link{safe_parse_url}}. These are
-#'   presentation dials consumed by the \code{"clean"} path only; supplying any
-#'   of them together with \code{output = "serialized"} is an error, because
-#'   \code{\link{serialize_url}} takes no presentation arguments and the dial
-#'   could not be honored.
-#' @return A character vector the same length as the recycled inputs, unnamed
-#'   (names are not data). Under \code{output = "clean"} each element is the
-#'   canonical \code{clean_url} of the resolved reference; under
-#'   \code{output = "serialized"} it is the standard's full-string
-#'   serialization of the resolved absolute URL. \code{NA} where resolution
-#'   cannot produce an absolute URL, where under \code{"rfc3986"} (named or
-#'   bundled by a \code{profile}) the
-#'   reference is no RFC 3986 URI-reference, or where the resolved URL is not
-#'   accepted by the parser (\code{"clean"}) or by the selected standard's
-#'   parser (\code{"serialized"}).
-#' @seealso \code{\link{safe_parse_url}}, \code{\link{get_clean_url}},
-#'   \code{\link{serialize_url}}
+#' @param relative_or_absolute A character vector of links: `"../b"`, `"?q=1"`,
+#'   `"#top"`, `"//host/p"` or a full URL.
+#' @param base_url The page the links are on: one URL for all, or one for each.
+#' @param url_standard **Standard.** `"whatwg"` (default) or `"rfc3986"`.
+#' @param output `"clean"` (default) or `"serialized"`, the full address.
+#' @param form For `output = "serialized"` under RFC 3986: `"source"` (default)
+#'   or `"normalized"`. See [serialize_url()].
+#' @param ... For `output = "clean"`: `profile` and any option of
+#'   [safe_parse_urls()], such as `query_handling`. [rurl_options] explains
+#'   them. With `output = "serialized"` they are an error.
+#' @return A character vector without names. `NA` where there is no full URL to
+#'   give.
+#' @seealso [serialize_url()], [get_clean_url()]. For the parts of the result,
+#'   give it to [safe_parse_urls()].
 #' @export
 #' @examples
-#' resolve_url("../g", "http://a/b/c/d;p?q") # -> "http://a/b/g"
-#' resolve_url("g", "http://a/b/c/d;p?q") # -> "http://a/b/c/g"
-#' resolve_url("//example.org/p", "http://a/b/c") # -> "http://example.org/p"
-#' resolve_url("https://x.com/y", "http://a/b/c") # absolute ref, base unused
-#' resolve_url(c("g", "../h"), "http://a/b/c/") # vectorized
+#' page <- "https://example.com/shop/shoes?sort=price"
+#' links <- c("../about", "boots", "?page=2", "#top", "//example.org/x", "/")
 #'
-#' # The standards surface keeps the query and the fragment RFC 3986 section
-#' # 5.4 requires; the (lossy) clean surface drops both by design.
-#' resolve_url("?y", "http://a/b/c/d;p?q",
-#'             url_standard = "rfc3986", output = "serialized")
-#' resolve_url("#s", "http://a/b/c/d;p?q",
-#'             url_standard = "whatwg", output = "serialized")
-#' resolve_url("#s", "http://a/b/c/d;p?q")
+#' # Full addresses.
+#' resolve_url(links, page, output = "serialized")
+#'
+#' # Clean ones.
+#' resolve_url(links, page)
+#' resolve_url("/a/?id=1&utm_source=x", page, profile = "seo",
+#'   query_handling = "filter")
 resolve_url <- function(relative_or_absolute, base_url,
                         url_standard = "whatwg",
                         output = c("clean", "serialized"),

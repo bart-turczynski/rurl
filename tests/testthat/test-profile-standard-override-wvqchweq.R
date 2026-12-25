@@ -162,21 +162,11 @@ test_that("names on a standard do not change profile resolution", {
   )
 })
 
-test_that("profile conflicts precede empty results and legacy dial warnings", {
+test_that("profile conflicts precede empty results", {
   expect_error(
     resolve_url(character(), "https://ex.com/", prof = "rfc-syntax",
                 url_standard = "whatwg", path_normalisation = "none"),
     "governs `path_normalization`"
-  )
-  a <- data.frame(URL = "https://ex.com/")
-  expect_no_warning(
-    expect_error(
-      cj_deprecated(canonical_join(
-        a, a, profile = "rfc-syntax", url_standard = NULL,
-        case_handling = "keep"
-      )),
-      "governs `case_handling`"
-    )
   )
 })
 

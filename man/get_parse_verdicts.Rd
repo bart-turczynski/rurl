@@ -2,7 +2,7 @@
 % Please edit documentation in R/verdicts.R
 \name{get_parse_verdicts}
 \alias{get_parse_verdicts}
-\title{Report the layered validation verdicts for each URL}
+\title{Find out why a URL was rejected}
 \usage{
 get_parse_verdicts(
   url,
@@ -17,161 +17,67 @@ get_parse_verdicts(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{url_standard}{Standard profile governing interpretation:
-\code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020).}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{protocol_handling}{A character string specifying how the scheme is
-presented in \code{clean_url}. Defaults to "keep". It changes nothing
-else: the \code{scheme} column, \code{get_scheme()}, the other components
-and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
-and \verb{ws:} are admitted by default and rejected under \code{"web"}.
-See \code{scheme_policy} for scheme-less inputs.
-\itemize{
-\item{"keep": \code{clean_url} carries the parsed scheme, including
-HTTP when you opt into scheme inference.}
-\item{"none": \code{clean_url} carries the input's own scheme, and
-no scheme for a scheme-less host, a \code{host:port} form such as
-\code{"example.com:8080"} included where rurl reads it as host and
-port (under \code{"rfc3986"} with general acceptance it reads
-\code{example.com} as the scheme, which is kept).}
-\item{"strip": \code{clean_url} drops the scheme of an http or https
-URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-kept.}
-\item{"http": \code{clean_url} presents an http or https URL as
-"http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-\item{"https": \code{clean_url} presents an http or https URL as
-"https"; any other scheme is kept.}
-}}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
-\item{scheme_relative_handling}{How to handle a reference like
-\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
-scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
-gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
-a base instead. Under \code{"rfc3986"} the reference parses with scheme
-\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
-still show the HTTP stand-in. Choose \code{"error"} to reject references
-under either standard, or \code{"http"} or \code{"https"} to supply a scheme
-before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
+\item{scheme_relative_handling}{\strong{What to let in.} How to read
+\verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
+\code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
+\code{"error"} refuses it under both standards.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
-\item{tld_source}{Which TLD source to use for TLD extraction: "all", "icann",
-or "private". Defaults to "all".}
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
+\code{"private"} (those of companies, such as \code{github.io}).}
 }
 \value{
-A data frame with one row per element of \code{url} and three
-character columns: \code{layer1_syntax_verdict},
-\code{layer2_policy_verdict}, and \code{layer3_annotation_state}.
+A data frame with one row per URL and three character columns:
+\itemize{
+\item \code{layer1_syntax_verdict}: \code{"fail"} if the string could not be read, else
+\code{"pass"}. A URL that \code{scheme_acceptance} kept out also says \code{"pass"}, so
+look at the next column too. A \verb{//host} string that
+\code{scheme_relative_handling} refuses says \code{"fail"}.
+\item \code{layer2_policy_verdict}: \code{"rejected-scheme"} if \code{scheme_acceptance} kept
+it out.
+Otherwise \code{"admitted"}, \code{"admitted-ftp"} (ftp and ftps),
+\code{"admitted-scheme-relative"} (\verb{//host}) or \code{"warn-userinfo"} (a string
+such as \code{user@example.com}).
+\item \code{layer3_annotation_state}: \code{"known"} if the host ends in a suffix on the
+Public Suffix List, \code{"unknown"} if not, and \code{"not-applicable"} for a URL
+that can't have one, such as an IP address. \code{"unknown"} is no error.
+\code{"not-requested"}, \code{"invalid-input"} and \code{"dependency-error"} are
+reserved.
+}
 }
 \description{
-Companion helper that separates the three independent questions
-\code{\link{get_parse_status}} collapses into one value: did the input
-present well-formed URL syntax (layer 1), was the parsed object admitted
-under the active policy (layer 2), and what did the Public Suffix List
-annotation find (layer 3).
+\code{\link[=get_parse_status]{get_parse_status()}} says \code{"error"} both for a string that is no URL and for
+a URL that \code{scheme_acceptance} kept out. This function tells the two apart,
+and says separately whether the host has a known suffix. It doesn't say what
+is wrong with a string that is no URL.
 }
-\details{
-The single \code{parse_status} value is a \emph{lossy} projection of these
-three. The guaranteed loss is that a structural syntax failure and a policy
-rejection both surface as \code{"error"}: with explicit
-\code{scheme_acceptance = "web"}, \code{"mailto:jane@example.com"} and
-\code{"http://"} are both \code{"error"}, but the first is
-\code{layer2_policy_verdict = "rejected-scheme"} (rurl declined to accept the
-scheme) while the second is \code{layer1_syntax_verdict = "fail"} (it did not
-parse). Recovering that distinction is what this helper is for.
-
-Like the other companion helpers this never widens the
-\code{\link{safe_parse_url}} frame --- the parse table keeps its 18 columns
-and the verdicts live here. Layers 1 and 2 describe the parse that
-actually occurred under the selected standard (\code{"whatwg"} by
-default), so projecting the reported layers reproduces the reported
-\code{parse_status}.
-}
-\section{Layers}{
-
-\strong{Layer 1 --- syntax} (\code{"pass"} / \code{"fail"}). Whether a
-syntax failure was \emph{observed}. \code{"pass"} is the absence of an
-observed failure, not a proof of conformance --- a row the admission gate
-rejected before any parse ran reports its rejection in layer 2 and is not
-additionally reported as a syntax failure.
-
-\strong{Layer 2 --- policy} (\code{"admitted"},
-\code{"admitted-scheme-relative"}, \code{"admitted-ftp"},
-\code{"rejected-scheme"}, \code{"warn-userinfo"}). Whether the object is
-admitted under the active \code{scheme_acceptance} /
-\code{scheme_relative_handling} / userinfo policy, and with what note.
-\code{"rejected-scheme"} rejects; \code{"warn-userinfo"} accepts with a
-note; the \code{admitted*} values accept.
-
-\strong{Layer 3 --- annotation} (\code{"not-applicable"},
-\code{"known"}, \code{"unknown"}, and the currently unproduced
-\code{"not-requested"}, \code{"invalid-input"}, \code{"dependency-error"}).
-The PSL registrability fact as a typed state rather than a bare
-\code{NA}, and \strong{never fatal}: a host with no public suffix is a
-\code{"unknown"} annotation, not a parse failure. A host form with no
-registrable-domain concept at all --- an IP literal, a \code{file:} host,
-an opaque authority --- is \code{"not-applicable"}, never \code{"unknown"}.
-}
-
 \examples{
-# Both are parse_status "error" -- for entirely different reasons.
-get_parse_verdicts(c("mailto:jane@example.com", "http://"),
-                   scheme_acceptance = "web")
-
-# A PSL miss is an annotation state, never a fatal verdict.
-get_parse_verdicts("http://example.invalidtld/")
+# Both have the status "error": one is kept out, one is no URL.
+u <- c("mailto:jane@example.com", "http://")
+get_parse_status(u, scheme_acceptance = "web")
+get_parse_verdicts(u, scheme_acceptance = "web")
 }
 \seealso{
-\code{\link{get_parse_status}}, \code{\link{get_url_diagnostics}},
-\code{\link{safe_parse_url}}
+\code{\link[=get_parse_status]{get_parse_status()}}, \code{\link[=get_url_diagnostics]{get_url_diagnostics()}}
 }

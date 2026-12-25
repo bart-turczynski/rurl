@@ -12,8 +12,6 @@
 #                 "url_standard"  the `url_standard` formal;
 #                 "standard"      the `standard` formal (serialize_url());
 #                 "policy"        `policy = url_key_policy(standard = )`;
-#                 "dots"          `url_standard` passed through `...`
-#                                 (canonical_join());
 #                 "none"          the export takes no standard.
 #   standards   The supported values, spelled as strings: "NULL" reads as
 #               "whatwg" wherever `url_standard` is a parameter (ADR 0020
@@ -170,15 +168,7 @@ capability_manifest <- list(
                             positions = cap_join_positions),
   url_anti_join = cap_entry(cap_named, "join", selector = "policy",
                             unsupported = "NULL", operands = c("x", "y"),
-                            positions = cap_join_positions),
-  # collision = "first" (the default) keeps the first row per canonical key
-  # by design, which a batch that repeats its good neighbors breaks; under
-  # "all" each row keeps its own matches.
-  canonical_join = cap_entry(
-    cap_all3, "join", selector = "dots", operands = c("data_A", "data_B"),
-    options = list(list(join = "full", collision = "all")),
-    positions = cap_join_positions
-  )
+                            positions = cap_join_positions)
 )
 
 # Exports that take no URL string, each with the reason it is exempt.

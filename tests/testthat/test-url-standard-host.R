@@ -308,12 +308,12 @@ test_that("WHATWG rejects UTS-46 join controls that cannot normalize", {
   expect_true(all(is.na(get_host(urls, url_standard = "whatwg"))))
 })
 
-test_that("RFC IDNA presentation remains the reversible punycode path", {
+test_that("RFC IDNA presentation decodes only what reads back", {
   # The raw spellings are parse errors under rfc3986: reg-name admits no raw
   # non-ASCII (RFC 3986 sections 2, 2.5, 3.2.2; RUL-030, owner ruling
-  # 2026-10-12, RURL-pntbujzc). The reversible path is reached from the
-  # A-label, which `unicode` decodes without a UTS-46 mapping and `idna`
-  # keeps as written.
+  # 2026-10-12, RURL-pntbujzc). `idna` keeps the A-label as written. `unicode`
+  # decodes a valid one. These two decode to code points that UTS #46 maps, so
+  # the decoded name is another host (`1.com`, `ffi.com`), and they stay (#83).
   raw <- c("https://①.com/", "https://ﬃ.com/")
   expect_identical(
     get_host(raw, url_standard = "rfc3986", host_encoding = "idna"),
@@ -326,7 +326,12 @@ test_that("RFC IDNA presentation remains the reversible punycode path", {
   )
   expect_identical(
     get_host(ace, url_standard = "rfc3986", host_encoding = "unicode"),
-    c("①.com", "ﬃ.com")
+    c("xn--orh.com", "xn--lm6c.com")
+  )
+  expect_identical(
+    get_host("https://xn--bcher-kva.com/", url_standard = "rfc3986",
+             host_encoding = "unicode"),
+    "bücher.com"
   )
 })
 

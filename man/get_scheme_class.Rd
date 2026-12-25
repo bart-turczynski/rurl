@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_scheme_class}
 \alias{get_scheme_class}
-\title{Classify the scheme of each URL as WHATWG special or not}
+\title{Tell web schemes from others}
 \usage{
 get_scheme_class(
   url,
@@ -14,102 +14,40 @@ get_scheme_class(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{url_standard}{Standard profile under which each URL is parsed before
-its scheme is classified: \code{"whatwg"} (default) or
-\code{"rfc3986"}; \code{NULL} means \code{"whatwg"} (ADR 0020, which
-supersedes ADR 0015's requirement to name it). The three tokens below do
-not differ between the profiles, but the parse that resolves the scheme
-does.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 }
 \value{
-A character vector the same length as \code{url}, each element one
-of \code{"special"}, \code{"non-special"}, or \code{"missing-or-error"}.
-
-\strong{Never \code{NA}.} Every element receives one of the three tokens
-above --- input that is unparseable, scheme-less, empty or \code{NA}
-classifies as \code{"missing-or-error"} rather than falling through to
-\code{NA}.
+A character vector, never \code{NA}: \code{"special"}, \code{"non-special"}, or
+\code{"missing-or-error"} for a URL without a scheme, one that can't be read or
+one that is not let in.
 }
 \description{
-Companion helper for the \code{url_standard} selector: reports whether each
-URL's resolved scheme is a WHATWG \dQuote{special scheme} (\code{"special"}),
-one rurl supports but WHATWG does not treat specially (\code{"non-special"}),
-or absent/unparseable (\code{"missing-or-error"} -- an unsupported scheme, a
-network-path reference under RFC 3986, or an input that failed to parse).
+WHATWG calls six schemes special and has its own rules for them: \code{http},
+\code{https}, \code{ws}, \code{wss}, \code{ftp} and \code{file}. This function says whether the scheme
+of each URL is one of them.
 }
 \details{
-Unlike \code{\link{get_host_type}}, the classification itself does not vary
-between \code{"rfc3986"} and \code{"whatwg"} -- \dQuote{special scheme} is a
-WHATWG concept describing a fixed property of the scheme string, not
-something RFC 3986 redefines. \code{url_standard} still matters: the
-resolved scheme this classification reads is itself produced by a
-profile-dependent parse.
-
-The WHATWG special schemes are \code{http}, \code{https}, \code{ftp},
-\code{file}, \code{ws} and \code{wss}. The web allowlist excludes
-\code{ws} and \code{wss} and includes the non-special \code{ftps}.
-
-By default, \code{mailto:} classifies as \code{"non-special"}.
-With \code{scheme_acceptance = "web"} it is outside the allowlist and
-classifies as \code{"missing-or-error"}.
+These are not the schemes that \code{scheme_acceptance = "web"} lets in. That
+option takes \code{ftps}, which is not special, and leaves out \code{ws} and \code{wss}.
 }
 \examples{
-get_scheme_class("http://example.com/", url_standard = "whatwg")
-get_scheme_class("ftps://example.com/", url_standard = "whatwg")
-get_scheme_class("//example.com/path", url_standard = "whatwg")
-get_scheme_class("mailto:jane@example.com")
-get_scheme_class("mailto:jane@example.com", scheme_acceptance = "web")
+get_scheme_class(c(
+  "https://example.com/", "mailto:jane@example.com", "example.com"
+))
 }
 \seealso{
-\code{\link{get_host_type}}, \code{\link{get_scheme}}
+\code{\link[=get_scheme]{get_scheme()}}, \code{\link[=check_schemes]{check_schemes()}}
 }

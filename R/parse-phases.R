@@ -198,12 +198,12 @@
 )
 
 # `.bytes_detect()` and `.bytes_replace()` for a pattern that is a constant of
-# this file. They skip `.bytes_check_pattern()`, whose walk over the bytes of
-# a long pattern such as `.ICU_IPV6_IPV4_TAIL` cost more than the match in the
-# per-host helpers; tests/testthat/test-stringi-bool-parse-phases.R runs each
-# constant passed here through that check instead. The rest is the wrappers'
-# own handling: the input check, NA in and NA out, and a result declared
-# UTF-8.
+# this file. They skip `.bytes_check_pattern()`, whose first walk over the bytes
+# of a long pattern such as `.ICU_IPV6_IPV4_TAIL` costs more than the match in
+# the per-host helpers; tests/testthat/test-stringi-bool-parse-phases.R runs
+# each constant passed here through that check instead. The rest is the
+# wrappers' own handling: the input check, NA in and NA out, and a result
+# declared UTF-8.
 .const_detect <- function(x, re) {
   .bytes_check_input(x)
   out <- grepl(re, x, perl = TRUE, useBytes = TRUE)
@@ -658,6 +658,14 @@
 .UTS46_FULL_STOP_VARIANTS <-
   "(?:\\xe3\\x80\\x82|\\xef\\xbc\\x8e|\\xef\\xbd\\xa1)"
 
+# TRUE where a host holds one of them and no other non-ASCII code point.
+.ascii_but_for_full_stops <- function(host) {
+  .bytes_detect(host, .UTS46_FULL_STOP_VARIANTS) & !.bytes_detect(
+    .bytes_replace(host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE),
+    .NON_ASCII_BYTE
+  )
+}
+
 # WHATWG / UTS-46 alternative full-stop mapping (RURL-odsmwsxu). UTS-46
 # domain-to-ASCII -- the "map" step the WHATWG host parser runs for special
 # schemes -- maps three alternative full-stop code points to ASCII "." before a
@@ -692,9 +700,11 @@
 # percent-encoded form ("%E3%80%82") is left as written here; the WHATWG host
 # model maps it once the host is decoded (.apply_host_standard_model_vec()). No
 # diagnostic is emitted -- this is ordinary WHATWG host normalization (like
-# host-lowercasing), not a lossy repair of malformed input.
+# host-lowercasing), not a lossy repair of malformed input. `mapped` marks the
+# rows whose host it changed: such a host was not ASCII as given, which the
+# host model has to know (#84).
 .map_whatwg_domain_separators_vec <- function(url, url_standard) {
-  no_op <- list(url = url)
+  no_op <- list(url = url, mapped = rep(FALSE, length(url)))
   if (!.is_whatwg(url_standard)) {
     return(no_op)
   }
@@ -746,8 +756,7 @@
   url_out[eligible] <- paste0(
     before_host[eligible], mapped_host_port[eligible], after_authority[eligible]
   )
-  no_op$url <- url_out
-  no_op
+  list(url = url_out, mapped = eligible)
 }
 
 # WHATWG userinfo charset acceptance (RURL-micalqvh, half (a)). The parser
@@ -944,10 +953,14 @@
     decoded <- .mark_host_utf8(decoded)
   }
   # On failure the decoded host is kept; the host model
-  # (`.apply_host_standard_model_vec()`) maps it again and fails the row.
-  normalized <- .whatwg_domain_to_ascii(decoded)
-  if (!is.na(normalized)) {
-    decoded <- normalized
+  # (`.apply_host_standard_model_vec()`) maps it again and fails the row. So is
+  # a host that is ASCII but for its full stops: the model maps them, and must
+  # still see that the host was not ASCII as given (#84).
+  if (!.ascii_but_for_full_stops(decoded)) {
+    normalized <- .whatwg_domain_to_ascii(decoded)
+    if (!is.na(normalized)) {
+      decoded <- normalized
+    }
   }
   # The host parser asks for forbidden code points in the MAPPED host, step
   # "if asciiDomain contains a forbidden domain code point": the mapping turns
@@ -1830,11 +1843,14 @@
 #     replaces the host; a failure (out-of-range, > 4 parts, a digit outside
 #     its radix) makes the row fatal.
 # Non-attempt hosts (ordinary names, IPv6, missing) pass through untouched.
+# `stops_mapped` marks the hosts whose full stops were not all ASCII before the
+# parse (`.map_whatwg_domain_separators_vec()`).
 # Returns updated `host`, `is_ip`, and a `fatal` mask the caller folds into the
 # null-row set.
 .apply_host_standard_model_vec <- function(input_host, engine_host,
                                            is_ip_engine, url_standard,
-                                           is_attempt) {
+                                           is_attempt,
+                                           stops_mapped = rep(FALSE, n)) {
   n <- length(engine_host)
   host <- engine_host
   is_ip <- is_ip_engine
@@ -1891,6 +1907,7 @@
     # host can hold one, and a host that held nothing else is ASCII after it.
     nonascii_all <- reg_like & .bytes_detect(host, .NON_ASCII_BYTE)
     nonascii_all[is.na(nonascii_all)] <- FALSE
+    given_nonascii <- nonascii_all | (reg_like & stops_mapped)
     if (any(nonascii_all)) {
       host[nonascii_all] <- .bytes_replace(
         host[nonascii_all], .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
@@ -1913,6 +1930,12 @@
       is_ip[att] <- canonical
       fatal[att] <- !canonical
     }
+    # The domain parser lets a failed ToASCII pass only where the domain is
+    # ASCII as given (WHATWG URL section 3.3). A host that is ASCII now but held
+    # another full stop is not, so an invalid `xn--` label fails it (#84). The
+    # hosts that are still not ASCII went through ToASCII above.
+    asked <- which(given_nonascii & !nonascii_all)
+    fatal[asked] <- fatal[asked] | .uts46_error_vec(host[asked])
 
     # WHATWG forbidden host/domain code points (RURL-jfuqpwvh). A special-scheme
     # host is a DOMAIN: WHATWG fails the host parse if domain-to-ASCII produces
@@ -2065,10 +2088,10 @@
 # Phase 9 (vector): re-encode (non-IP) hosts to IDNA/Punycode or Unicode on
 # request. The Punycode round-trip semantics are owned by the DO-NOT-ALTER
 # helpers .normalize_and_punycode_vec()/.punycode_to_unicode_vec() (domain.R);
-# this phase only selects the eligible rows and applies the scalar fallback
-# rule (keep the pre-encode host when the encode returns NA, or when the decode
-# returns NA / ""). Under `whatwg` the default ("keep") presentation is NOT a
-# no-op: it returns the host as the WHATWG host parser records it, the
+# this phase only selects the eligible rows and keeps the pre-encode host when
+# the encode returns NA, or when ToUnicode records an error
+# (`.host_to_unicode_vec()`). Under `whatwg` the default ("keep") presentation
+# is NOT a no-op: it returns the host as the WHATWG host parser records it, the
 # UTS-46-mapped ASCII form (RUL-002, RUL-034; see
 # .whatwg_host_presentation_vec()).
 .apply_host_encoding_vec <- function(final_host, host_encoding, is_ip_host,
@@ -2104,7 +2127,8 @@
   # `.rfc_host_decode_for_presentation()`. A host that still holds a triplet
   # after it (a reserved, `%25` or control octet, or a run that is not UTF-8)
   # has no other spelling, so it keeps its source spelling, as "keep" gives;
-  # so does a host whose IDNA encode fails.
+  # so does a host whose IDNA encode fails, or whose ToUnicode records an error
+  # (`.host_to_unicode_vec()`, #83).
   src <- subset
   held <- rep(FALSE, length(subset))
   if (identical(url_standard, "rfc3986")) {
@@ -2123,10 +2147,7 @@
     encoded[keep_orig] <- src[todo][keep_orig]
     subset[todo] <- encoded
   } else {
-    decoded <- .punycode_to_unicode_vec(subset[todo])
-    keep_orig <- is.na(decoded) | decoded == ""
-    decoded[keep_orig] <- subset[todo][keep_orig]
-    subset[todo] <- decoded
+    subset[todo] <- .host_to_unicode_vec(subset[todo], src[todo])
   }
   host_for_clean[elig] <- subset
   host_for_clean
@@ -2168,7 +2189,8 @@
 #   keep    -> ToASCII(host): the host as parsed, whatever spelling the input
 #              used (RUL-034, superseding RUL-002's keep clause); Stage B picks
 #              the ASCII `domain`/`tld` for it too, so host and domain agree.
-#   unicode -> ToUnicode(ToASCII(host)), the display form (ADR 0020 D5).
+#   unicode -> ToUnicode(ToASCII(host)), the display form (ADR 0020 D5), or the
+#              ASCII host where ToUnicode records an error (#83).
 # The mapped form is computed once via `punycoder::host_normalize()`
 # (`.whatwg_domain_to_ascii()`) -- the call the `idna` branch already made,
 # never the ADR 0002 helpers, which stay the reversible (unmapped) renderers of
@@ -2187,15 +2209,11 @@
   }
   # Only an ACE label decodes to anything other than itself; skip the
   # Punycode pass (and its cache) for the all-ASCII majority.
-  decoded <- mapped
   ace_mapped <- .host_is_ace_vec(mapped)
   if (any(ace_mapped)) {
-    dec <- .punycode_to_unicode_vec(mapped[ace_mapped])
-    keep_mapped <- is.na(dec) | dec == ""
-    dec[keep_mapped] <- mapped[ace_mapped][keep_mapped]
-    decoded[ace_mapped] <- dec
+    mapped[ace_mapped] <- .host_to_unicode_vec(mapped[ace_mapped])
   }
-  decoded
+  mapped
 }
 
 # Unicode case mapping, pinned to .ASCII_SAFE_ICU_LOCALE, that keeps a leading

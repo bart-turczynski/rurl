@@ -85,7 +85,7 @@ All three caches are **enabled by default**. rurl memoizes only its own work.
 | aspect | contract | invariants | owner_decision_ref | status |
 |---|---|---|---|---|
 | `full_parse` key completeness | the key is the URL plus every Stage-A-affecting axis, so a change on any axis is a distinct entry | a change on any keyed axis can never produce a cross-profile stale hit | P5.1@d254ff1 (§1.1) | SETTLED |
-| external-data version in key | the `pslr` **engine snapshot identity** participates in the `full_parse` key | a `pslr` engine or default-snapshot change must never yield a stale hit; it is a distinct key | P5.1@d254ff1 (§1.1, §1.4) | SETTLED |
+| external-data version in key | the `pslr` **engine snapshot identity** participates in the `full_parse` key; without a per-request engine it is the session default's, from `pslr::psl_identity()` where the installed `pslr` has it (#65) | a `pslr` engine or default-snapshot change must never yield a stale hit; it is a distinct key | P5.1@d254ff1 (§1.1, §1.4) | SETTLED |
 | Punycode key scope | `puny_encode`/`puny_decode` are keyed by host/label only | growth is bounded by the count of unique hosts/labels, not by option cross-product | P5.1@d254ff1 (§1.1) | SETTLED |
 
 ## Bound, eviction, and clearing rows

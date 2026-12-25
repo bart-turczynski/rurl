@@ -24,89 +24,47 @@
 # package cannot see. The same reasoning `check_hosts()` applies with
 # `ip-literal` / `not-registrable` / `underscore-label`.
 
-#' Report scheme facts for a set of URLs, and score them against an allowlist
+#' Check the schemes in a list of URLs
 #'
-#' Tabular companion to \code{\link{get_scheme}} and
-#' \code{\link{get_scheme_class}}, and the scheme-axis counterpart of
-#' \code{\link{check_hosts}}: for each URL, reports the parsed scheme, its
-#' special/non-special classification, whether it falls inside the built-in
-#' web-acceptance set, an optional \code{allowed} column scored against a
-#' caller-supplied allowlist, and a \code{reasons} list-column naming the
-#' scheme facts observed.
+#' One row per URL: its scheme, what kind it is, and whether it is on your own
+#' list of allowed schemes.
 #'
-#' Like \code{\link{check_hosts}} this is a \strong{policy} layer, not parser
-#' conformance: it never changes how a URL parses. Restricting which schemes
-#' your application will act on is the caller's decision, and this helper
-#' supplies the facts to make it --- it does not make it for you.
-#'
-#' \subsection{Why the reasons are descriptive}{
-#' Every token names something observable about the parse. None is a risk
-#' label, and none is intended as one: whether a scheme is safe depends on what
-#' the caller does with the URL, which this package cannot observe. A
-#' \code{scp:} URL is unremarkable to a mirroring tool and unacceptable in an
-#' HTTP fetcher, and no property of the string distinguishes those cases.
-#' }
+#' The function reports and doesn't judge. Whether `scp:` is fine depends on
+#' what you do with the URL.
 #'
 #' @param url A character vector of URLs.
-#' @param allowed_schemes Optional character vector of schemes the caller will
-#'   act on, compared case-insensitively. When supplied, the result gains a
-#'   logical \code{allowed} column (\code{FALSE} for a URL with no parsed
-#'   scheme) and the token \code{"not-in-allowlist"} where it is \code{FALSE}.
-#'   When \code{NULL} (default) no \code{allowed} column is emitted and no
-#'   allowlist judgment is made.
-#' @param url_standard Standard profile governing scheme interpretation:
-#'   \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-#'   \code{"whatwg"} (ADR 0020).
+#' @param allowed_schemes The schemes you accept, such as `c("http", "https")`.
+#'   Letter case doesn't matter. It adds the column `allowed`.
 #' @inheritParams safe_parse_url
-#' @return A \code{data.frame} with one row per input URL (input order
-#'   preserved): \code{url}, \code{scheme} (the parsed scheme, lowercased, or
-#'   \code{NA}), \code{scheme_class} (\code{"special"}, \code{"non-special"} or
-#'   \code{"missing-or-error"}), \code{web_scheme} (is the scheme one of the
-#'   five \code{scheme_acceptance = "web"} admits), \code{allowed} (only when
-#'   \code{allowed_schemes} is supplied), and \code{reasons} --- a list-column
-#'   whose i-th element is a character vector of the scheme facts observed
-#'   (\code{character(0)} when none). The tokens are \code{"no-scheme"},
-#'   \code{"special-scheme"}, \code{"non-special-scheme"},
-#'   \code{"outside-web-acceptance"}, \code{"no-authority"} and
-#'   \code{"not-in-allowlist"}.
+#' @param scheme_acceptance **What to let in.** Leave it at `"general"`
+#'   (default). With `"web"`, other schemes are not read and show up as missing.
+#' @return A data frame with one row per URL:
+#'   * `url`: the input.
+#'   * `scheme`: in lower case, or `NA`.
+#'   * `scheme_class`: `"special"`, `"non-special"` or `"missing-or-error"`. See
+#'     [get_scheme_class()].
+#'   * `web_scheme`: whether it is http, https, ftp, ftps or file.
+#'   * `allowed`: only if you give `allowed_schemes`. `FALSE` for a URL without
+#'     a scheme.
+#'   * `reasons`: a list column with codes for what was found: `"no-scheme"`,
+#'     `"special-scheme"`, `"non-special-scheme"`, `"outside-web-acceptance"`
+#'     (not one of the five in `web_scheme`), `"no-authority"` (nothing like
+#'     `//host`, as in `mailto:jane@example.com`) and `"not-in-allowlist"`.
 #'
-#'   \code{"no-authority"} marks a URL that has a scheme but carries no
-#'   authority: \code{mailto:someone@example.com}, \code{javascript:alert(1)},
-#'   \code{foo:bar}. It is reported when all three hold: the input has no
-#'   \code{//} after its scheme colon; the parse record's \code{host} is
-#'   \code{NA}; and, under \code{url_standard = "whatwg"}, the scheme is
-#'   non-special. The last condition exists because WHATWG gives every
-#'   special-scheme URL a host, with or without \code{//}:
-#'   \code{http:example.com} parses to host \code{example.com}, and
-#'   \code{file:foo} is the same URL as \code{file:///foo}. Under
-#'   \code{url_standard = "rfc3986"} an authority exists only after \code{//}
-#'   (RFC 3986 section 3), so \code{http:example.com} does get the token there.
-#'   A row with no scheme never gets it: without a scheme there is no
-#'   scheme-driven authority question to answer.
-#'
-#'   The token is computed from the parse. For
-#'   \code{mailto:someone@example.com} the parse record's \code{host} is
-#'   \code{NA} and its path is \code{someone@example.com}, and
-#'   \code{\link{get_host}} gives \code{NA} too.
-#' @note Keep the default \code{scheme_acceptance = "general"} when auditing
-#'   schemes. With \code{"web"}, schemes outside the five-scheme allowlist
-#'   already failed parsing and appear as missing.
-#' @seealso \code{\link{check_hosts}} for the host axis,
-#'   \code{\link{get_scheme_class}}, \code{\link{get_url_diagnostics}}.
+#' Under WHATWG `http:example.com` has a host, although the `//` is missing.
+#' Under RFC 3986 it hasn't, and gets `"no-authority"`.
+#' @seealso [check_hosts()], [get_scheme()]
 #' @export
 #' @examples
 #' urls <- c(
-#'   "https://example.com/a",   # special, inside web acceptance
-#'   "ftp://example.com/a",     # special, inside web acceptance
-#'   "scp://host/a",            # non-special, outside web acceptance
-#'   "smb://server/share",      # non-special, outside web acceptance
-#'   "mailto:someone@example.com", # non-special, opaque path
-#'   "javascript:alert(1)",     # non-special, opaque path
-#'   "notaurl"                  # no scheme
+#'   "https://example.com/a", "ftp://example.com/a",
+#'   "mailto:jane@example.com", "javascript:alert(1)", "example.com"
 #' )
 #' check_schemes(urls)
-#' # Score against the schemes an application will actually act on:
-#' check_schemes(urls, allowed_schemes = c("https", "http"))
+#'
+#' # Keep only what you accept.
+#' ok <- check_schemes(urls, allowed_schemes = c("http", "https"))$allowed
+#' urls[ok]
 check_schemes <- function(url,
                           allowed_schemes = NULL,
                           url_standard = "whatwg",

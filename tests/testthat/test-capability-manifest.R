@@ -48,7 +48,7 @@ test_that("every exemption carries a reason", {
 test_that("every manifest entry is well formed against the live formals", {
   shapes <- c("vector", "key", "list", "frame", "expanded", "aggregate",
               "scalar", "join")
-  selectors <- c("url_standard", "standard", "policy", "dots", "none")
+  selectors <- c("url_standard", "standard", "policy", "none")
   ns <- asNamespace("rurl")
   for (fn in names(capability_manifest)) {
     e <- capability_manifest[[fn]]

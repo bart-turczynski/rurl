@@ -237,8 +237,9 @@
 }
 
 # Which of the `asked` rows have a registrable domain. Asked of pslr on every
-# call, not read off the cached `domain_ascii`: that one is as old as its cache
-# entry, and the answer must follow `pslr::psl_use()`. An opaque host has none
+# call, not read off the cached `domain_ascii`: with a pslr that cannot name its
+# list (`.psl_default_identity()`), that one is as old as its cache entry, and
+# the answer must follow `pslr::psl_use()`. An opaque host has none
 # (`.general_hosts_opaque()`).
 .has_registrable_domain <- function(a, asked, opts) {
   if (.general_hosts_opaque(opts)) {

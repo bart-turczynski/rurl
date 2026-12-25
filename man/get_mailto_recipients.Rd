@@ -2,7 +2,7 @@
 % Please edit documentation in R/email-diagnostics.R
 \name{get_mailto_recipients}
 \alias{get_mailto_recipients}
-\title{Per-recipient email diagnostics for the mailto: positional recipient list}
+\title{List the recipients of mailto: links}
 \usage{
 get_mailto_recipients(
   url,
@@ -22,58 +22,19 @@ allowlist does not accept) contribute no rows.}
 classification; it decides \code{parse_status} and
 \code{url_diagnostics}. It defaults to \code{"rfc3986"}, the generic
 syntax RFC 6068 builds on; \code{NULL} means \code{"whatwg"}, as it does
-everywhere \code{url_standard} is a parameter (ADR 0020 D4), so
-\code{url_standard = NULL} is not the same as omitting the argument here.}
+everywhere else, so \code{url_standard = NULL} is not the same as omitting
+the argument here.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{smtp_wire}{Logical; when \code{TRUE}, compute the opt-in SMTP
 wire-projection columns (see the corresponding section). Defaults to
@@ -147,14 +108,18 @@ that parses usually carries
 }
 }
 \description{
-Companion helper (ADR 0006) that reports structural, per-recipient
-\emph{facts} about the recipients in the positional \code{to} of a
+One row per recipient, with the two halves of the address and what kind each
+is. For most uses \code{mailto_local_part_raw} (before the \code{@}) and
+\code{mailto_domain_raw} (after it) are enough.
+}
+\details{
+In detail, it reports structural, per-recipient \emph{facts} about the
+recipients in the positional \code{to} of a
 \code{mailto:} URL --- the comma-separated \code{addr-spec} list before the
 \code{?} (RFC 6068 section 2). Recipients carried in \code{to}/\code{cc}/
 \code{bcc} \emph{hfields} are RFC 5322 address-lists and are deliberately
 \strong{out of scope}; only the positional list is analyzed.
-}
-\details{
+
 Each fact \strong{names the grammar it was judged against}. The left of the
 \code{addr-spec} is classified as an RFC 6068 \code{local-part} and,
 independently, the right is classified both as RFC 6068 \code{mailto} domain

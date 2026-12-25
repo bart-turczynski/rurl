@@ -3,8 +3,10 @@
 #' The WHATWG URL Standard (what browsers follow) and RFC 3986 read many
 #' strings differently, and can name a different host for the same one.
 #' `url_readings()` puts the two readings side by side and says how they
-#' differ. It has no reading of its own: each address is what [serialize_url()]
-#' returns for that standard, and each host what [get_host()] returns.
+#' differ. Use it to find the URLs that another program may read differently.
+#'
+#' Each address is what [serialize_url()] gives for that standard, and each host
+#' what [get_host()] gives.
 #'
 #' @section What `differs` says:
 #'
@@ -24,7 +26,8 @@
 #'     two spellings of an international name do: `http://b%C3%BCcher.de/` has
 #'     the host `xn--bcher-kva.de` under WHATWG, and RFC 3986 leaves it as
 #'     written, although a program may look up the same name for both.}
-#'   \item{`"rejected"`}{Exactly one standard rejects the string.}
+#'   \item{`"rejected"`}{Exactly one standard rejects the string. Its
+#'     `_url` column is `NA`.}
 #'   \item{`NA`}{There is nothing to compare: neither standard gives an
 #'     address. `url` is `NA`, both reject it, or it has no scheme and needs a
 #'     base ([resolve_url()]).}
@@ -44,8 +47,8 @@
 #'       like the input.}
 #'     \item{`whatwg_host`, `rfc3986_host`}{The host under each standard. `NA`
 #'       where the address is `NA` or names no host. The RFC 3986 host can be
-#'       in its normal form: `good.com` for `ftps://GOOD.com/`.}
-#'     \item{`differs`}{One of the values above.}
+#'       in its normal form: `example.com` for `ftps://EXAMPLE.com/`.}
+#'     \item{`differs`}{One of the values listed in this page.}
 #'   }
 #'
 #' @seealso [serialize_url()] and [get_host()] for one reading at a time,
@@ -56,8 +59,8 @@
 #'   "http://example.com/a",
 #'   "HTTP://Example.com:80/a",
 #'   "http://0x7f.1/",
-#'   "http://good.com/x\\y",
-#'   "http://good.com\\@evil.com/"
+#'   "http://good.example/x\\y",
+#'   "http://good.example\\@evil.example/"
 #' ))
 #' readings[c("url", "whatwg_host", "rfc3986_host", "differs")]
 #'

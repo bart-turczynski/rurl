@@ -121,9 +121,8 @@ test_that("empty path falls back to canonical '/'", {
   expect_equal(get_path("http://ex.com"), "/")
 })
 
-test_that("dot-segment paths and canonical_join keys", {
-  # canonical_join keys on clean_url. The default whatwg resolves the dot
-  # segments, so /a/../b collides with /b ...
+test_that("a dot-segment path and its resolved form share a clean URL", {
+  # The default whatwg resolves the dot segments, so /a/../b becomes /b ...
   expect_identical(
     get_clean_url("http://ex.com/a/../b"),
     get_clean_url("http://ex.com/b")

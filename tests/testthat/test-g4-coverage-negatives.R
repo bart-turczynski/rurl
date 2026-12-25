@@ -89,9 +89,8 @@ test_that("get_parse_status() agrees with the parse_status column", {
 
 # ---- migration M-5: the status predicates are unaffected --------------------
 
-# P2.3 §5 names .is_ok_status / .is_warning_status / .is_joinable_status as
-# callers that must be unaffected by the v3 verdict layering. They had no direct
-# test at all -- only indirect exercise through canonical_join's filter.
+# P2.3 §5 names .is_ok_status / .is_warning_status as callers that must be
+# unaffected by the v3 verdict layering.
 test_that("status predicates partition the vocabulary", {
   ok <- c("ok", "ok-ftp", "ok-scheme-relative")
   warn <- c("warning-no-tld", "warning-invalid-tld", "warning-public-suffix",
@@ -107,26 +106,6 @@ test_that("status predicates partition the vocabulary", {
   # "error" is the single terminal status: neither ok nor warning.
   expect_false(rurl:::.is_ok_status("error"))
   expect_false(rurl:::.is_warning_status("error"))
-})
-
-test_that("joinable status depends on the mode", {
-  # The two modes are exactly canonical_join()'s `join_parse_status` values
-  # (R/canonical_join.R:99, match.arg'd), not free-form strings: "ok_or_warning"
-  # admits warnings, "ok" does not.
-  expect_true(rurl:::.is_joinable_status("warning-no-tld", "ok_or_warning"))
-  expect_false(rurl:::.is_joinable_status("warning-no-tld", "ok"))
-  # `ok` is joinable under both modes, and `error` under neither.
-  expect_true(rurl:::.is_joinable_status("ok", "ok_or_warning"))
-  expect_true(rurl:::.is_joinable_status("ok", "ok"))
-  expect_false(rurl:::.is_joinable_status("error", "ok_or_warning"))
-  expect_false(rurl:::.is_joinable_status("error", "ok"))
-
-  # The mode vocabulary itself is the join surface's, so a drift there would
-  # silently change which rows join.
-  expect_identical(
-    eval(formals(canonical_join)$join_parse_status),
-    c("ok", "ok_or_warning")
-  )
 })
 
 # ---- vector: accessor negatives ---------------------------------------------

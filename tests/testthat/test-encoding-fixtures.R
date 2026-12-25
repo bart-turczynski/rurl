@@ -189,17 +189,17 @@ test_that("rfc3986 keeps the raw userinfo spelling", {
   expect_identical(def$password, c("p%3Aq", NA_character_))
 })
 
-test_that("canonical_join equivalence follows the encoding contract", {
+test_that("clean URL equivalence follows the encoding contract", {
   eq <- function(a, b, ...) {
     identical(get_clean_url(a, ...), get_clean_url(b, ...))
   }
   # %2f and %2F are RFC 3986-equivalent (section 6.2.2.1), so rfc3986 gives
-  # them one key; the default whatwg keeps each triplet's hex case (path
+  # them one clean URL; the default whatwg keeps each triplet's hex case (path
   # state), so it does not.
   expect_true(eq("http://ex.com/a%2fb", "http://ex.com/a%2Fb",
                  url_standard = "rfc3986"))
   expect_false(eq("http://ex.com/a%2fb", "http://ex.com/a%2Fb"))
-  # %2F and its double-encoding are distinct -> different keys.
+  # %2F and its double-encoding are distinct -> different clean URLs.
   expect_false(eq("http://ex.com/a%2Fb", "http://ex.com/a%252Fb"))
   # The default whatwg resolves dot segments, the encoded `%2e` spelling
   # included (WHATWG path state, single-dot and double-dot path segments).

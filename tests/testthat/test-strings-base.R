@@ -322,3 +322,32 @@ for (loc in names(ctypes)) {
     })
   })
 }
+
+test_that("a pattern is read once and refused every time", {
+  # The check walks the pattern's bytes in R, so a regex that passed is
+  # remembered (#98). A refused one is not, and neither is a literal or a
+  # pattern built from a caller's globs.
+  before <- .bytes_checked$patterns
+  withr::defer(.bytes_checked$patterns <- before)
+  .bytes_checked$patterns <- character()
+  seen <- new.env()
+  seen$read <- 0L
+  escape_codes <- .bytes_escape_codes
+  local_mocked_bindings(.bytes_escape_codes = function(pattern) {
+    seen$read <- seen$read + 1L
+    escape_codes(pattern)
+  })
+  for (i in 1:3) {
+    expect_identical(.bytes_detect(c("ab", "c"), "^a"), c(TRUE, FALSE))
+    expect_identical(unname(.bytes_locate("ab", "^a")[, "end"]), 1L)
+  }
+  expect_identical(seen$read, 1L)
+  expect_identical(.bytes_checked$patterns, "^a")
+  for (i in 1:2) {
+    expect_error(.bytes_detect("a", "a$"), "ADR 0019")
+  }
+  expect_true(.bytes_detect("a.", ".", fixed = TRUE))
+  expect_identical(.bytes_checked$patterns, "^a")
+  .compile_param_matcher("utm_*", TRUE)
+  expect_false(any(grepl("utm", .bytes_checked$patterns, fixed = TRUE)))
+})

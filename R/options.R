@@ -295,7 +295,8 @@
   # `path_normalization = "dot"` must compare as "dot_segments".
   resolved <- function(knobs) {
     knobs <- intersect(knobs, supplied)
-    lapply(setNames(knobs, knobs), function(name) {
+    names(knobs) <- knobs
+    lapply(knobs, function(name) {
       .option_value(name, .if_null(args[[name]], value(name)))
     })
   }
@@ -781,8 +782,8 @@
   args
 }
 
-# Check forwarded options before resolve_url() can return an empty result
-# or canonical_join() can warn. Return the standard for resolution as well.
+# Check forwarded options before resolve_url() can return an empty result.
+# Return the standard for resolution as well.
 .check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {

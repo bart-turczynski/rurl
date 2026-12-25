@@ -237,72 +237,37 @@
 
 # --- public companion --------------------------------------------------------
 
-#' Report the layered validation verdicts for each URL
+#' Find out why a URL was rejected
 #'
-#' Companion helper that separates the three independent questions
-#' \code{\link{get_parse_status}} collapses into one value: did the input
-#' present well-formed URL syntax (layer 1), was the parsed object admitted
-#' under the active policy (layer 2), and what did the Public Suffix List
-#' annotation find (layer 3).
-#'
-#' The single \code{parse_status} value is a \emph{lossy} projection of these
-#' three. The guaranteed loss is that a structural syntax failure and a policy
-#' rejection both surface as \code{"error"}: with explicit
-#' \code{scheme_acceptance = "web"}, \code{"mailto:jane@example.com"} and
-#' \code{"http://"} are both \code{"error"}, but the first is
-#' \code{layer2_policy_verdict = "rejected-scheme"} (rurl declined to accept the
-#' scheme) while the second is \code{layer1_syntax_verdict = "fail"} (it did not
-#' parse). Recovering that distinction is what this helper is for.
-#'
-#' Like the other companion helpers this never widens the
-#' \code{\link{safe_parse_url}} frame --- the parse table keeps its 18 columns
-#' and the verdicts live here. Layers 1 and 2 describe the parse that
-#' actually occurred under the selected standard (\code{"whatwg"} by
-#' default), so projecting the reported layers reproduces the reported
-#' \code{parse_status}.
-#'
-#' @section Layers:
-#'   \strong{Layer 1 --- syntax} (\code{"pass"} / \code{"fail"}). Whether a
-#'   syntax failure was \emph{observed}. \code{"pass"} is the absence of an
-#'   observed failure, not a proof of conformance --- a row the admission gate
-#'   rejected before any parse ran reports its rejection in layer 2 and is not
-#'   additionally reported as a syntax failure.
-#'
-#'   \strong{Layer 2 --- policy} (\code{"admitted"},
-#'   \code{"admitted-scheme-relative"}, \code{"admitted-ftp"},
-#'   \code{"rejected-scheme"}, \code{"warn-userinfo"}). Whether the object is
-#'   admitted under the active \code{scheme_acceptance} /
-#'   \code{scheme_relative_handling} / userinfo policy, and with what note.
-#'   \code{"rejected-scheme"} rejects; \code{"warn-userinfo"} accepts with a
-#'   note; the \code{admitted*} values accept.
-#'
-#'   \strong{Layer 3 --- annotation} (\code{"not-applicable"},
-#'   \code{"known"}, \code{"unknown"}, and the currently unproduced
-#'   \code{"not-requested"}, \code{"invalid-input"}, \code{"dependency-error"}).
-#'   The PSL registrability fact as a typed state rather than a bare
-#'   \code{NA}, and \strong{never fatal}: a host with no public suffix is a
-#'   \code{"unknown"} annotation, not a parse failure. A host form with no
-#'   registrable-domain concept at all --- an IP literal, a \code{file:} host,
-#'   an opaque authority --- is \code{"not-applicable"}, never \code{"unknown"}.
+#' [get_parse_status()] says `"error"` both for a string that is no URL and for
+#' a URL that `scheme_acceptance` kept out. This function tells the two apart,
+#' and says separately whether the host has a known suffix. It doesn't say what
+#' is wrong with a string that is no URL.
 #'
 #' @param url A character vector of URLs.
-#' @param url_standard Standard profile governing interpretation:
-#'   \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-#'   \code{"whatwg"} (ADR 0020).
 #' @inheritParams safe_parse_url
-#' @return A data frame with one row per element of \code{url} and three
-#'   character columns: \code{layer1_syntax_verdict},
-#'   \code{layer2_policy_verdict}, and \code{layer3_annotation_state}.
-#' @seealso \code{\link{get_parse_status}}, \code{\link{get_url_diagnostics}},
-#'   \code{\link{safe_parse_url}}
+#' @return A data frame with one row per URL and three character columns:
+#'   * `layer1_syntax_verdict`: `"fail"` if the string could not be read, else
+#'     `"pass"`. A URL that `scheme_acceptance` kept out also says `"pass"`, so
+#'     look at the next column too. A `//host` string that
+#'     `scheme_relative_handling` refuses says `"fail"`.
+#'   * `layer2_policy_verdict`: `"rejected-scheme"` if `scheme_acceptance` kept
+#'     it out.
+#'     Otherwise `"admitted"`, `"admitted-ftp"` (ftp and ftps),
+#'     `"admitted-scheme-relative"` (`//host`) or `"warn-userinfo"` (a string
+#'     such as `user@example.com`).
+#'   * `layer3_annotation_state`: `"known"` if the host ends in a suffix on the
+#'     Public Suffix List, `"unknown"` if not, and `"not-applicable"` for a URL
+#'     that can't have one, such as an IP address. `"unknown"` is no error.
+#'     `"not-requested"`, `"invalid-input"` and `"dependency-error"` are
+#'     reserved.
+#' @seealso [get_parse_status()], [get_url_diagnostics()]
 #' @export
 #' @examples
-#' # Both are parse_status "error" -- for entirely different reasons.
-#' get_parse_verdicts(c("mailto:jane@example.com", "http://"),
-#'                    scheme_acceptance = "web")
-#'
-#' # A PSL miss is an annotation state, never a fatal verdict.
-#' get_parse_verdicts("http://example.invalidtld/")
+#' # Both have the status "error": one is kept out, one is no URL.
+#' u <- c("mailto:jane@example.com", "http://")
+#' get_parse_status(u, scheme_acceptance = "web")
+#' get_parse_verdicts(u, scheme_acceptance = "web")
 get_parse_verdicts <- function(url, url_standard = "whatwg",
                                protocol_handling = c(
                                  "keep", "none", "strip", "http", "https"

@@ -18,16 +18,16 @@
 #
 #   * Equality is the comparison KEY's, never a presentation string. This file
 #     never touches `clean_url`, and it never re-derives identity -- it consumes
-#     `.url_key_compute_vec()` and compares the framed bytes. That is what keeps
-#     `canonical_join()`'s legacy defect (identity == cleaned display) from
-#     being inherited.
+#     `.url_key_compute_vec()` and compares the framed bytes. The defect of
+#     `canonical_join()`, removed in 4.0.0 (#8), was that its identity WAS the
+#     cleaned display.
 #   * ONE immutable, symmetric policy is applied to both sides. Side-specific
 #     rules are prohibited because equality must stay symmetric and transitive
 #     (`:66`).
 #   * Row order is PINNED per join, not inherited from `merge()` /
-#     `data.frame()` incidental behavior. `canonical_join()` uses
-#     `merge(sort = FALSE)`, whose order is documented as unspecified; this
-#     family builds index vectors and never calls `merge()`.
+#     `data.frame()` incidental behavior. The order of `merge(sort = FALSE)` is
+#     documented as unspecified; this family builds index vectors and never
+#     calls `merge()`.
 #   * Rows are NEVER discarded to "resolve" duplicate keys. Duplicate keys are a
 #     multiplicity fact owned by `relationship` / `multiple` -- the fix for the
 #     shipped `collision = "first"` silent row-discard (P3.1 D-D).
@@ -476,8 +476,7 @@
 #
 # D-H(2): this same path builds the zero-row result, so an empty join carries
 # the complete typed schema by construction -- there is no separate "empty
-# template" that could drift from the populated one. That drift is exactly what
-# `canonical_join()`'s parallel `.cj_empty_template()` risks.
+# template" that could drift from the populated one.
 .url_join_assemble <- function(x, y, x_i, y_i, plan, key_vals) {
   out <- x[x_i, , drop = FALSE]
   names(out) <- plan$x_out
@@ -643,141 +642,99 @@
 # so a divergent suffix list CAN move which rows are eligible to match. Identity
 # is engine-independent; eligibility is not, and the two signatures say so.
 
-#' Identity-keyed URL joins
+#' Join two tables by URL
 #'
-#' Six joins that match rows on URL *identity* rather than on string equality.
-#' Each side names one URL column; both sides are keyed with one immutable
-#' [url_key_policy()], and rows pair up when their comparison keys are equal.
+#' Joins that match rows whose URLs the standard reads as the same address:
+#' `http://example.com:80/a` matches `HTTP://Example.com/a#top`. They compare
+#' the keys that [get_url_key()] makes. [url_key_policy()] lists what counts.
 #'
-#' @section Why not a plain join:
+#' Often one table says `http` and the other `https`. Set
+#' `policy = url_key_policy(scheme_equality = "http_https")` to match them.
 #'
-#' Joining data frames on raw URL strings misses `http://example.com:80/a`
-#' against `http://example.com/a`. Joining them on a *cleaned* string
-#' overmatches instead, because cleaning is a display policy: it can strip a
-#' trailing slash, a query parameter or a `www.` that genuinely distinguished
-#' two resources. These joins use [get_url_key()], so what matches is what rurl
-#' considers the same resource -- and no cleaning or display option can change
-#' that.
+#' A join on cleaned URLs matches more, some of it wrongly: `/a?id=1` and
+#' `/a?id=2` can be two pages with one clean URL. Here the query, a trailing
+#' slash and `www.` count.
 #'
-#' @section Row order:
+#' @section The six joins:
+#' * `url_inner_join()`: the rows that match.
+#' * `url_left_join()`: all rows of `x`, with what matches from `y`.
+#' * `url_right_join()`: all rows of `y`, with what matches from `x`.
+#' * `url_full_join()`: all rows of both.
+#' * `url_semi_join()`: the rows of `x` that have a match. No columns of `y`.
+#' * `url_anti_join()`: the rows of `x` that have none. No columns of `y`.
 #'
-#' Order is part of the contract, not an artifact of the implementation:
+#' Rows come in the order of `x`, for `url_right_join()` in the order of `y`.
+#' `url_full_join()` adds the unmatched rows of `y` at the end. If a URL occurs
+#' several times on both sides, you get every pair.
 #'
-#' \describe{
-#'   \item{`url_inner_join`}{matching pairs in `x` order, `y` matches in `y`
-#'     order within each `x` row.}
-#'   \item{`url_left_join`}{every `x` row in `x` order; unmatched `x` rows carry
-#'     a missing `y` payload typed from `y`'s own columns.}
-#'   \item{`url_right_join`}{the exact mirror: every `y` row in `y` order, `x`
-#'     matches in `x` order.}
-#'   \item{`url_full_join`}{the left-join result, then the `y` rows it never
-#'     consumed, in `y` order.}
-#'   \item{`url_semi_join`}{each `x` row with at least one match, once, `x`
-#'     columns only.}
-#'   \item{`url_anti_join`}{each `x` row with no match, once, `x` columns only.}
-#' }
+#' @section URLs that can't be read:
+#' They never match, not even each other. They stay in the result where
+#' unmatched rows do, unless you set `invalid`.
 #'
-#' Duplicate keys expand as a Cartesian product. Rows are never silently
-#' discarded to "resolve" a duplicate -- multiplicity is a fact you declare with
-#' `relationship` or narrow with `multiple`.
+#' `example.com/a`, without a scheme, can be read here. It matches the same
+#' address without a scheme, but not `http://example.com/a`. Put `http://` in
+#' front of such rows if they should match full URLs.
 #'
-#' @section Rows that cannot be keyed:
+#' @section Errors:
+#' An error names the rows by number and never shows a URL, which could hold a
+#' password. For `tryCatch()`, all errors have the class `rurl_url_join_error`,
+#' and one of these: `rurl_url_join_input_error`, `rurl_url_join_policy_error`,
+#' `rurl_url_join_suffix_error`, `rurl_url_join_key_name_error`,
+#' `rurl_url_join_relationship_error`, `rurl_url_join_invalid_error`,
+#' `rurl_url_join_warning_error`.
 #'
-#' A URL the standard cannot parse, or a missing or empty one, has no identity
-#' and never matches -- not even another unparseable URL. `invalid` decides what
-#' happens to those rows: `"keep"` (default) leaves them in, unmatched, so a
-#' left join still returns them; `"drop"` removes them before matching;
-#' `"error"` refuses the join and reports the offending row positions.
+#' @param x,y Data frames.
+#' @param by The column with the URLs: one name if it is the same in both
+#'   tables, or `c(x_column = "y_column")`.
+#' @param policy What counts as the same URL. See [url_key_policy()].
+#' @param suffix Two endings for column names that occur in both tables. Default
+#'   `c(".x", ".y")`.
+#' @param key_name A name for an extra column with the key. Default `NULL`: no
+#'   such column.
+#' @param relationship What you expect: `"one-to-one"`, `"one-to-many"`,
+#'   `"many-to-one"` or `"many-to-many"`. The join stops if the tables don't
+#'   fit. `"none"` (default) doesn't check.
+#' @param multiple Which rows of `y` to take if several match: `"all"`
+#'   (default), `"first"` or `"last"`.
+#' @param invalid What to do with rows whose URL can't be read: `"keep"`
+#'   (default) treats them as unmatched, `"drop"` removes them first, `"error"`
+#'   stops.
+#' @param warnings What to do with rows whose [get_parse_status()] is a warning,
+#'   such as a host without a known suffix: `"allow"` (default) matches them,
+#'   `"reject"` treats them as unmatched, `"error"` stops.
+#' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
+#'   copy of the Public Suffix List. It matters only for `warnings`.
 #'
-#' `warnings` is a separate axis for rows that *did* parse but carry a note --
-#' userinfo on a scheme-less input, or a host whose public-suffix annotation did
-#' not resolve. `"allow"` (default) matches them normally, `"reject"` makes them
-#' ineligible to match without removing them, and `"error"` refuses the join.
+#' @return A data frame with the columns of `x` and then those of `y`. Both URL
+#'   columns are kept: under their own names if these differ, and otherwise with
+#'   the `suffix`, such as `url.x` and `url.y`. The semi and anti joins give the
+#'   columns of `x` only.
 #'
-#' `url_anti_join()` keeps non-keyable `x` rows, because a row that cannot match
-#' anything is exactly what an anti join asks for.
-#'
-#' @section Conditions:
-#'
-#' Failures raise typed conditions -- `rurl_url_join_input_error`,
-#' `rurl_url_join_policy_error`, `rurl_url_join_suffix_error`,
-#' `rurl_url_join_key_name_error`, `rurl_url_join_relationship_error`,
-#' `rurl_url_join_invalid_error` and `rurl_url_join_warning_error`, all
-#' inheriting from `rurl_url_join_error` -- so they can be caught precisely.
-#' Messages report row *positions* and truncated keys, never URL content, so a
-#' credential in the input cannot leak into an error message.
-#'
-#' @param x,y Data frames to join.
-#' @param by The URL columns to key on: either one column name present on both
-#'   sides (`"URL"`), or the named form `c(x_col = "y_col")` when they differ.
-#' @param policy A `rurl_url_key_policy` from [url_key_policy()], applied
-#'   symmetrically to both sides. Side-specific rules are prohibited: equality
-#'   has to stay symmetric and transitive.
-#' @param suffix Length-2 character vector disambiguating column names present
-#'   on both sides. Default `c(".x", ".y")`. If the result would still contain a
-#'   duplicate name, the join errors rather than repairing it silently.
-#' @param key_name Optional column name under which to expose the comparison
-#'   key. `NULL` (default) hides it. The exposed value is the classed key from
-#'   [get_url_key()], never a URL-looking string, and a name that collides with
-#'   an output column is an error.
-#' @param relationship Cardinality you assert about matching keys, checked
-#'   *before* the result is materialized: `"none"` (default, no check),
-#'   `"one-to-one"`, `"one-to-many"`, `"many-to-one"`, or `"many-to-many"`
-#'   (no constraint, declared explicitly).
-#' @param multiple How many `y` rows a matching `x` row may take: `"all"`
-#'   (default, lossless) or the separately named lossy narrowings `"first"` /
-#'   `"last"`, which take the first or last match in `y` row order.
-#' @param invalid What to do with rows that cannot be keyed: `"keep"`
-#'   (default), `"drop"` or `"error"`.
-#' @param warnings What to do with rows that parsed with a warning: `"allow"`
-#'   (default), `"reject"` (ineligible to match, but retained) or `"error"`.
-#' @param engine Optional `psl_engine` object from `pslr::psl_engine()` for
-#'   per-request Public Suffix List resolution. `NULL` (default) uses the
-#'   session-global engine. It cannot affect the comparison key -- identity
-#'   frames no public-suffix component -- but it can affect which rows count as
-#'   warning rows under `warnings = "reject"`.
-#'
-#' @return A data frame built by row-slicing `x`, so `x`'s column types and
-#'   subclass survive. `url_inner_join()`, `url_left_join()`,
-#'   `url_right_join()` and `url_full_join()` return `x`'s columns followed by
-#'   `y`'s, disambiguated by `suffix`; `url_semi_join()` and `url_anti_join()`
-#'   return `x`'s columns only. A zero-row result is built by the same path, so
-#'   it carries the complete typed schema.
-#'
-#' @seealso [get_url_key()] and [url_key_policy()] for the identity model, and
-#'   [canonical_join()], deprecated and removed in rurl 5.0.0, for the legacy
-#'   join that matches on cleaned strings.
+#' @seealso [get_url_key()], [url_key_policy()]
 #'
 #' @examples
-#' pages <- data.frame(
-#'   URL = c("http://example.com:80/a", "https://example.com/b",
-#'           "http://example.com/c?", "not a url"),
-#'   clicks = c(10, 20, 30, 40),
-#'   stringsAsFactors = FALSE
+#' clicks <- data.frame(
+#'   url = c("http://example.com:80/a", "https://example.com/b", "not a url"),
+#'   clicks = c(10, 20, 30)
 #' )
-#' meta <- data.frame(
-#'   URL = c("http://example.com/a", "http://example.com/b",
-#'           "http://example.com/c"),
-#'   title = c("A", "B", "C"),
-#'   stringsAsFactors = FALSE
+#' titles <- data.frame(
+#'   url = c("http://example.com/a", "http://example.com/b"),
+#'   title = c("A", "B")
 #' )
 #'
-#' # Only row 1 matches: `:80` is redundant under http, but http is not https,
-#' # and a present-but-empty query is not the same resource as no query.
-#' url_inner_join(pages, meta, by = "URL")
+#' url_left_join(clicks, titles, by = "url")
 #'
-#' # Every left row survives, unmatched ones with a typed missing payload.
-#' url_left_join(pages, meta, by = "URL")
+#' # http and https as one.
+#' either <- url_key_policy(scheme_equality = "http_https")
+#' url_left_join(clicks, titles, by = "url", policy = either)
 #'
-#' # Rows that could not be parsed at all.
-#' url_anti_join(pages, meta, by = "URL")
+#' # What has no title?
+#' url_anti_join(clicks, titles, by = "url", policy = either)
 #'
-#' # Expose the key you matched on.
-#' url_inner_join(pages, meta, by = "URL", key_name = "key")
-#'
-#' # Relaxing scheme equality brings row 2 in.
-#' url_inner_join(pages, meta, by = "URL",
-#'                policy = url_key_policy(scheme_equality = "http_https"))
+#' # Columns with different names, and a check of what you expect.
+#' names(titles)[1] <- "page"
+#' url_inner_join(clicks, titles, by = c(url = "page"), policy = either,
+#'   relationship = "one-to-one")
 #'
 #' @name url_join
 NULL

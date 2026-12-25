@@ -276,8 +276,8 @@ test_that("a policy helper answers each element of any character vector", {
 })
 
 test_that("a host type follows the session's suffix list", {
-  # The cache does not know about `psl_use()`, and these answers did not depend
-  # on it before they read the cache.
+  # With every pslr: these answers ask it on each call. The cached ones need a
+  # pslr that names its list (test-psl-use-cache.R).
   withr::defer({
     pslr::psl_use("bundled")
     dc_reset()

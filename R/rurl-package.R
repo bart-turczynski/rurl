@@ -1,43 +1,232 @@
 #' @keywords internal
-#' @seealso
-#' Parsing: [safe_parse_url()], [safe_parse_urls()].
-#' Accessors: [get_host()], [get_domain()], [get_tld()], [get_subdomain()],
-#' [get_path()], [get_query()].
-#' Cleaning: [get_clean_url()].
-#' Identity and joining: [get_url_key()], [url_key_policy()], and the
-#' [url_inner_join()] family. [canonical_join()] is deprecated and will be
-#' removed in rurl 5.0.0.
-#' Query introspection: [query_param_summary()].
-#' Cache management: [rurl_clear_caches()], [rurl_cache_info()],
-#' [rurl_cache_config()].
 #'
-#' Domain and public-suffix extraction is delegated to the \pkg{pslr} package;
-#' Punycode/IDNA encoding is handled by the \pkg{punycoder} package.
+#' @details
+#' Start with the function for your task:
+#'
+#' * One tidy URL per page: `get_clean_url(x, profile = "seo")`.
+#' * One part of a URL: [get_host()], [get_domain()], [get_path()],
+#'   [get_query()] and others. All parts as a data frame: [safe_parse_urls()].
+#' * The whole URL as the standard writes it, also to compare rurl with another
+#'   parser: [serialize_url()].
+#' * The same URL in two spellings: [get_url_key()]. Join tables on it:
+#'   [url_left_join()] and its family.
+#' * A relative link to a full URL:
+#'   `resolve_url(link, page, output = "serialized")`. See [resolve_url()].
+#' * Which URLs can't be read: [get_parse_status()].
+#' * A URL to show to a person: [format_url()].
+#' * Where the two URL standards disagree: [url_readings()].
+#' * Which query parameters a set of URLs has: [query_param_summary()].
+#'
+#' [rurl_options] explains the options. `vignette("getting-started")` goes
+#' through the tasks with examples.
+#'
+#' The \pkg{pslr} package reads the Public Suffix List for rurl, and
+#' \pkg{punycoder} converts international names.
 #'
 #' @examples
-#' # Parse a vector of URLs into one row each.
 #' urls <- c(
 #'   "https://www.Example.co.uk/Blog/index.html?utm_source=nl&id=7#top",
 #'   "http://sub.example.com:8080/a/./b/../c"
 #' )
-#' safe_parse_urls(urls)[, c("scheme", "host", "domain", "tld", "path")]
-#'
-#' # Reach a single component without materializing the frame.
-#' get_domain(urls)
-#' get_subdomain(urls)
-#'
-#' # Clean for SEO: a lossy projection of a WHATWG parse. Dot segments resolve,
-#' # the host renders in Unicode, www/index come off, the query is dropped.
 #' get_clean_url(urls, profile = "seo")
+#' get_clean_url(urls, profile = "seo", query_handling = "filter")
 #'
-#' # Profiles are inspectable sugar over the low-level knobs, and an explicit
-#' # argument always overrides the bundle.
-#' url_profile("seo")
-#' get_clean_url("https://xn--mnchen-3ya.de/a", profile = "seo")
-#' get_clean_url("https://xn--mnchen-3ya.de/a", profile = "seo",
-#'   host_encoding = "keep")
+#' get_domain(urls)
+#' safe_parse_urls(urls)[c("scheme", "host", "port", "path")]
+#' serialize_url(urls)
 "_PACKAGE"
 
 ## usethis namespace: start
 ## usethis namespace: end
+NULL
+
+#' The options of rurl, by group
+#'
+#' [get_clean_url()], [safe_parse_urls()] and [safe_parse_url()] take the same
+#' options, and the `get_*()` functions take those that matter for their part.
+#' Most tasks need none, or only `profile = "seo"`.
+#'
+#' rurl works in three steps: it decides what to let in, reads the URL by one
+#' standard, and builds each result from that reading. The groups follow those
+#' steps.
+#'
+#' * Profile: `profile` sets several options at once.
+#' * What to let in: `scheme_policy`, `scheme_relative_handling` and
+#'   `scheme_acceptance` decide which strings are read at all.
+#' * Standard: `url_standard` decides how a URL is read.
+#' * Cleaning: three groups, for the scheme and host, the path and the query.
+#'   They change only the clean URL.
+#' * Display: `host_encoding` and `path_encoding` decide how names and paths are
+#'   spelled.
+#' * Domain list: `tld_source` or `source`, and `engine`, decide the domain, the
+#'   suffix and the status.
+#'
+#' @section Profile:
+#' A profile is a named set of options. An option you name yourself wins over
+#' it. [url_profile()] lists what each one sets.
+#'
+#' * `"seo"`, or `"canonical"`: one tidy URL per page.
+#' * `"browser"`: also reads `example.com/a`, `//example.com/a` and
+#'   `/etc/hosts`, about as an address bar does.
+#' * `"whatwg"`: the default reading, by name.
+#' * `"rfc-syntax"`: reads by RFC 3986 and leaves letter case and `.` and `..`
+#'   steps as written, in the parts too.
+#'
+#' A profile for [get_clean_url()] says how the URL is read and cleaned. The
+#' result is still a clean URL. For the whole URL use [serialize_url()].
+#'
+#' @section What to let in:
+#' \describe{
+#'   \item{`scheme_policy`}{What to do with `example.com/a`. `"require"`
+#'     (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
+#'     path without a host. `"infer"` puts `http://` in front of a string that
+#'     looks like a host. That includes `example.com:8080` and also `tel:123`,
+#'     so use it only for a list of web addresses. With `profile = "seo"` the
+#'     clean URL then has `https`.}
+#'   \item{`scheme_relative_handling`}{What to do with `//example.com/a`.
+#'     `"keep"` (default) supplies no scheme, so WHATWG refuses the string and
+#'     RFC 3986 reads the host. `"http"` and `"https"` supply that scheme, and
+#'     `"error"` refuses the string. To read a link from a page, use
+#'     [resolve_url()] instead.}
+#'   \item{`scheme_acceptance`}{`"general"` (default) reads every scheme.
+#'     `"web"` reads only http, https, ftp, ftps and file. Note that both let in
+#'     `file:`, which names a file on your computer or on a server. rurl never
+#'     opens a URL. Before another program does, check [get_scheme()].}
+#' }
+#'
+#' @section Standard:
+#' `url_standard = "whatwg"` (default) reads a URL as browsers do, and
+#' `"rfc3986"` by the older general grammar. `vignette("url-standard")` shows
+#' where they differ and helps you choose. [serialize_url()] and
+#' [url_key_policy()] call this argument `standard`.
+#'
+#' The standard also settles the letter case of the host and the `.` and `..`
+#' steps of the path. `case_handling` and `path_normalization` can therefore
+#' change only the clean URL, and a value that would need more is an error.
+#' Under `"rfc3986"` every value but the standard's own is an error.
+#' `profile = "rfc-syntax"` takes all values and applies them to the parts too.
+#'
+#' @section Cleaning, scheme and host:
+#' These change `clean_url` and nothing else. [get_host()], [get_domain()] and
+#' [get_subdomain()] stop with an error if you ask them for a cleaning that
+#' would change their answer.
+#'
+#' The options for `www.`, subdomains, the trailing slash, the index page and
+#' the query work on http and https URLs. With `scheme_acceptance = "web"`,
+#' which `profile = "seo"` sets, they also work on ftp, ftps and file.
+#' \describe{
+#'   \item{`protocol_handling`}{`"keep"` (default), `"https"`, `"http"`,
+#'     `"strip"` (no scheme) or `"none"` (no scheme where
+#'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
+#'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
+#'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
+#'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
+#'     addresses stay as they are.}
+#'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
+#'     `0` none, `1` the one next to the registered domain. It works after
+#'     `www_handling`, and a `www.` that is still there stays.}
+#'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
+#'     port. `"strip_default"` removes only the one that the scheme you gave
+#'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
+#'     keeps the port as written.}
+#'   \item{`credential_handling`}{`"strip"` (default) removes a user name and
+#'     password. `"reject"` gives `NA` for a URL that has them, because
+#'     `https://bank.example@evil.example/` is sometimes a trick.}
+#'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
+#'     `"keep"`. The case of a path can matter to the server, and the query
+#'     never changes.}
+#' }
+#'
+#' WHATWG doesn't read the host of an ftps URL as a domain name, so its `www.`
+#' and subdomains stay.
+#'
+#' @section Cleaning, path:
+#' \describe{
+#'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"keep"`,
+#'     which adds a missing slash. `"strip"` turns `https://example.com/` into
+#'     `https://example.com`.}
+#'   \item{`index_page_handling`}{`"strip"` removes a last path segment such as
+#'     `index.html`, `index.php` or `default.aspx`.}
+#'   \item{`path_normalization`, `path_normalisation`}{`"both"` writes `//` in
+#'     the path as `/`. The other values are for `profile = "rfc-syntax"`:
+#'     `"dot_segments"` resolves `.` and `..`, `"collapse_slashes"` treats
+#'     repeated slashes, and `"none"` does neither.}
+#' }
+#'
+#' @section Cleaning, query:
+#' \describe{
+#'   \item{`query_handling`}{`"drop"` (default), `"filter"`, `"allow"` or
+#'     `"keep"`. [query_param_summary()] shows which parameters `"filter"` would
+#'     drop.}
+#'   \item{`params_keep`, `params_drop`}{Parameter names, where `*` stands for
+#'     any text. `params_drop` adds to the trackers that `"filter"` drops.
+#'     `params_keep` saves a name from `"filter"`, and is the whole list for
+#'     `"allow"`.}
+#'   \item{`params_case_sensitive`}{Whether the case of names counts in these
+#'     lists. Default `FALSE`.}
+#'   \item{`empty_param_handling`}{`"drop"` removes `?ref=`, but not a name that
+#'     `params_keep` saves under `"filter"`.}
+#'   \item{`sort_params`}{`TRUE` sorts by name. Parameters with the same name
+#'     keep their order.}
+#'   \item{`decode_plus`}{`TRUE` reads `+` as a space, as search pages write it:
+#'     `?q=red+shoes` becomes `?q=red%20shoes`.}
+#' }
+#'
+#' Unless it is dropped, the query is written in one spelling, with a space as
+#' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
+#' such as `mailto:`, keep their query as it is.
+#'
+#' @section Display:
+#' \describe{
+#'   \item{`host_encoding`}{An international host has two spellings:
+#'     `münchen.de` and `xn--mnchen-3ya.de`. `"unicode"` gives the first and
+#'     `"idna"` the second. `"keep"` (default) gives the second under WHATWG,
+#'     and leaves the host as it is under RFC 3986. The clean URL, host, domain
+#'     and suffix follow it.}
+#'   \item{`path_encoding`}{`"keep"` (default) leaves escapes as the standard
+#'     writes them. The `path` part is then always escaped, while the clean URL
+#'     shows readable letters if you gave readable letters. `"decode"` shows
+#'     letters, digits, `-`, `.`, `_`, `~` and non-English text without escapes.
+#'     An escape that has a meaning, such as `%2F`, stays. The text can then
+#'     hold invisible characters, so escape it before you put it in a page or a
+#'     log. `"encode"` escapes accents and spaces in the clean URL too.}
+#' }
+#'
+#' RFC 3986 allows only ASCII, so under it `"unicode"` and `"decode"` give text
+#' to show, not a URL to read again.
+#'
+#' @section Domain list:
+#' \describe{
+#'   \item{`tld_source`, `source`}{Which suffixes count: `"all"` (default),
+#'     `"icann"` or `"private"`. For `user.github.io` the domain is
+#'     `user.github.io` with `"all"` and `github.io` with `"icann"`. It also
+#'     decides whether the status is a warning. The argument is `tld_source` in
+#'     [safe_parse_url()] and [safe_parse_urls()], and `source` in the `get_*()`
+#'     functions.}
+#'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
+#'     Create it in the R process that uses it: it can't be saved or sent to a
+#'     parallel worker.}
+#' }
+#'
+#' @seealso [get_clean_url()], [safe_parse_urls()], [url_profile()],
+#'   `vignette("getting-started")`.
+#' @name rurl_options
+#' @examples
+#' u <- "http://www.blog.Example.com:8080/a//index.html?utm_source=x&id=7"
+#'
+#' get_clean_url(u)
+#' get_clean_url(u, profile = "seo")
+#'
+#' # One option on top of the profile.
+#' get_clean_url(u, profile = "seo", query_handling = "filter")
+#' get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 0)
+#' get_clean_url(u, profile = "seo", path_normalization = "both")
+#'
+#' # What to let in.
+#' get_clean_url("example.com/a", profile = "seo")
+#' get_clean_url("example.com/a", profile = "seo", scheme_policy = "infer")
+#'
+#' # Display.
+#' get_host("https://xn--mnchen-3ya.de/")
+#' get_host("https://xn--mnchen-3ya.de/", host_encoding = "unicode")
 NULL

@@ -1,5 +1,8 @@
 ## rurl (development version)
 
+- `vignette("upgrading")` shows the changes most likely to affect your code, most of them silent, and what to write instead (#56).
+- `vignette("comparing-parsers")` shows how to compare rurl with another URL parser, and `?rurl_options` explains every option by group (#56).
+- A stray `%` in a query or fragment no longer changes the letters after it: 3.1.0 read `?sale=100%&city=rome` as `City=rome`. `serialize_url()`, `get_query()` and URL keys are fixed (WHATWG URL §4.4).
 - The default `url_standard` is now `"whatwg"`, and `NULL` means `"whatwg"`; `get_mailto_recipients()` keeps its `"rfc3986"` default. Pass `url_standard = "rfc3986"` for the RFC 3986 reading (`RURL-mbhuhwzk`).
 - Under the new default, a host ending in a number goes through the IPv4 parser (`http://127.1/` is `127.0.0.1`), and forbidden host code points fail (WHATWG URL, host parsing).
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
@@ -87,7 +90,7 @@
 - Under `profile = "browser"` with `url_standard = "rfc3986"`, a fixed-up URL (trim, `;` to `:`, `//` insertion) parses as its fixed spelling typed directly, `file:`, `ws:` and `wss:` included (`RURL-vmsmlflr`).
 - Under that combination, `//` is completed on every `http:`, `https:`, `ftp:`, `ws:` and `wss:` URL with zero or one slash: `http:/a` and `http:a/b` now have host `a` (`RURL-vmsmlflr`).
 - Under `url_standard = "rfc3986"`, an existing percent-triplet in `http`, `https`, `ftp` and `ftps` userinfo keeps its hex-digit case; `form = "normalized"` still uppercases it (RFC 3986 §6.2.2.1) (`RURL-bxrbpzet`).
-- Under `url_standard = "whatwg"`, existing percent-triplets in the userinfo, query and fragment keep their hex-digit case, and a `%` starting no triplet is not uppercased; `get_url_key()` follows (`RURL-djvqopjk`).
+- Under `url_standard = "whatwg"`, existing percent-triplets in the userinfo, query and fragment keep their hex-digit case; `get_url_key()` follows (`RURL-djvqopjk`).
 - Under `url_standard = "whatwg"`, a `file:` URL with an invalid bracketed IPv6 host, such as `file://[1:]/`, now fails to parse like its `http:` twin (WHATWG IPv6 parser) (`RURL-ohtwkdgi`).
 - `profile = "browser"` no longer inserts `//` after a `file:` with no slashes, so `file:p` parses as `file:///p`, not host `p` (WHATWG file state) (`RURL-anubcmpd`).
 - `profile = "browser"` reads input starting with a single `/` as a local file path (`file:///Users/me/a.pdf`); `scheme_policy = "require"` or `url_standard = "rfc3986"` turns this off (`RURL-anubcmpd`).
@@ -132,6 +135,7 @@
 - `get_query()` is faster on vectors that repeat query strings, in every `format` and with the query filters (#31).
 - `serialize_url()` is faster on vectors with repeated URLs: each distinct URL is serialized once per call (#29).
 - Parsing URLs with schemes such as `mailto:` or `ssh:` again in one session is faster: rurl no longer repeats their parse when the cached result is used (#32).
+- A call on a single URL takes about a quarter less time: rurl checks its own patterns once per session (#98).
 - `serialize_url()`, `format_url()` and `get_url_key()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#33).
 - Under a UTF-8 locale, one URL with an invalid byte in its port gives `NA` instead of aborting `rfc3986` `serialize_url()` or `get_url_key()` (#34).
 - Under `"rfc3986"` with `scheme_acceptance = "web"`, hostless `http:example.com/a`, `ftp:example.com`, `ws:example.com` and `file:80` now fail and `file:/etc/hosts` parses (RFC 9110 §4.2.1, RFC 1738 §3.1, RFC 8089 §2) (#37).
@@ -147,10 +151,14 @@
 - `check_hosts()`, `is_valid_host()` and `check_schemes()` are faster, also on a first call: each reads the parse once instead of up to three times (#53).
 - `get_url_diagnostics()` and `check_hosts()` now report the `ipv4-*` facts of a number behind a trailing dot, percent-escapes or fullwidth digits, such as `http://134744072./` (WHATWG URL §3.5) (#63).
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `get_parse_verdicts()` reports a hostless `http:` or `HTTPS:#f` as a syntax failure, not a rejected scheme (WHATWG URL §4.4) (#64).
+- `host_encoding = "unicode"` and `profile = "seo"` keep a host in ASCII when its decoded form is invalid: `xn--evil-.test` no longer becomes `evil.test` (WHATWG URL §3.3) (#83).
+- `format_url()` shows a host in ASCII when its decoded form is invalid (`http://xn--evil-.test/`) or its scheme is not special (`foo://xn--bcher-kva.test/`) (WHATWG URL §3.3, §3.5) (#96).
+- Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
+- After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
-### Deprecated
+### Breaking changes
 
-- `canonical_join()` is deprecated and will be removed in rurl 5.0.0; it warns with class `rurl_canonical_join_deprecated`. Use the `url_*_join()` family instead (`RURL-atrvocqe`).
+- `canonical_join()` is gone. To match the same URL, use `url_inner_join()` and the other `url_*_join()` functions; to match cleaned URLs, `merge(..., incomparables = NA)` on `get_clean_url()` columns (#8).
 
 ## rurl 3.1.0
 

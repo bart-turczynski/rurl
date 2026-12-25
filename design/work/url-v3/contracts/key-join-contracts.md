@@ -193,12 +193,12 @@ dplyr version.
 ## `canonical_join()` migration rows
 
 `canonical_join()`'s shipped `clean_url` equality is **LEGACY / COMPATIBILITY-ONLY**. It is not reinterpreted as the v3 identity model. The new family defaults to the independent identity key.
-**Owner decision, 2026-10-08 (`RURL-atrvocqe`):** `canonical_join()` is deprecated, not migrated. The deprecation window is the next rurl release, in which every call warns (class `rurl_canonical_join_deprecated`) and results stay unchanged; rurl 5.0.0 removes the function. **Amended 2026-12-22 (#21):** that next release is rurl 4.0.0, which ships the function deprecated and still working; the removal moved from 4.0.0 to 5.0.0 (#8). Callers move to the six-join family or to an explicit `get_clean_url()` key (`merge(A, B, by = "k", incomparables = NA)`).
+**Owner decision, 2026-10-08 (`RURL-atrvocqe`):** `canonical_join()` is deprecated, not migrated. The deprecation window is the next rurl release, in which every call warns (class `rurl_canonical_join_deprecated`) and results stay unchanged; rurl 5.0.0 removes the function. **Amended 2026-12-22 (#21):** that next release is rurl 4.0.0, which ships the function deprecated and still working; the removal moved from 4.0.0 to 5.0.0 (#8). **Amended 2026-12-25 (#8):** no release warns first; rurl 4.0.0 removes the function. Callers move to the six-join family or to an explicit `get_clean_url()` key (`merge(A, B, by = "k", incomparables = NA)`).
 The decision withdraws the v3 migration plan (`RURL-bvfivwmc`): the legacy key policy, the identity opt-in and the dual-key audit below were never shipped. Their status cells stay `SETTLED` because the withdrawal is itself settled; the traceability map reads the row population and line positions of this table.
 
 | phase / surface | contract | owner_decision_ref | status |
 |---|---|---|---|
-| legacy freeze | retain `canonical_join()`, results unchanged, for a documented deprecation window: the next rurl release, every call warning with class `rurl_canonical_join_deprecated`. The explicit legacy key policy is **WITHDRAWN**, not shipped | P3.1@3b89b94 (D-E; ratification Q7/B7); owner decision 2026-10-08 (`RURL-atrvocqe`) | SETTLED |
+| legacy freeze | **WITHDRAWN** by owner decision 2026-12-25 (#8), not shipped. Was: retain `canonical_join()`, results unchanged, for a documented deprecation window: the next rurl release, every call warning with class `rurl_canonical_join_deprecated`. The explicit legacy key policy is **WITHDRAWN**, not shipped | P3.1@3b89b94 (D-E; ratification Q7/B7); owner decision 2026-10-08 (`RURL-atrvocqe`) | SETTLED |
 | implicit equality dials | close unrestricted `...` as an equality surface; presentation/cleaning arguments warn rather than silently changing matches | P3.1@3b89b94 (D-E; ratification Q7/B7) | SETTLED |
 | identity opt-in | **WITHDRAWN** by owner decision 2026-10-08, not shipped. Was: delegate `canonical_join(join = inner/left/right/full)` to the corresponding new family when caller selects identity policy. Callers call the family directly | P3.1@3b89b94 (D-E); withdrawn by owner decision 2026-10-08 (`RURL-atrvocqe`) | SETTLED |
 | six-join replacement | `url_inner_join`, `url_left_join`, `url_right_join`, `url_full_join`, `url_semi_join`, `url_anti_join` are the v3 identity-keyed family | P3.1@3b89b94 (D-D, D-E) | SETTLED |
@@ -207,7 +207,7 @@ The decision withdraws the v3 migration plan (`RURL-bvfivwmc`): the legacy key p
 | forwarded parse dials | `url_standard`, `scheme_acceptance`, and `scheme_policy` may participate only through explicit interpretation/key-policy fields | P3.1@3b89b94 (D-E) | SETTLED |
 | forwarded display/cleaning dials | protocol/www/case/host/path/query/port presentation, `path_encoding`, and `profile` do not affect identity; legacy-policy calls preserve old results during the window and otherwise warn | P3.1@3b89b94 (D-A.3, D-E; ratification Q7/B7) | SETTLED |
 | path-encoding regression | revise the shipped forwarding test to assert key invariance | P3.1@3b89b94 (ratification Q7/B7) | SETTLED |
-| removal/default flip | removal, with no default flip: rurl 5.0.0, the release after the deprecation window, removes `canonical_join()`; not part of v3.0 | P3.1@3b89b94 (D-E); owner decision 2026-10-08 (`RURL-atrvocqe`), amended 2026-12-22 (#21) | SETTLED |
+| removal/default flip | removal, with no default flip: rurl 4.0.0 removes `canonical_join()`, with no release that warns first; not part of v3.0 | P3.1@3b89b94 (D-E); owner decision 2026-10-08 (`RURL-atrvocqe`), amended 2026-12-22 (#21) and 2026-12-25 (#8) | SETTLED |
 
 ## Per-argument migration dispositions (D-E.4)
 

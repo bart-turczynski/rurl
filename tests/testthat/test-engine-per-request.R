@@ -115,9 +115,8 @@ test_that("engine is validated: non-engine input errors, NULL is accepted", {
   expect_identical(rurl:::.validate_engine(e), e)
 })
 
-test_that(".engine_cache_token: NULL -> \"\", engine -> stable identity", {
+test_that(".engine_cache_token: engine -> the stable identity of its list", {
   skip_if_not_installed("pslr", minimum_version = "1.1.0")
-  expect_identical(rurl:::.engine_cache_token(NULL), "")
   e <- pslr::psl_engine()
   tok <- rurl:::.engine_cache_token(e)
   expect_type(tok, "character")
@@ -126,4 +125,9 @@ test_that(".engine_cache_token: NULL -> \"\", engine -> stable identity", {
   # Two engines built from the SAME list share an identity, so they share a
   # token (and hence a cache entry) -- correct, since their PSL output is equal.
   expect_identical(rurl:::.engine_cache_token(pslr::psl_engine()), tok)
+  # So does the session's list, where pslr can name it.
+  expect_identical(
+    rurl:::.engine_cache_token(NULL),
+    if ("psl_identity" %in% getNamespaceExports("pslr")) tok else ""
+  )
 })

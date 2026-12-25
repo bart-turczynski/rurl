@@ -240,3 +240,68 @@ test_that("whatwg reads an IPv4 host with an encoded trailing full stop", {
   u <- "http://127%E3%80%820%E3%80%820%E3%80%821%E3%80%82/"
   expect_identical(get_host(u, url_standard = "whatwg"), "127.0.0.1")
 })
+
+# --- a full stop variant makes the host non-ASCII (#84) ----------------------
+#
+# WHATWG URL section 3.3, domain parser: only a domain that is ASCII as given
+# may fail ToASCII and pass. `a.xn--a` is one; the same host with U+3002,
+# U+FF0E or U+FF61 is not, so an invalid `xn--` label fails it.
+
+full_stops <- c("\u3002", "\uff0e", "\uff61", "%E3%80%82", "%ef%bc%8e")
+
+test_that("an invalid xn-- label fails a host with a full stop variant", {
+  invalid <- c(
+    "a%sxn--a", "xn--0ug%scom", "a%sxn--a.example", "a.b%sxn--evil-",
+    "xn--xn---epa%sa", # decodes to "xn--" and U+00E9 (UTS #46 criterion 4)
+    "1a%sxn--4dbrk0ce" # the Bidi rule, which no label breaks alone
+  )
+  for (stop in full_stops) {
+    host <- sub("%s", stop, invalid, fixed = TRUE)
+    for (scheme in c("http", "https", "ws", "ftp", "file")) {
+      url <- paste0(scheme, "://", host, "/x")
+      expect_identical(
+        serialize_url(url), rep(NA_character_, length(url)),
+        info = paste(scheme, encodeString(stop))
+      )
+    }
+    expect_identical(
+      get_host(host, scheme_policy = "infer"), rep(NA_character_, length(host))
+    )
+    expect_identical(
+      resolve_url(paste0("//", host, "/x"), "http://b.test/"),
+      rep(NA_character_, length(host))
+    )
+  }
+  # The same hosts written in ASCII parse.
+  ascii <- sub("%s", ".", invalid, fixed = TRUE)
+  expect_identical(get_host(paste0("http://", ascii, "/")), ascii)
+})
+
+test_that("a full stop variant beside valid labels is still a full stop", {
+  valid <- c(
+    "a%sb.example", "a%s", "a%s%sb", "xn--bcher-kva%sexample",
+    "a%sxn--a_-wia", "1a%sa"
+  )
+  for (stop in full_stops) {
+    host <- gsub("%s", stop, valid, fixed = TRUE)
+    for (scheme in c("http", "file")) {
+      expect_identical(
+        serialize_url(paste0(scheme, "://", host, "/x")),
+        paste0(scheme, "://", gsub("%s", ".", valid, fixed = TRUE), "/x"),
+        info = paste(scheme, encodeString(stop))
+      )
+    }
+  }
+  # The domain parser verifies no DNS length (section 3.3).
+  long <- strrep("a", 20000L)
+  expect_identical(
+    get_host(paste0("http://", long, "\u3002xn--bcher-kva/")),
+    paste0(long, ".xn--bcher-kva")
+  )
+  # Under `rfc3986` the escaped variant is part of a reg-name, and no label is
+  # decoded (RFC 3986 section 3.2.2).
+  expect_identical(
+    get_host("http://a%E3%80%82xn--a/", url_standard = "rfc3986"),
+    "a%E3%80%82xn--a"
+  )
+})

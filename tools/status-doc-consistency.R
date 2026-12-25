@@ -36,9 +36,9 @@
 # it is switched on with the flip, not before.
 #
 # ENUMERATING vs MENTIONING. Only two doc sites enumerate the whole vocabulary
-# (get_parse_status's and safe_parse_url's @return). Four other man pages
-# mention a subset -- canonical_join, get_clean_url, get_scheme,
-# safe_parse_urls -- and requiring THOSE to list all values would be wrong: a
+# (get_parse_status's and safe_parse_url's @return). Three other man pages
+# mention a subset -- get_clean_url, get_scheme, safe_parse_urls -- and
+# requiring THOSE to list all values would be wrong: a
 # page that documents one status's effect is not a vocabulary index. S1 applies
 # to enumerating sites; S2 applies everywhere.
 #
@@ -84,7 +84,7 @@ status_values <- function(e) {
 #
 # Bare "ok" and "error" are deliberately out of scope: they are ordinary words,
 # and a rename would strand the hyphenated tokens, which are the ones worth
-# scanning. `\code{warning-*}` (a glob, in canonical_join.Rd) is naturally
+# scanning. `\code{warning-*}` (a glob) is naturally
 # excluded because `*` is not a letter.
 STATUS_PATTERNS <- c(
   quoted = '"(?:ok|warning)-[a-z][a-z-]*"',
@@ -320,7 +320,7 @@ self_test <- function() {
   expect("S2 passes a real status in the bare \\code{} form",
          identical(rule(r, "S2"), TRUE))
 
-  # 7d. S2 -- a glob, not a literal (canonical_join.Rd:68 really contains this).
+  # 7d. S2 -- a glob, not a literal.
   r <- mk(extra_rd = "all \\code{warning-*} statuses are joinable")
   expect("S2 does not flag the \\code{warning-*} glob",
          identical(rule(r, "S2"), TRUE))

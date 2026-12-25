@@ -553,7 +553,7 @@
   regexes <- .glob_to_regex(unname(.latin1_input_to_utf8(patterns)))
   regex <- paste(regexes, collapse = "|")
   if (case_sensitive) {
-    .bytes_check_pattern(regex, fixed = FALSE)
+    .bytes_check_pattern(regex, fixed = FALSE, remember = FALSE)
   }
   list(regex = regex, case_sensitive = case_sensitive)
 }

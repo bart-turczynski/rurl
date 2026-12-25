@@ -2,79 +2,73 @@
 % Please edit documentation in R/url-key.R
 \name{get_url_key}
 \alias{get_url_key}
-\title{URL comparison key}
+\title{Compare URLs and find duplicates}
 \usage{
 get_url_key(url, policy = url_key_policy())
 }
 \arguments{
-\item{url}{A character vector of URLs. Factors are coerced.}
+\item{url}{A character vector of URLs, or a factor.}
 
-\item{policy}{A \code{rurl_url_key_policy} object from \code{\link[=url_key_policy]{url_key_policy()}},
-which is also the default. The policy is scalar and is never recycled.}
+\item{policy}{The result of \code{\link[=url_key_policy]{url_key_policy()}}.}
 }
 \value{
-A classed character vector (\code{rurl_url_key}) the same length as
-\code{url}, preserving its names. \code{NA} for a non-keyable element. The policy
-version, schema version, standard, scheme-equality mode and the per-element
-\code{keyability} reasons ride along as attributes.
+A character vector of class \code{rurl_url_key}, with the names of \code{url}.
+\code{NA} for a URL that can't be read.
 }
 \description{
-Projects each URL onto a versioned, non-URL comparison key: the value rurl
-uses to decide whether two URLs identify the same web resource. Use it to
-deduplicate, group, or match URLs without relying on a cleaned display
-string.
+Gives each URL a key. Two URLs have the same key if the standard reads them
+as the same address: \verb{HTTP://Example.com:80/a} and \verb{http://example.com/a}.
+Use keys to find duplicates, to group or to match.
 }
+\details{
+For two tables use \code{\link[=url_left_join]{url_left_join()}} and its siblings, which do this for you.
+
+These make no difference: letter case in the scheme and host, \verb{:80} on http,
+\verb{:443} on https, \code{.} and \code{..} steps, the user name, the password and the
+\verb{#fragment}. These do: \code{http} or \code{https}, \verb{/a} or \verb{/a/}, and an escape such
+as \verb{/\%7Ea} for \verb{/~a}. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat
+\code{http} and \code{https} as one.
+}
+\section{URLs that can't be read}{
+
+Their key is \code{NA}, and \code{attr(key, "keyability")} says why: \code{"missing-input"},
+\code{"empty-input"} or \code{"invalid-parse"}. \code{example.com/a}, without a scheme, has
+a key, but \verb{//example.com/a} has one only with \code{standard = "rfc3986"}.
+
+Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{match()}} and \code{\%in\%}: base R treats all \code{NA}s
+as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as
+the example does. The \link{url_join} functions never match such rows.
+}
+
 \section{The key is not a URL}{
 
-
-The returned object is a classed character vector whose contents are
-injectively framed component bytes, not a URL. Never parse it, never render
-it to users, and never reconstruct a URL from it. \code{print()} deliberately
-shows a truncated diagnostic form for that reason. What it \emph{is} good for is
-comparison: \code{==}, \code{\link[=match]{match()}}, \code{\link[=duplicated]{duplicated()}}, \code{\%in\%} and the \link{url_join}
-family all work on it directly.
-
-Framing is length-prefixed, so component boundaries cannot be forged. A host
-or path containing separators, control bytes or colons can never make two
-different URLs collide.
-}
-
-\section{Non-keyable input}{
-
-
-A URL the selected standard cannot parse has no identity, so its key is
-\code{NA} and never matches anything -- not even another \code{NA}. The reason is kept
-alongside rather than collapsed into the \code{NA}, and is readable with
-\code{attr(key, "keyability")}: one of \code{"ok"}, \code{"missing-input"}, \code{"empty-input"}
-or \code{"invalid-parse"}. Missing input is never conflated with an invalid
-parse.
+Compare it, store it, group by it, but don't show or parse it. Keep the URL
+in another column.
 }
 
 \examples{
-# Presentation differences that are not identity differences.
-get_url_key(c("http://example.com:80/a", "http://example.com/a"))
+u <- c(
+  "HTTP://Example.com:80/a", "http://example.com/a#top",
+  "http://example.com/a/", "not a url", "neither is this"
+)
+key <- get_url_key(u)
 
-# The fragment and userinfo are excluded from web-resource identity.
-k <- get_url_key(c("http://u:pw@example.com/a#top", "http://example.com/a"))
-k[1] == k[2]
+# One row per address. Rows that can't be read are kept.
+u[!duplicated(key) | is.na(key)]
 
-# Query order and duplicates are significant.
-k <- get_url_key(c("http://example.com/?a=1&b=2",
-                   "http://example.com/?b=2&a=1"))
-k[1] == k[2]
+# Without them.
+u[!duplicated(key) & !is.na(key)]
 
-# Deduplicate by identity rather than by string.
-u <- c("HTTP://Example.com/a", "http://example.com/a",
-       "http://example.com/b")
-u[!duplicated(get_url_key(u))]
+# Why there is no key.
+attr(key, "keyability")
 
-# Non-keyable input carries a typed reason.
-k <- get_url_key(c("http://example.com/", NA, "", ":::"))
-attr(k, "keyability")
+# http and https as one.
+either <- url_key_policy(scheme_equality = "http_https")
+key <- get_url_key(c("http://example.com/", "https://example.com/"), either)
+key[1] == key[2]
 
 }
 \seealso{
-\code{\link[=url_key_policy]{url_key_policy()}} for the dials, \link{url_join} for joining on the
-key, and \code{\link[=serialize_url]{serialize_url()}} for a standard's full-string serialization
-(which \emph{is} a URL, unlike this).
+\code{\link[=url_key_policy]{url_key_policy()}}, \link{url_join}. \code{\link[=get_clean_url]{get_clean_url()}} merges more URLs,
+on the guess that they show the same page.
 }

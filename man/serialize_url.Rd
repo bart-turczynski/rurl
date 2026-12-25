@@ -3,7 +3,7 @@
 \name{serialize_url}
 \alias{serialize_url}
 \alias{serialise_url}
-\title{Serialize URLs to a standard's own full-string form}
+\title{Write a URL the way a standard does}
 \usage{
 serialize_url(
   url,
@@ -22,123 +22,73 @@ serialise_url(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{standard}{The standard to serialize to: \code{"whatwg"} (default) or
-\code{"rfc3986"}. \code{NULL} is not accepted here: a serialization names the
-standard it is written in, so the argument must say which. Passing
-\code{NULL} is an error rather than a silent \code{"whatwg"}.}
+\item{standard}{\code{"whatwg"} (default) or \code{"rfc3986"}. \code{NULL} is an error.}
 
-\item{form}{For \code{standard = "rfc3986"} only, the RFC posture: \code{"source"}
-(default, source-preserving) or \code{"normalized"}. Ignored for \code{"whatwg"},
-whose serializer has a single spec-defined form.}
+\item{form}{For RFC 3986 only: \code{"source"} (default) or \code{"normalized"}, as
+"The spellings" describes. It is ignored for WHATWG, which has one
+spelling.}
 
-\item{engine}{Optional \code{psl_engine} object from \code{pslr::psl_engine()} for
-per-request Public Suffix List resolution. \code{NULL} (default) uses the
-session-global engine.}
+\item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
+copy of the Public Suffix List. It doesn't change the result.}
 }
 \value{
-A character vector the same length as \code{url}. \code{NA_character_} for
-input the selected standard's parser does not accept, and for input with
-no scheme, a \verb{//host} network-path reference included (see "Parse
-posture").
+A character vector. \code{NA} for a string the standard rejects and for a
+URL without a scheme.
 }
 \description{
-Renders each URL as the selected standard would serialize it: the
-\strong{full string}, credentials and fragment included, with a present-but-empty
-\verb{?} or \verb{#} delimiter preserved. This is rurl's \emph{standard serialization}
-surface, and it is deliberately \strong{not} \code{\link[=get_clean_url]{get_clean_url()}}.
+Gives each URL as one full string, spelled the way a browser (WHATWG) or
+RFC 3986 spells it. Nothing is cleaned away: the user name, password, query
+and fragment all stay.
 }
 \details{
-\code{serialise_url()} is the British-spelling alias of
-\code{serialize_url()}: the same function under a second name.
+Use it to store, open or download a URL, and to compare rurl with another
+parser. JavaScript's \verb{new URL(x).href} gives the same string. For a tidy
+address in a report use \code{\link[=get_clean_url]{get_clean_url()}}, and to show a URL to a person use
+\code{\link[=format_url]{format_url()}}, which hides the password.
+
+There are no options for cleaning. \code{serialise_url()} is the same function.
 }
-\section{Which surface you want}{
+\section{The spellings}{
 
-
-\code{serialize_url()} answers \emph{"what does this URL look like under the URL
-Standard / RFC 3986?"}. \code{\link[=get_clean_url]{get_clean_url()}} answers \emph{"what is the canonical,
-tidied form of this URL for SEO or deduplication?"}. They are different
-products, not two settings of one:
 \itemize{
-\item \code{serialize_url()} preserves userinfo, the fragment, and empty delimiters;
-takes \strong{no} presentation options; and is the substrate rurl's conformance
-claims are measured on.
-\item \code{\link[=get_clean_url]{get_clean_url()}} drops userinfo and the fragment by design, and is driven
-by cleaning policy (\code{www_handling}, \code{trailing_slash_handling},
-\code{index_page_handling}, query filtering, port handling, and so on).
+\item \code{standard = "whatwg"} writes what a browser shows: lower case in the scheme
+and in the host of a web address, \code{.} and \code{..} steps resolved, no port if
+it is the scheme's own, and characters such as a space or \code{é} escaped where
+the standard asks for it.
+\item \code{standard = "rfc3986"} leaves the string as it is. RFC 3986 doesn't rewrite
+a valid URL, so this only tells you whether it is one.
+\item \verb{standard = "rfc3986", form = "normalized"} applies the changes that RFC
+3986 calls equivalent. From section 6.2.2: lower case in the scheme and
+host, capital letters in escapes, no escape for a character that needs none
+(\verb{\%7E} becomes \code{~}), and resolved \code{.} and \code{..} steps. From section 6.2.3:
+no default port, and \code{/} for an empty path after a host, so
+\verb{http://example.com} becomes \verb{http://example.com/}.
+}
 }
 
-Because a standard serialization is an \emph{identity}, \code{serialize_url()} accepts
-no presentation arguments at all. There is no \code{port_handling},
-\code{trailing_slash_handling} or \code{path_encoding} to pass; asking a serializer to
-strip a trailing slash would be a category error.
-}
+\section{URLs without a scheme}{
 
-\section{Parse posture}{
-
-
-Each standard is parsed under its own spec posture -- the \code{"whatwg"} and
-\code{"rfc-syntax"} profiles (see \code{\link[=url_profile]{url_profile()}}). Both accept any scheme, and
-both require a scheme for serialization. WHATWG without a base rejects
-\code{example.com/x} and \verb{//example.com/x}. RFC 3986 accepts both as relative
-references (section 4.2). Both forms return \code{NA} for these inputs.
-Use \code{\link[=resolve_url]{resolve_url()}} to supply a base.
-Input that the standard's parser rejects also returns \code{NA}.
-}
-
-\section{Standards and forms}{
-
-
-\describe{
-\item{\code{standard = "whatwg"}}{The WHATWG URL Standard's URL serializer
-(\verb{#concept-url-serializer}). Spec-exact, which makes credentials lossy in
-one direction: WHATWG appends credentials only when the username or
-password is non-empty, so \verb{http://@h/} serializes as \verb{http://h/} and
-\verb{http://u:@h/} as \verb{http://u@h/}. Both are pinned by the Web Platform
-Tests. \code{form} is ignored.}
-\item{\verb{standard = "rfc3986", form = "source"}}{RFC 3986 section 5.3
-component recomposition with \strong{no} normalization: source bytes are
-preserved and the undivided \code{userinfo} slice is emitted verbatim (RFC
-3986 has no username/password split), so every credential spelling \verb{u@},
-\verb{u:@}, \verb{:p@}, \code{@} -- survives.}
-\item{\verb{standard = "rfc3986", form = "normalized"}}{Adds RFC 3986 section
-6.2.2 syntax-based normalization (scheme and host case, percent-encoding
-triplet case and unreserved-octet decoding, dot-segment removal) and the
-section 6.2.3 default-port elision. Dot segments are removed from a path
-without a leading \code{/} too (\code{foo:a/../b} becomes \verb{foo:/b}), as section
-5.2.2 does for any reference with a scheme; the result is equivalent
-in the generic syntax, which a scheme's own rules may not share. A path
-with no authority keeps its dot segments where removing them would
-leave it starting with \verb{//},
-which section 3.3 forbids (\verb{foo:/a/..//p} stays as written rather than
-becoming \verb{foo://p}, a URI with the host \code{p}).}
-}
-
-Both RFC forms are exposed because choosing one would forfeit either the
-round-trip oracle (\code{source}) or the normalized comparison substrate
-(\code{normalized}).
+\code{example.com/x} and \verb{//example.com/x} give \code{NA}: alone, neither is a full
+address. Use \code{\link[=resolve_url]{resolve_url()}} if you know the page they were found on.
 }
 
 \examples{
-# The fragment and credentials survive; clean_url drops both by design.
-serialize_url("http://user:pw@Example.COM:80/a/../b?q=1#frag")
-get_clean_url("http://user:pw@Example.COM:80/a/../b?q=1#frag")
+serialize_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 
-# A present-but-empty delimiter carries information and is preserved.
-serialize_url(c("http://example.com/", "http://example.com/#",
-                "http://example.com/?"))
+# A clean URL is something else.
+get_clean_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 
-# RFC 3986: source-preserving versus normalized.
-serialize_url("HTTP://Example.COM:80/a/\%7Euser/../x", standard = "rfc3986")
-serialize_url("HTTP://Example.COM:80/a/\%7Euser/../x", standard = "rfc3986",
-              form = "normalized")
+# RFC 3986, as written and normalized.
+u <- "HTTP://Example.COM:80/a/../\%7Euser"
+serialize_url(u, standard = "rfc3986")
+serialize_url(u, standard = "rfc3986", form = "normalized")
 
-# Any scheme is accepted; no scheme is not.
-serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "foo://h/x"))
-serialize_url("example.com/x")
+# Any scheme will do, but there must be one.
+serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))
 
 }
 \seealso{
-\code{\link[=get_clean_url]{get_clean_url()}} for the cleaning surface, \code{\link[=safe_parse_url]{safe_parse_url()}} for
-the parsed components, and \code{\link[=url_profile]{url_profile()}} for the parse postures used
-here.
+\code{\link[=url_readings]{url_readings()}} for both standards side by side,
+\code{\link[=safe_parse_urls]{safe_parse_urls()}} for the parts of a URL, \code{\link[=get_url_key]{get_url_key()}} to compare
+URLs.
 }
