@@ -960,6 +960,6 @@ test_that("iconv() is confined to the two UTF-8-to-UTF-8 sanitizers", {
   # regression until proven otherwise.
   expect_identical(
     ns_callers("iconv"),
-    c(.punycode_to_unicode = 1L, .punycode_to_unicode_vec = 1L)
+    c(.decode_host_labels = 1L, .punycode_to_unicode = 1L)
   )
 })

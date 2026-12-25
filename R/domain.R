@@ -217,46 +217,57 @@
   miss_idx <- which(!hit)
   if (length(miss_idx) > 0L) {
     miss_hosts <- uniq_hosts[miss_idx]
-    parts_list <- .split_host_labels(miss_hosts)
-    lens <- lengths(parts_list)
-    flat <- unlist(parts_list, use.names = FALSE)
-
-    decoded_flat <- tryCatch(
-      punycoder::puny_decode(flat, strict = FALSE),
-      error = function(e) NULL
-    )
-    if (!is.character(decoded_flat) || length(decoded_flat) != length(flat)) {
-      # Batch decode threw or returned an unexpected shape: fall back to the
-      # scalar per-host contract (a failed host decodes to its original labels).
-      decoded_list <- lapply(parts_list, function(p) {
-        dl <- tryCatch(
-          punycoder::puny_decode(p, strict = FALSE),
-          error = function(e) rep(NA_character_, length(p)) # nocov
-        )
-        if (!is.character(dl) || length(dl) != length(p)) {
-          rep(NA_character_, length(p)) # nocov
-        } else {
-          dl
-        }
-      })
-      decoded_flat <- unlist(decoded_list, use.names = FALSE)
-    }
-
-    decoded_flat <- .ace_decode_settle(flat, decoded_flat)
-    sane <- iconv(decoded_flat, from = "UTF-8", to = "UTF-8", sub = "")
-    sane[is.na(sane)] <- ""
-
-    ends <- cumsum(lens)
-    starts <- ends - lens + 1L
+    decoded <- .decode_host_labels(miss_hosts)
+    decoded_uniq[miss_idx] <- decoded
     for (j in seq_along(miss_idx)) {
-      rejoined <- paste(sane[starts[j]:ends[j]], collapse = ".")
-      decoded_uniq[miss_idx[j]] <- rejoined
-      .cache_set("puny_decode", miss_hosts[j], rejoined)
+      .cache_set("puny_decode", miss_hosts[j], decoded[j])
     }
   }
 
   result[process] <- decoded_uniq[match(d, uniq_hosts)]
   unname(result)
+}
+
+# Each host with its labels decoded and rejoined with ".".
+.decode_host_labels <- function(hosts) {
+  parts_list <- .split_host_labels(hosts)
+  flat <- unlist(parts_list, use.names = FALSE)
+
+  decoded_flat <- .puny_decode_or_null(flat)
+  if (is.null(decoded_flat)) {
+    # Batch decode threw or returned an unexpected shape: fall back to the
+    # scalar per-host contract (a failed host decodes to its original labels).
+    decoded_list <- lapply(parts_list, function(p) {
+      dl <- .puny_decode_or_null(p)
+      if (is.null(dl)) {
+        rep(NA_character_, length(p)) # nocov
+      } else {
+        dl
+      }
+    })
+    decoded_flat <- unlist(decoded_list, use.names = FALSE)
+  }
+
+  decoded_flat <- .ace_decode_settle(flat, decoded_flat)
+  sane <- iconv(decoded_flat, from = "UTF-8", to = "UTF-8", sub = "")
+  sane[is.na(sane)] <- ""
+
+  lens <- lengths(parts_list)
+  ends <- cumsum(lens)
+  starts <- ends - lens + 1L
+  vapply(seq_along(hosts), function(j) {
+    paste(sane[starts[j]:ends[j]], collapse = ".")
+  }, character(1))
+}
+
+# punycoder's lenient decode of `labels`, or NULL when it throws or returns
+# another shape.
+.puny_decode_or_null <- function(labels) {
+  decoded <- tryCatch(
+    punycoder::puny_decode(labels, strict = FALSE),
+    error = function(e) NULL
+  )
+  if (is.character(decoded) && length(decoded) == length(labels)) decoded
 }
 
 # Settles each label after punycoder's lenient decode (RURL-oizpyvdz). An
@@ -637,85 +648,88 @@
 # which RFC 3492 accepts and UTS #46 section 4 step 4 decodes with. This is
 # not one of the ADR 0002 helpers, which stay on punycoder.
 #
-# Follows the RFC's reference decoder exactly: the basic string is everything
-# before the LAST delimiter, and only when that delimiter is not at position
-# 0; a digit outside a-z/A-Z/0-9, a truncated integer, overflow past
-# 0x7FFFFFFF, an inserted basic code point, or a result outside Unicode
-# scalar values fails. Arithmetic is in doubles, exact below 2^53.
+# Follows the RFC's reference decoder: the basic string is everything before
+# the LAST delimiter, and only when that delimiter is not at position 0; a
+# digit outside a-z/A-Z/0-9, a truncated integer, overflow past 0x7FFFFFFF, or
+# a result outside Unicode scalar values fails. The code point starts at 128
+# and only grows, so none inserted is a basic one. Arithmetic is in doubles,
+# exact below 2^53.
 .rfc3492_decode <- function(payload) {
-  base <- 36
-  tmin <- 1
-  tmax <- 26
-  maxint <- 2147483647
-  adapt <- function(delta, numpoints, firsttime) {
-    delta <- if (firsttime) delta %/% 700 else delta %/% 2
-    delta <- delta + delta %/% numpoints
-    k <- 0
-    while (delta > ((base - tmin) * tmax) %/% 2) {
-      delta <- delta %/% (base - tmin)
-      k <- k + base
-    }
-    k + ((base - tmin + 1) * delta) %/% (delta + 38)
-  }
   cp <- utf8ToInt(payload)
-  if (anyNA(cp) || any(cp >= 128L)) {
-    return(NA_character_)
+  if (!isTRUE(all(cp < 128L))) {
+    return(NA_character_) # not ASCII, or not UTF-8 (NA)
   }
-  delims <- which(cp == 45L)
-  b <- if (length(delims) > 0L) max(delims) - 1L else 0L
-  out <- if (b > 0L) cp[seq_len(b)] else integer(0)
+  b <- max(which(cp == 45L), 1L) - 1L
+  out <- cp[seq_len(b)]
   pos <- if (b > 0L) b + 2L else 1L
+  digits <- .RFC3492_DIGITS[cp + 1L]
   n <- 128
   i <- 0
   bias <- 72
-  len <- length(cp)
-  while (pos <= len) {
-    oldi <- i
-    w <- 1
-    k <- base
-    repeat {
-      if (pos > len) {
-        return(NA_character_)
-      }
-      ch <- cp[pos]
-      pos <- pos + 1L
-      digit <- if (ch >= 48L && ch <= 57L) {
-        ch - 22L
-      } else if (ch >= 65L && ch <= 90L) {
-        ch - 65L
-      } else if (ch >= 97L && ch <= 122L) {
-        ch - 97L
-      } else {
-        return(NA_character_)
-      }
-      if (digit > (maxint - i) %/% w) {
-        return(NA_character_)
-      }
-      i <- i + digit * w
-      t <- if (k <= bias) tmin else if (k >= bias + tmax) tmax else k - bias
-      if (digit < t) {
-        break
-      }
-      if (w > maxint %/% (base - t)) {
-        return(NA_character_)
-      }
-      w <- w * (base - t)
-      k <- k + base
-    }
-    npts <- length(out) + 1
-    bias <- adapt(i - oldi, npts, oldi == 0)
-    if (i %/% npts > maxint - n) {
+  while (pos <= length(cp)) {
+    read <- .rfc3492_read_integer(digits, pos, i, bias)
+    if (is.null(read)) {
       return(NA_character_)
     }
-    n <- n + i %/% npts
-    i <- i %% npts
-    if (n < 128 || n > 1114111 || (n >= 55296 && n <= 57343)) {
+    npts <- length(out) + 1
+    bias <- .rfc3492_adapt(read$i - i, npts, i == 0)
+    n <- n + read$i %/% npts
+    i <- read$i %% npts
+    if (n > 1114111 || (n >= 55296 && n <= 57343)) {
       return(NA_character_)
     }
     out <- append(out, as.integer(n), after = i)
     i <- i + 1
+    pos <- read$pos
   }
   intToUtf8(out)
+}
+
+# The digit each ASCII code point stands for, by code point + 1 (section 5):
+# a-z and A-Z are 0 to 25, 0-9 are 26 to 35, the others none.
+.RFC3492_DIGITS <- local({
+  digits <- rep(NA_integer_, 128L)
+  digits[c(97:122, 65:90) + 1L] <- 0:25
+  digits[48:57 + 1L] <- 26:35
+  digits
+})
+
+# Section 3.3: read the generalized variable-length integer at `pos` and add
+# it to `i`. Returns the sum and the position after it, or NULL when the
+# integer is cut short, holds something that is no digit, or overflows.
+.rfc3492_read_integer <- function(digits, pos, i, bias) {
+  maxint <- 2147483647
+  w <- 1
+  k <- 36
+  repeat {
+    digit <- digits[pos]
+    if (is.na(digit) || digit > (maxint - i) %/% w) {
+      return(NULL)
+    }
+    i <- i + digit * w
+    pos <- pos + 1L
+    t <- if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
+    if (digit < t) {
+      return(list(i = i, pos = pos))
+    }
+    if (w > maxint %/% (36 - t)) {
+      return(NULL)
+    }
+    w <- w * (36 - t)
+    k <- k + 36
+  }
+}
+
+# Section 6.1: the bias for the next integer.
+.rfc3492_adapt <- function(delta, numpoints, firsttime) {
+  delta <- if (firsttime) delta %/% 700 else delta %/% 2
+  delta <- delta + delta %/% numpoints
+  k <- 0
+  while (delta > 455) {
+    delta <- delta %/% 35
+    k <- k + 36
+  }
+  k + (36 * delta) %/% (delta + 38)
 }
 
 # Decode each distinct label that begins `xn--` (ASCII case-insensitive) and
