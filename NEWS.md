@@ -153,6 +153,7 @@
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `get_parse_verdicts()` reports a hostless `http:` or `HTTPS:#f` as a syntax failure, not a rejected scheme (WHATWG URL §4.4) (#64).
 - `host_encoding = "unicode"` and `profile = "seo"` keep a host in ASCII when its decoded form is invalid: `xn--evil-.test` no longer becomes `evil.test` (WHATWG URL §3.3) (#83).
 - `format_url()` shows a host in ASCII when its decoded form is invalid (`http://xn--evil-.test/`) or its scheme is not special (`foo://xn--bcher-kva.test/`) (WHATWG URL §3.3, §3.5) (#96).
+- Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` keep `evil.com%EF%BC%8F.good.test` as written: decoded, its full-width slash passes for a real one; 3.1.0 decoded it (UTS #46 §4) (#112).
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 - An `xn--` label over 16,384 octets gets `domain-invalid-ace-label` without being decoded, and long `xn--` labels take far less time, in the parse too (#97).
 - Under `"whatwg"`, a Unicode label beside a valid `xn--` label with a `_` parses: `http://bücher.xn--a_-wia/` failed with some punycoder builds, in 3.1.0 too (WHATWG URL §3.3) (#99).

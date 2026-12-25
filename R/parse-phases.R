@@ -2200,9 +2200,11 @@
 # host that still holds one comes back NA, for the caller to keep its source
 # spelling. So does a host whose decode gives a label with the ACE prefix and
 # a non-ASCII code point (`xn--zz%C3%BC`): that is no A-label, and IDNA would
-# prefix it a second time (`xn--xn--zz-8ya`). It used to decode every
-# triplet with `utils::URLdecode()`, so `a%2Fb` presented as `a/b` (host `a`,
-# path `/b/` on re-parse), `%25` as a lone `%` and `hello%00` as `hello`.
+# prefix it a second time (`xn--xn--zz-8ya`). So does one whose decode gives a
+# character that maps to a delimiter (`.UTS46_DELIMITER_LOOKALIKES`, #112). It
+# used to decode every triplet with `utils::URLdecode()`, so `a%2Fb` presented
+# as `a/b` (host `a`, path `/b/` on re-parse), `%25` as a lone `%` and
+# `hello%00` as `hello`.
 .rfc_host_decode_for_presentation <- function(host) {
   pct <- !is.na(host) & grepl("%[0-9A-Fa-f]{2}", host, perl = TRUE)
   if (!any(pct)) {
@@ -2212,10 +2214,37 @@
     USE.NAMES = FALSE
   )
   held <- grepl("%[0-9A-Fa-f]{2}", dec, perl = TRUE) |
-    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE)
+    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE) |
+    .holds_delimiter_lookalike(dec)
   dec[held] <- NA_character_
   host[pct] <- dec
   host
+}
+
+# The code points beyond ASCII that UTS #46 maps to a WHATWG forbidden domain
+# code point: a space, or one of # % / : < > ? @ [ \ ] ^ | (`U+FF0F`, the
+# fullwidth slash; `U+2100`, which maps to "a/c"). NFKC maps the same ones. A
+# tool that applies either to a URL before it splits it would read
+# `evil.com<U+FF0F>.good.test` as the host `evil.com` (#112).
+.UTS46_DELIMITER_LOOKALIKES <- c(
+  0x00A0L, 0x00A8L, 0x00AFL, 0x00B4L, 0x00B8L, 0x02D8L:0x02DDL, 0x037AL,
+  0x0384L, 0x0385L, 0x1FBDL, 0x1FBFL:0x1FC1L, 0x1FCDL:0x1FCFL,
+  0x1FDDL:0x1FDFL, 0x1FEDL, 0x1FEEL, 0x1FFDL, 0x1FFEL, 0x2000L:0x200AL,
+  0x2017L, 0x202FL, 0x203EL, 0x2047L:0x2049L, 0x205FL, 0x2100L, 0x2101L,
+  0x2105L, 0x2106L, 0x2A74L, 0x3000L, 0x309BL, 0x309CL, 0xFC5EL:0xFC63L,
+  0xFDFAL, 0xFDFBL, 0xFE13L, 0xFE16L, 0xFE47L:0xFE4CL, 0xFE55L, 0xFE56L,
+  0xFE5FL, 0xFE64L, 0xFE65L, 0xFE68L, 0xFE6AL, 0xFE6BL, 0xFE70L, 0xFE72L,
+  0xFE74L, 0xFE76L, 0xFE78L, 0xFE7AL, 0xFE7CL, 0xFE7EL, 0xFF03L, 0xFF05L,
+  0xFF0FL, 0xFF1AL, 0xFF1CL, 0xFF1EL:0xFF20L, 0xFF3BL:0xFF3EL, 0xFF5CL,
+  0xFFE3L
+)
+
+# Whether each string holds one of them. A decoded octet run that is not UTF-8
+# never gets here: the decode leaves it as triplets.
+.holds_delimiter_lookalike <- function(x) {
+  vapply(x, function(one) {
+    any(utf8ToInt(one) %in% .UTS46_DELIMITER_LOOKALIKES)
+  }, logical(1), USE.NAMES = FALSE)
 }
 
 # WHATWG host presentation (RUL-002, RUL-034). The WHATWG host parser runs
