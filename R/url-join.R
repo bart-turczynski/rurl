@@ -18,16 +18,16 @@
 #
 #   * Equality is the comparison KEY's, never a presentation string. This file
 #     never touches `clean_url`, and it never re-derives identity -- it consumes
-#     `.url_key_compute_vec()` and compares the framed bytes. That is what keeps
-#     `canonical_join()`'s legacy defect (identity == cleaned display) from
-#     being inherited.
+#     `.url_key_compute_vec()` and compares the framed bytes. The defect of
+#     `canonical_join()`, removed in 4.0.0 (#8), was that its identity WAS the
+#     cleaned display.
 #   * ONE immutable, symmetric policy is applied to both sides. Side-specific
 #     rules are prohibited because equality must stay symmetric and transitive
 #     (`:66`).
 #   * Row order is PINNED per join, not inherited from `merge()` /
-#     `data.frame()` incidental behavior. `canonical_join()` uses
-#     `merge(sort = FALSE)`, whose order is documented as unspecified; this
-#     family builds index vectors and never calls `merge()`.
+#     `data.frame()` incidental behavior. The order of `merge(sort = FALSE)` is
+#     documented as unspecified; this family builds index vectors and never
+#     calls `merge()`.
 #   * Rows are NEVER discarded to "resolve" duplicate keys. Duplicate keys are a
 #     multiplicity fact owned by `relationship` / `multiple` -- the fix for the
 #     shipped `collision = "first"` silent row-discard (P3.1 D-D).
@@ -476,8 +476,7 @@
 #
 # D-H(2): this same path builds the zero-row result, so an empty join carries
 # the complete typed schema by construction -- there is no separate "empty
-# template" that could drift from the populated one. That drift is exactly what
-# `canonical_join()`'s parallel `.cj_empty_template()` risks.
+# template" that could drift from the populated one.
 .url_join_assemble <- function(x, y, x_i, y_i, plan, key_vals) {
   out <- x[x_i, , drop = FALSE]
   names(out) <- plan$x_out

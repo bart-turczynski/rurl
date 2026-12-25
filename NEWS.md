@@ -156,9 +156,9 @@
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
-### Deprecated
+### Breaking changes
 
-- `canonical_join()` is deprecated and will be removed in rurl 5.0.0; it warns with class `rurl_canonical_join_deprecated`. Use the `url_*_join()` family instead (`RURL-atrvocqe`).
+- `canonical_join()` is gone. To match the same URL, use `url_inner_join()` and the other `url_*_join()` functions; to match cleaned URLs, `merge(..., incomparables = NA)` on `get_clean_url()` columns (#8).
 
 ## rurl 3.1.0
 

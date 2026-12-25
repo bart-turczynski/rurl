@@ -8,15 +8,12 @@
 .STATUS_WARN_PUBLIC_SUFFIX <- "warning-public-suffix"
 # Scheme-less input carrying userinfo (e.g. "user@example.com"): host/domain/tld
 # and user still resolve, but rurl refuses to fabricate a canonical clean_url
-# from an ambiguous, email-shaped, scheme-less string (clean_url is NA). Its NA
-# key makes it non-joinable in canonical_join() regardless of join mode.
+# from an ambiguous, email-shaped, scheme-less string (clean_url is NA).
 .STATUS_WARN_USERINFO    <- "warning-userinfo"
 
+# The two classes of a status that is no error. tools/status-doc-consistency.R
+# holds the constants above and the help pages to them.
 .is_ok_status      <- function(s) {
   s %in% c(.STATUS_OK, .STATUS_OK_FTP, .STATUS_OK_SCHEME_REL)
 }
 .is_warning_status <- function(s) startsWith(s, "warning-")
-.is_joinable_status <- function(s, mode = "ok_or_warning") {
-  if (mode == "ok_or_warning") .is_ok_status(s) | .is_warning_status(s)
-  else .is_ok_status(s)
-}

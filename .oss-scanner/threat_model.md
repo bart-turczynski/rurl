@@ -26,8 +26,7 @@ invalid UTF-8 included) passed to the exports in `NAMESPACE`:
   `query_param_summary()`;
 - output: `serialize_url()` / `serialise_url()`, `format_url()`, `get_url_key()`;
 - `resolve_url()` (both the reference and the base are untrusted);
-- the URL columns of data frames given to `url_*_join()` and the deprecated
-  `canonical_join()`.
+- the URL columns of data frames given to `url_*_join()`.
 
 Trusted: the calling R code and every option it passes (`profile`, `url_standard`,
 `scheme_policy`, `scheme_acceptance`, the presentation dials, `allowed_schemes`, a
@@ -62,7 +61,7 @@ Most important, in order:
 - `R/utils.R` (byte-position cutting helpers), `R/percent-coding.R`, `R/path-query.R`.
 
 Less important but in scope: `get_clean_url()` (a lossy projection, ADR 0017),
-`R/email-diagnostics.R`, `R/canonical_join.R` (deprecated), the cache API in `R/zzz.R`.
+`R/email-diagnostics.R`, the cache API in `R/zzz.R`.
 
 Out of scope: `pslr`, `punycoder`, `raddr`, `stringi`/ICU and base R, unless rurl calls
 them unsafely (feeds them a host other than the one it parsed, or trusts output they do

@@ -370,36 +370,22 @@ test_that("the joins read a host as written behind any lead (#43, #59)", {
     expect_identical(out$row.x, 1:4)
     expect_identical(out$row.y, 1:4)
   }
-  # canonical_join() matches on clean_url, which decodes unreserved triplets
-  # (RFC 3986 section 6.2.2.2) behind `//`, behind `http:` and on a bare host
-  # alike.
-  pairs <- function(lead) {
-    out <- cj_legacy(canonical_join(
-      side(lead), side(lead), collision = "all",
-      join_parse_status = "ok_or_warning", profile = "rfc-syntax",
-      scheme_policy = "infer"
-    ))
-    out[order(out$row_A, out$row_B), c("JoinKey", "row_A", "row_B")]
-  }
-  expect_identical(pairs("//"), pairs("http://"))
-  expect_identical(pairs(""), pairs("http://"))
-  expect_identical(pairs("//")$row_A, c(1L, 1L, 2L, 2L, 3L, 3L, 4L, 4L))
 })
 
 test_that("the family has no presentation dials to forward", {
-  # Non-interference is STRUCTURAL here: unlike canonical_join()'s unrestricted
-  # `...`, the engine has no `...` and no cleaning or display formal, so a
-  # presentation dial cannot reach equality even by accident.
+  # Non-interference is STRUCTURAL here: the engine has no `...` and no
+  # cleaning or display formal, so a presentation dial cannot reach equality
+  # even by accident.
   fml <- names(formals(.url_join_impl))
   expect_false("..." %in% fml)
 
-  # `engine` is the ONE name shared with the legacy-dial list, and it is there
-  # for a different reason: it is the `pslr` annotation-layer dependency
+  # `engine` is the ONE name shared with get_clean_url(), and it is there for a
+  # different reason: it is the `pslr` annotation-layer dependency
   # (RURL-owrdsivt), not a display transform. It is admitted because
   # `.url_key_compute_vec()` accepts it, and it is safe because it cannot move
   # key bytes -- asserted below rather than assumed.
   expect_identical(
-    intersect(fml, .CJ_LEGACY_PRESENTATION_DIALS),
+    intersect(fml, names(formals(get_clean_url))),
     "engine"
   )
 })

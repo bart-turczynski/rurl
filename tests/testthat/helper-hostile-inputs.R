@@ -197,8 +197,7 @@ hi_runner <- function(fn, entry, std, opts, operand) {
 # that normalizes to the template has a partner. Each element's value is the
 # set of output rows carrying its id, without the id.
 hi_join_runner <- function(fn, f, entry, args, operand) {
-  canonical <- fn == "canonical_join"
-  col <- if (canonical) "URL" else "url"
+  col <- "url"
   other <- c(hi_neighbors$web, hi_plain("web"))
   first <- operand == entry$operands[1L]
   run <- function(urls) {
@@ -207,17 +206,7 @@ hi_join_runner <- function(fn, f, entry, args, operand) {
     oth <- data.frame(oid = seq_along(other), stringsAsFactors = FALSE)
     oth[[col]] <- other
     tabs <- if (first) list(side, oth) else list(oth, side)
-    if (canonical) {
-      # Explicit output names: the default deparse(substitute()) of a table
-      # passed through do.call() is not a name.
-      suppressWarnings(
-        do.call(f, c(list(data_A = tabs[[1L]], data_B = tabs[[2L]],
-                          name_A = "A", name_B = "B"), args)),
-        classes = "rurl_canonical_join_deprecated"
-      )
-    } else {
-      do.call(f, c(list(x = tabs[[1L]], y = tabs[[2L]], by = col), args))
-    }
+    do.call(f, c(list(x = tabs[[1L]], y = tabs[[2L]], by = col), args))
   }
   semi_anti <- fn %in% c("url_semi_join", "url_anti_join")
   pieces <- if (semi_anti && !first) {

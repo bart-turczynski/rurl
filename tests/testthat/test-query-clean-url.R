@@ -1,8 +1,8 @@
 # T2 (RURL-mzbnubrx): the query-filter engine wired into safe_parse_url() /
 # safe_parse_urls() -> clean_url, option validation in .parse_options(), the
-# case_handling exemption, cache correctness across query profiles, and the
-# canonical_join() consequence. The engine internals themselves are pinned in
-# test-query-engine.R (T1); this file exercises the PUBLIC surface.
+# case_handling exemption, and cache correctness across query profiles. The
+# engine internals themselves are pinned in test-query-engine.R (T1); this file
+# exercises the PUBLIC surface.
 
 # --- Defaults preserve current output (backward compatibility) --------------
 
@@ -197,48 +197,6 @@ test_that("invalid query options error", {
   )
 })
 
-# --- canonical_join() consequence -------------------------------------------
-
-test_that("canonical_join is unchanged under the default 'drop'", {
-  A <- data.frame(
-    URL = c("https://ex.com/p?id=1", "https://ex.com/p?id=2"),
-    a = 1:2, stringsAsFactors = FALSE
-  )
-  B <- data.frame(
-    URL = "https://ex.com/p?id=1&utm_source=x", b = 99,
-    stringsAsFactors = FALSE
-  )
-  j <- cj_deprecated(canonical_join(A, B))
-  # Query-free join key: the id-only differences collapse to one key.
-  expect_equal(unique(j$JoinKey), "https://ex.com/p")
-})
-
-test_that("query_handling is LEGACY: 'filter' re-keys the join (?id splits)", {
-  A <- data.frame(
-    URL = c("https://ex.com/p?id=1", "https://ex.com/p?id=2"),
-    a = 1:2, stringsAsFactors = FALSE
-  )
-  B <- data.frame(
-    URL = "https://ex.com/p?id=1&utm_source=x", b = 99,
-    stringsAsFactors = FALSE
-  )
-  # P3.1 D-E / RURL-fjuuptux. This pins LEGACY `clean_url` keying, NOT the v3
-  # identity model: `query_handling` is a cleaning dial that takes no part in
-  # URL identity, yet forwarding it through `...` changes WHICH ROWS MATCH.
-  # D-E retains that as compatibility-only for a deprecation window and
-  # requires the dial to warn -- so both halves are pinned here.
-  expect_warning(
-    cj_deprecated(canonical_join(A, B, query_handling = "filter")),
-    class = "rurl_legacy_join_dial_warning"
-  )
-  j <- cj_legacy(canonical_join(A, B, query_handling = "filter"))
-  # B's utm-only difference collapses onto id=1; id=2 does NOT match.
-  expect_equal(nrow(j), 1L)
-  expect_equal(j$JoinKey, "https://ex.com/p?id=1")
-  expect_equal(j$a_A, 1L)
-  expect_equal(j$b_B, 99)
-})
-
 test_that("a pattern that cannot be compiled stops the call on any row", {
   bad <- "\xff*"
   Encoding(bad) <- "bytes"
@@ -255,4 +213,21 @@ test_that("a pattern that cannot be compiled stops the call on any row", {
       )
     }
   }
+})
+
+test_that("merging on cleaned URLs needs incomparables = NA (#8)", {
+  # A URL with no clean form gives NA, and merge() pairs NA keys with each
+  # other unless told not to. The upgrading vignette gives this recipe.
+  A <- data.frame(
+    k = get_clean_url(c("https://Example.com/page", "http://[")), a = 1:2
+  )
+  B <- data.frame(
+    k = get_clean_url(c("https://example.com/page?utm_source=nl", "http://")),
+    b = 1:2
+  )
+  expect_identical(nrow(merge(A, B, by = "k")), 2L)
+  expect_identical(
+    merge(A, B, by = "k", incomparables = NA),
+    data.frame(k = get_clean_url("https://example.com/page"), a = 1L, b = 1L)
+  )
 })

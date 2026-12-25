@@ -59,10 +59,8 @@ Documented deviations from the goodpractice set (test-idiom and public-API
 reasons):
 
 - `object_name_linter` / `object_usage_linter`: not part of the goodpractice set
-  and deliberately NOT added. `canonical_join()`'s `data_A`/`col_A`/`suffix_A`/
-  `name_A` (and `_B`) parameters are published API whose mixed-case suffixes
-  would trip `object_name_linter`, as would the `._`-prefixed internal helpers
-  and the testthat DSL; `object_usage_linter` misreads the `expect_*` DSL.
+  and deliberately NOT added. The `._`-prefixed internal helpers and the testthat
+  DSL would trip `object_name_linter`; `object_usage_linter` misreads the `expect_*` DSL.
 - `expect_identical_linter`: off. The suite relies on `expect_equal()`'s numeric
   tolerance (`expect_equal(nrow(x), 2)` compares integer vs double) and its
   string-encoding normalization for IDN output, both of which `identical()`

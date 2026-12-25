@@ -126,24 +126,6 @@ test_that("the conflict error names a way out the caller can take", {
   )
 })
 
-test_that("canonical_join() enforces case_handling conflict through `...`", {
-  A <- data.frame(URL = "http://EX.com/a", ValA = 1L, stringsAsFactors = FALSE)
-  B <- data.frame(URL = "http://EX.com/a", ValB = 2L, stringsAsFactors = FALSE)
-
-  expect_error(
-    cj_deprecated(
-      canonical_join(A, B, url_standard = "whatwg", case_handling = "keep")
-    ),
-    "governs `case_handling`"
-  )
-
-  joined <- cj_legacy(canonical_join(
-    A, B,
-    url_standard = "rfc3986", case_handling = "lower_host"
-  ))
-  expect_equal(nrow(joined), 1L)
-})
-
 test_that("url_standard = NULL reads as the default whatwg for case_handling", {
   u <- c("http://EX.com/Path", "HTTP://Another.Example/A%2fB")
   expect_identical(

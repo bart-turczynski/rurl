@@ -66,7 +66,6 @@ cache.R → utils.R → percent-coding.R → parse-state.R → query-denylist.R 
 parse-phases.R → route.R → clean-url.R → options.R → parse.R →
 verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
-canonical_join.R →
 resolve.R → serialize.R → format.R → url-readings.R → url-key.R →
 url-join.R → zzz.R
 ```
@@ -264,11 +263,6 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   The `reasons` vocabulary is descriptive by ruling and carries no risk label.
   It takes every fact from one read of the cached parse, never from the URL text,
   and classes a scheme as `get_scheme_class()` does.
-- **R/canonical_join.R** — dataset joining by canonicalized URL keys
-  (`canonical_join()`). Deprecated (warns on every call), removed in rurl 5.0.0
-  (RURL-atrvocqe). Legacy: its key **is** the cleaned display string. The
-  `url-key.R` / `url-join.R` family below exists because that conflation is a
-  defect, and deliberately does not inherit it.
 - **R/url-readings.R** — `url_readings()`: the WHATWG and RFC 3986 readings of
   a URL side by side, and how they differ. It has no reading of its own: each
   address comes from `serialize_url()` and each host from `get_host()`.
@@ -291,7 +285,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   applied to both sides (side-specific rules are prohibited, because equality
   must stay symmetric and transitive), and row order is pinned per join rather
   than inherited: the family builds index vectors instead of calling `merge()`,
-  whose ordering `canonical_join()` relies on and whose docs call unspecified.
+  whose docs call its order unspecified.
 - **R/resolve.R** — `resolve_url()`, reference resolution composed over
   `safe_parse_urls()` (ADR 0007); the merge is standard-*aware* (see Invariants).
   `output = "serialized"` routes the resolved absolute string to
@@ -319,7 +313,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   must be *emitted* as `%XX` rather than throw or be replaced. It reads
   `serialize.R`'s record, so it is loaded after it.
 - **R/status-constants.R** — the `.STATUS_*` parse-status constants and the
-  `.is_*_status()` predicates (incl. `.is_joinable_status()`).
+  `.is_*_status()` predicates that a documentation check reads.
 - **R/utils.R** — the `.if_null()` NULL-default helper, the scheme tables
   (`.WHATWG_SPECIAL_SCHEMES`, `.SCHEME_DEFAULT_PORTS`, `.SUPPORTED_SCHEMES`),
   and `.spu_result_fields` (the single source of truth for parse result
@@ -414,8 +408,8 @@ ADR 0001). `rurl` calls `pslr` with a fixed contract:
 
 ## Data flow: the parse pipeline
 
-`safe_parse_url()` is the workhorse; every `get_*()` accessor, `canonical_join()`,
-and `resolve_url()` is built on it. The pipeline is split into two stages
+`safe_parse_url()` is the workhorse; every `get_*()` accessor and
+`resolve_url()` is built on it. The pipeline is split into two stages
 (ADR 0003):
 
 - **Stage A (`._parse_stage_a_vec`)** — the option-*independent*, cacheable
@@ -488,10 +482,9 @@ only under `port_handling != "exclude"`.
 - **Diagnostics are companion-only** (ADR 0006): host/scheme/validation
   metadata is exposed through `get_host_type()` / `get_scheme_class()` /
   `get_url_diagnostics()`, never as new parse columns/fields.
-- **`clean_url` is the contract**: `canonical_join()` (deprecated, removed in
-  5.0.0) keys on it and
-  `resolve_url()` returns it **by default** (`output = "clean"`), so any change
-  to `clean_url` assembly changes what those callers get. The
+- **`clean_url` is the contract**: callers merge on it and `resolve_url()`
+  returns it **by default** (`output = "clean"`), so any change to `clean_url`
+  assembly changes which rows they match. The
   `url_*_join()` family keys on `get_url_key()` instead.
   `resolve_url(..., output = "serialized")` is the opt-in escape hatch added by
   P2.7 D-A: it returns `serialize_url()`'s full standard string (surface (b) —

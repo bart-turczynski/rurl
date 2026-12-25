@@ -144,8 +144,8 @@ review-slice characterization that was already inaccurate — the shipped defaul
 is `"all"`, not `NULL`. S4 is frozen evidence (sha256-pinned in
 `evidence/SHA256SUMS.txt`) and is therefore **left unedited on purpose**; this
 note, not a correction to S4, is what prevents the claim being restored from it.
-The same transcription was corrected in `R/canonical_join.R` and
-`tests/testthat/test-canonical-join-legacy-dials.R`, which had inherited it.
+The same transcription was corrected in `canonical_join()` and its tests, which
+had inherited it, before rurl 4.0.0 removed them (#8).
 
 ## Cleaning processing-order rows
 
@@ -183,7 +183,7 @@ so it carries the same readings.
 
 | produced value | reparsable | standards-valid | comparison/identity-safe | join/redirect-safe | display-only | owner_decision_ref | status |
 |---|---|---|---|---|---|---|---|
-| `clean_url` / `get_clean_url()` (surface c) | no (intentionally lossy) | no (SEO/policy product) | **no** (never an identity — P2.2 §5.1) | **no** (never a join key — P3.1 D-A; legacy `canonical_join` `clean_url` keying is LEGACY-to-migrate) | **yes** | P2.2@8292c7f (§1c, §5.1); P3.1@3b89b94 (D-A, D-E) | SETTLED |
+| `clean_url` / `get_clean_url()` (surface c) | no (intentionally lossy) | no (SEO/policy product) | **no** (never an identity — P2.2 §5.1) | **no** (never a join key — P3.1 D-A; `canonical_join()`, which did, is removed in 4.0.0, #8) | **yes** | P2.2@8292c7f (§1c, §5.1); P3.1@3b89b94 (D-A, D-E) | SETTLED |
 | comparison key `get_url_key()` | n/a (non-URL projection) | n/a | **yes** (the identity surface) | yes | no | P3.1@3b89b94 (D-A) — owned by **G3.K**, referenced | SETTLED (boundary — key owned by G3.K) |
 | standard serialization `serialize_url()` (surface b) | yes (parse→serialize→parse) | **yes** | n/a (identity is the key, not the string) | n/a | no | P2.2@8292c7f (§1b) — owned by **P2.2/G3.7**, referenced | SETTLED (boundary) |
 

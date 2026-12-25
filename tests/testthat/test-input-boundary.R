@@ -129,7 +129,7 @@ test_that("the parse seams keep their output for every input representation", {
 # column dropped, each still gives its previous digest, under both LC_CTYPEs.
 # The NULL and whatwg digests of the exports that present a host
 # (safe_parse_url(s), get_clean_url, get_host, get_subdomain, check_hosts,
-# resolve_url, canonical_join) moved when the default host_encoding = "keep"
+# resolve_url) moved when the default host_encoding = "keep"
 # became the ASCII host the WHATWG host parser records (RUL-034,
 # RURL-ofortppo); `get_host ... 1` now equals its idna twin `... 2`, and no
 # rfc3986 digest, nor any key or serializer digest, moved.
@@ -273,13 +273,7 @@ ib_export_pins <- c(
   "url_anti_join whatwg 1 x" = "c9296c72c388029da13f288c75a6c3c0",
   "url_anti_join whatwg 1 y" = "f01da519a9c3d6cd75c6a2eae0ecd3c4",
   "url_anti_join rfc3986 1 x" = "c9296c72c388029da13f288c75a6c3c0",
-  "url_anti_join rfc3986 1 y" = "f01da519a9c3d6cd75c6a2eae0ecd3c4",
-  "canonical_join NULL 1 data_A" = "d5d46671323331a0060a6d662b06a69a",
-  "canonical_join NULL 1 data_B" = "504b470177bfd3f6b9be86d0dac40d03",
-  "canonical_join whatwg 1 data_A" = "d5d46671323331a0060a6d662b06a69a",
-  "canonical_join whatwg 1 data_B" = "504b470177bfd3f6b9be86d0dac40d03",
-  "canonical_join rfc3986 1 data_A" = "e49e3a5c378370731a667f2a441658c1",
-  "canonical_join rfc3986 1 data_B" = "c0a0eed797015dbbe207a77c06564546"
+  "url_anti_join rfc3986 1 y" = "f01da519a9c3d6cd75c6a2eae0ecd3c4"
 )
 
 test_that("every export keeps its output on ASCII and UTF-8 rows", {

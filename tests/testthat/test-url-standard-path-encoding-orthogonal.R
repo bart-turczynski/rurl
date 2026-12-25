@@ -294,47 +294,14 @@ test_that("path_encoding composes with host_encoding under a profile", {
   expect_identical(res$path, "/%C3%A9cole")
 })
 
-test_that("canonical_join() path_encoding is LEGACY: it warns, it re-keys", {
-  A <- data.frame(URL = "https://ex.com/école", ValA = 1L,
-    stringsAsFactors = FALSE)
-  B <- data.frame(URL = "https://ex.com/%C3%A9cole", ValB = 2L,
-    stringsAsFactors = FALSE)
-  # P3.1 D-E / RURL-nfpjtxpq. This pins LEGACY behavior, NOT a feature:
-  # canonical_join() keys on `clean_url`, so `path_encoding` -- a presentation
-  # dial that takes no part in URL identity -- changes WHICH ROWS MATCH. D-E
-  # types that as compatibility-only, explicitly not the v3 identity model,
-  # retained for a deprecation window and required to warn. Both halves of
-  # that legacy contract are pinned below: the warning, then the match set.
-  # The identity half of the row lives in the next block; neither is complete
-  # without the other, because the contract is a CONTRAST between them.
-  expect_warning(
-    cj_deprecated(
-      canonical_join(A, B, url_standard = "whatwg", path_encoding = "encode")
-    ),
-    class = "rurl_legacy_join_dial_warning"
-  )
-  # encode collapses both spellings of the path to the browser form, so the two
-  # rows join on one legacy key. The warning is muted here because this half of
-  # the test pins the (unchanged) VALUES, not the condition.
-  joined <- cj_legacy(canonical_join(A, B, url_standard = "whatwg",
-    path_encoding = "encode"))
-  expect_identical(nrow(joined), 1L)
-  expect_identical(joined$ValA, 1L)
-  expect_identical(joined$ValB, 2L)
-})
-
-test_that("the identity family answers the same question invariantly", {
-  # key-join-contracts.md :183, the identity half of the LEGACY block above,
-  # asserted on the same two frames. That block pins that `path_encoding`
-  # MOVES canonical_join()'s match set; this one pins that the identity
-  # family's answer to the same question cannot be moved at all.
+test_that("path_encoding cannot reach the joins", {
+  # key-join-contracts.md, "path-encoding regression": the key is invariant.
   #
   # Deliberately not a duplicate of two neighboring pins: test-url-key-join-
   # api.R :: "no public cleaning or profile dial can reach the exported key"
   # covers get_url_key(), and test-url-join.R :: "the family has no
   # presentation dials to forward" covers the unexported ENGINE. The six
-  # exported join wrappers are a third surface, and the match-set contrast
-  # against the legacy frames exists nowhere.
+  # exported join wrappers are a third surface.
   A <- data.frame(URL = "https://ex.com/école", ValA = 1L,
     stringsAsFactors = FALSE)
   B <- data.frame(URL = "https://ex.com/%C3%A9cole", ValB = 2L,
@@ -349,9 +316,7 @@ test_that("the identity family answers the same question invariantly", {
   expect_true(identical(k[[1]], k[[2]]))
   expect_identical(nrow(url_inner_join(A, B, by = "URL")), 1L)
   # A pair the standard keeps apart: identity keeps `/a%2Fb` and `/a/b`
-  # distinct, and since RURL-eokizmdi `path_encoding = "decode"` no longer
-  # folds `%2F` into `/` (pinned above), so the legacy frames keep them apart
-  # too. It used to join them.
+  # distinct.
   C <- data.frame(URL = "http://ex.com/a%2Fb", ValA = 1L,
     stringsAsFactors = FALSE)
   D <- data.frame(URL = "http://ex.com/a/b", ValB = 2L,
@@ -359,31 +324,26 @@ test_that("the identity family answers the same question invariantly", {
   k <- get_url_key(c(C$URL, D$URL))
   expect_false(identical(k[[1]], k[[2]]))
   expect_identical(nrow(url_inner_join(C, D, by = "URL")), 0L)
-  expect_identical(nrow(cj_legacy(canonical_join(C, D,
-    url_standard = "whatwg", path_encoding = "decode"))), 0L)
 
-  # And that 0 cannot be argued up to 1 (the `%2F` pair's identity answer): no
-  # member of canonical_join()'s own
-  # presentation-dial list is a formal of any of the six. Derived from
-  # .CJ_LEGACY_PRESENTATION_DIALS rather than transcribed, so a dial added
-  # there is covered here for free. `engine` is the single admitted member,
-  # for the reason recorded in test-url-join.R :: "the family has no
-  # presentation dials to forward".
+  # And that 0 cannot be argued up to 1: no option of get_clean_url() is a
+  # formal of any of the six. Derived from its formals, so an option added there
+  # is covered here for free. `engine` is the single admitted member, for the
+  # reason recorded in test-url-join.R :: "the family has no presentation dials
+  # to forward".
   joins <- list(inner = url_inner_join, left = url_left_join,
     right = url_right_join, full = url_full_join,
     semi = url_semi_join, anti = url_anti_join)
   for (nm in names(joins)) {
     expect_identical(
-      intersect(names(formals(joins[[nm]])), .CJ_LEGACY_PRESENTATION_DIALS),
+      intersect(names(formals(joins[[nm]])), names(formals(get_clean_url))),
       "engine",
       info = nm
     )
   }
 
   # Passing one anyway is refused rather than absorbed: none of the six take
-  # `...`, so a legacy call ported over verbatim fails loudly instead of
-  # quietly keeping its old match set. R translates "unused argument" under
-  # some locales, so the condition is asserted and its text is not.
+  # `...`. R translates "unused argument" under some locales, so the condition
+  # is asserted and its text is not.
   expect_error(url_inner_join(A, B, by = "URL", path_encoding = "encode"))
 })
 

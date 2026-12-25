@@ -40,7 +40,6 @@ Collate:
     'email-diagnostics.R'
     'host-policy.R'
     'scheme-policy.R'
-    'canonical_join.R'
     'resolve.R'
     'serialize.R'
     'format.R'

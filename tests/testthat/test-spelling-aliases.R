@@ -321,39 +321,7 @@ test_that("url_profile() accepts the alias as a knob override", {
   )
 })
 
-test_that("canonical_join() forwards the alias and warns on it", {
-  a <- data.frame(URL = "http://example.com//a/./b/../c")
-  b <- data.frame(URL = "http://example.com/a/c")
-  us <- cj_legacy(canonical_join(a, b, path_normalization = "both"))
-  expect_identical(nrow(us), 1L)
-  # The legacy-dial warning (P3.1 D-E.1) names the alias it received.
-  expect_warning(
-    via_alias <- cj_deprecated(
-      canonical_join(a, b, path_normalisation = "both")
-    ),
-    "`path_normalisation`",
-    class = "rurl_legacy_join_dial_warning"
-  )
-  expect_identical(via_alias, us)
-  expect_error(
-    cj_deprecated(canonical_join(
-      a, b, path_normalization = "both", path_normalisation = "both"
-    )),
-    "`path_normalization`.*`path_normalisation`"
-  )
-  # The `...` seam's url_standard conflict check sees the alias too, so the
-  # call fails there, before the legacy-dial warning.
-  expect_error(
-    cj_deprecated(withCallingHandlers(
-      canonical_join(
-        a, b, url_standard = "whatwg", path_normalisation = "none"
-      ),
-      rurl_legacy_join_dial_warning = function(w) {
-        stop("warned before the conflict check")
-      }
-    )),
-    "governs `path_normalization`"
-  )
+test_that("the check of a `...` seam reads the alias", {
   expect_error(
     rurl:::.check_url_standard_conflicts_dots(
       list(url_standard = "whatwg", path_normalisation = "none")

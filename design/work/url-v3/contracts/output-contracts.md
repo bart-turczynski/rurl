@@ -234,7 +234,7 @@ the conformance suite (`RURL-yeikpnan`, the C-04 conflation).
 |---|---|---|---|---|---|---|---|
 | `url_source()` (a) | yes (echoes input) | n/a (may echo non-conformant input) | no | no | yes | P2.2@8292c7f (§1a) | SETTLED |
 | `serialize_url()` (b) | **yes** (parse→serialize→parse) | **yes** | n/a (identity is the key) | via re-parse only | no | P2.2@8292c7f (§1b); P5.3@8292c7f (§1) | SETTLED |
-| `clean_url` (c) | no (lossy) | no | **no** | **no** (legacy `canonical_join` keying is LEGACY-to-migrate) | **yes** | P2.2@8292c7f (§1c, §5.1); P3.1@3b89b94 (D-E) | SETTLED |
+| `clean_url` (c) | no (lossy) | no | **no** | **no** (`canonical_join()`, which did, is removed in 4.0.0, #8) | **yes** | P2.2@8292c7f (§1c, §5.1); P3.1@3b89b94 (D-E) | SETTLED |
 | `format_url()` (d) | **no** (never re-enters serialization) | no | no | no | **yes** | P2.2@8292c7f (§1d, §5.1); S3-F3 | SETTLED |
 | `get_url_key()` (e) | n/a (non-URL) | n/a | **yes** (the identity surface) | yes | no | P3.1@3b89b94 (D-A) — owned by **G3.K** | SETTLED (boundary) |
 
