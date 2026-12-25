@@ -167,7 +167,9 @@ get_parse_status <- function(url,
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#'   It matters here only for `subdomain_levels_to_keep`.
+#'   It matters here only for a host without a domain under it, from which
+#'   `subdomain_levels_to_keep` removes nothing and to which
+#'   `www_handling = "if_no_subdomain"` adds no `www.`.
 #' @return A character vector with one clean URL per element of `url`, in the
 #'   same order. `NA` for a URL that can't be read or is not let in. For a list
 #'   of pages without repeats, use `unique()` on it.

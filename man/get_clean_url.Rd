@@ -52,7 +52,9 @@ domain, as in \code{www.de}, always stays.}
 \item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
-It matters here only for \code{subdomain_levels_to_keep}.}
+It matters here only for a host without a domain under it, from which
+\code{subdomain_levels_to_keep} removes nothing and to which
+\code{www_handling = "if_no_subdomain"} adds no \code{www.}.}
 
 \item{case_handling}{\strong{Cleaning.} The letter case of the clean URL.
 \code{"lower_host"} (default) writes the scheme and host in lower case and

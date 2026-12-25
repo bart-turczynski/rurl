@@ -388,7 +388,7 @@
                             subdomain_levels_to_keep, tld_source, engine,
                             url_standard) {
   clean <- .apply_www_policy_vec(
-    host, www_handling, is_ip_host, engine, url_standard
+    host, www_handling, is_ip_host, engine, url_standard, tld_source
   )
   if (!is.null(subdomain_levels_to_keep) && www_handling != "none") {
     changed <- which(clean != host)
@@ -397,7 +397,8 @@
     )$domain
   }
   .apply_subdomain_policy_vec(
-    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard
+    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard,
+    tld_source
   )
 }
 
@@ -406,7 +407,8 @@
 # Under `whatwg` every policy but "none" reads the UTS-46-mapped host
 # (`.policy_host_vec()`, RURL-fobwctml).
 .apply_www_policy_vec <- function(raw_host, www_handling, is_ip_host,
-                                  engine = NULL, url_standard = "whatwg") {
+                                  engine = NULL, url_standard = "whatwg",
+                                  tld_source = "all") {
   final_host <- raw_host
   elig <- !is_ip_host & !is.na(raw_host) & raw_host != ""
   if (!any(elig) || www_handling == "none") {
@@ -434,19 +436,23 @@
       final_host[no_www] <- paste0("www.", raw_host[no_www])
     }
   } else if (www_handling == "if_no_subdomain") {
-    final_host[elig] <- .apply_www_if_no_subdomain_vec(raw_host[elig], engine)
+    final_host[elig] <- .apply_www_if_no_subdomain_vec(
+      raw_host[elig], engine, tld_source
+    )
   }
   final_host
 }
 
 # Phase 6 (www_handling = "if_no_subdomain", vector): add a leading "www." only
-# when the host is itself an apex (registrable domain with no subdomain labels).
+# when the host is itself an apex (registrable domain with no subdomain labels)
+# by the suffixes that `tld_source` counts (#93).
 # The STRUCTURAL decision uses pslr's canonical decomposition (batched over the
 # eligible hosts) so an A-label host and its Unicode equivalent take the same
 # branch; the emitted host keeps the input spelling (candidate_host). Under
 # `whatwg` that input is already the UTS-46-mapped host (`.policy_host_vec()`,
 # applied by the caller, RURL-fobwctml), so this helper takes no selector.
-.apply_www_if_no_subdomain_vec <- function(raw_host, engine = NULL) {
+.apply_www_if_no_subdomain_vec <- function(raw_host, engine = NULL,
+                                           tld_source = "all") {
   lower <- .ascii_tolower(raw_host)
 
   candidate_host <- raw_host
@@ -471,7 +477,7 @@
     host_for_domain_check[cw] <- .www_bare_host(candidate_host[cw])
   }
 
-  decomp <- .psl_suffix_extract(host_for_domain_check, "all", engine)
+  decomp <- .psl_suffix_extract(host_for_domain_check, tld_source, engine)
   derived_domain <- decomp$registrable_domain
   derived_subdomain <- decomp$subdomain
 
@@ -487,14 +493,16 @@
   result
 }
 
-# Phase 8 (vector): keep only the requested number of subdomain levels. Only
+# Phase 8 (vector): keep only the requested number of subdomain levels, counted
+# from the domain that `tld_source` gives, as in `domain` (#93). Only
 # runs when subdomain_levels_to_keep is non-NULL. The STRUCTURAL decomposition
 # is batched over the eligible hosts; the (variable-length) label reconstruction
 # runs via vapply on the affected hosts only.
 .apply_subdomain_policy_vec <- function(final_host, domain,
                                         subdomain_levels_to_keep, is_ip_host,
                                         engine = NULL,
-                                        url_standard = "whatwg") {
+                                        url_standard = "whatwg",
+                                        tld_source = "all") {
   if (is.null(subdomain_levels_to_keep)) {
     return(final_host)
   }
@@ -534,7 +542,7 @@
     )
   }
 
-  decomp <- .psl_suffix_extract(host_part, "all", engine)
+  decomp <- .psl_suffix_extract(host_part, tld_source, engine)
   derived_subdomain <- decomp$subdomain
   has_subdomain <- !is.na(derived_subdomain) & nzchar(derived_subdomain)
 
