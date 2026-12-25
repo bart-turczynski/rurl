@@ -1,572 +1,178 @@
 # URL parsing: public parse functions and the two-stage engine.
 
-#' Parse a URL comprehensively, extracting and deriving all relevant components.
+#' Read one URL into its parts
 #'
-#' This function serves as the core URL processing engine. It parses a URL,
-#' handles protocol and www prefix modifications, detects IP addresses,
-#' and derives components like the registered domain and top-level domain (TLD).
-#' Results are memoized for performance when processing large datasets.
+#' Returns every part of one URL, its clean form and a status, as a list. For a
+#' vector of URLs use [safe_parse_urls()], which returns a data frame. For one
+#' part use its own function, such as [get_host()]; for the clean URL alone,
+#' [get_clean_url()].
 #'
-#' @param url A single URL string to be parsed. For vectors, use
-#'   \code{\link{safe_parse_urls}}.
-#' @param protocol_handling A character string specifying how the scheme is
-#'   presented in \code{clean_url}. Defaults to "keep". It changes nothing
-#'   else: the \code{scheme} column, \code{get_scheme()}, the other components
-#'   and \code{parse_status} always report the parse of the input (ADR 0010).
-#'   `scheme_acceptance` controls admission. For example, `mailto:`
-#'   and `ws:` are admitted by default and rejected under `"web"`.
-#'   See `scheme_policy` for scheme-less inputs.
-#'   \itemize{
-#'     \item{"keep": \code{clean_url} carries the parsed scheme, including
-#'     HTTP when you opt into scheme inference.}
-#'     \item{"none": \code{clean_url} carries the input's own scheme, and
-#'     no scheme for a scheme-less host, a \code{host:port} form such as
-#'     \code{"example.com:8080"} included where rurl reads it as host and
-#'     port (under \code{"rfc3986"} with general acceptance it reads
-#'     \code{example.com} as the scheme, which is kept).}
-#'     \item{"strip": \code{clean_url} drops the scheme of an http or https
-#'     URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-#'     kept.}
-#'     \item{"http": \code{clean_url} presents an http or https URL as
-#'     "http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-#'     \item{"https": \code{clean_url} presents an http or https URL as
-#'     "https"; any other scheme is kept.}
-#'   }
-#' @param www_handling A character string specifying how to handle "www"
-#'   and `www[number]` prefixes in `clean_url` only. Defaults to "none".
-#'   With `scheme_acceptance = "general"`, only HTTP(S) hosts receive
-#'   www and subdomain cleaning, and an opaque host never does. The parsed
-#'   host, domain, TLD and status
-#'   always describe the input.
-#'   `get_host()`, `get_domain()` and `get_subdomain()` error if the requested
-#'   cleaning would change the component they return for any input.
-#'   \itemize{
-#'     \item{"none": (Default) Leaves the host's www prefix (or lack thereof)
-#'     untouched.}
-#'     \item{"strip": Removes any "www." or `www[number].` prefix.}
-#'     \item{"keep": Ensures the host starts with "www.". If it has
-#'     `www[number].`, it's normalized to "www.". If no www prefix, "www." is
-#'     added. An empty input host remains empty.}
-#'     \item{"if_no_subdomain": If the host is a bare registered domain (e.g.,
-#'     "example.com"), "www." is added. If the host already has a "www." or
-#'     `www[number].` prefix, it is normalized to "www." (e.g.,
-#'     "www1.example.com" becomes "www.example.com"; "www1.sub.example.com"
-#'     becomes "www.sub.example.com"). If a non-www subdomain exists (e.g.,
-#'     "sub.example.com" or the normalized "www.sub.example.com"), the host is
-#'     not further altered. An empty input host remains empty.}
-#'   }
-#' @param tld_source Which TLD source to use for TLD extraction: "all", "icann",
-#'   or "private". Defaults to "all".
-#' @param case_handling A character string specifying how to handle the case of
-#'                      the cleaned URL. Defaults to "lower_host", the
-#'                      RFC 3986 §6.2.2.1 normalization (scheme and host are
-#'                      case-insensitive and folded to lowercase; the path is
-#'                      case-sensitive and preserved).
-#'   \itemize{
-#'     \item{"lower_host": (Default) Lowercases scheme and host only; the path
-#'     keeps its original casing.}
-#'     \item{"keep": Preserves casing of the reconstructed URL.}
-#'     \item{"lower": Converts the cleaned URL to lowercase.}
-#'     \item{"upper": Converts the cleaned URL to uppercase.}
-#'   }
-#'   `case_handling` is governed by `url_standard` (ADR 0020 D4a). Under
-#'   `"whatwg"`, the default, the parsed `scheme`, `host` and `path` always
-#'   carry the WHATWG case ("lower_host"); `"lower"` and `"upper"` then
-#'   shape `clean_url` only, and `"keep"` is an error, since the parsed URL
-#'   no longer holds the input's scheme and host case. The profiles
-#'   `"whatwg"`, `"browser"` and `"seo"` select that standard and follow the
-#'   same rule. Under `"rfc3986"` only `"lower_host"` is accepted.
-#'   `profile = "rfc-syntax"` takes any value.
-#' @param trailing_slash_handling A character string specifying how to handle
-#'   trailing slashes in the path of `clean_url`. Defaults to "none". It
-#'   shapes `clean_url` only: the `path` column is the input's path, since
-#'   `/dir` and `/dir/` are different paths (WHATWG URL path state, RFC 3986
-#'   section 6.2.3). Under general admission, WebSocket and FTP URLs
-#'   keep their index pages and trailing slashes.
-#'   \itemize{
-#'     \item{"none": (Default) No specific handling is applied. Path remains as
-#'     is after initial parsing.}
-#'     \item{"keep": Ensures a trailing slash. If a path exists and doesn't end
-#'     with one, it's added. If path is just "/", it's kept.}
-#'     \item{"strip": Removes a trailing slash if present, unless the path is
-#'     solely "/".}
-#'   }
-#' @param index_page_handling A character string specifying how to handle
-#' index/default pages in `clean_url`. Defaults to "keep". Like
-#' `trailing_slash_handling`, it never changes the `path` column.
-#'   \itemize{
-#'     \item{"keep": (Default) Leave index/default page segments untouched.}
-#'     \item{"strip": Remove a trailing index.* or default.* segment
-#'     (case-insensitive).}
-#'   }
-#' @param path_normalization,path_normalisation How to normalize path
-#' structure. Defaults to "none". \code{path_normalisation} is the British
-#' spelling, accepted as an alias: pass one or the other, not both. rurl owns
-#' dot-segment resolution: the path is read from the input verbatim (never
-#' from a pre-normalized path), so \code{"none"} preserves
-#' \code{.} / \code{..} segments (\code{/a/../b} stays \code{/a/../b}) and only
-#' the settings below change them. Resolution follows RFC 3986 section 5.2.4 and
-#' acts on \emph{literal} \code{.}/\code{..} segments only — a percent-encoded
-#' \code{\%2e} is a normal path byte, never a dot segment, so it is never
-#' treated as traversal.
-#'   \itemize{
-#'     \item{"none": (Default) No normalization; dot and slash structure is
-#'     preserved exactly as written.}
-#'     \item{"collapse_slashes": Collapse duplicate slashes in the path.}
-#'     \item{"dot_segments": Resolve . and .. segments per RFC 3986.}
-#'     \item{"both": Apply both collapse_slashes and dot_segments.}
-#'   }
-#'   `path_normalization` is governed by `url_standard` (ADR 0020 D4a): both
-#'   standards resolve dot segments ("dot_segments"), so under the default
-#'   `"whatwg"` the dot segments of the parsed `path` are always resolved, the
-#'   WHATWG path state's way (`%2e` included), whatever this argument says.
-#'   There an explicit `"both"` collapses repeated slashes in `clean_url`
-#'   only, after the parse removed the dot segments; `"none"` and
-#'   `"collapse_slashes"` are an error, since they ask for the dot segments
-#'   the parse removed. The profiles `"whatwg"`, `"browser"` and `"seo"` select
-#'   that standard and follow the same rule. Under `"rfc3986"` only
-#'   `"dot_segments"` is accepted.
-#'   A reference without a scheme or authority keeps its dot segments
-#'   until resolution.
-#'   `profile = "rfc-syntax"` takes any value; its own is `"none"`.
-#' @param scheme_relative_handling How to handle a reference like
-#'   `//example.com/p`. By default, or with explicit `"keep"`, leave the
-#'   scheme absent. Under `"whatwg"` (including `url_standard = NULL`) this
-#'   gives a parse error because there is no base. Use [resolve_url()] with
-#'   a base instead. Under `"rfc3986"` the reference parses with scheme
-#'   `NA` and can have status `"ok-scheme-relative"`. Its `clean_url` can
-#'   still show the HTTP stand-in. Choose `"error"` to reject references
-#'   under either standard, or `"http"` or `"https"` to supply a scheme
-#'   before parsing. The `"browser"` profile supplies `"http"` by default.
-#' @param host_encoding How to present the host in `clean_url`. Defaults to
-#' "keep".
-#'   \itemize{
-#'     \item{"keep": Leave the host as parsed (may preserve original case).}
-#'     \item{"idna": Convert Unicode host labels to Punycode (IDNA) for the
-#'     cleaned URL.}
-#'     \item{"unicode": Decode Punycode labels to Unicode for the cleaned URL.}
-#'   }
-#'   Under `url_standard = "whatwg"` every value renders the UTS-46-mapped
-#'   host, because mapping is part of WHATWG host parsing rather than a
-#'   feature of the `idna` dial (RUL-002). There `"keep"` returns the host as
-#'   the WHATWG host parser records it, its ASCII form, so it equals `"idna"`
-#'   (`BÜCHER.example` and `xn--bcher-kva.example` both give
-#'   `xn--bcher-kva.example`; RUL-034), and `"unicode"` gives
-#'   `bücher.example`. `get_host()` and `get_domain()` agree on the same row.
-#'   The host of a scheme that is not special, such as `ftps`, is opaque: it
-#'   stays as written, and no option respells or cleans it.
-#'   `"rfc3986"` is unaffected.
+#' @section Which options matter:
+#' Start without any, or with `profile = "seo"` for the clean URL that suits
+#' most reports. The options fall into groups, and each argument below starts
+#' with its group:
 #'
-#'   `"unicode"` is a display form. Under `url_standard = "rfc3986"` it can
-#'   present a host that the same standard rejects on re-parse:
-#'   `http://xn--bcher-kva.de/` presents as `http://bücher.de/`, and RFC 3986
-#'   writes a non-ASCII host only percent-encoded as UTF-8 (sections 2.5,
-#'   3.2.2). Use `"idna"` or `"keep"` for a host that parses again. A
-#'   `path_encoding = "decode"` path is a display form in the same way: under
-#'   `"rfc3986"`, `http://h.de/%C3%A4` presents as `http://h.de/ä`.
-#' @param path_encoding How to present the path. All three values work
-#' with either standard. Under WHATWG, the default "keep" gives the
-#' percent-encoded path in `path` and `get_path()` while `clean_url` can
-#' keep readable text. For example, `/école` becomes `/%C3%A9cole` in
-#' the record and stays `/école` in a cleaned HTTP URL. Opaque paths
-#' such as the payload of `mailto:` keep their opaque path encoding.
-#'   \itemize{
-#'     \item{"keep": Preserve the standard's path spelling.
-#'     Under `url_standard = "rfc3986"`,
-#'     the profile's RFC 3986
-#'     §6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
-#'     decoded, every other triplet stays encoded with uppercased hex, so
-#'     `%7E` becomes `~` while `%2F` stays `%2F`. A reference without
-#'     a scheme or authority keeps encoded dots in `.` and `..` segments
-#'     until resolution. Under
-#'     `url_standard = "whatwg"`, existing percent-triplet
-#'     spelling is preserved byte-for-byte. Use "encode" to escape
-#'     readable text in the cleaned HTTP path too.}
-#'     \item{"encode": The browser/percent-encoded rendering. Percent-encodes
-#'     every octet the selected standard does not allow in a path and decodes
-#'     nothing, so a readable non-ASCII path is emitted in its percent-encoded
-#'     UTF-8 form while `%2F`, `/a//` and every other existing triplet stay as
-#'     written. Under `url_standard = "whatwg"` the escaped octets are the
-#'     WHATWG path percent-encode set; otherwise they are those outside
-#'     RFC 3986 `pchar` (sub-delimiters, `:` and `@` stay literal) and a `%`
-#'     that does not begin a triplet, which becomes `%25`.
-#'     }
-#'     \item{"decode": The readable rendering. Percent-decodes a triplet
-#'     for an RFC 3986 unreserved octet (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`,
-#'     `~`; section 6.2.2.2) and a run of triplets that forms well-formed
-#'     non-ASCII UTF-8, so a percent-encoded segment is shown as readable
-#'     text: `/%7Ecaf%C3%A9` becomes `/~café`. Every other ASCII triplet
-#'     stays as written, hex case included: reserved octets (`%2F`, `%3F`,
-#'     `%23`, ...), `%25`, controls, space and the rest, since RFC 3986
-#'     section 2.2 makes a reserved character and its triplet
-#'     non-equivalent. So `/a%2Fb` stays `/a%2Fb` and `/a%2541` stays
-#'     `/a%2541`. A triplet run that is not well-formed UTF-8 (`%E9`) stays
-#'     as its uppercase triplet.}
+#' * **Cleaning** changes `clean_url` only. The other parts always describe the
+#'   URL you gave. Some of these options work on http and https URLs only,
+#'   unless `scheme_acceptance = "web"`.
+#' * **What to let in** decides which strings are read at all.
+#' * **Display** changes how international names and paths are spelled.
+#' * **Domain list** decides where the registered domain starts.
+#' * **Standard** decides how the URL is read.
+#'
+#' [rurl_options] explains them group by group.
+#'
+#' @param url One URL. For a vector use [safe_parse_urls()].
+#' @param protocol_handling **Cleaning.** The scheme of the clean URL. `"keep"`
+#'   (default) leaves it as read. `"https"` or `"http"` writes that scheme on
+#'   every http and https URL, and `"strip"` leaves it off them. `"none"` leaves
+#'   off only a scheme that rurl supplied itself (see `scheme_policy`). Other
+#'   schemes, such as `ftp:`, stay.
+#' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
+#'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
+#'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
+#'   domain such as `example.com` only.
+#' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
+#'   count. `"all"` (default), `"icann"` (public ones such as `co.uk`) or
+#'   `"private"` (those of companies, such as `github.io`).
+#' @param case_handling **Cleaning.** The letter case of the clean URL.
+#'   `"lower_host"` (default) writes the scheme and host in lower case and
+#'   leaves the path. `"lower"` and `"upper"` change the path too, but not the
+#'   query. `"keep"` needs `profile = "rfc-syntax"`.
+#' @param trailing_slash_handling **Cleaning.** The slash at the end of the
+#'   path. `"none"` (default) leaves it, `"strip"` removes it, and `"keep"`
+#'   *adds* a missing one.
+#' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
+#'   as `index.html` or `default.aspx` from the end of the path. `"keep"` is the
+#'   default.
+#' @param path_normalization,path_normalisation **Cleaning.** `"both"` writes
+#'   repeated slashes in the path as one. The steps `.` and `..` are resolved
+#'   anyway, so `"dot_segments"` changes nothing, and `"none"` and
+#'   `"collapse_slashes"` need `profile = "rfc-syntax"`. Both spellings of the
+#'   argument name work; use one.
+#' @param scheme_relative_handling **What to let in.** How to read
+#'   `//example.com/p`. `"https"` or `"http"` supplies that scheme. With
+#'   `"keep"` (default) the string has no scheme, and only RFC 3986 accepts it.
+#'   `"error"` refuses it under both standards.
+#' @param subdomain_levels_to_keep **Cleaning.** How many subdomains the clean
+#'   URL keeps, counted from the registered domain. `NULL` (default) keeps all,
+#'   `0` none, and `1` turns `a.b.example.com` into `b.example.com`. A `www.` in
+#'   front is not counted; `www_handling` decides about it.
+#' @param host_encoding **Display.** How to write an international host, in the
+#'   clean URL and in the host, domain and suffix columns. `"keep"` (default) is
+#'   the standard's own form: `xn--mnchen-3ya.de` under WHATWG. `"unicode"`
+#'   gives `münchen.de`, and `"idna"` the `xn--` form.
+#' @param path_encoding **Display.** How to write escapes in the path. `"keep"`
+#'   (default) leaves them. `"decode"` makes the path readable, except where
+#'   that would change its meaning: `%2F` stays. `"encode"` escapes everything
+#'   that is not allowed in a path as it is.
+#' @param query_handling **Cleaning.** The query of the clean URL. `"drop"`
+#'   (default) removes it. `"filter"` drops known trackers, such as `utm_source`
+#'   and `gclid`, and keeps the rest. `"allow"` keeps only the parameters named
+#'   in `params_keep`. `"keep"` keeps all.
+#' @param params_keep **Cleaning.** Parameter names, where `*` stands for any
+#'   text. With `"allow"`, the only ones to keep. With `"filter"`, trackers to
+#'   keep after all.
+#' @param params_drop **Cleaning.** More parameter names for `"filter"` to drop,
+#'   such as `"ref*"`.
+#' @param sort_params **Cleaning.** `TRUE` sorts the parameters by name, so that
+#'   their order makes no difference. Default `FALSE`.
+#' @param empty_param_handling **Cleaning.** `"drop"` removes parameters without
+#'   a value, such as `?ref=`. `"keep"` is the default.
+#' @param params_case_sensitive **Cleaning.** `TRUE` makes the case of parameter
+#'   names count in `params_keep`, `params_drop` and the list of trackers.
+#'   Default `FALSE`.
+#' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the query as a space,
+#'   as HTML forms write it. Default `FALSE`.
+#' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
+#'   (default) and `"strip_all"` remove every port, so that
+#'   `https://example.com:8080/` and `https://example.com/` become one although
+#'   they are two sites. `"strip_default"` removes only a port that the scheme
+#'   implies, such as `:443` on https. `"keep"` leaves the port as written.
+#'   `profile = "seo"` uses `"strip_default"`.
+#' @param scheme_policy **What to let in.** What to do with `example.com/a`,
+#'   which has no scheme. `"require"` (default) reads it as the standard does:
+#'   WHATWG refuses it, and RFC 3986 finds a path and no host. `"infer"` reads
+#'   it as `http://example.com/a`.
+#' @param scheme_acceptance **What to let in.** `"general"` (default) reads
+#'   every scheme, `mailto:` and `tel:` included. `"web"` reads only http,
+#'   https, ftp, ftps and file, and refuses the rest.
+#' @param url_standard **Standard.** `"whatwg"` (default) reads a URL as
+#'   browsers do. `"rfc3986"` follows the older general grammar. `NULL` means
+#'   `"whatwg"`. See `vignette("url-standard")`.
+#' @param engine **Domain list.** `NULL` (default) uses the current Public
+#'   Suffix List of \pkg{pslr}. Pass a `pslr::psl_engine()` to use another list.
+#'   An engine works only in the R process that made it.
+#' @param profile **Start here.** A named set of options. `"seo"` (or
+#'   `"canonical"`) gives one tidy URL per page: https, no `www.`, no trailing
+#'   slash, no index page, no query, and a port only where it names another
+#'   site. `"browser"` also reads what people type into an address bar,
+#'   `"whatwg"` is the default reading, and `"rfc-syntax"` reads by RFC 3986 and
+#'   changes nothing. An option you name wins over the profile. [url_profile()]
+#'   lists what a profile sets.
+#' @param credential_handling **Cleaning.** A user name or password in the URL
+#'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
+#'   (default) removes it. `"reject"` gives `NA` for such a URL.
+#' @return A named list:
+#'   \describe{
+#'     \item{`original_url`}{The string you gave.}
+#'     \item{`scheme`}{Such as `"https"`.}
+#'     \item{`host`}{Such as `"www.example.com"`.}
+#'     \item{`port`}{An integer. `NA` where none is written and, under WHATWG,
+#'       for a port that the scheme implies (`:80` on http). Under RFC 3986 a
+#'       port above 2147483647 does not fit an R integer and makes the URL an
+#'       error.}
+#'     \item{`path`}{With the escapes the standard writes: a space is `%20`.}
+#'     \item{`query`, `fragment`}{Without the `?` and `#`, never decoded. `NA`
+#'       where absent or empty; [get_query()] and [get_fragment()] tell the two
+#'       apart. Under WHATWG with the standard's escapes, under RFC 3986 as
+#'       written.}
+#'     \item{`user`, `password`}{Never decoded. `NA` where absent or empty.}
+#'     \item{`domain`}{The registered domain, such as `"example.co.uk"`. `NA`
+#'     for
+#'       an IP address or an unknown suffix.}
+#'     \item{`tld`}{The public suffix, such as `"co.uk"`.}
+#'     \item{`domain_ascii`, `domain_unicode`, `tld_ascii`, `tld_unicode`}{The
+#'       same two in both spellings, whatever `host_encoding` says.}
+#'     \item{`is_ip_host`}{`TRUE` if the host is an IP address.}
+#'     \item{`clean_url`}{What [get_clean_url()] returns for the same options.
+#'       Without a profile: scheme, host and path. `NA` for a URL that can't be
+#'       read.}
+#'     \item{`parse_status`}{How the reading went:
+#'       \itemize{
+#'         \item `"ok"`; `"ok-ftp"` for ftp and ftps; `"ok-scheme-relative"` for
+#'           `//host` under RFC 3986.
+#'         \item `"warning-no-tld"`: the host has no public suffix, such as
+#'           `localhost`. `"warning-invalid-tld"`: its ending is not on the
+#'           list. `"warning-public-suffix"`: the host is itself a suffix, such
+#'           as `co.uk`. The URL is read in all three cases.
+#'         \item `"warning-userinfo"`: a string such as `user@example.com`, read
+#'           with `scheme_policy = "infer"`. It may be an email address, so
+#'           `clean_url` is `NA`.
+#'         \item `"error"`: not a URL under this standard, or not let in.
+#'       }}
 #'   }
-#' @param subdomain_levels_to_keep An integer or NULL. Determines how many
-#'   levels of subdomains are kept in `clean_url` only,
-#'   in addition to any 'www.' prefix handled by `www_handling`.
-#'   \itemize{
-#'     \item{`NULL`: (Default) No specific subdomain stripping is performed
-#'     beyond `www_handling`.}
-#'     \item{`0`: All subdomains are stripped. If `www_handling` preserved or
-#'     added 'www.',
-#'          it remains (e.g., 'www.sub.example.com' becomes 'www.example.com';
-#'          'sub.example.com' becomes 'example.com').}
-#'     \item{`N > 0`: Keeps up to N levels of subdomains, counted from
-#'     right-to-left (closest to the registered domain),
-#'          in addition to any 'www.' prefix. E.g., if N=1,
-#'          'three.two.one.example.com' becomes 'one.example.com';
-#'          'www.three.two.one.example.com' (post www_handling) becomes
-#'          'www.one.example.com'.}
-#'   }
-#' @param query_handling A character string controlling whether (and how) the
-#' query string is included in `clean_url`. Under general admission these
-#' options apply to HTTP(S) only. Other schemes retain their queries.
-#' With `scheme_acceptance = "web"` the options apply to all admitted schemes.
-#' The raw `query` result field is unaffected.
-#'   \itemize{
-#'     \item{"drop": (Default) Omit the query.}
-#'     \item{"filter": Keep contentful params, dropping known trackers via a
-#'     built-in denylist (e.g. `utm_*`, `fbclid`, `gclid`). `params_drop`
-#'     extends the denylist; `params_keep` rescues names (winning over both the
-#'     denylist and empty-dropping).}
-#'     \item{"allow": Keep only params whose names match `params_keep`; all
-#'     others are dropped. Here `params_keep` is an inclusion criterion only,
-#'     not an empty-rescue.}
-#'     \item{"keep": Keep every param, re-encoded into canonical form (not the
-#'     verbatim original — that stays on the `query` field).}
-#'   }
-#'   In every non-"drop" mode the surviving query is re-encoded canonically
-#'   (uppercase percent-hex, spaces as `%20`) and appended after the path. The
-#'   query is intentionally EXEMPT from `case_handling` (query values are
-#'   case-sensitive — tokens, IDs, signatures), so under
-#'   `case_handling = "lower"` or `"upper"` the `clean_url` is no longer
-#'   uniformly cased: scheme/host/path fold but the query keeps its original
-#'   case. Because `clean_url` is the key of the deprecated
-#'   \code{\link{canonical_join}}, any
-#'   non-"drop" mode also brings the query into that join key (so `?id=1` and
-#'   `?id=2` stop collapsing, while `utm`-only differences still collapse under
-#'   "filter").
-#' @param params_keep Character vector of parameter-name globs (only `*` is
-#'   special), or `NULL` (default). In "filter" mode this is the rescue list; in
-#'   "allow" mode it is the allowlist. Ignored in "drop"/"keep".
-#' @param params_drop Character vector of parameter-name globs to add to the
-#'   built-in denylist in "filter" mode, or `NULL` (default). Ignored in
-#'   "drop"/"allow"/"keep".
-#' @param sort_params Logical (default `FALSE`). When `TRUE`, surviving params
-#'   are stably sorted by decoded key. Active in "filter"/"allow"/"keep".
-#' @param empty_param_handling One of "keep" (default) or "drop". "drop" removes
-#'   empty-valued params (e.g. `?ref=`), except those rescued by `params_keep`
-#'   in "filter" mode.
-#' @param params_case_sensitive Logical (default `FALSE`). Controls whether the
-#'   denylist and `params_keep`/`params_drop` matching is case-sensitive.
-#' @param decode_plus Logical (default `FALSE`). When `TRUE`, `+` in query
-#'   values is treated as a space (HTML-form decoding) before percent-decoding.
-#'   `FALSE` keeps `+` literal (RFC 3986 generic behavior).
-#' @param port_handling A character string controlling whether the port
-#' appears in `clean_url`. Defaults to "exclude", today's only historical
-#' behavior. This knob is standalone and standard-independent (editorial, like
-#' `www_handling`) -- `url_standard` never governs whether it may be set.
-#'   \itemize{
-#'     \item{"exclude": (Default) The port never appears in `clean_url`.}
-#'     \item{"strip_all": Explicit alias of "exclude".}
-#'     \item{"keep": Include the syntactic port in `clean_url` when present,
-#'     including a default port under `url_standard = "whatwg"`, for callers
-#'     that need the input's port spelling. It shapes `clean_url` only: under
-#'     `"whatwg"` the `port` column stays `NA` for a default port (WHATWG URL
-#'     Standard, port state), as [get_port()] reports.}
-#'     \item{"strip_default": Keep only non-default ports (using the same
-#'     scheme-default table), independent of `url_standard`. Default-ness is
-#'     judged on the scheme the input was **parsed** with, never on the scheme
-#'     `protocol_handling` renders: `http://example.com:443/a` under
-#'     `protocol_handling = "https"` keeps `:443`, and `http://example.com:80/a`
-#'     drops `:80` (RFC 3986 §6.2.3; WHATWG URL Standard port state; RUL-016).
-#'     This is the value `profile = "seo"` pins.}
-#'   }
-#' @param scheme_policy Whether to supply a scheme before parsing.
-#'   \itemize{
-#'     \item{"require": (Default) Leave the input as written. Without a
-#'     base, WHATWG rejects `example.com/path`. RFC 3986 with general
-#'     admission accepts it as a relative reference with that path and
-#'     no scheme or host (section 4.2). With the default path settings,
-#'     dot segments stay unresolved and encoded dot segments stay encoded.
-#'     Use [resolve_url()] with a base.}
-#'     \item{"infer": Prepend `http://` to host-shaped input such as
-#'     `example.com/path` before parsing. This also applies to
-#'     `example.com:8080` except under RFC 3986 with general admission,
-#'     where `example.com` is already a valid scheme (section 3.1).}
-#'   }
-#'   `scheme_relative_handling` separately governs `//host`. The
-#'   `"browser"` profile selects inference. Explicit arguments override it.
-#' @param scheme_acceptance Which scheme *tokens* may enter parsing (a
-#' scheme-acceptance axis, distinct from `scheme_policy`, which governs
-#' scheme-*less* input, and from `url_standard`, which governs interpretation).
-#'   \itemize{
-#'     \item{"web": Admit only `http`, `https`, `ftp`, `ftps` and `file`.
-#'     Other schemes give `parse_status = "error"`. The `seo` profile
-#'     selects this policy. Under RFC 3986 it also refuses an `http`,
-#'     `https`, `ftp` or `ftps` URL without a host (`http:example.com/a`,
-#'     `http:///p`), and a `file` URL that has neither `//` nor an absolute
-#'     path (`file:p`); `file:/etc/hosts` is accepted. Under WHATWG, `ftps`
-#'     is no special scheme: a URL without a host is refused here
-#'     (`ftps:h.com/x`), and a host reads as it does under `"general"`.}
-#'     \item{"general": (Default) Admit any syntactically valid scheme token.
-#'     `url_standard` decides how to parse the URL. WHATWG opaque hosts
-#'     receive no www-stripping, domain/TLD derivation or IDNA conversion.
-#'     Under RFC 3986, eligible registered names such as the host in
-#'     `ftps://example.com/` can receive domain and TLD fields.
-#'     WHATWG reads `tel:1234` as a telephone URL by default. Explicit
-#'     `scheme_policy = "infer"` reads it as a host and port.
-#'     Once recognized, a non-special scheme with no slash has no authority, so
-#'     `host`, `user`, `port` and the `domain`/`tld` columns are
-#'     all `NA` and the entire remainder is the `path` (`query`/`fragment` are
-#'     still split off). This includes `mailto:` — the recipient's `@` never
-#'     re-triggers authority parsing, and the accessors (`get_host()`,
-#'     `get_user()`, `get_domain()`) give `NA` too. To decompose a `mailto:`
-#'     recipient, use `get_mailto_recipients()`.}
-#'   }
-#'   Note that `file:` is admitted under *both* values, including the default.
-#'   A `file:` URL denotes local-filesystem access, and one with a non-empty
-#'   host (`file://server/share/x`) is a UNC path on Windows, so dereferencing
-#'   it reaches a remote SMB share. rurl parses `file:` URLs; it never opens
-#'   them. Restricting schemes before anything dereferences them is the
-#'   caller's job — see `SECURITY.md`.
-#' @param url_standard The standard the URL is parsed under: `"whatwg"`
-#'   (default; the WHATWG URL Standard, the URL behavior of the web) or
-#'   `"rfc3986"`. `NULL` is accepted and means `"whatwg"` (ADR 0020). The
-#'   standard selects a coherent set of standard-conformant behaviors for the
-#'   axes it governs — path percent/dot handling, the host IPv4/reg-name
-#'   model, and `case_handling` — so callers do not have to hand-assemble the
-#'   low-level knobs. Passing a governed low-level knob (`path_normalization`
-#'   or `case_handling`) with the value the standard would pick is accepted.
-#'   Under `"whatwg"` a value that can shape `clean_url` alone
-#'   (`case_handling = "lower"` or `"upper"`, `path_normalization = "both"`)
-#'   is applied to `clean_url` only, and the parsed components keep the WHATWG
-#'   values; any other value, and any other value under `"rfc3986"`, is an
-#'   error that names `profile = "rfc-syntax"`, which offers it. Always pass
-#'   it by name. Under `"whatwg"` the selector additionally recognizes a
-#'   literal backslash as a path separator for WHATWG-special schemes
-#'   (`http`/`https`/`ftp`) and nulls default ports in parse output; use
-#'   `port_handling = "strip_default"` for spec-style clean URL port rendering.
-#'   See \code{\link{resolve_url}} for `url_standard`-governed
-#'   reference resolution. The selector does **not** govern whether
-#'   `port_handling` may be set (it is a standalone editorial knob), nor does it
-#'   govern `path_encoding` (an orthogonal path-presentation knob that layers
-#'   on any profile), IDNA rendering, or query handling. Another program can
-#'   read another host than the standard does: before you download a URL whose
-#'   host you checked, see "Check the URL you download" in
-#'   `vignette("url-standard")`.
-#' @param engine Optional \pkg{pslr} engine controlling which Public Suffix List
-#'   backs domain / TLD / subdomain extraction: `NULL` (default) resolves
-#'   against \pkg{pslr}'s session-global default list — exactly the historical
-#'   behavior — while a `pslr::psl_engine()` snapshot resolves against that
-#'   specific list, per request, without mutating any global state (never call
-#'   `pslr::psl_use()` for this). Use it to pin a particular list version or to
-#'   load an alternate list via `pslr::psl_engine(source = "path", path = ...)`.
-#'   **Process-local:** an engine holds a C++ external pointer that does **not**
-#'   serialize across R sessions or parallel workers — build it in the process
-#'   that uses it; never cache it to disk or send it to a worker (rebuild one
-#'   per process instead). Only the domain-derived outputs (`domain`, `tld`,
-#'   and the host in `clean_url`) depend on it.
-#' @param profile Optional named profile bundling several knobs at once: `NULL`
-#'   (default; behaves exactly as the individual arguments select, fully
-#'   backward compatible), `"browser"`, `"whatwg"`, `"rfc-syntax"`, `"seo"`, or
-#'   the `"seo"` alias `"canonical"`. A profile is **separate** from
-#'   `url_standard` (it bundles acceptance, interpretation, leniency, and
-#'   canonicalization together) and expands only into arguments you did not
-#'   supply explicitly — an explicit argument always overrides the profile.
-#'   A profile is shorthand for its settings, so an explicit `case_handling` or
-#'   `path_normalization` is checked against its standard as in a call without
-#'   a profile; only `"rfc-syntax"` takes any value of the two.
-#'   `"browser"` is a browser-*like* fix-up posture (http-prepending, and
-#'   input starting with a single `/` read as a local `file:` path; not
-#'   Chrome-faithful); `"whatwg"` is the absolute-URL no-base posture that
-#'   rejects scheme-less input just like the default parser.
-#'   `"rfc-syntax"` is RFC 3986 generic syntax as parsing, not normalization
-#'   (case and dot-segments are preserved; an explicit `url_standard` other
-#'   than its own `"rfc3986"` drops these case and path exceptions);
-#'   `"seo"`/`"canonical"` is rurl's
-#'   origin-cleaning intent — a **lossy policy projection of a WHATWG-parsed
-#'   URL** (ADR 0017), which claims no resource equivalence:
-#'   `url_standard = "whatwg"` underneath (which also resolves `.`/`..` folder
-#'   segments), https, a Unicode host regardless of the input spelling,
-#'   strip www / trailing slash / index page, drop the whole query, and drop
-#'   a **default** port only (`port_handling = "strip_default"`: a
-#'   non-default port names a different origin and survives). Inspect
-#'   the resolved bundle with
-#'   \code{\link{url_profile}}. Also accepted by the deprecated
-#'   \code{\link{canonical_join}} (forwarded through its \code{...}).
-#' @param credential_handling How `clean_url` treats a URL whose parsed
-#'   authority carried a userinfo delimiter (`user@`, `user:password@`, a bare
-#'   `@`, or a repeated `@`). Defaults to "strip". A policy dial on the clean
-#'   surface (ADR 0017, mutation-table row 12; RUL-001), not a standards axis:
-#'   it composes with every `url_standard`, and never
-#'   touches the `user` / `password` columns, `parse_status`, the diagnostics,
-#'   \code{\link{serialize_url}} or \code{\link{get_url_key}}.
-#'   \itemize{
-#'     \item{"strip": (Default) The userinfo is dropped and the rest of the
-#'     URL is emitted, exactly as before this argument existed.}
-#'     \item{"reject": `clean_url` is `NA` for such a row. RFC 3986 section
-#'     3.2.1 deprecates the `user:password` form and lets an application
-#'     reject it; sections 7.5 and 7.6 describe the credential leak and the
-#'     `https://example.com@evil.example/` semantic attack a silently
-#'     collapsed clean URL would hide. Use this when a cleaned URL that
-#'     \emph{looks} like the credential-free original would be misleading.}
-#'   }
-#'   There is no "keep": \code{\link{serialize_url}} already preserves
-#'   credentials under both standards, and \code{\link{format_url}} redacts
-#'   them for display.
-#' @return A named list with the following components:
-#'   \itemize{
-#'     \item `original_url`: The original URL string provided.
-#'     \item `scheme`: The scheme (e.g., "http", "https").
-#'     \item `host`: The parsed host (e.g., "www.example.com") before
-#'     cleaning. NA if the host is empty.
-#'     \item `port`: The port number, an R integer. RFC 3986 §3.2.3 allows
-#'     any digit run, but a port above 2147483647 does not fit: under
-#'     `url_standard = "rfc3986"` it makes the URL a parse error whatever
-#'     its scheme, a representation limit that [get_url_diagnostics()]
-#'     names `port-out-of-integer-range` (RUL-036).
-#'     \item `path`: The path component. By default WHATWG percent-encodes
-#'     list paths with the path percent-encode set (`/a<b` becomes
-#'     `/a%3Cb`). Use `path_encoding = "decode"` for a readable rendering.
-#'     \item `query`: The query string (e.g., "name=value"); never
-#'     percent-decoded. Under `url_standard = "whatwg"` it carries the
-#'     standard's percent-encoded spelling (the query percent-encode set is
-#'     applied, so a literal space reports as "%20"); under
-#'     `url_standard = "rfc3986"` it is the raw source spelling,
-#'     preserved byte-for-byte exactly as written in the URL (a bare key such
-#'     as "flag" stays "flag", not "flag="). An absent or empty query gives
-#'     `NA`. Use [get_query()] to distinguish them.
-#'     \item `fragment`: The fragment identifier (e.g., "section"); never
-#'     percent-decoded, with the same two-branch contract as `query` (the
-#'     fragment percent-encode set is applied under `url_standard = "whatwg"`,
-#'     so a double-quote inside the fragment reports as "%22"). An absent or
-#'     empty fragment gives `NA`. Use [get_fragment()] to distinguish them.
-#'     \item `user`: The user name for authentication; never percent-decoded.
-#'     Under `url_standard = "whatwg"` it carries the standard's percent-encoded
-#'     spelling (the userinfo percent-encode set is applied, so
-#'     `"http://a^b@host/"` reports `"a%5Eb"`, and an existing triplet keeps
-#'     its hex case, so `"http://a%7fb@host/"` reports `"a%7fb"`); under
-#'     `url_standard = "rfc3986"` it is the raw source spelling, exactly as
-#'     written in the URL. Empty is reported as NA.
-#'     \item `password`: The password for authentication, with the same
-#'     encoding contract as `user` (so a ":" inside a WHATWG password is
-#'     reported as "%3A"). Empty is reported as NA.
-#'     \item `domain`: The registered domain name (e.g., "example.com"). NA if
-#'     host is an IP, empty, or derivation fails.
-#'     \item `tld`: The top-level domain (e.g., "com"). NA if host is an IP,
-#'     empty, or derivation fails.
-#'     \item `domain_ascii`, `domain_unicode`: The registered domain in both
-#'     canonical spellings, independent of `host_encoding`. For an
-#'     internationalized domain, `domain_ascii` is the Punycode/A-label form
-#'     (e.g., "xn--mnchen-3ya.de") and `domain_unicode` the decoded Unicode form
-#'     (e.g., "münchen.de"); for an ASCII-only domain the two are equal.
-#'     Unlike `domain` (which follows `host_encoding`, a rendering choice),
-#'     these are stable identity keys — a Unicode host and its A-label share
-#'     one `domain_ascii` — so consumers can build an encoding-independent key
-#'     from a single parse. NA under the same conditions as `domain`.
-#'     \item `tld_ascii`, `tld_unicode`: The public suffix (TLD) in both
-#'     canonical spellings, the `tld` analog of `domain_ascii`/
-#'     `domain_unicode`. NA under the same conditions as `tld`.
-#'     \item `is_ip_host`: Logical, TRUE if the host is an IP address.
-#'     \item `clean_url`: A normalized canonical key reconstructed from
-#'     scheme, host, and path, after processing and with case handling
-#'     applied. HTTP(S) queries are dropped by default. Other schemes
-#'     retain their queries under general admission. See `query_handling`.
-#'     The port is included only when
-#'     `port_handling != "exclude"` (the default is "exclude", so by default
-#'     the port is excluded, as before); fragment and userinfo are always
-#'     excluded (use the dedicated components above to retrieve them). With
-#'     `path_encoding = "decode"` the path shows its unreserved and UTF-8
-#'     triplets decoded (reserved ones such as `%2F` stay encoded), so
-#'     `clean_url` is human-readable rather than guaranteed URL-safe. NA on
-#'     a parse error, for ambiguous scheme-less userinfo, or under
-#'     `credential_handling = "reject"` when the authority carried a
-#'     userinfo delimiter. A hostless URL can have a clean spelling,
-#'     for example `mailto:a@b.com`.
-#'     \item `parse_status`: Character string indicating parsing outcome
-#'       ("ok", "ok-ftp", "ok-scheme-relative", "error", "warning-no-tld",
-#'       "warning-invalid-tld", "warning-public-suffix", "warning-userinfo").
-#'       Under `"infer"`, "warning-userinfo" marks bare userinfo (e.g.
-#'       "user@example.com"): host/domain/tld/user still resolve, but
-#'       \code{clean_url} is NA (rurl will not fabricate a canonical URL from an
-#'       ambiguous, email-shaped, scheme-less string).
-#'   }
-#'   Returns `NULL` for missing or unparseable input or a disallowed scheme.
-#'   Empty input fails under WHATWG but is a valid empty reference under
-#'   RFC 3986 with general admission and the default scheme policy.
-#' @seealso \code{\link{safe_parse_urls}}
+#'   `NULL` for a string that can't be read or is not let in.
+#' @seealso [safe_parse_urls()] for a vector, [rurl_options] for every option,
+#'   [get_clean_url()], [serialize_url()].
 #' @importFrom utils tail
 #' @keywords internal
 #' @export
 #' @examples
-#' safe_parse_url(
-#'   "http://www.Example.com/Path?q=1#Frag",
-#'   protocol_handling = "keep",
-#'   case_handling = "lower"
-#' )
-#' safe_parse_url(
-#'   "Example.com/Another",
-#'   protocol_handling = "none",
-#'   www_handling = "keep",
-#'   case_handling = "upper",
-#'   trailing_slash_handling = "keep"
-#' )
-#' p <- safe_parse_url("http://www1.example.com/", www_handling = "strip")
-#' p$host      # "www1.example.com"
-#' p$clean_url # "http://example.com/"
-#' safe_parse_url(
-#'   "http://www.example.com/path/",
-#'   trailing_slash_handling = "strip"
-#' )
-#' safe_parse_url("192.168.1.1/test")
-#' safe_parse_url("ftp://user:pass@ftp.example.co.uk:21/file.txt")
-#' safe_parse_url(
-#'   "http://deep.sub.domain.example.com",
-#'   subdomain_levels_to_keep = 0
-#' )
-#' safe_parse_url(
-#'   "http://deep.sub.domain.example.com",
-#'   subdomain_levels_to_keep = 1
-#' )
-#' safe_parse_url(
-#'   "http://www.deep.sub.domain.example.com",
-#'   www_handling = "keep",
-#'   subdomain_levels_to_keep = 0
-#' )
-#' safe_parse_url(
-#'   "http://www.deep.sub.domain.example.com",
-#'   www_handling = "keep",
-#'   subdomain_levels_to_keep = 1
-#' )
-#' # Query handling: keep contentful params, drop known trackers.
-#' safe_parse_url(
-#'   "http://example.com/watch?v=abc&utm_source=nl",
-#'   query_handling = "filter"
-#' )$clean_url
-#' # -> "http://example.com/watch?v=abc"
-#' # params_keep is a RESCUE in "filter" (wins over the denylist) ...
-#' safe_parse_url(
-#'   "http://example.com/?utm_source=nl&id=1",
-#'   query_handling = "filter", params_keep = "utm_source"
-#' )$clean_url
-#' # -> "http://example.com/?utm_source=nl&id=1"
-#' # ... but an ALLOWLIST in "allow" (only listed names survive).
-#' safe_parse_url(
-#'   "http://example.com/?a=1&id=2",
-#'   query_handling = "allow", params_keep = "id"
-#' )$clean_url
-#' # -> "http://example.com/?id=2"
-#' # "allow" empty-handling asymmetry: params_keep does NOT rescue empties, so
-#' # an allowed empty param still drops under empty_param_handling = "drop".
-#' safe_parse_url(
-#'   "http://example.com/?id=&keep=1",
-#'   query_handling = "allow", params_keep = c("id", "keep"),
-#'   empty_param_handling = "drop"
-#' )$clean_url
-#' # -> "http://example.com/?keep=1"
+#' p <- safe_parse_url("https://www.Example.com:8080/Path/?q=1#top")
+#' p$host
+#' p$port
+#' p$query
+#' p$clean_url
+#'
+#' # Options for cleaning change clean_url, not the parts.
+#' p <- safe_parse_url("http://www.example.com/a/index.html", profile = "seo")
+#' p$host
+#' p$clean_url
+#'
+#' # A string without a scheme is refused, unless you say how to read it.
+#' safe_parse_url("example.com/a")
+#' safe_parse_url("example.com/a", scheme_policy = "infer")$host
 safe_parse_url <- function(url,
                            protocol_handling = c(
                              "keep", "none", "strip", "http", "https"
@@ -627,25 +233,38 @@ safe_parse_url <- function(url,
 
 # Vectorized wrapper for safe_parse_url
 # Returns a data.frame for easy downstream use
-#' Parse multiple URLs and return a data.frame of components
+#' Read URLs into a data frame of parts
 #'
-#' Vectorized wrapper around \code{\link{safe_parse_url}} that returns a
-#' data.frame with one row per input URL.
+#' One row per URL, one column per part, plus the clean URL and a status. Use it
+#' to look at the parts of many URLs, or to compare rurl with another parser. If
+#' you need one part, its own function is shorter: [get_host()], [get_domain()],
+#' [get_path()] and so on.
 #'
-#' @param url A character vector of URLs to be parsed.
+#' @inheritSection safe_parse_url Which options matter
+#'
+#' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
-#' @return A data.frame with one row per URL and the same fields returned by
-#'   \code{\link{safe_parse_url}}. Invalid inputs return NA fields with
-#'   \code{parse_status = "error"}. Names on \code{url} are not carried into the
-#'   result: the frame always has ordinary sequential row names, matching the
-#'   accessors (\code{\link{get_host}} and friends), which return unnamed
-#'   vectors. On successfully parsed rows, `is.na(query)` and
-#'   `is.na(fragment)` each mean the component is absent or empty.
-#'   [get_query()] and [get_fragment()] return `NA` for an absent component
-#'   and `""` for an empty one.
+#' @return A data frame with one row per URL and the columns `original_url`,
+#'   `scheme`, `host`, `port`, `path`, `query`, `fragment`, `user`, `password`,
+#'   `domain`, `tld`, `domain_ascii`, `domain_unicode`, `tld_ascii`,
+#'   `tld_unicode`, `is_ip_host`, `clean_url` and `parse_status`.
+#'   [safe_parse_url()] describes each one.
+#'
+#'   A URL that can't be read has `NA` in its parts and `"error"` in
+#'   `parse_status`. A missing part is `NA`. An empty query or fragment is `NA`
+#'   too; [get_query()] and [get_fragment()] tell the two apart. Names on `url`
+#'   are dropped.
+#' @seealso [get_clean_url()] for the clean URL alone, [serialize_url()] for the
+#'   whole URL as the standard writes it, [rurl_options] for every option.
 #' @export
 #' @examples
-#' safe_parse_urls(c("example.com", "https://www.example.com/path"))
+#' u <- c("https://www.example.co.uk:8080/a?x=1#top", "http://example.com:80/",
+#'        "example.com")
+#' p <- safe_parse_urls(u)
+#' p[c("host", "port", "path", "query", "domain", "parse_status")]
+#'
+#' # The clean URL beside the original.
+#' safe_parse_urls(u, profile = "seo")[c("original_url", "clean_url")]
 safe_parse_urls <- function(url,
                             protocol_handling = c(
                               "keep", "none", "strip", "http", "https"

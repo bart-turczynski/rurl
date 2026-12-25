@@ -46,92 +46,74 @@ footer:
       <a href="https://CRAN.R-project.org/package=pslr">pslr</a> ·
       <a href="https://CRAN.R-project.org/package=punycoder">punycoder</a>
 
+articles:
+  - title: "Guides"
+    navbar: ~
+    contents:
+      - getting-started
+      - comparing-parsers
+      - url-standard
+
 reference:
-  - title: "Parsing"
-    desc: "Parse one or many URLs into structured components."
-    contents:
-      - safe_parse_url
-      - safe_parse_urls
-
-  - title: "Profiles"
+  - title: "Clean URLs"
     desc: >
-      Inspect the named profile bundles that preset the acceptance,
-      interpretation, leniency, and canonicalization knobs.
-    contents:
-      - url_profile
-
-  - title: "Accessors"
-    desc: "Extract individual URL components from character vectors."
+      One tidy form for each URL. Start with
+      get_clean_url(x, profile = "seo").
     contents:
       - get_clean_url
-      - get_parse_status
-      - get_scheme
+      - rurl_options
+      - url_profile
+      - query_param_summary
+
+  - title: "Get the parts of a URL"
+    contents:
+      - safe_parse_urls
+      - safe_parse_url
       - get_host
       - get_domain
-      - get_tld
       - get_subdomain
+      - get_tld
       - get_path
       - get_query
-      - get_fragment
+      - get_scheme
       - get_port
+      - get_fragment
       - get_user
       - get_password
       - get_userinfo
-
-  - title: "Standard diagnostics"
-    desc: >
-      Companion helpers for the url_standard selector: both standards' readings
-      side by side, host classification, scheme classification, and non-fatal
-      validation/safety facts.
-    contents:
-      - url_readings
-      - get_host_type
-      - get_scheme_class
-      - get_url_diagnostics
-      - get_parse_verdicts
       - get_mailto_recipients
 
-  - title: "Host validation policy"
-    desc: >
-      Policy layer on top of standards-correct parsing: is a parsed host a
-      practical web hostname, DNS owner name, registrable site host, or
-      SEO-safe host? Never changes how a URL parses.
-    contents:
-      - is_valid_host
-      - check_hosts
-      - check_schemes
-
-  - title: "Query introspection"
-    desc: "Audit query parameters across a set of URLs."
-    contents:
-      - query_param_summary
-
-  - title: "Resolution"
-    desc: "Resolve relative or absolute references against a base URL."
-    contents:
-      - resolve_url
-
-  - title: "Full-string output surfaces"
-    desc: >
-      The whole URL as a string, on the surface you actually want: the
-      standard's own serialization, or a rendering safe to show a person.
-      Neither is get_clean_url(), which is a cleaning product.
+  - title: "Write the whole URL"
+    desc: "The full address as a standard spells it, or one that is safe to show."
     contents:
       - serialize_url
+      - resolve_url
       - format_url
 
-  - title: "Identity and joining"
-    desc: >
-      Compare and join URLs on identity rather than on a cleaned display
-      string: a versioned comparison key, its policy object, and the six
-      identity-keyed joins.
+  - title: "Compare and join"
+    desc: "Find duplicates and join tables by address, however it is spelled."
     contents:
       - get_url_key
       - url_key_policy
       - url_join
 
-  - title: "Cache management"
-    desc: "Inspect and control the memoization caches."
+  - title: "Check URLs"
+    desc: >
+      Can a string be read, what is unusual about it, where do the two standards
+      disagree, and does its host or scheme pass your rules?
+    contents:
+      - get_parse_status
+      - get_parse_verdicts
+      - url_readings
+      - get_url_diagnostics
+      - check_hosts
+      - is_valid_host
+      - get_host_type
+      - check_schemes
+      - get_scheme_class
+
+  - title: "Memory"
+    desc: "rurl remembers the URLs it has read. See and control how many."
     contents:
       - rurl_cache_info
       - rurl_cache_config

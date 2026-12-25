@@ -2,7 +2,7 @@
 % Please edit documentation in R/url-key.R
 \name{url_key_policy}
 \alias{url_key_policy}
-\title{Comparison-key policy}
+\title{Set what counts as the same URL}
 \usage{
 url_key_policy(
   standard = c("whatwg", "rfc3986"),
@@ -10,92 +10,52 @@ url_key_policy(
 )
 }
 \arguments{
-\item{standard}{The standard whose identity semantics apply: \code{"whatwg"}
-(default) or \code{"rfc3986"}. Unlike the parse surface, \code{NULL} is not accepted
--- an unnamed standard cannot freeze key bytes.}
+\item{standard}{\code{"whatwg"} (default) or \code{"rfc3986"}. \code{NULL} is an error.}
 
-\item{scheme_equality}{How strictly schemes compare. \code{"exact"} (default)
-compares the normalized scheme identity. \code{"http_https"} additionally
-collapses \code{http} and \code{https} into one class, so \verb{http://h/} and
-\verb{https://h/} compare equal; every other scheme stays exact, including the
-\code{ws}/\code{wss} pair. \code{"http_https_missing"} is accepted by the vocabulary but
-not implemented, and errors -- see Details.}
+\item{scheme_equality}{\code{"exact"} (default) tells \code{http} and \code{https} apart.
+\code{"http_https"} treats them as one. All other schemes stay apart, \code{ws} and
+\code{wss} included. \code{"http_https_missing"} is reserved and gives an error.}
 }
 \value{
 An object of class \code{rurl_url_key_policy}.
 }
 \description{
-Builds the immutable, versioned policy object that governs URL \emph{identity}
-for \code{\link[=get_url_key]{get_url_key()}} and the \link{url_join} family. One policy is applied
-symmetrically to both sides of every comparison, because equality has to
-stay symmetric and transitive.
+Two settings for \code{\link[=get_url_key]{get_url_key()}} and the \link{url_join} functions: the standard,
+and whether \code{http} and \code{https} count as the same.
 }
 \details{
-\code{scheme_equality = "http_https_missing"} would additionally collapse "no
-scheme written" into the \code{http}/\code{https} class. It errors rather than
-guessing, because the pair it would have to equate also differs on whether
-an authority delimiter (\verb{//}) was present, which rurl frames as independent
-identity. Collapsing that too is a contract change, not an implementation
-detail, so the mode refuses instead of silently picking a side.
+Cleaning options are not among them, on purpose. They describe how a URL
+should look, and would match pages that are different.
 }
-\section{Identity is not presentation}{
+\section{What a key takes into account}{
 
-
-A comparison key is derived from the URL's canonical identity state -- after
-the selected standard has interpreted it, and \emph{before} any cleaning or
-display transform. No cleaning option can reach it. \code{www_handling},
-\code{case_handling}, \code{trailing_slash_handling}, \code{index_page_handling},
-\code{path_encoding}, \code{host_encoding}, \code{port_handling}, query cleaning and every
-\code{\link[=url_profile]{url_profile()}} bundle are structurally incapable of changing a key byte.
-That is the point: two URLs that a cleaning profile happens to render alike
-are not thereby the same resource.
+\itemize{
+\item The scheme, host, port, path and query count. So do the order of the
+query's parameters, a trailing slash, letter case in the path, and a bare
+\verb{?}.
+\item The user name, password and fragment don't.
+\item \verb{:80} under http and \verb{:443} under https are the same as no port. No other
+port is ignored, not even \verb{:21} under ftp.
+\item A host without a scheme, such as \code{example.com}, gets a key too. It equals
+neither the key of \verb{http://example.com} nor that of \verb{https://example.com}.
+}
 }
 
-\section{What the key does and does not distinguish}{
+\section{Keys you store}{
 
-
-Framed as identity: the scheme (and, separately, whether one was written at
-all), the authority delimiter, the host and its kind, the port, the path and
-its kind, and the query -- order and duplicates significant.
-
-Keys use their own inference policy. A bare host such as \code{example.com}
-remains keyable even though the default WHATWG parser rejects it.
-The key records that the scheme was inferred.
-
-Excluded by contract: the fragment and any userinfo. Neither identifies a
-web resource, so \verb{http://u:pw@h/p#frag} and \verb{http://h/p} mint the same key.
-Their structural state is still available from \code{\link[=safe_parse_url]{safe_parse_url()}} and the
-diagnostics helpers.
-
-Ports normalize only where the standard makes them redundant: an explicit
-\verb{:80} under \code{http} and \verb{:443} under \code{https} compare equal to no port at all.
-Every other default stays literal, so \verb{ftp://h:21/} and \verb{ftp://h/} are
-distinct, and an inferred scheme normalizes nothing (\verb{h.com:80/} is not
-\verb{http://h.com/}).
-}
-
-\section{Versioning}{
-
-
-The policy carries a key version and a schema version, and both travel
-\emph{inside} the framed key bytes. A key minted under different semantics can
-therefore never compare equal to one minted here, so no release can silently
-reinterpret a persisted key.
+A key holds the policy and a version number. If a later rurl compares URLs
+differently, its keys don't match the old ones, so you can't mix them up.
 }
 
 \examples{
-url_key_policy()
+u <- c("http://example.com/", "https://example.com/")
 
-# Identity under one policy ...
-get_url_key(c("http://example.com/", "https://example.com/"))
+duplicated(get_url_key(u))
 
-# ... and under a relaxed scheme mode.
-p <- url_key_policy(scheme_equality = "http_https")
-k <- get_url_key(c("http://example.com/", "https://example.com/"), p)
-k[1] == k[2]
+either <- url_key_policy(scheme_equality = "http_https")
+duplicated(get_url_key(u, either))
 
 }
 \seealso{
-\code{\link[=get_url_key]{get_url_key()}} for the key itself, and \link{url_join} for the joins
-that consume it.
+\code{\link[=get_url_key]{get_url_key()}}, \link{url_join}
 }

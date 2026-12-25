@@ -20,7 +20,7 @@ RFC 3986 does not rewrite a valid address, so its reading is spelled
 like the input.}
 \item{\code{whatwg_host}, \code{rfc3986_host}}{The host under each standard. \code{NA}
 where the address is \code{NA} or names no host. The RFC 3986 host can be
-in its normal form: \code{good.com} for \verb{ftps://GOOD.com/}.}
+in its normal form: \code{example.com} for \verb{ftps://EXAMPLE.com/}.}
 \item{\code{differs}}{One of the values above.}
 }
 }
@@ -28,8 +28,11 @@ in its normal form: \code{good.com} for \verb{ftps://GOOD.com/}.}
 The WHATWG URL Standard (what browsers follow) and RFC 3986 read many
 strings differently, and can name a different host for the same one.
 \code{url_readings()} puts the two readings side by side and says how they
-differ. It has no reading of its own: each address is what \code{\link[=serialize_url]{serialize_url()}}
-returns for that standard, and each host what \code{\link[=get_host]{get_host()}} returns.
+differ. Use it to find the URLs that another program may read differently.
+}
+\details{
+Each address is what \code{\link[=serialize_url]{serialize_url()}} gives for that standard, and each host
+what \code{\link[=get_host]{get_host()}} gives.
 }
 \section{What \code{differs} says}{
 
@@ -64,8 +67,8 @@ readings <- url_readings(c(
   "http://example.com/a",
   "HTTP://Example.com:80/a",
   "http://0x7f.1/",
-  "http://good.com/x\\\\y",
-  "http://good.com\\\\@evil.com/"
+  "http://good.example/x\\\\y",
+  "http://good.example\\\\@evil.example/"
 ))
 readings[c("url", "whatwg_host", "rfc3986_host", "differs")]
 

@@ -510,111 +510,62 @@
   path
 }
 
-#' Serialize URLs to a standard's own full-string form
+#' Write a URL the way a standard does
 #'
-#' Renders each URL as the selected standard would serialize it: the
-#' **full string**, credentials and fragment included, with a present-but-empty
-#' `?` or `#` delimiter preserved. This is rurl's *standard serialization*
-#' surface, and it is deliberately **not** [get_clean_url()].
+#' Gives each URL as one full string, spelled the way a browser (WHATWG) or
+#' RFC 3986 spells it. Nothing is cleaned away: the user name, password, query
+#' and fragment all stay.
 #'
-#' @section Which surface you want:
+#' Use it to store, open or download a URL, and to compare rurl with another
+#' parser. JavaScript's `new URL(x).href` gives the same string. For a tidy
+#' address in a report use [get_clean_url()], and to show a URL to a person use
+#' [format_url()], which hides the password.
 #'
-#' `serialize_url()` answers *"what does this URL look like under the URL
-#' Standard / RFC 3986?"*. [get_clean_url()] answers *"what is the canonical,
-#' tidied form of this URL for SEO or deduplication?"*. They are different
-#' products, not two settings of one:
+#' There are no options for cleaning. `serialise_url()` is the same function.
 #'
-#' * `serialize_url()` preserves userinfo, the fragment, and empty delimiters;
-#'   takes **no** presentation options; and is the substrate rurl's conformance
-#'   claims are measured on.
-#' * [get_clean_url()] drops userinfo and the fragment by design, and is driven
-#'   by cleaning policy (`www_handling`, `trailing_slash_handling`,
-#'   `index_page_handling`, query filtering, port handling, and so on).
+#' @section The spellings:
+#' * `standard = "whatwg"` writes what a browser shows: lower case in the scheme
+#'   and host, `.` and `..` steps resolved, no port if it is the scheme's own,
+#'   and characters such as a space or `é` escaped where the standard asks for
+#'   it.
+#' * `standard = "rfc3986"` leaves the string as it is. RFC 3986 doesn't rewrite
+#'   a valid URL, so this only tells you whether it is one.
+#' * `standard = "rfc3986", form = "normalized"` applies the changes that RFC
+#'   3986 calls equivalent (section 6.2): lower case in the scheme and host,
+#'   capital letters in escapes, no escape for a character that needs none
+#'   (`%7E` becomes `~`), resolved `.` and `..` steps, and no default port.
 #'
-#' Because a standard serialization is an *identity*, `serialize_url()` accepts
-#' no presentation arguments at all. There is no `port_handling`,
-#' `trailing_slash_handling` or `path_encoding` to pass; asking a serializer to
-#' strip a trailing slash would be a category error.
-#'
-#' @section Parse posture:
-#'
-#' Each standard is parsed under its own spec posture -- the `"whatwg"` and
-#' `"rfc-syntax"` profiles (see [url_profile()]). Both accept any scheme, and
-#' both require a scheme for serialization. WHATWG without a base rejects
-#' `example.com/x` and `//example.com/x`. RFC 3986 accepts both as relative
-#' references (section 4.2). Both forms return `NA` for these inputs.
-#' Use [resolve_url()] to supply a base.
-#' Input that the standard's parser rejects also returns `NA`.
-#'
-#' @section Standards and forms:
-#'
-#' \describe{
-#'   \item{`standard = "whatwg"`}{The WHATWG URL Standard's URL serializer
-#'     (`#concept-url-serializer`). Spec-exact, which makes credentials lossy in
-#'     one direction: WHATWG appends credentials only when the username or
-#'     password is non-empty, so `http://@h/` serializes as `http://h/` and
-#'     `http://u:@h/` as `http://u@h/`. Both are pinned by the Web Platform
-#'     Tests. `form` is ignored.}
-#'   \item{`standard = "rfc3986", form = "source"`}{RFC 3986 section 5.3
-#'     component recomposition with **no** normalization: source bytes are
-#'     preserved and the undivided `userinfo` slice is emitted verbatim (RFC
-#'     3986 has no username/password split), so every credential spelling `u@`,
-#'     `u:@`, `:p@`, `@` -- survives.}
-#'   \item{`standard = "rfc3986", form = "normalized"`}{Adds RFC 3986 section
-#'     6.2.2 syntax-based normalization (scheme and host case, percent-encoding
-#'     triplet case and unreserved-octet decoding, dot-segment removal) and the
-#'     section 6.2.3 default-port elision. Dot segments are removed from a path
-#'     without a leading `/` too (`foo:a/../b` becomes `foo:/b`), as section
-#'     5.2.2 does for any reference with a scheme; the result is equivalent
-#'     in the generic syntax, which a scheme's own rules may not share. A path
-#'     with no authority keeps its dot segments where removing them would
-#'     leave it starting with `//`,
-#'     which section 3.3 forbids (`foo:/a/..//p` stays as written rather than
-#'     becoming `foo://p`, a URI with the host `p`).}
-#' }
-#'
-#' Both RFC forms are exposed because choosing one would forfeit either the
-#' round-trip oracle (`source`) or the normalized comparison substrate
-#' (`normalized`).
+#' @section URLs without a scheme:
+#' `example.com/x` and `//example.com/x` give `NA`: alone, neither is a full
+#' address. Use [resolve_url()] if you know the page they were found on.
 #'
 #' @param url A character vector of URLs.
-#' @param standard The standard to serialize to: `"whatwg"` (default) or
-#'   `"rfc3986"`. `NULL` is not accepted here: a serialization names the
-#'   standard it is written in, so the argument must say which. Passing
-#'   `NULL` is an error rather than a silent `"whatwg"`.
-#' @param form For `standard = "rfc3986"` only, the RFC posture: `"source"`
-#'   (default, source-preserving) or `"normalized"`. Ignored for `"whatwg"`,
-#'   whose serializer has a single spec-defined form.
-#' @param engine Optional `psl_engine` object from `pslr::psl_engine()` for
-#'   per-request Public Suffix List resolution. `NULL` (default) uses the
-#'   session-global engine.
+#' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
+#' @param form For RFC 3986 only: `"source"` (default) or `"normalized"`, as
+#'   described above. It is ignored for WHATWG, which has one spelling.
+#' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
+#'   copy of the Public Suffix List. It doesn't change the result.
 #'
-#' @return A character vector the same length as `url`. `NA_character_` for
-#'   input the selected standard's parser does not accept, and for input with
-#'   no scheme, a `//host` network-path reference included (see "Parse
-#'   posture").
+#' @return A character vector. `NA` for a string the standard rejects and for a
+#'   URL without a scheme.
 #'
-#' @seealso [get_clean_url()] for the cleaning surface, [safe_parse_url()] for
-#'   the parsed components, and [url_profile()] for the parse postures used
-#'   here.
+#' @seealso [url_readings()] for both standards side by side,
+#'   [safe_parse_urls()] for the parts of a URL, [get_url_key()] to compare
+#'   URLs.
 #'
 #' @examples
-#' # The fragment and credentials survive; clean_url drops both by design.
-#' serialize_url("http://user:pw@Example.COM:80/a/../b?q=1#frag")
-#' get_clean_url("http://user:pw@Example.COM:80/a/../b?q=1#frag")
+#' serialize_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 #'
-#' # A present-but-empty delimiter carries information and is preserved.
-#' serialize_url(c("http://example.com/", "http://example.com/#",
-#'                 "http://example.com/?"))
+#' # A clean URL is something else.
+#' get_clean_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 #'
-#' # RFC 3986: source-preserving versus normalized.
-#' serialize_url("HTTP://Example.COM:80/a/%7Euser/../x", standard = "rfc3986")
-#' serialize_url("HTTP://Example.COM:80/a/%7Euser/../x", standard = "rfc3986",
-#'               form = "normalized")
+#' # RFC 3986, as written and normalized.
+#' u <- "HTTP://Example.COM:80/a/../%7Euser"
+#' serialize_url(u, standard = "rfc3986")
+#' serialize_url(u, standard = "rfc3986", form = "normalized")
 #'
-#' # Any scheme is accepted; no scheme is not.
-#' serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "foo://h/x"))
-#' serialize_url("example.com/x")
+#' # Any scheme will do, but there must be one.
+#' serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))
 #'
 #' @export
 serialize_url <- function(url,
@@ -696,7 +647,5 @@ serialize_url <- function(url,
 }
 
 #' @rdname serialize_url
-#' @details `serialise_url()` is the British-spelling alias of
-#'   `serialize_url()`: the same function under a second name.
 #' @export
 serialise_url <- serialize_url

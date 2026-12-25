@@ -1,0 +1,164 @@
+---
+title: "Compare rurl with another URL parser"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Compare rurl with another URL parser}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+library(rurl)
+```
+
+Two parsers can give different answers because they disagree, or because they
+were asked different questions. This guide helps you rule out the second.
+
+## Pick the function by the question
+
+| Your question | Function |
+|---|---|
+| What is this address, written the way the standard writes it? | `serialize_url()` |
+| What are its parts? | `safe_parse_urls()` |
+| Is it valid? | `!is.na(serialize_url())` |
+| Do the two standards read it differently? | `url_readings()` |
+| Which page is it, for a report? | `get_clean_url()`, which no other parser has a match for |
+
+For a comparison with a parser that follows a standard, the whole address comes
+from `serialize_url()`, not from `get_clean_url()`:
+
+```{r wrong-surface}
+u <- "https://User:pw@EXAMPLE.com:8080/%7Ea?q=1#f"
+serialize_url(u)
+get_clean_url(u, profile = "whatwg")
+```
+
+`profile = "whatwg"` sounds right, but it only says how the address is read.
+`get_clean_url()` still cleans it afterward: the user name, port, query and
+fragment are gone.
+
+## Find out what the other parser follows
+
+| Other parser | Compare it with |
+|---|---|
+| A browser, Node's `new URL()`, or a library that says it follows the WHATWG URL Standard | the defaults |
+| A library that says it follows RFC 3986 | `standard = "rfc3986"` in `serialize_url()`, `url_standard = "rfc3986"` elsewhere |
+| A program with rules of its own | both, side by side: see [below](#a-parser-that-follows-neither) |
+
+## Against a WHATWG parser
+
+You need no options. The parts of a JavaScript `URL` object map like this:
+
+| `URL` object | rurl |
+|---|---|
+| `href` | `serialize_url(u)` |
+| `protocol`, without the `:` | `p$scheme` |
+| `username`, `password` | `p$user`, `p$password` |
+| `hostname` | `p$host` |
+| `port` | `p$port`, a number |
+| `pathname` | `p$path` |
+| `search`, without the `?` | `p$query` |
+| `hash`, without the `#` | `p$fragment` |
+
+Here `p` is `safe_parse_urls(u)`:
+
+```{r whatwg}
+u <- c(
+  "https://User:pw@EXAMPLE.com:8080/%7Ea?q=1#f",
+  "http://example.com:80/a/../b",
+  "http://0x7f.1/x y",
+  "example.com/a"
+)
+p <- safe_parse_urls(u)
+data.frame(
+  href = serialize_url(u), hostname = p$host, port = p$port,
+  pathname = p$path, search = p$query
+)
+```
+
+These differences come from the shape of the answers, not from the parsers:
+
+- **A missing part** is `NA` in rurl and `""` in JavaScript.
+- **A default port**, such as `:80` on `http`, is no part of the address. rurl
+  gives `NA`, JavaScript `""`.
+- **An invalid address** gives `NA` in rurl. `new URL()` throws an error. An
+  address without a scheme is invalid for both.
+- **The query.** Take it from `safe_parse_urls()`. `get_query()` decodes some
+  escapes, to make the text easier to read, unless you pass `decode = FALSE`:
+
+```{r query}
+get_query("https://example.com/?q=%41")
+get_query("https://example.com/?q=%41", decode = FALSE)
+```
+
+## Against an RFC 3986 parser
+
+RFC 3986 allows an address to stay as written, and also describes a normal form.
+Find out which one the other library returns:
+
+```{r rfc}
+u <- "HTTP://Example.COM:80/a/./b/../%7Euser"
+serialize_url(u, standard = "rfc3986")
+serialize_url(u, standard = "rfc3986", form = "normalized")
+```
+
+The normal form has lower-case scheme and host, no `.` and `..` steps, no needless
+escapes, no default port, and `/` for an empty path.
+
+The parts come from `safe_parse_urls(u, url_standard = "rfc3986")`. Two of its
+columns are in different forms: `host` and `path` are normalized, `query` and
+`fragment` are as written. For the host and path as written too, use
+`profile = "rfc-syntax"`:
+
+```{r rfc-parts}
+u <- "http://Example.com/a/../%7Eb?q=%7E"
+safe_parse_urls(u, url_standard = "rfc3986")[c("host", "path", "query")]
+safe_parse_urls(u, profile = "rfc-syntax")[c("host", "path", "query")]
+```
+
+RFC 3986 allows only ASCII characters, so `http://bücher.example/` is `NA` here.
+A library that accepts it goes beyond the RFC, and the difference is real.
+
+`serialize_url()` gives `NA` for a string without a scheme, such as `/a/b` or
+`//example.com/a`. RFC 3986 calls these relative references. Resolve them against
+their page first, with `resolve_url()`.
+
+## A parser that follows neither
+
+Many programs have rules of their own. First see where the two standards
+themselves disagree:
+
+```{r readings}
+u <- c(
+  "http://example.com/a",
+  "HTTP://Example.com:80/a",
+  "http://0x7f.1/",
+  "http://example.com\\@evil.example/"
+)
+r <- url_readings(u)
+r[c("url", "whatwg_host", "rfc3986_host", "differs")]
+```
+
+`differs` says how far the two readings are apart: `"none"`; `"spelling"`, the same
+host in a differently written address; `"host"`, two hosts; or `"rejected"`, only
+one standard accepts it. It is `NA` where there is nothing to compare.
+
+Then lay the other program's answer beside the two columns. Where it equals one
+of them, the program sides with that standard. Where it equals neither, you have
+found a rule of its own, or a bug.
+
+## Before you publish the result
+
+- Give both parsers the same strings. Read the file as UTF-8, and don't trim or
+  escape anything first.
+- Leave the cleaning options and `profile = "seo"` out of it.
+- Decide how to count rows that both reject. They agree, although both answers
+  are empty.
+- Compare whole addresses first. Look at the parts only for rows that differ.
+- When you measure speed, remember that rurl keeps addresses it has read. Call
+  `rurl_clear_caches()` before each run, or switch that memory off with
+  `rurl_cache_config(full_parse = FALSE)`.

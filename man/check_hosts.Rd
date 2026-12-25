@@ -2,7 +2,7 @@
 % Please edit documentation in R/host-policy.R
 \name{check_hosts}
 \alias{check_hosts}
-\title{Report practical host validation verdicts for a set of URLs}
+\title{Check the hosts in a list of URLs}
 \usage{
 check_hosts(
   url,
@@ -15,116 +15,51 @@ check_hosts(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{rules}{A character vector of one or more rules to score, drawn from
-\code{"url"}, \code{"dns"}, \code{"web"}, \code{"registrable"},
-\code{"seo"} (all five by default). See \code{\link{is_valid_host}} for
-each rule's meaning.}
+\item{rules}{The rules to test, by default all five. \code{\link[=is_valid_host]{is_valid_host()}}
+explains them.}
 
-\item{url_standard}{Standard profile governing host interpretation:
-\code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020). Another program can read another host, and
-\code{reasons} does not say so (\code{\link{get_url_diagnostics}} has a
-token for one such shape). Before you download a URL whose host you
-checked, see \dQuote{Check the URL you download} in
-\code{vignette("url-standard")}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 }
 \value{
-A \code{data.frame} with one row per input URL (input order
-preserved): \code{url}, \code{host} (the parsed host, or \code{NA}),
-\code{host_type}, one logical column per requested rule (\code{NA} when the
-URL has no host to judge; the \code{"url"} rule's column is named
-\code{url_valid} so it does not shadow the input \code{url} column), and
-\code{reasons} --- a list-column whose i-th
-element is a character vector of the host facts observed for that URL
-(\code{character(0)} when none). The \code{reasons} evidence is reported
-for the row as a whole, independent of which \code{rules} were requested,
-and combines the host-shape diagnostics that fired (see
-\code{\link{get_url_diagnostics}}) with the policy tokens
-\code{"ip-literal"}, \code{"not-registrable"}, and
-\code{"underscore-label"}.
+A data frame with one row per URL:
+\itemize{
+\item \code{url}: the input.
+\item \code{host}, \code{host_type}: as \code{\link[=get_host]{get_host()}} and \code{\link[=get_host_type]{get_host_type()}} give them.
+\item One logical column per rule, \code{NA} for a URL without a host. The column
+for the rule \code{"url"} is called \code{url_valid}.
+\item \code{reasons}: a list column with codes for what was found, whatever rules
+you asked for: those that \code{\link[=get_url_diagnostics]{get_url_diagnostics()}} has for hosts, and
+\code{"ip-literal"}, \code{"not-registrable"} and \code{"underscore-label"}.
+}
 }
 \description{
-Tabular companion to \code{\link{is_valid_host}}: for each URL, reports the
-parsed host, its \code{\link{get_host_type}} classification, a logical column
-for each requested policy rule, and a \code{reasons} list-column naming the
-host facts observed. Useful for auditing a URL set before choosing what to
-keep --- see \emph{why} a host is not a practical web/SEO host, not just that
-it is not.
+One row per URL: its host, what kind it is, which of the rules of
+\code{\link[=is_valid_host]{is_valid_host()}} it passes, and why not.
 }
 \details{
-Like \code{\link{is_valid_host}} this is a \strong{policy} layer, not parser
-conformance and not a conformance oracle: it never changes how a URL parses
-and the absence of a \code{reasons} token is not a validity guarantee (see
-\code{\link{is_valid_host}}'s \dQuote{A policy layer} section).
+Another program can read another host in the same URL, and this table doesn't
+say so. If you check hosts before a download, see "Check the URL you
+download" in \code{vignette("url-standard")}.
 }
 \examples{
 urls <- c(
-  "http://example.com",         # registrable domain
-  "http://_dmarc.example.com",  # valid DNS owner name, not a web hostname
-  "http://a+b.example",         # valid RFC reg-name, neither web nor dns
-  "http://-example.com",        # hyphen hygiene failure
-  "http://a..com",              # empty label
-  "http://localhost",           # web hostname, but not registrable
-  "http://192.168.0.1",         # IP literal
-  "http://xn--nxasmq6b.example.com" # IDN (A-label)
+  "http://example.com", "http://_dmarc.example.com", "http://a..com",
+  "http://localhost", "http://192.168.0.1", "http://2130706433"
 )
 check_hosts(urls)
-# Score a single rule, or a subset:
 check_hosts(urls, rules = c("web", "dns"))
-# RFC 3986 reg-name semantics instead of whatwg:
-check_hosts("http://2130706433", url_standard = "rfc3986")
 }
 \seealso{
-\code{\link{is_valid_host}}, \code{\link{get_host_type}},
-\code{\link{get_url_diagnostics}}.
+\code{\link[=is_valid_host]{is_valid_host()}}, \code{\link[=check_schemes]{check_schemes()}}
 }

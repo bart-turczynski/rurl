@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{query_param_summary}
 \alias{query_param_summary}
-\title{Summarize query parameters across a set of URLs}
+\title{Count the query parameters in a list of URLs}
 \usage{
 query_param_summary(
   urls,
@@ -17,61 +17,62 @@ query_param_summary(
 \arguments{
 \item{urls}{A character vector of URLs.}
 
-\item{level}{One of "param" (default) for one row per distinct parameter
-name, or "value" for one row per distinct (parameter, value) pair.}
+\item{level}{\code{"param"} (default) for one row per parameter name, or \code{"value"}
+for one row per name and value.}
 
-\item{params_keep}{Character vector of parameter-name globs (only \code{*} is
-special), or \code{NULL} (default). In "filter" mode this is the rescue list; in
-"allow" mode it is the allowlist. Ignored in "drop"/"keep".}
+\item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
+text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
+keep after all.}
 
-\item{params_drop}{Character vector of parameter-name globs to add to the
-built-in denylist in "filter" mode, or \code{NULL} (default). Ignored in
-"drop"/"allow"/"keep".}
+\item{params_drop}{\strong{Cleaning.} More parameter names for \code{"filter"} to drop,
+such as \code{"ref*"}.}
 
-\item{params_case_sensitive}{Logical (default \code{FALSE}). Controls whether the
-denylist and \code{params_keep}/\code{params_drop} matching is case-sensitive.}
+\item{params_case_sensitive}{\strong{Cleaning.} \code{TRUE} makes the case of parameter
+names count in \code{params_keep}, \code{params_drop} and the list of trackers.
+Default \code{FALSE}.}
 
-\item{empty_param_handling}{One of "keep" (default) or "drop". "drop" removes
-empty-valued params (e.g. \verb{?ref=}), except those rescued by \code{params_keep}
-in "filter" mode.}
+\item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
+a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{Logical (default \code{FALSE}). When \code{TRUE}, \code{+} in query
-values is treated as a space (HTML-form decoding) before percent-decoding.
-\code{FALSE} keeps \code{+} literal (RFC 3986 generic behavior).}
+\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
+as HTML forms write it. Default \code{FALSE}.}
 }
 \value{
-A flat (long) \code{data.frame}. For \code{level = "param"}: \code{param}, \code{n}
-(total occurrences), \code{n_urls} (distinct URLs containing the param),
-\code{example_value}, \code{example_url}, \code{would_drop}. For \code{level = "value"}:
-\code{param}, \code{value}, \code{n}, \code{n_urls}, \code{example_url}, \code{would_drop}. The
-\verb{example_*} columns and the param-level \code{would_drop} reflect the
-first-seen occurrence (deterministic given input order). Returns a
-zero-row \code{data.frame} with the level's columns when no URL carries a query.
+A data frame.
+\itemize{
+\item \code{level = "param"}: \code{param}, \code{n} (how often it occurs), \code{n_urls} (how many
+elements of \code{urls} have it), \code{example_value}, \code{example_url},
+\code{would_drop}. The examples come from the first URL that has the
+parameter.
+\item \code{level = "value"}: \code{param}, \code{value}, \code{n}, \code{n_urls}, \code{example_url},
+\code{would_drop}.
+}
+
+It has no rows if no URL has a query.
 }
 \description{
-Tabulates which query parameters appear across a vector of URLs and what
-values they take, with a \code{would_drop} column previewing what
-\code{query_handling = "filter"} would remove. With the default general
-admission only HTTP(S) queries are filtered. A mixed group reports the
-preview for its first occurrence.
+Shows which parameters your URLs carry, how often, and with which values. Use
+it before you clean a list, to decide what to keep: the column \code{would_drop}
+says whether \code{query_handling = "filter"} would remove the parameter.
 }
 \details{
-Parameter names are grouped \emph{faithfully} (case-sensitively and by their
-decoded spelling), so \code{utm_source} and \code{UTM_SOURCE} are reported as separate
-rows. The \code{would_drop} preview, by contrast, honors \code{params_case_sensitive}:
-with the default \code{params_case_sensitive = FALSE}, \code{UTM_SOURCE} matches the
-built-in denylist and shows \code{would_drop = TRUE}; set it to \code{TRUE} and the
-upper-case spelling no longer matches. The raw \code{query} field is only read,
-never mutated.
+Letter case counts in a name, so \code{utm_source} and \code{UTM_SOURCE} get two rows.
+\code{would_drop} ignores letter case unless \code{params_case_sensitive = TRUE}. It is
+worked out for the first URL that has the parameter, and is \code{FALSE} for
+schemes other than http and https, whose query is not filtered by default.
 }
 \examples{
 urls <- c(
-  "http://example.com/?utm_source=nl&id=42",
-  "http://example.com/watch?v=abc&utm_source=x",
-  "http://example.com/?id=99"
+  "https://example.com/?utm_source=news&id=42",
+  "https://example.com/watch?v=abc&utm_source=x",
+  "https://example.com/?id=99"
 )
 query_param_summary(urls)
 query_param_summary(urls, level = "value")
-# Preview a custom policy:
+
+# What would go if you also dropped "id"?
 query_param_summary(urls, params_drop = "id")
+}
+\seealso{
+\code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=get_query]{get_query()}}
 }

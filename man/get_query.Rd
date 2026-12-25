@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_query}
 \alias{get_query}
-\title{Get URL query strings}
+\title{Get the query}
 \usage{
 get_query(
   url,
@@ -24,242 +24,100 @@ get_query(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{A character string specifying how the scheme is
-presented in \code{clean_url}. Defaults to "keep". It changes nothing
-else: the \code{scheme} column, \code{get_scheme()}, the other components
-and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
-and \verb{ws:} are admitted by default and rejected under \code{"web"}.
-See \code{scheme_policy} for scheme-less inputs.
-\itemize{
-\item{"keep": \code{clean_url} carries the parsed scheme, including
-HTTP when you opt into scheme inference.}
-\item{"none": \code{clean_url} carries the input's own scheme, and
-no scheme for a scheme-less host, a \code{host:port} form such as
-\code{"example.com:8080"} included where rurl reads it as host and
-port (under \code{"rfc3986"} with general acceptance it reads
-\code{example.com} as the scheme, which is kept).}
-\item{"strip": \code{clean_url} drops the scheme of an http or https
-URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-kept.}
-\item{"http": \code{clean_url} presents an http or https URL as
-"http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-\item{"https": \code{clean_url} presents an http or https URL as
-"https"; any other scheme is kept.}
-}}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
+(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
+every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
+off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
+schemes, such as \verb{ftp:}, stay.}
 
-\item{format}{Return format: "string" (default) or "list" for parsed
-elements.}
+\item{format}{\code{"string"} (default) for one string per URL, or \code{"list"} for a
+list per URL with one element per parameter name.}
 
-\item{decode}{Logical; if TRUE (default), decodes the query. For
-\code{format = "string"} a triplet decodes only if it names an unreserved ASCII
-character or is well-formed non-ASCII UTF-8; every other ASCII triplet, such
-as \verb{\%26}, \verb{\%20} or \verb{\%0D}, stays encoded. That rule applies to the string
-form only. For \code{format = "list"} every triplet in keys and values decodes,
-except \verb{\%00}, which stays as written: \verb{a=1\%262} gives \code{list(a = "1&2")},
-while the string form is \code{"a=1\%262"}. Set FALSE to obtain the query as
-written: the raw query for the default \code{query_handling = "keep"}, or the
-canonical re-encoded form (uppercase hex, \verb{\%20}, \verb{\%26}/\verb{\%3D}) once any
-filtering is requested.}
+\item{decode}{\code{TRUE} (default) makes the query readable, as described above.
+\code{FALSE} gives it as it stands in the URL, or, if you filter or sort it, in
+one standard spelling.}
 
-\item{query_handling}{A character string controlling whether (and how) the
-query string is included in \code{clean_url}. Under general admission these
-options apply to HTTP(S) only. Other schemes retain their queries.
-With \code{scheme_acceptance = "web"} the options apply to all admitted schemes.
-The raw \code{query} result field is unaffected.
-\itemize{
-\item{"drop": (Default) Omit the query.}
-\item{"filter": Keep contentful params, dropping known trackers via a
-built-in denylist (e.g. \verb{utm_*}, \code{fbclid}, \code{gclid}). \code{params_drop}
-extends the denylist; \code{params_keep} rescues names (winning over both the
-denylist and empty-dropping).}
-\item{"allow": Keep only params whose names match \code{params_keep}; all
-others are dropped. Here \code{params_keep} is an inclusion criterion only,
-not an empty-rescue.}
-\item{"keep": Keep every param, re-encoded into canonical form (not the
-verbatim original — that stays on the \code{query} field).}
-}
-In every non-"drop" mode the surviving query is re-encoded canonically
-(uppercase percent-hex, spaces as \verb{\%20}) and appended after the path. The
-query is intentionally EXEMPT from \code{case_handling} (query values are
-case-sensitive — tokens, IDs, signatures), so under
-\code{case_handling = "lower"} or \code{"upper"} the \code{clean_url} is no longer
-uniformly cased: scheme/host/path fold but the query keeps its original
-case. Because \code{clean_url} is the key of the deprecated
-\code{\link{canonical_join}}, any
-non-"drop" mode also brings the query into that join key (so \code{?id=1} and
-\code{?id=2} stop collapsing, while \code{utm}-only differences still collapse under
-"filter").}
+\item{query_handling}{\strong{Cleaning.} The query of the clean URL. \code{"drop"}
+(default) removes it. \code{"filter"} drops known trackers, such as \code{utm_source}
+and \code{gclid}, and keeps the rest. \code{"allow"} keeps only the parameters named
+in \code{params_keep}. \code{"keep"} keeps all.}
 
-\item{params_keep}{Character vector of parameter-name globs (only \code{*} is
-special), or \code{NULL} (default). In "filter" mode this is the rescue list; in
-"allow" mode it is the allowlist. Ignored in "drop"/"keep".}
+\item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
+text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
+keep after all.}
 
-\item{params_drop}{Character vector of parameter-name globs to add to the
-built-in denylist in "filter" mode, or \code{NULL} (default). Ignored in
-"drop"/"allow"/"keep".}
+\item{params_drop}{\strong{Cleaning.} More parameter names for \code{"filter"} to drop,
+such as \code{"ref*"}.}
 
-\item{params_case_sensitive}{Logical (default \code{FALSE}). Controls whether the
-denylist and \code{params_keep}/\code{params_drop} matching is case-sensitive.}
+\item{params_case_sensitive}{\strong{Cleaning.} \code{TRUE} makes the case of parameter
+names count in \code{params_keep}, \code{params_drop} and the list of trackers.
+Default \code{FALSE}.}
 
-\item{sort_params}{Logical (default \code{FALSE}). When \code{TRUE}, surviving params
-are stably sorted by decoded key. Active in "filter"/"allow"/"keep".}
+\item{sort_params}{\strong{Cleaning.} \code{TRUE} sorts the parameters by name, so that
+their order makes no difference. Default \code{FALSE}.}
 
-\item{empty_param_handling}{One of "keep" (default) or "drop". "drop" removes
-empty-valued params (e.g. \verb{?ref=}), except those rescued by \code{params_keep}
-in "filter" mode.}
+\item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
+a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{Logical (default \code{FALSE}). When \code{TRUE}, \code{+} in query
-values is treated as a space (HTML-form decoding) before percent-decoding.
-\code{FALSE} keeps \code{+} literal (RFC 3986 generic behavior).}
+\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
+as HTML forms write it. Default \code{FALSE}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 
-\item{url_standard}{The standard the URL is parsed under: \code{"whatwg"}
-(default; the WHATWG URL Standard, the URL behavior of the web) or
-\code{"rfc3986"}. \code{NULL} is accepted and means \code{"whatwg"} (ADR 0020). The
-standard selects a coherent set of standard-conformant behaviors for the
-axes it governs — path percent/dot handling, the host IPv4/reg-name
-model, and \code{case_handling} — so callers do not have to hand-assemble the
-low-level knobs. Passing a governed low-level knob (\code{path_normalization}
-or \code{case_handling}) with the value the standard would pick is accepted.
-Under \code{"whatwg"} a value that can shape \code{clean_url} alone
-(\code{case_handling = "lower"} or \code{"upper"}, \code{path_normalization = "both"})
-is applied to \code{clean_url} only, and the parsed components keep the WHATWG
-values; any other value, and any other value under \code{"rfc3986"}, is an
-error that names \code{profile = "rfc-syntax"}, which offers it. Always pass
-it by name. Under \code{"whatwg"} the selector additionally recognizes a
-literal backslash as a path separator for WHATWG-special schemes
-(\code{http}/\code{https}/\code{ftp}) and nulls default ports in parse output; use
-\code{port_handling = "strip_default"} for spec-style clean URL port rendering.
-See \code{\link{resolve_url}} for \code{url_standard}-governed
-reference resolution. The selector does \strong{not} govern whether
-\code{port_handling} may be set (it is a standalone editorial knob), nor does it
-govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling. Another program can
-read another host than the standard does: before you download a URL whose
-host you checked, see "Check the URL you download" in
-\code{vignette("url-standard")}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
-A character vector (format="string") or list (format="list"). In
-the string form a present but empty query (\verb{https://example.com/?}) is
-\code{""} and an absent one (\verb{https://example.com/}) is \code{NA}, as the WHATWG URL
-query state and RFC 3986 section 3.4 tell them apart; \code{query_handling = "drop"} gives \code{""} for any present query and \code{NA} for an absent one. The
-list form gives an empty list for both.
-The \code{query} column of \code{\link[=safe_parse_urls]{safe_parse_urls()}} stays \code{NA} for both (ADR 0012).
+\itemize{
+\item \code{format = "string"}: a character vector. \code{""} for a URL that ends in a bare
+\verb{?}, and \code{NA} for a URL without a query or one that can't be read.
+\item \code{format = "list"}: a list with one element per URL, itself a named list. A
+parameter that comes twice has two values. A URL without a query gives an
+empty list.
+}
 }
 \description{
-Extracts the query component of a URL, optionally parsing it into a list.
+The part after the \verb{?}, as one string or as a list of its parameters.
 }
 \details{
-The underlying parse preserves the raw query string byte-for-byte (a bare
-key such as \code{?flag} stays \code{flag}, not \verb{flag=}). By default this accessor
-still percent-decodes the string form for readability (\code{decode = TRUE}), but
-only the triplets that name an unreserved ASCII character or well-formed
-non-ASCII UTF-8. Every other ASCII triplet stays encoded, reserved ones such
-as \verb{\%26} (\code{&}), \verb{\%3D} (\code{=}) and \verb{\%23} (\verb{#}) included, because only an
-unreserved octet's triplet is equivalent to the character it encodes (RFC
-3986 sections 2.2 and 6.2.2.2; under the WHATWG URL Standard the query is a
-percent-encoded string in which \code{&} separates pairs). The list form
-(\code{format = "list"}) decodes its keys and values differently; see \code{decode}.
-Pass \code{decode = FALSE} to obtain the raw query exactly as written in the URL.
+By default the string is made readable: escaped letters and accents are
+decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes such as \verb{\%26} (\code{&}) and \verb{\%20}
+(a space) stay, because decoding them could change what the query says. Use
+\code{format = "list"} for the plain value of each parameter, or \code{decode = FALSE}
+for the query as it stands in the URL.
 
-Under \code{url_standard = "whatwg"} the underlying query carries the standard's
-percent-encoded spelling (the query percent-encode set is applied, so a
-literal space becomes \verb{\%20}); under \code{url_standard = "rfc3986"} or no
-selector it is the raw source spelling. That distinction shows with
-\code{decode = FALSE}, and under \code{decode = TRUE} in the string form wherever a
-triplet stays encoded: a literal apostrophe reads \verb{a=it\%27s} under
-\code{"whatwg"} and \verb{a=it's} under \code{"rfc3986"}.
-
-The filtering arguments (\code{query_handling}, \code{params_keep}, \code{params_drop},
-\code{params_case_sensitive}, \code{sort_params}, \code{empty_param_handling},
-\code{decode_plus}) share the engine used by \code{\link{get_clean_url}}, but
-default to \code{query_handling = "keep"} here: an accessor returns the query as
-found unless you ask it to filter. When no filtering or reordering is
-requested (the default profile), the output is byte-for-byte identical to
-earlier releases except that the string form keeps every ASCII triplet
-outside the unreserved set encoded (RFC 3986 section 2.2); once you opt in,
-the surviving params are selected first and only then rendered per
-\code{format}/\code{decode}. With \code{decode_plus = TRUE}, a \code{+} in a value becomes a
-space while \verb{\%20} stays encoded, so \verb{a=x+y\%20z} reads \verb{a=x y\%20z}.
+The options for the query are those of \code{\link[=get_clean_url]{get_clean_url()}}, but here nothing is
+removed unless you ask. They work on the query of any scheme.
 }
-\section{Security note}{
+\section{Before you print or store it}{
 
-Because \code{decode = TRUE} is the \strong{default}, this accessor can return
-non-ASCII characters that the URL held only as percent-encoded UTF-8, such
-as U+0085 (\verb{\%C2\%85}) or U+2028 (\verb{\%E2\%80\%A8}), which a single-line consumer
-may split on. The string form keeps every other ASCII triplet encoded, so
-its CR, LF and \verb{\%00} stay as written. The list form (\code{format = "list"})
-decodes every triplet in its keys and values except \verb{\%00}, so \verb{\%0D\%0A}
-comes back as CR and LF there. Do not assume the result is single-line or
-free of control characters. Treat it as untrusted input: do not interpolate
-it into a header, a log line, a shell command, or a SQL statement without
-escaping it for that sink. Pass \code{decode = FALSE} when you want the query
-exactly as written, with no decoding step at all.
+The list form decodes everything except \verb{\%00}, line breaks included. The
+string form can hold unusual Unicode line breaks. Both come from whoever
+wrote the URL, so escape them before you put them in a log, a page, a shell
+command or a database query.
 }
 
 \examples{
-get_query("http://example.com/path?a=1&b=2")
-get_query(c("http://example.com/?", "http://example.com/"))
-get_query("http://example.com/path?a=1&b=2", format = "list")
-# Drop trackers, keep contentful params:
-get_query(
-  "http://example.com/?utm_source=nl&id=42",
-  query_handling = "filter"
-)
-# Canonical (re-encoded) form:
-get_query(
-  "http://example.com/?a=1\%262",
-  query_handling = "keep", decode = FALSE
-)
+u <- "https://example.com/?id=42&utm_source=news&q=a\%26b"
+get_query(u)
+get_query(u, format = "list")
+
+# Without the trackers, or with only the parameters you name.
+get_query(u, query_handling = "filter")
+get_query(u, query_handling = "allow", params_keep = "id")
+
+# As it stands in the URL.
+get_query("https://example.com/?q=caf\%C3\%A9")
+get_query("https://example.com/?q=caf\%C3\%A9", decode = FALSE)
+}
+\seealso{
+\code{\link[=query_param_summary]{query_param_summary()}} for a count of the parameters in many URLs.
 }

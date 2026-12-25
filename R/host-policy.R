@@ -181,68 +181,40 @@
   list(rules = rules, reasons = reasons)
 }
 
-#' Test whether each URL's host satisfies a practical validation rule
+#' Test whether a host makes sense in practice
 #'
-#' A policy predicate layered on top of standards-correct parsing. rurl's
-#' \code{url_standard} profiles deliberately match the URL \emph{standards}
-#' rather than impose practical web/SEO hygiene, so hosts such as
-#' \code{a+b.example} (a valid RFC 3986 reg-name), \code{_dmarc.example.com} (a
-#' valid DNS owner name), or \code{-example.com} all parse successfully.
-#' \code{is_valid_host()} answers the separate, product-level question of
-#' whether such a host is usable as a practical web hostname, DNS owner name,
-#' registrable site host, or SEO-safe host.
+#' The URL standards accept hosts that no website has, such as `a+b.example`.
+#' This function tests the host against a stricter rule that you choose.
 #'
-#' @section A policy layer, not parser conformance: This never changes how a URL
-#'   parses: it does not turn a hostname-policy failure into a parse error, does
-#'   not affect \code{\link{get_parse_status}}, and adds no columns to
-#'   \code{\link{safe_parse_url}}. It is also \strong{not} a conformance oracle
-#'   (see \code{\link{get_url_diagnostics}} and ADR 0012): a \code{TRUE} verdict
-#'   means only that rurl found no practical footgun it checks for, never that
-#'   the host is provably valid per every specification.
+#' It looks only at how the host is written. `TRUE` doesn't mean that the site
+#' exists or is safe. How the URL is read doesn't change either.
 #'
 #' @param url A character vector of URLs.
-#' @param rule A single rule to test. One of:
-#'   \describe{
-#'     \item{\code{"web"}}{(default) usable as an HTTP-authority host: an IP
-#'       literal, or a strict letter-digit-hyphen (LDH) name host (labels 1--63
-#'       octets, no leading/trailing hyphen, no underscore, name
-#'       \eqn{\le} 253).}
-#'     \item{\code{"dns"}}{a legal DNS owner-name shape --- the \code{"web"}
-#'       rule but the underscore is permitted anywhere (as \code{_dmarc},
-#'       \code{_dkim}, SRV owner names require).}
-#'     \item{\code{"registrable"}}{the host has a Public Suffix List registrable
-#'       domain (equivalently \code{\link{get_host_type}} is \code{"domain"});
-#'       IP literals and single-label / unknown-suffix hosts are \code{FALSE}.}
-#'     \item{\code{"seo"}}{SEO-safe: \code{"web"} and \code{"registrable"} and
-#'       carrying no host-shape footgun diagnostic (e.g. an IPv4 written in a
-#'       numeric or non-decimal shorthand).}
-#'     \item{\code{"url"}}{the loosest rule: the selected standard admitted a
-#'       host at all.}
-#'   }
-#' @param url_standard Standard profile governing host interpretation:
-#'   \code{"whatwg"} (default; the living web standard) or \code{"rfc3986"};
-#'   \code{NULL} means \code{"whatwg"} (ADR 0020). The verdict can depend on
-#'   the standard --- \code{2130706433} is an
-#'   \code{"ipv4"} host (\code{web = TRUE}) under \code{"whatwg"} but a reg-name
-#'   under \code{"rfc3986"}.
+#' @param rule One of:
+#'   * `"web"` (default): could be a web server: an IP address, or a name of
+#'     letters, digits and hyphens. No hyphen at the start or end of a label, at
+#'     most 63 characters per label and 253 in all.
+#'   * `"dns"`: a name as in `"web"`, but underscores are fine, as in
+#'     `_dmarc.example.com`. No IP addresses.
+#'   * `"registrable"`: has a registered domain by the Public Suffix List.
+#'     `FALSE` for `localhost` and IP addresses.
+#'   * `"seo"`: `"web"` and `"registrable"` together, and nothing odd about how
+#'     the host is written.
+#'   * `"url"`: the standard found a host. The loosest rule.
 #' @inheritParams safe_parse_url
-#' @return A logical vector the same length as \code{url}. \code{NA} for a URL
-#'   with no host to judge (a host-less scheme, or an input that did not parse).
-#' @seealso \code{\link{check_hosts}} for a tabular report over several rules at
-#'   once, \code{\link{get_host_type}}, \code{\link{get_url_diagnostics}}.
+#' @return A logical vector. `NA` for a URL without a host or one that can't be
+#'   read.
+#' @seealso [check_hosts()] for all rules at once and the reasons,
+#'   [get_host_type()].
 #' @export
 #' @examples
-#' is_valid_host(c("http://example.com", "http://_dmarc.example.com"))
-#' # web: FALSE for the underscore host; dns: TRUE for it
-#' is_valid_host("http://_dmarc.example.com", rule = "dns")
-#' is_valid_host(
-#'   c("http://a+b.example", "http://-example.com", "http://a..com"),
-#'   rule = "web"
+#' u <- c(
+#'   "http://example.com", "http://_dmarc.example.com", "http://-example.com",
+#'   "http://localhost", "http://192.168.0.1"
 #' )
-#' is_valid_host(
-#'   c("http://example.com", "http://localhost", "http://192.168.0.1"),
-#'   rule = "registrable"
-#' )
+#' is_valid_host(u)
+#' is_valid_host(u, rule = "dns")
+#' is_valid_host(u, rule = "registrable")
 is_valid_host <- function(url,
                           rule = c("web", "dns", "registrable", "seo", "url"),
                           url_standard = "whatwg",
@@ -263,65 +235,36 @@ is_valid_host <- function(url,
     rules[[rule]]
 }
 
-#' Report practical host validation verdicts for a set of URLs
+#' Check the hosts in a list of URLs
 #'
-#' Tabular companion to \code{\link{is_valid_host}}: for each URL, reports the
-#' parsed host, its \code{\link{get_host_type}} classification, a logical column
-#' for each requested policy rule, and a \code{reasons} list-column naming the
-#' host facts observed. Useful for auditing a URL set before choosing what to
-#' keep --- see \emph{why} a host is not a practical web/SEO host, not just that
-#' it is not.
+#' One row per URL: its host, what kind it is, which of the rules of
+#' [is_valid_host()] it passes, and why not.
 #'
-#' Like \code{\link{is_valid_host}} this is a \strong{policy} layer, not parser
-#' conformance and not a conformance oracle: it never changes how a URL parses
-#' and the absence of a \code{reasons} token is not a validity guarantee (see
-#' \code{\link{is_valid_host}}'s \dQuote{A policy layer} section).
+#' Another program can read another host in the same URL, and this table doesn't
+#' say so. If you check hosts before a download, see "Check the URL you
+#' download" in `vignette("url-standard")`.
 #'
 #' @param url A character vector of URLs.
-#' @param rules A character vector of one or more rules to score, drawn from
-#'   \code{"url"}, \code{"dns"}, \code{"web"}, \code{"registrable"},
-#'   \code{"seo"} (all five by default). See \code{\link{is_valid_host}} for
-#'   each rule's meaning.
-#' @param url_standard Standard profile governing host interpretation:
-#'   \code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-#'   \code{"whatwg"} (ADR 0020). Another program can read another host, and
-#'   \code{reasons} does not say so (\code{\link{get_url_diagnostics}} has a
-#'   token for one such shape). Before you download a URL whose host you
-#'   checked, see \dQuote{Check the URL you download} in
-#'   \code{vignette("url-standard")}.
+#' @param rules The rules to test, by default all five. [is_valid_host()]
+#'   explains them.
 #' @inheritParams safe_parse_url
-#' @return A \code{data.frame} with one row per input URL (input order
-#'   preserved): \code{url}, \code{host} (the parsed host, or \code{NA}),
-#'   \code{host_type}, one logical column per requested rule (\code{NA} when the
-#'   URL has no host to judge; the \code{"url"} rule's column is named
-#'   \code{url_valid} so it does not shadow the input \code{url} column), and
-#'   \code{reasons} --- a list-column whose i-th
-#'   element is a character vector of the host facts observed for that URL
-#'   (\code{character(0)} when none). The \code{reasons} evidence is reported
-#'   for the row as a whole, independent of which \code{rules} were requested,
-#'   and combines the host-shape diagnostics that fired (see
-#'   \code{\link{get_url_diagnostics}}) with the policy tokens
-#'   \code{"ip-literal"}, \code{"not-registrable"}, and
-#'   \code{"underscore-label"}.
-#' @seealso \code{\link{is_valid_host}}, \code{\link{get_host_type}},
-#'   \code{\link{get_url_diagnostics}}.
+#' @return A data frame with one row per URL:
+#'   * `url`: the input.
+#'   * `host`, `host_type`: as [get_host()] and [get_host_type()] give them.
+#'   * One logical column per rule, `NA` for a URL without a host. The column
+#'     for the rule `"url"` is called `url_valid`.
+#'   * `reasons`: a list column with codes for what was found, whatever rules
+#'     you asked for: those that [get_url_diagnostics()] has for hosts, and
+#'     `"ip-literal"`, `"not-registrable"` and `"underscore-label"`.
+#' @seealso [is_valid_host()], [check_schemes()]
 #' @export
 #' @examples
 #' urls <- c(
-#'   "http://example.com",         # registrable domain
-#'   "http://_dmarc.example.com",  # valid DNS owner name, not a web hostname
-#'   "http://a+b.example",         # valid RFC reg-name, neither web nor dns
-#'   "http://-example.com",        # hyphen hygiene failure
-#'   "http://a..com",              # empty label
-#'   "http://localhost",           # web hostname, but not registrable
-#'   "http://192.168.0.1",         # IP literal
-#'   "http://xn--nxasmq6b.example.com" # IDN (A-label)
+#'   "http://example.com", "http://_dmarc.example.com", "http://a..com",
+#'   "http://localhost", "http://192.168.0.1", "http://2130706433"
 #' )
 #' check_hosts(urls)
-#' # Score a single rule, or a subset:
 #' check_hosts(urls, rules = c("web", "dns"))
-#' # RFC 3986 reg-name semantics instead of whatwg:
-#' check_hosts("http://2130706433", url_standard = "rfc3986")
 check_hosts <- function(url,
                         rules = c("url", "dns", "web", "registrable", "seo"),
                         url_standard = "whatwg",

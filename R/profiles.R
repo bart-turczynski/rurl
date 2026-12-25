@@ -4,95 +4,49 @@
 # the exported inspector, which runs the SAME .resolve_profile() the parse
 # wrappers use, so the inspector and the parse path cannot diverge.
 
-#' Inspect a named parsing profile
+#' See what a profile sets
 #'
-#' Expands a named \code{profile} into the resolved bundle of low-level parser
-#' knobs it sets, running the exact same resolution the parse functions
-#' (\code{\link{safe_parse_url}}, \code{\link{safe_parse_urls}},
-#' \code{\link{get_clean_url}}) apply when you pass \code{profile}. It never
-#' parses a URL; it answers \dQuote{what does this profile actually do, and did
-#' my explicit overrides change it?}.
+#' A profile is a name for a set of options. Give it to [get_clean_url()],
+#' [safe_parse_urls()] or [resolve_url()] as `profile =`. This function lists
+#' the options that a profile sets. It doesn't read any URL.
 #'
-#' Profiles are inspectable sugar that bundle the parser's acceptance,
-#' interpretation, leniency, and canonicalization axes under one name. Explicit
-#' arguments always override the profile (the iron rule); when any override is
-#' supplied, the resolved result is flagged \code{customized = TRUE} and rurl no
-#' longer claims the result matches the named profile exactly.
+#' * `"seo"` cleans addresses for a report: https, no `www.`, trailing slash,
+#'   index page or query, and no port if it is the scheme's own. It lets in
+#'   http, https, ftp, ftps and file. `"canonical"` is another name for it.
+#' * `"browser"` reads what a person types into an address bar: it adds the
+#'   missing `http://`, and takes a string that starts with one `/` for a file
+#'   on your computer.
+#' * `"whatwg"` reads a URL as the WHATWG URL Standard does and rejects one
+#'   without a scheme.
+#' * `"rfc-syntax"` splits a URL by RFC 3986 and leaves every part as written.
 #'
-#' The recognized profiles are \code{"browser"} (browser-\emph{like}
-#' http-prepending fix-up posture that also reads input starting with a single
-#' \code{/} as a local \code{file:} path; not Chrome-faithful), \code{"whatwg"}
-#' (absolute-URL, no-base spec posture that \emph{rejects} scheme-less input),
-#' \code{"rfc-syntax"} (RFC 3986 generic syntax as \emph{parsing}, not
-#' normalization: case and dot-segments are preserved), and \code{"seo"}
-#' (rurl's origin-cleaning intent; \code{"canonical"} is an alias resolving
-#' identically to \code{"seo"}).
+#' An option you give yourself wins over the profile.
 #'
-#' \code{"seo"} delivers rurl's definition of a \emph{clean URL}: a
-#' \strong{lossy policy projection} of a WHATWG-parsed URL (ADR 0017), never a
-#' separate, weaker construction. It selects \code{url_standard = "whatwg"} as
-#' the identity underneath — which is also what resolves \code{.} and \code{..}
-#' folder segments — and \code{host_encoding = "unicode"}, so the host is
-#' canonical in one direction regardless of whether the input spelled it in
-#' Unicode or Punycode. (An \code{ftps:} host is opaque under WHATWG, so it
-#' stays as written.) The remaining knobs are the projection: https, strip
-#' www, trailing slash and index page, \strong{drop the whole query}, and
-#' drop a \emph{default} port only (\code{port_handling = "strip_default"}):
-#' a non-default port such as \code{:8080} names a different origin and
-#' survives (RFC 3986 §6.2.3; WHATWG URL Standard port state; RFC 6454 §4;
-#' RUL-016). The
-#' result makes no claim of resource equivalence and is not an HTML canonical
-#' URL — forcing https, stripping www and dropping the query can each
-#' change the resource addressed. As always, an explicit argument overrides the
-#' bundle, so \code{query_handling = "filter"} still buys tracker-only removal.
+#' @section What the "seo" profile assumes:
+#' Some of its steps don't change where a URL leads: lower case in the host,
+#' resolved `..` steps, no default port. The others are guesses about the site:
+#' that https works, that `www.` leads to the same place, and that the trailing
+#' slash, index page and query don't matter. Turn one off by setting that option
+#' yourself, for example `query_handling = "filter"`. To find out whether two
+#' URLs are the same without guesses, use [get_url_key()].
 #'
-#' @section Normalization versus editorial knobs in \code{"seo"}:
-#'
-#' The bundle applies two kinds of transform, and a reader cannot tell them
-#' apart from the profile name alone (RUL-017). \strong{Normalization} is
-#' what a standard says yields the same resource: the WHATWG parse with its
-#' dot-segment resolution (\code{url_standard = "whatwg"}), host case folding
-#' and UTS #46 rendering (\code{host_encoding = "unicode"}), and removal of a
-#' \emph{default} port only (\code{port_handling = "strip_default"}).
-#' \strong{Editorial} is a claim about how the site is configured that no
-#' standard settles: forcing https (\code{protocol_handling}), folding
-#' \code{www.} (\code{www_handling}), stripping a trailing slash
-#' (\code{trailing_slash_handling}) and a terminal index page
-#' (\code{index_page_handling}), and dropping the whole query
-#' (\code{query_handling = "drop"}). Each editorial knob can change the
-#' addressed resource, and each is in the bundle on purpose: an SEO bundle
-#' exists to say which URL a page should be known as, which is a site policy.
-#' Pass any knob explicitly to turn it off, and use \code{\link{get_url_key}}
-#' when you need resource identity rather than a display string.
-#'
-#' @param profile A single profile name: one of \code{"browser"},
-#'   \code{"whatwg"}, \code{"rfc-syntax"}, \code{"seo"}, or the \code{"seo"}
-#'   alias \code{"canonical"}.
-#' @param ... Optional explicit knob overrides (e.g. \code{scheme_policy =
-#'   "require"}), named as in \code{\link{safe_parse_url}}. Each override that
-#'   the profile also sets replaces the profile's value and marks the result
-#'   \code{customized}. A \code{url_standard} other than the bundle's own also
-#'   drops the bundle's case and path exceptions (\code{path_normalization},
-#'   \code{case_handling}, \code{path_identity}) that you did not pass, since
-#'   they hold under its own standard only. Explicit case and path settings
-#'   must pass the selected standard's checks as in
-#'   \code{\link{safe_parse_url}}, except those \code{"rfc-syntax"} takes under
-#'   its own standard.
-#'   The standards profiles take their scheme-relative default from the
-#'   selected standard. Explicit \code{"keep"} resolves to \code{"error"}
-#'   under WHATWG because the parser has no base.
-#' @return A named list of the resolved knob \eqn{\rightarrow} value pairs the
-#'   profile sets (the same shape as an internal profile bundle), plus a
-#'   trailing logical \code{customized} element.
-#' @seealso \code{\link{safe_parse_url}}, \code{\link{get_scheme_class}}
+#' @param profile `"seo"`, `"canonical"`, `"browser"`, `"whatwg"` or
+#'   `"rfc-syntax"`.
+#' @param ... Options that you would give besides the profile, to see the
+#'   combination. The options for single query parameters, such as
+#'   `sort_params`, and `path_encoding` are not accepted: no profile sets them.
+#'   If you change `url_standard`, the exceptions for case and path in the
+#'   profile no longer apply.
+#' @return A named list with the options and their values. The last element,
+#'   `customized`, is `TRUE` if you gave options of your own.
+#' @seealso [rurl_options] for what each option does.
 #' @export
 #' @examples
-#' url_profile("browser")
-#' url_profile("seo")
-#' # canonical is an alias of seo:
-#' identical(url_profile("canonical"), url_profile("seo"))
-#' # explicit overrides win and flag the result customized:
-#' url_profile("browser", scheme_policy = "require")
+#' str(url_profile("seo"))
+#' str(url_profile("browser"))
+#'
+#' # Combined with your own options.
+#' str(url_profile("seo", query_handling = "filter"))
 url_profile <- function(profile = NULL, ...) {
   profile <- .validate_profile(profile)
   if (is.null(profile)) {

@@ -2,7 +2,7 @@
 % Please edit documentation in R/scheme-policy.R
 \name{check_schemes}
 \alias{check_schemes}
-\title{Report scheme facts for a set of URLs, and score them against an allowlist}
+\title{Check the schemes in a list of URLs}
 \usage{
 check_schemes(
   url,
@@ -15,142 +15,59 @@ check_schemes(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{allowed_schemes}{Optional character vector of schemes the caller will
-act on, compared case-insensitively. When supplied, the result gains a
-logical \code{allowed} column (\code{FALSE} for a URL with no parsed
-scheme) and the token \code{"not-in-allowlist"} where it is \code{FALSE}.
-When \code{NULL} (default) no \code{allowed} column is emitted and no
-allowlist judgment is made.}
+\item{allowed_schemes}{The schemes you accept, such as \code{c("http", "https")}.
+Letter case doesn't matter. It adds the column \code{allowed}.}
 
-\item{url_standard}{Standard profile governing scheme interpretation:
-\code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020).}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} Leave it at \code{"general"}
+(default). With \code{"web"}, other schemes are not read and show up as missing.}
 }
 \value{
-A \code{data.frame} with one row per input URL (input order
-preserved): \code{url}, \code{scheme} (the parsed scheme, lowercased, or
-\code{NA}), \code{scheme_class} (\code{"special"}, \code{"non-special"} or
-\code{"missing-or-error"}), \code{web_scheme} (is the scheme one of the
-five \code{scheme_acceptance = "web"} admits), \code{allowed} (only when
-\code{allowed_schemes} is supplied), and \code{reasons} --- a list-column
-whose i-th element is a character vector of the scheme facts observed
-(\code{character(0)} when none). The tokens are \code{"no-scheme"},
-\code{"special-scheme"}, \code{"non-special-scheme"},
-\code{"outside-web-acceptance"}, \code{"no-authority"} and
-\code{"not-in-allowlist"}.
+A data frame with one row per URL:
+\itemize{
+\item \code{url}: the input.
+\item \code{scheme}: in lower case, or \code{NA}.
+\item \code{scheme_class}: \code{"special"}, \code{"non-special"} or \code{"missing-or-error"}. See
+\code{\link[=get_scheme_class]{get_scheme_class()}}.
+\item \code{web_scheme}: whether it is http, https, ftp, ftps or file.
+\item \code{allowed}: only if you give \code{allowed_schemes}. \code{FALSE} for a URL without
+a scheme.
+\item \code{reasons}: a list column with codes for what was found: \code{"no-scheme"},
+\code{"special-scheme"}, \code{"non-special-scheme"}, \code{"outside-web-acceptance"}
+(not one of the five in \code{web_scheme}), \code{"no-authority"} (nothing like
+\verb{//host}, as in \code{mailto:jane@example.com}) and \code{"not-in-allowlist"}.
+}
 
-\code{"no-authority"} marks a URL that has a scheme but carries no
-authority: \code{mailto:someone@example.com}, \code{javascript:alert(1)},
-\code{foo:bar}. It is reported when all three hold: the input has no
-\code{//} after its scheme colon; the parse record's \code{host} is
-\code{NA}; and, under \code{url_standard = "whatwg"}, the scheme is
-non-special. The last condition exists because WHATWG gives every
-special-scheme URL a host, with or without \code{//}:
-\code{http:example.com} parses to host \code{example.com}, and
-\code{file:foo} is the same URL as \code{file:///foo}. Under
-\code{url_standard = "rfc3986"} an authority exists only after \code{//}
-(RFC 3986 section 3), so \code{http:example.com} does get the token there.
-A row with no scheme never gets it: without a scheme there is no
-scheme-driven authority question to answer.
-
-The token is computed from the parse. For
-\code{mailto:someone@example.com} the parse record's \code{host} is
-\code{NA} and its path is \code{someone@example.com}, and
-\code{\link{get_host}} gives \code{NA} too.
+Under WHATWG \code{http:example.com} has a host, although the \verb{//} is missing.
+Under RFC 3986 it hasn't, and gets \code{"no-authority"}.
 }
 \description{
-Tabular companion to \code{\link{get_scheme}} and
-\code{\link{get_scheme_class}}, and the scheme-axis counterpart of
-\code{\link{check_hosts}}: for each URL, reports the parsed scheme, its
-special/non-special classification, whether it falls inside the built-in
-web-acceptance set, an optional \code{allowed} column scored against a
-caller-supplied allowlist, and a \code{reasons} list-column naming the
-scheme facts observed.
+One row per URL: its scheme, what kind it is, and whether it is on your own
+list of allowed schemes.
 }
 \details{
-Like \code{\link{check_hosts}} this is a \strong{policy} layer, not parser
-conformance: it never changes how a URL parses. Restricting which schemes
-your application will act on is the caller's decision, and this helper
-supplies the facts to make it --- it does not make it for you.
-
-\subsection{Why the reasons are descriptive}{
-Every token names something observable about the parse. None is a risk
-label, and none is intended as one: whether a scheme is safe depends on what
-the caller does with the URL, which this package cannot observe. A
-\code{scp:} URL is unremarkable to a mirroring tool and unacceptable in an
-HTTP fetcher, and no property of the string distinguishes those cases.
-}
-}
-\note{
-Keep the default \code{scheme_acceptance = "general"} when auditing
-schemes. With \code{"web"}, schemes outside the five-scheme allowlist
-already failed parsing and appear as missing.
+The function reports and doesn't judge. Whether \verb{scp:} is fine depends on
+what you do with the URL.
 }
 \examples{
 urls <- c(
-  "https://example.com/a",   # special, inside web acceptance
-  "ftp://example.com/a",     # special, inside web acceptance
-  "scp://host/a",            # non-special, outside web acceptance
-  "smb://server/share",      # non-special, outside web acceptance
-  "mailto:someone@example.com", # non-special, opaque path
-  "javascript:alert(1)",     # non-special, opaque path
-  "notaurl"                  # no scheme
+  "https://example.com/a", "ftp://example.com/a",
+  "mailto:jane@example.com", "javascript:alert(1)", "example.com"
 )
 check_schemes(urls)
-# Score against the schemes an application will actually act on:
-check_schemes(urls, allowed_schemes = c("https", "http"))
+
+# Keep only what you accept.
+ok <- check_schemes(urls, allowed_schemes = c("http", "https"))$allowed
+urls[ok]
 }
 \seealso{
-\code{\link{check_hosts}} for the host axis,
-\code{\link{get_scheme_class}}, \code{\link{get_url_diagnostics}}.
+\code{\link[=check_hosts]{check_hosts()}}, \code{\link[=get_scheme]{get_scheme()}}
 }

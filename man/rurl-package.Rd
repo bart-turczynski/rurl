@@ -10,43 +10,50 @@
 
 A lightweight toolkit for extracting structured information from URLs. Includes functions for parsing, normalizing protocols, extracting domains, and constructing clean URLs. Domain and public-suffix extraction is delegated to the 'pslr' package, which implements the Public Suffix List from \url{https://publicsuffix.org}. Punycode and IDNA encoding is handled by the 'punycoder' package, and IP address facts by the 'raddr' package.
 }
+\details{
+Start with the function for your task:
+\itemize{
+\item One tidy URL per page: \code{get_clean_url(x, profile = "seo")}.
+\item One part of a URL: \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_domain()}}, \code{\link[=get_path]{get_path()}},
+\code{\link[=get_query]{get_query()}} and others. All parts as a data frame: \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
+\item The whole URL as the standard writes it, also to compare rurl with another
+parser: \code{\link[=serialize_url]{serialize_url()}}.
+\item The same URL in two spellings: \code{\link[=get_url_key]{get_url_key()}}. Join tables on it:
+\code{\link[=url_left_join]{url_left_join()}} and its family.
+\item A relative link to a full URL: \code{\link[=resolve_url]{resolve_url()}}.
+\item A URL to show to a person: \code{\link[=format_url]{format_url()}}.
+\item Where the two URL standards disagree: \code{\link[=url_readings]{url_readings()}}.
+\item Which query parameters a set of URLs has: \code{\link[=query_param_summary]{query_param_summary()}}.
+}
+
+\link{rurl_options} explains the options. \code{vignette("getting-started")} goes
+through the tasks with examples.
+
+The \pkg{pslr} package reads the Public Suffix List for rurl, and
+\pkg{punycoder} converts international names.
+}
 \examples{
-# Parse a vector of URLs into one row each.
 urls <- c(
   "https://www.Example.co.uk/Blog/index.html?utm_source=nl&id=7#top",
   "http://sub.example.com:8080/a/./b/../c"
 )
-safe_parse_urls(urls)[, c("scheme", "host", "domain", "tld", "path")]
-
-# Reach a single component without materializing the frame.
-get_domain(urls)
-get_subdomain(urls)
-
-# Clean for SEO: a lossy projection of a WHATWG parse. Dot segments resolve,
-# the host renders in Unicode, www/index come off, the query is dropped.
 get_clean_url(urls, profile = "seo")
+get_clean_url(urls, profile = "seo", query_handling = "filter")
 
-# Profiles are inspectable sugar over the low-level knobs, and an explicit
-# argument always overrides the bundle.
-url_profile("seo")
-get_clean_url("https://xn--mnchen-3ya.de/a", profile = "seo")
-get_clean_url("https://xn--mnchen-3ya.de/a", profile = "seo",
-  host_encoding = "keep")
+get_domain(urls)
+safe_parse_urls(urls)[c("scheme", "host", "port", "path")]
+serialize_url(urls)
 }
 \seealso{
-Parsing: \code{\link[=safe_parse_url]{safe_parse_url()}}, \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
-Accessors: \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_domain()}}, \code{\link[=get_tld]{get_tld()}}, \code{\link[=get_subdomain]{get_subdomain()}},
-\code{\link[=get_path]{get_path()}}, \code{\link[=get_query]{get_query()}}.
-Cleaning: \code{\link[=get_clean_url]{get_clean_url()}}.
-Identity and joining: \code{\link[=get_url_key]{get_url_key()}}, \code{\link[=url_key_policy]{url_key_policy()}}, and the
-\code{\link[=url_inner_join]{url_inner_join()}} family. \code{\link[=canonical_join]{canonical_join()}} is deprecated and will be
-removed in rurl 5.0.0.
-Query introspection: \code{\link[=query_param_summary]{query_param_summary()}}.
-Cache management: \code{\link[=rurl_clear_caches]{rurl_clear_caches()}}, \code{\link[=rurl_cache_info]{rurl_cache_info()}},
-\code{\link[=rurl_cache_config]{rurl_cache_config()}}.
+Useful links:
+\itemize{
+  \item \url{https://bart-turczynski.gitlab.io/rurl/}
+  \item \url{https://gitlab.com/bart-turczynski/rurl}
+  \item \url{https://bart-turczynski.r-universe.dev/rurl}
+  \item \url{https://CRAN.R-project.org/package=rurl}
+  \item Report bugs at \url{https://gitlab.com/bart-turczynski/rurl/-/work_items}
+}
 
-Domain and public-suffix extraction is delegated to the \pkg{pslr} package;
-Punycode/IDNA encoding is handled by the \pkg{punycoder} package.
 }
 \author{
 \strong{Maintainer}: Bart Turczynski \email{bartek@turczynski.pl} (\href{https://orcid.org/0000-0002-8788-7980}{ORCID}) [copyright holder]

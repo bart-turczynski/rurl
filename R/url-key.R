@@ -469,85 +469,44 @@ as.character.rurl_url_key <- function(x, ...) {
 # suffix list can move eligibility: identity is engine-independent, eligibility
 # is not, and the two signatures say so.
 
-#' Comparison-key policy
+#' Set what counts as the same URL
 #'
-#' Builds the immutable, versioned policy object that governs URL *identity*
-#' for [get_url_key()] and the [url_join] family. One policy is applied
-#' symmetrically to both sides of every comparison, because equality has to
-#' stay symmetric and transitive.
+#' Two settings for [get_url_key()] and the [url_join] functions: the standard,
+#' and whether `http` and `https` count as the same.
 #'
-#' @section Identity is not presentation:
+#' Cleaning options are not among them, on purpose. They describe how a URL
+#' should look, and would match pages that are different.
 #'
-#' A comparison key is derived from the URL's canonical identity state -- after
-#' the selected standard has interpreted it, and *before* any cleaning or
-#' display transform. No cleaning option can reach it. `www_handling`,
-#' `case_handling`, `trailing_slash_handling`, `index_page_handling`,
-#' `path_encoding`, `host_encoding`, `port_handling`, query cleaning and every
-#' [url_profile()] bundle are structurally incapable of changing a key byte.
-#' That is the point: two URLs that a cleaning profile happens to render alike
-#' are not thereby the same resource.
+#' @section What a key takes into account:
+#' * The scheme, host, port, path and query count. So do the order of the
+#'   query's parameters, a trailing slash, letter case in the path, and a bare
+#'   `?`.
+#' * The user name, password and fragment don't.
+#' * `:80` under http and `:443` under https are the same as no port. No other
+#'   port is ignored, not even `:21` under ftp.
+#' * A host without a scheme, such as `example.com`, gets a key too. It equals
+#'   neither the key of `http://example.com` nor that of `https://example.com`.
 #'
-#' @section What the key does and does not distinguish:
+#' @section Keys you store:
+#' A key holds the policy and a version number. If a later rurl compares URLs
+#' differently, its keys don't match the old ones, so you can't mix them up.
 #'
-#' Framed as identity: the scheme (and, separately, whether one was written at
-#' all), the authority delimiter, the host and its kind, the port, the path and
-#' its kind, and the query -- order and duplicates significant.
-#'
-#' Keys use their own inference policy. A bare host such as `example.com`
-#' remains keyable even though the default WHATWG parser rejects it.
-#' The key records that the scheme was inferred.
-#'
-#' Excluded by contract: the fragment and any userinfo. Neither identifies a
-#' web resource, so `http://u:pw@h/p#frag` and `http://h/p` mint the same key.
-#' Their structural state is still available from [safe_parse_url()] and the
-#' diagnostics helpers.
-#'
-#' Ports normalize only where the standard makes them redundant: an explicit
-#' `:80` under `http` and `:443` under `https` compare equal to no port at all.
-#' Every other default stays literal, so `ftp://h:21/` and `ftp://h/` are
-#' distinct, and an inferred scheme normalizes nothing (`h.com:80/` is not
-#' `http://h.com/`).
-#'
-#' @section Versioning:
-#'
-#' The policy carries a key version and a schema version, and both travel
-#' *inside* the framed key bytes. A key minted under different semantics can
-#' therefore never compare equal to one minted here, so no release can silently
-#' reinterpret a persisted key.
-#'
-#' @param standard The standard whose identity semantics apply: `"whatwg"`
-#'   (default) or `"rfc3986"`. Unlike the parse surface, `NULL` is not accepted
-#'   -- an unnamed standard cannot freeze key bytes.
-#' @param scheme_equality How strictly schemes compare. `"exact"` (default)
-#'   compares the normalized scheme identity. `"http_https"` additionally
-#'   collapses `http` and `https` into one class, so `http://h/` and
-#'   `https://h/` compare equal; every other scheme stays exact, including the
-#'   `ws`/`wss` pair. `"http_https_missing"` is accepted by the vocabulary but
-#'   not implemented, and errors -- see Details.
-#'
-#' @details
-#' `scheme_equality = "http_https_missing"` would additionally collapse "no
-#' scheme written" into the `http`/`https` class. It errors rather than
-#' guessing, because the pair it would have to equate also differs on whether
-#' an authority delimiter (`//`) was present, which rurl frames as independent
-#' identity. Collapsing that too is a contract change, not an implementation
-#' detail, so the mode refuses instead of silently picking a side.
+#' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
+#' @param scheme_equality `"exact"` (default) tells `http` and `https` apart.
+#'   `"http_https"` treats them as one. All other schemes stay apart, `ws` and
+#'   `wss` included. `"http_https_missing"` is reserved and gives an error.
 #'
 #' @return An object of class `rurl_url_key_policy`.
 #'
-#' @seealso [get_url_key()] for the key itself, and [url_join] for the joins
-#'   that consume it.
+#' @seealso [get_url_key()], [url_join]
 #'
 #' @examples
-#' url_key_policy()
+#' u <- c("http://example.com/", "https://example.com/")
 #'
-#' # Identity under one policy ...
-#' get_url_key(c("http://example.com/", "https://example.com/"))
+#' duplicated(get_url_key(u))
 #'
-#' # ... and under a relaxed scheme mode.
-#' p <- url_key_policy(scheme_equality = "http_https")
-#' k <- get_url_key(c("http://example.com/", "https://example.com/"), p)
-#' k[1] == k[2]
+#' either <- url_key_policy(scheme_equality = "http_https")
+#' duplicated(get_url_key(u, either))
 #'
 #' @export
 url_key_policy <- function(standard = c("whatwg", "rfc3986"),
@@ -572,69 +531,59 @@ url_key_policy <- function(standard = c("whatwg", "rfc3986"),
   )
 }
 
-#' URL comparison key
+#' Compare URLs and find duplicates
 #'
-#' Projects each URL onto a versioned, non-URL comparison key: the value rurl
-#' uses to decide whether two URLs identify the same web resource. Use it to
-#' deduplicate, group, or match URLs without relying on a cleaned display
-#' string.
+#' Gives each URL a key. Two URLs have the same key if they are the same
+#' address, however they are spelled: `HTTP://Example.com:80/a` and
+#' `http://example.com/a`. Use keys to find duplicates, to group or to match.
+#'
+#' For two tables use [url_left_join()] and its siblings, which do this for you.
+#'
+#' `http` and `https`, or `/a` and `/a/`, are different addresses and get
+#' different keys. [url_key_policy()] lists what counts, and can treat `http`
+#' and `https` as one.
+#'
+#' @section URLs that can't be read:
+#' Their key is `NA`, and `attr(key, "keyability")` says why: `"missing-input"`,
+#' `"empty-input"` or `"invalid-parse"`.
+#'
+#' Take care with [duplicated()], [match()] and `%in%`: base R treats all `NA`s
+#' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as
+#' the example does. The [url_join] functions never match such rows.
 #'
 #' @section The key is not a URL:
+#' Compare it, store it, group by it, but don't show or parse it. Keep the URL
+#' in another column.
 #'
-#' The returned object is a classed character vector whose contents are
-#' injectively framed component bytes, not a URL. Never parse it, never render
-#' it to users, and never reconstruct a URL from it. `print()` deliberately
-#' shows a truncated diagnostic form for that reason. What it *is* good for is
-#' comparison: `==`, [match()], [duplicated()], `%in%` and the [url_join]
-#' family all work on it directly.
+#' @param url A character vector of URLs, or a factor.
+#' @param policy The result of [url_key_policy()].
 #'
-#' Framing is length-prefixed, so component boundaries cannot be forged. A host
-#' or path containing separators, control bytes or colons can never make two
-#' different URLs collide.
+#' @return A character vector of class `rurl_url_key`, with the names of `url`.
+#'   `NA` for a URL that can't be read.
 #'
-#' @section Non-keyable input:
-#'
-#' A URL the selected standard cannot parse has no identity, so its key is
-#' `NA` and never matches anything -- not even another `NA`. The reason is kept
-#' alongside rather than collapsed into the `NA`, and is readable with
-#' `attr(key, "keyability")`: one of `"ok"`, `"missing-input"`, `"empty-input"`
-#' or `"invalid-parse"`. Missing input is never conflated with an invalid
-#' parse.
-#'
-#' @param url A character vector of URLs. Factors are coerced.
-#' @param policy A `rurl_url_key_policy` object from [url_key_policy()],
-#'   which is also the default. The policy is scalar and is never recycled.
-#'
-#' @return A classed character vector (`rurl_url_key`) the same length as
-#'   `url`, preserving its names. `NA` for a non-keyable element. The policy
-#'   version, schema version, standard, scheme-equality mode and the per-element
-#'   `keyability` reasons ride along as attributes.
-#'
-#' @seealso [url_key_policy()] for the dials, [url_join] for joining on the
-#'   key, and [serialize_url()] for a standard's full-string serialization
-#'   (which *is* a URL, unlike this).
+#' @seealso [url_key_policy()], [url_join]. [get_clean_url()] merges more URLs,
+#'   on the guess that they show the same page.
 #'
 #' @examples
-#' # Presentation differences that are not identity differences.
-#' get_url_key(c("http://example.com:80/a", "http://example.com/a"))
+#' u <- c(
+#'   "HTTP://Example.com:80/a", "http://example.com/a#top",
+#'   "http://example.com/a/", "not a url", "neither is this"
+#' )
+#' key <- get_url_key(u)
 #'
-#' # The fragment and userinfo are excluded from web-resource identity.
-#' k <- get_url_key(c("http://u:pw@example.com/a#top", "http://example.com/a"))
-#' k[1] == k[2]
+#' # One row per address. Rows that can't be read are kept.
+#' u[!duplicated(key) | is.na(key)]
 #'
-#' # Query order and duplicates are significant.
-#' k <- get_url_key(c("http://example.com/?a=1&b=2",
-#'                    "http://example.com/?b=2&a=1"))
-#' k[1] == k[2]
+#' # Without them.
+#' u[!duplicated(key) & !is.na(key)]
 #'
-#' # Deduplicate by identity rather than by string.
-#' u <- c("HTTP://Example.com/a", "http://example.com/a",
-#'        "http://example.com/b")
-#' u[!duplicated(get_url_key(u))]
+#' # Why there is no key.
+#' attr(key, "keyability")
 #'
-#' # Non-keyable input carries a typed reason.
-#' k <- get_url_key(c("http://example.com/", NA, "", ":::"))
-#' attr(k, "keyability")
+#' # http and https as one.
+#' either <- url_key_policy(scheme_equality = "http_https")
+#' key <- get_url_key(c("http://example.com/", "https://example.com/"), either)
+#' key[1] == key[2]
 #'
 #' @export
 get_url_key <- function(url, policy = url_key_policy()) {

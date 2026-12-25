@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_path}
 \alias{get_path}
-\title{Get URL paths}
+\title{Get the path}
 \usage{
 get_path(
   url,
@@ -21,201 +21,53 @@ get_path(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{A character string specifying how the scheme is
-presented in \code{clean_url}. Defaults to "keep". It changes nothing
-else: the \code{scheme} column, \code{get_scheme()}, the other components
-and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
-and \verb{ws:} are admitted by default and rejected under \code{"web"}.
-See \code{scheme_policy} for scheme-less inputs.
-\itemize{
-\item{"keep": \code{clean_url} carries the parsed scheme, including
-HTTP when you opt into scheme inference.}
-\item{"none": \code{clean_url} carries the input's own scheme, and
-no scheme for a scheme-less host, a \code{host:port} form such as
-\code{"example.com:8080"} included where rurl reads it as host and
-port (under \code{"rfc3986"} with general acceptance it reads
-\code{example.com} as the scheme, which is kept).}
-\item{"strip": \code{clean_url} drops the scheme of an http or https
-URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-kept.}
-\item{"http": \code{clean_url} presents an http or https URL as
-"http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-\item{"https": \code{clean_url} presents an http or https URL as
-"https"; any other scheme is kept.}
-}}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
+(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
+every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
+off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
+schemes, such as \verb{ftp:}, stay.}
 
-\item{case_handling}{How to handle casing of the returned path. Defaults to
-"lower_host", which preserves the path's original casing (paths are
-case-sensitive per RFC 3986 §6.2.2.1), as "keep" does. The path is a parsed
-component, and \code{url_standard} governs it (ADR 0020 D4a): "lower" and
-"upper" are an error under both standards, and so is any
-\code{path_normalization} but "dot_segments". Use \code{get_clean_url()} for a
-case-folded or slash-collapsed cleaned URL.}
+\item{case_handling}{The path always keeps its letter case, so \code{"lower_host"}
+(default) and \code{"keep"} are the same, and the other values are an error.}
 
-\item{trailing_slash_handling, index_page_handling}{Accepted for
-compatibility; neither changes the returned path. They shape \code{clean_url}
-only, since \verb{/dir} and \verb{/dir/} are different paths (WHATWG URL path state,
-RFC 3986 section 6.2.3): \code{get_path("https://example.com/dir/", trailing_slash_handling = "strip")} is \code{"/dir/"}. Use \code{get_clean_url()} for
-the path with a trailing slash or index page removed.}
+\item{trailing_slash_handling, index_page_handling}{Accepted, but without
+effect here: \verb{/dir} and \verb{/dir/} are two paths. \code{\link[=get_clean_url]{get_clean_url()}} can remove
+a slash or an index page.}
 
-\item{path_normalization, path_normalisation}{How to normalize path
-structure. Defaults to "none". \code{path_normalisation} is the British
-spelling, accepted as an alias: pass one or the other, not both. rurl owns
-dot-segment resolution: the path is read from the input verbatim (never
-from a pre-normalized path), so \code{"none"} preserves
-\code{.} / \code{..} segments (\code{/a/../b} stays \code{/a/../b}) and only
-the settings below change them. Resolution follows RFC 3986 section 5.2.4 and
-acts on \emph{literal} \code{.}/\code{..} segments only — a percent-encoded
-\code{\%2e} is a normal path byte, never a dot segment, so it is never
-treated as traversal.
-\itemize{
-\item{"none": (Default) No normalization; dot and slash structure is
-preserved exactly as written.}
-\item{"collapse_slashes": Collapse duplicate slashes in the path.}
-\item{"dot_segments": Resolve . and .. segments per RFC 3986.}
-\item{"both": Apply both collapse_slashes and dot_segments.}
-}
-\code{path_normalization} is governed by \code{url_standard} (ADR 0020 D4a): both
-standards resolve dot segments ("dot_segments"), so under the default
-\code{"whatwg"} the dot segments of the parsed \code{path} are always resolved, the
-WHATWG path state's way (\verb{\%2e} included), whatever this argument says.
-There an explicit \code{"both"} collapses repeated slashes in \code{clean_url}
-only, after the parse removed the dot segments; \code{"none"} and
-\code{"collapse_slashes"} are an error, since they ask for the dot segments
-the parse removed. The profiles \code{"whatwg"}, \code{"browser"} and \code{"seo"} select
-that standard and follow the same rule. Under \code{"rfc3986"} only
-\code{"dot_segments"} is accepted.
-A reference without a scheme or authority keeps its dot segments
-until resolution.
-\code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
+\item{path_normalization, path_normalisation}{The steps \code{.} and \code{..} are
+always resolved, and only \code{"dot_segments"} is accepted. For a path in lower
+case or without repeated slashes, see \code{\link[=get_clean_url]{get_clean_url()}}.}
 
-\item{path_encoding}{How to present the path. All three values work
-with either standard. Under WHATWG, the default "keep" gives the
-percent-encoded path in \code{path} and \code{get_path()} while \code{clean_url} can
-keep readable text. For example, \verb{/école} becomes \verb{/\%C3\%A9cole} in
-the record and stays \verb{/école} in a cleaned HTTP URL. Opaque paths
-such as the payload of \verb{mailto:} keep their opaque path encoding.
-\itemize{
-\item{"keep": Preserve the standard's path spelling.
-Under \code{url_standard = "rfc3986"},
-the profile's RFC 3986
-§6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
-decoded, every other triplet stays encoded with uppercased hex, so
-\verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. A reference without
-a scheme or authority keeps encoded dots in \code{.} and \code{..} segments
-until resolution. Under
-\code{url_standard = "whatwg"}, existing percent-triplet
-spelling is preserved byte-for-byte. Use "encode" to escape
-readable text in the cleaned HTTP path too.}
-\item{"encode": The browser/percent-encoded rendering. Percent-encodes
-every octet the selected standard does not allow in a path and decodes
-nothing, so a readable non-ASCII path is emitted in its percent-encoded
-UTF-8 form while \verb{\%2F}, \verb{/a//} and every other existing triplet stay as
-written. Under \code{url_standard = "whatwg"} the escaped octets are the
-WHATWG path percent-encode set; otherwise they are those outside
-RFC 3986 \code{pchar} (sub-delimiters, \code{:} and \code{@} stay literal) and a \verb{\%}
-that does not begin a triplet, which becomes \verb{\%25}.
-}
-\item{"decode": The readable rendering. Percent-decodes a triplet
-for an RFC 3986 unreserved octet (\code{A-Z}, \code{a-z}, \code{0-9}, \code{-}, \code{.}, \verb{_},
-\code{~}; section 6.2.2.2) and a run of triplets that forms well-formed
-non-ASCII UTF-8, so a percent-encoded segment is shown as readable
-text: \verb{/\%7Ecaf\%C3\%A9} becomes \verb{/~café}. Every other ASCII triplet
-stays as written, hex case included: reserved octets (\verb{\%2F}, \verb{\%3F},
-\verb{\%23}, ...), \verb{\%25}, controls, space and the rest, since RFC 3986
-section 2.2 makes a reserved character and its triplet
-non-equivalent. So \verb{/a\%2Fb} stays \verb{/a\%2Fb} and \verb{/a\%2541} stays
-\verb{/a\%2541}. A triplet run that is not well-formed UTF-8 (\verb{\%E9}) stays
-as its uppercase triplet.}
-}}
+\item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
+(default) leaves them. \code{"decode"} makes the path readable, except where
+that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes everything
+that is not allowed in a path as it is.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 
-\item{url_standard}{The standard the URL is parsed under: \code{"whatwg"}
-(default; the WHATWG URL Standard, the URL behavior of the web) or
-\code{"rfc3986"}. \code{NULL} is accepted and means \code{"whatwg"} (ADR 0020). The
-standard selects a coherent set of standard-conformant behaviors for the
-axes it governs — path percent/dot handling, the host IPv4/reg-name
-model, and \code{case_handling} — so callers do not have to hand-assemble the
-low-level knobs. Passing a governed low-level knob (\code{path_normalization}
-or \code{case_handling}) with the value the standard would pick is accepted.
-Under \code{"whatwg"} a value that can shape \code{clean_url} alone
-(\code{case_handling = "lower"} or \code{"upper"}, \code{path_normalization = "both"})
-is applied to \code{clean_url} only, and the parsed components keep the WHATWG
-values; any other value, and any other value under \code{"rfc3986"}, is an
-error that names \code{profile = "rfc-syntax"}, which offers it. Always pass
-it by name. Under \code{"whatwg"} the selector additionally recognizes a
-literal backslash as a path separator for WHATWG-special schemes
-(\code{http}/\code{https}/\code{ftp}) and nulls default ports in parse output; use
-\code{port_handling = "strip_default"} for spec-style clean URL port rendering.
-See \code{\link{resolve_url}} for \code{url_standard}-governed
-reference resolution. The selector does \strong{not} govern whether
-\code{port_handling} may be set (it is a standalone editorial knob), nor does it
-govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling. Another program can
-read another host than the standard does: before you download a URL whose
-host you checked, see "Check the URL you download" in
-\code{vignette("url-standard")}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
-A character vector of URL paths. The default WHATWG path
-is percent-encoded. Existing escapes such as \verb{\%2f} keep their spelling.
+A character vector. Characters that don't belong in a path are
+escaped, and escapes stay as written. Use \code{path_encoding = "decode"} for a
+readable path.
 }
 \description{
-Extracts the path component of a URL.
+The part between the host and the \verb{?}, such as \verb{/shop/shoes}.
 }
 \examples{
-get_path("http://example.com/some/path?query=1")
+get_path("https://example.com/some/./path?query=1")
+
 school <- "https://example.com/\u00e9cole"
 get_path(school)
-get_clean_url(school)
+get_path(school, path_encoding = "decode")
 }

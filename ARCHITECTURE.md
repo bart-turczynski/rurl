@@ -18,9 +18,43 @@ excluded from the package build (`.Rbuildignore`), so it never affects
 pipe-friendly functions. Domain/TLD extraction is delegated to the `pslr`
 package (Public Suffix List); Punycode/IDNA to `punycoder`. The underlying
 syntactic parse is **in-tree** (`R/parse-web.R`) — it used to be `curl`'s, and
-that dependency is gone. `rurl` owns the normalization policy, the canonical
-`clean_url` key, the reversible host rendering, and the standards-profile
+that dependency is gone. `rurl` owns the normalization policy, the cleaned
+`clean_url`, the comparison key, the reversible host rendering, and the standards-profile
 (`url_standard`) behavior on top of those libraries.
+
+## The model
+
+Every function answers from one reading of the URL. The user documentation
+(README, `?rurl_options`, the guides) explains rurl by this picture, so keep the
+two in step:
+
+```
+a string → what to let in → read by one standard → one reading
+                                                      │
+          ┌───────────────┬──────────────────┬────────┴────────┐
+        parts         the whole URL     a tidy label      a comparison key
+  get_host() etc.,   serialize_url()   get_clean_url(),   get_url_key(),
+  safe_parse_urls()                    clean_url          url_*_join()
+```
+
+- **What to let in**: `scheme_policy`, `scheme_relative_handling`,
+  `scheme_acceptance`. They decide whether a string is read at all.
+- **The standard**: `url_standard`, `"whatwg"` by default (ADR 0020). It alone
+  decides what the parts are.
+- **Cleaning**: the options that change `clean_url` and nothing else, such as
+  `www_handling`, `trailing_slash_handling`, `query_handling` and
+  `port_handling`. `get_host()`, `get_domain()` and `get_subdomain()` refuse one
+  that would change their answer. The exception is `profile = "rfc-syntax"`,
+  under which `case_handling` and `path_normalization` shape the parts too.
+- **Display**: `host_encoding` and `path_encoding`. They choose between
+  spellings of the same name or path, in the parts and in `clean_url`.
+- **Domain list**: `tld_source` (`source` in the accessors) and `engine`. They
+  decide `domain`, `tld` and the status.
+
+`profile` is a name for a set of these. `serialize_url()` and `get_url_key()` take
+no cleaning or display options. `clean_url` is a label and not an identity: two
+different pages can share one. In the code the reading is Stage A and the
+cleaning Stage B (see [Data flow](#data-flow-the-parse-pipeline)).
 
 ## Load order
 
@@ -55,9 +89,9 @@ file](#gates-on-this-file).
 Every file in `Collate:` has an entry here, and `tools/architecture-map-gate.R`
 checks that — see [Gates on this file](#gates-on-this-file) below.
 
-- **R/rurl-package.R** — the roxygen `"_PACKAGE"` block only: the package-level
-  help topic, its `@seealso` map of the public surface, and the runnable
-  overview examples. No code, and first in `Collate:` so the block is in place
+- **R/rurl-package.R** — two help topics and no code: the package page and
+  `?rurl_options`, which explains the options of `safe_parse_urls()` and
+  `get_clean_url()` by group. It comes first in `Collate:` so the block is in place
   before anything documents against it.
 - **R/parse.R** / **R/parse-phases.R** — the parsing engine. `parse.R` holds
   `safe_parse_url()` (scalar) and `safe_parse_urls()` (vector), and the
@@ -426,8 +460,8 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   (`port_handling`, `query_handling`, `case_handling`, …) do not multiply the
   cache key space.
 
-The canonical `clean_url` is the join/identity key: it excludes fragment and
-userinfo, includes the query only under `query_handling != "drop"` and the port
+`clean_url` is the cleaned label, not the comparison key, which is
+`get_url_key()`'s. It excludes fragment and userinfo, includes the query only under `query_handling != "drop"` and the port
 only under `port_handling != "exclude"`.
 
 ## Caches
@@ -451,10 +485,12 @@ only under `port_handling != "exclude"`.
 - **`clean_url` is the contract**: `canonical_join()` (deprecated, removed in
   5.0.0) keys on it and
   `resolve_url()` returns it **by default** (`output = "clean"`), so any change
-  to `clean_url` assembly is a change to the join/identity semantics.
+  to `clean_url` assembly changes what those callers get. The
+  `url_*_join()` family keys on `get_url_key()` instead.
   `resolve_url(..., output = "serialized")` is the opt-in escape hatch added by
   P2.7 D-A: it returns `serialize_url()`'s full standard string (surface (b) —
-  fragment and credentials preserved) and requires an explicit `url_standard`.
+  fragment and credentials preserved) under `url_standard`, `"whatwg"` by
+  default.
   Surface (b) is the conformance substrate; surface (c) is a lossy SEO product
   and never carries a standards claim (P2.2 §1, P5.3 CLAIM-1).
 - **No output surface substitutes for another** (P2.2 §5.1). The full-string

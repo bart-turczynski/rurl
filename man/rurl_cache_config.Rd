@@ -40,8 +40,8 @@ working-set size — once the bound is hit the cache empties completely and
 rebuilds from scratch. The default bound is \code{100000} unique url ×
 core-option combinations (the cache stores the option-independent parse core,
 keyed by url, protocol/scheme handling and
-\code{tld_source}; set \code{max_full_parse = Inf} for the historical
-unbounded behavior). Parsing fills it, and so do
+\code{tld_source}; set \code{max_full_parse = Inf} for no bound). Parsing
+fills it, and so do
 \code{\link{serialize_url}}, \code{\link{format_url}},
 \code{\link{get_url_key}} and the helpers that describe a URL, such as
 \code{\link{get_url_diagnostics}} and \code{\link{check_hosts}}. A key is

@@ -2,7 +2,7 @@
 % Please edit documentation in R/parse.R
 \name{safe_parse_url}
 \alias{safe_parse_url}
-\title{Parse a URL comprehensively, extracting and deriving all relevant components.}
+\title{Read one URL into its parts}
 \usage{
 safe_parse_url(
   url,
@@ -35,598 +35,207 @@ safe_parse_url(
 )
 }
 \arguments{
-\item{url}{A single URL string to be parsed. For vectors, use
-\code{\link{safe_parse_urls}}.}
+\item{url}{One URL. For a vector use \code{\link[=safe_parse_urls]{safe_parse_urls()}}.}
 
-\item{protocol_handling}{A character string specifying how the scheme is
-presented in \code{clean_url}. Defaults to "keep". It changes nothing
-else: the \code{scheme} column, \code{get_scheme()}, the other components
-and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
-and \verb{ws:} are admitted by default and rejected under \code{"web"}.
-See \code{scheme_policy} for scheme-less inputs.
-\itemize{
-\item{"keep": \code{clean_url} carries the parsed scheme, including
-HTTP when you opt into scheme inference.}
-\item{"none": \code{clean_url} carries the input's own scheme, and
-no scheme for a scheme-less host, a \code{host:port} form such as
-\code{"example.com:8080"} included where rurl reads it as host and
-port (under \code{"rfc3986"} with general acceptance it reads
-\code{example.com} as the scheme, which is kept).}
-\item{"strip": \code{clean_url} drops the scheme of an http or https
-URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-kept.}
-\item{"http": \code{clean_url} presents an http or https URL as
-"http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-\item{"https": \code{clean_url} presents an http or https URL as
-"https"; any other scheme is kept.}
-}}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
+(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
+every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
+off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
+schemes, such as \verb{ftp:}, stay.}
 
-\item{www_handling}{A character string specifying how to handle "www"
-and \code{www[number]} prefixes in \code{clean_url} only. Defaults to "none".
-With \code{scheme_acceptance = "general"}, only HTTP(S) hosts receive
-www and subdomain cleaning, and an opaque host never does. The parsed
-host, domain, TLD and status
-always describe the input.
-\code{get_host()}, \code{get_domain()} and \code{get_subdomain()} error if the requested
-cleaning would change the component they return for any input.
-\itemize{
-\item{"none": (Default) Leaves the host's www prefix (or lack thereof)
-untouched.}
-\item{"strip": Removes any "www." or \verb{www[number].} prefix.}
-\item{"keep": Ensures the host starts with "www.". If it has
-\verb{www[number].}, it's normalized to "www.". If no www prefix, "www." is
-added. An empty input host remains empty.}
-\item{"if_no_subdomain": If the host is a bare registered domain (e.g.,
-"example.com"), "www." is added. If the host already has a "www." or
-\verb{www[number].} prefix, it is normalized to "www." (e.g.,
-"www1.example.com" becomes "www.example.com"; "www1.sub.example.com"
-becomes "www.sub.example.com"). If a non-www subdomain exists (e.g.,
-"sub.example.com" or the normalized "www.sub.example.com"), the host is
-not further altered. An empty input host remains empty.}
-}}
+\item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
+ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
+\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+domain such as \code{example.com} only.}
 
-\item{tld_source}{Which TLD source to use for TLD extraction: "all", "icann",
-or "private". Defaults to "all".}
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
+\code{"private"} (those of companies, such as \code{github.io}).}
 
-\item{case_handling}{A character string specifying how to handle the case of
-the cleaned URL. Defaults to "lower_host", the
-RFC 3986 §6.2.2.1 normalization (scheme and host are
-case-insensitive and folded to lowercase; the path is
-case-sensitive and preserved).
-\itemize{
-\item{"lower_host": (Default) Lowercases scheme and host only; the path
-keeps its original casing.}
-\item{"keep": Preserves casing of the reconstructed URL.}
-\item{"lower": Converts the cleaned URL to lowercase.}
-\item{"upper": Converts the cleaned URL to uppercase.}
-}
-\code{case_handling} is governed by \code{url_standard} (ADR 0020 D4a). Under
-\code{"whatwg"}, the default, the parsed \code{scheme}, \code{host} and \code{path} always
-carry the WHATWG case ("lower_host"); \code{"lower"} and \code{"upper"} then
-shape \code{clean_url} only, and \code{"keep"} is an error, since the parsed URL
-no longer holds the input's scheme and host case. The profiles
-\code{"whatwg"}, \code{"browser"} and \code{"seo"} select that standard and follow the
-same rule. Under \code{"rfc3986"} only \code{"lower_host"} is accepted.
-\code{profile = "rfc-syntax"} takes any value.}
+\item{case_handling}{\strong{Cleaning.} The letter case of the clean URL.
+\code{"lower_host"} (default) writes the scheme and host in lower case and
+leaves the path. \code{"lower"} and \code{"upper"} change the path too, but not the
+query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
-\item{trailing_slash_handling}{A character string specifying how to handle
-trailing slashes in the path of \code{clean_url}. Defaults to "none". It
-shapes \code{clean_url} only: the \code{path} column is the input's path, since
-\verb{/dir} and \verb{/dir/} are different paths (WHATWG URL path state, RFC 3986
-section 6.2.3). Under general admission, WebSocket and FTP URLs
-keep their index pages and trailing slashes.
-\itemize{
-\item{"none": (Default) No specific handling is applied. Path remains as
-is after initial parsing.}
-\item{"keep": Ensures a trailing slash. If a path exists and doesn't end
-with one, it's added. If path is just "/", it's kept.}
-\item{"strip": Removes a trailing slash if present, unless the path is
-solely "/".}
-}}
+\item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
+path. \code{"none"} (default) leaves it, \code{"strip"} removes it, and \code{"keep"}
+\emph{adds} a missing one.}
 
-\item{index_page_handling}{A character string specifying how to handle
-index/default pages in \code{clean_url}. Defaults to "keep". Like
-\code{trailing_slash_handling}, it never changes the \code{path} column.
-\itemize{
-\item{"keep": (Default) Leave index/default page segments untouched.}
-\item{"strip": Remove a trailing index.* or default.* segment
-(case-insensitive).}
-}}
+\item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
+as \code{index.html} or \code{default.aspx} from the end of the path. \code{"keep"} is the
+default.}
 
-\item{path_normalization, path_normalisation}{How to normalize path
-structure. Defaults to "none". \code{path_normalisation} is the British
-spelling, accepted as an alias: pass one or the other, not both. rurl owns
-dot-segment resolution: the path is read from the input verbatim (never
-from a pre-normalized path), so \code{"none"} preserves
-\code{.} / \code{..} segments (\code{/a/../b} stays \code{/a/../b}) and only
-the settings below change them. Resolution follows RFC 3986 section 5.2.4 and
-acts on \emph{literal} \code{.}/\code{..} segments only — a percent-encoded
-\code{\%2e} is a normal path byte, never a dot segment, so it is never
-treated as traversal.
-\itemize{
-\item{"none": (Default) No normalization; dot and slash structure is
-preserved exactly as written.}
-\item{"collapse_slashes": Collapse duplicate slashes in the path.}
-\item{"dot_segments": Resolve . and .. segments per RFC 3986.}
-\item{"both": Apply both collapse_slashes and dot_segments.}
-}
-\code{path_normalization} is governed by \code{url_standard} (ADR 0020 D4a): both
-standards resolve dot segments ("dot_segments"), so under the default
-\code{"whatwg"} the dot segments of the parsed \code{path} are always resolved, the
-WHATWG path state's way (\verb{\%2e} included), whatever this argument says.
-There an explicit \code{"both"} collapses repeated slashes in \code{clean_url}
-only, after the parse removed the dot segments; \code{"none"} and
-\code{"collapse_slashes"} are an error, since they ask for the dot segments
-the parse removed. The profiles \code{"whatwg"}, \code{"browser"} and \code{"seo"} select
-that standard and follow the same rule. Under \code{"rfc3986"} only
-\code{"dot_segments"} is accepted.
-A reference without a scheme or authority keeps its dot segments
-until resolution.
-\code{profile = "rfc-syntax"} takes any value; its own is \code{"none"}.}
+\item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
+repeated slashes in the path as one. The steps \code{.} and \code{..} are resolved
+anyway, so \code{"dot_segments"} changes nothing, and \code{"none"} and
+\code{"collapse_slashes"} need \code{profile = "rfc-syntax"}. Both spellings of the
+argument name work; use one.}
 
-\item{scheme_relative_handling}{How to handle a reference like
-\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
-scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
-gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
-a base instead. Under \code{"rfc3986"} the reference parses with scheme
-\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
-still show the HTTP stand-in. Choose \code{"error"} to reject references
-under either standard, or \code{"http"} or \code{"https"} to supply a scheme
-before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
+\item{scheme_relative_handling}{\strong{What to let in.} How to read
+\verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
+\code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
+\code{"error"} refuses it under both standards.}
 
-\item{subdomain_levels_to_keep}{An integer or NULL. Determines how many
-levels of subdomains are kept in \code{clean_url} only,
-in addition to any 'www.' prefix handled by \code{www_handling}.
-\itemize{
-\item{\code{NULL}: (Default) No specific subdomain stripping is performed
-beyond \code{www_handling}.}
-\item{\code{0}: All subdomains are stripped. If \code{www_handling} preserved or
-added 'www.',
-it remains (e.g., 'www.sub.example.com' becomes 'www.example.com';
-'sub.example.com' becomes 'example.com').}
-\item{\code{N > 0}: Keeps up to N levels of subdomains, counted from
-right-to-left (closest to the registered domain),
-in addition to any 'www.' prefix. E.g., if N=1,
-'three.two.one.example.com' becomes 'one.example.com';
-'www.three.two.one.example.com' (post www_handling) becomes
-'www.one.example.com'.}
-}}
+\item{subdomain_levels_to_keep}{\strong{Cleaning.} How many subdomains the clean
+URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
+\code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
+front is not counted; \code{www_handling} decides about it.}
 
-\item{host_encoding}{How to present the host in \code{clean_url}. Defaults to
-"keep".
-\itemize{
-\item{"keep": Leave the host as parsed (may preserve original case).}
-\item{"idna": Convert Unicode host labels to Punycode (IDNA) for the
-cleaned URL.}
-\item{"unicode": Decode Punycode labels to Unicode for the cleaned URL.}
-}
-Under \code{url_standard = "whatwg"} every value renders the UTS-46-mapped
-host, because mapping is part of WHATWG host parsing rather than a
-feature of the \code{idna} dial (RUL-002). There \code{"keep"} returns the host as
-the WHATWG host parser records it, its ASCII form, so it equals \code{"idna"}
-(\code{BÜCHER.example} and \code{xn--bcher-kva.example} both give
-\code{xn--bcher-kva.example}; RUL-034), and \code{"unicode"} gives
-\code{bücher.example}. \code{get_host()} and \code{get_domain()} agree on the same row.
-The host of a scheme that is not special, such as \code{ftps}, is opaque: it
-stays as written, and no option respells or cleans it.
-\code{"rfc3986"} is unaffected.
+\item{host_encoding}{\strong{Display.} How to write an international host, in the
+clean URL and in the host, domain and suffix columns. \code{"keep"} (default) is
+the standard's own form: \verb{xn--mnchen-3ya.de} under WHATWG. \code{"unicode"}
+gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form.}
 
-\code{"unicode"} is a display form. Under \code{url_standard = "rfc3986"} it can
-present a host that the same standard rejects on re-parse:
-\verb{http://xn--bcher-kva.de/} presents as \verb{http://bücher.de/}, and RFC 3986
-writes a non-ASCII host only percent-encoded as UTF-8 (sections 2.5,
-3.2.2). Use \code{"idna"} or \code{"keep"} for a host that parses again. A
-\code{path_encoding = "decode"} path is a display form in the same way: under
-\code{"rfc3986"}, \verb{http://h.de/\%C3\%A4} presents as \verb{http://h.de/ä}.}
+\item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
+(default) leaves them. \code{"decode"} makes the path readable, except where
+that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes everything
+that is not allowed in a path as it is.}
 
-\item{path_encoding}{How to present the path. All three values work
-with either standard. Under WHATWG, the default "keep" gives the
-percent-encoded path in \code{path} and \code{get_path()} while \code{clean_url} can
-keep readable text. For example, \verb{/école} becomes \verb{/\%C3\%A9cole} in
-the record and stays \verb{/école} in a cleaned HTTP URL. Opaque paths
-such as the payload of \verb{mailto:} keep their opaque path encoding.
-\itemize{
-\item{"keep": Preserve the standard's path spelling.
-Under \code{url_standard = "rfc3986"},
-the profile's RFC 3986
-§6.2.2.2 normalization applies: a triplet encoding an unreserved byte is
-decoded, every other triplet stays encoded with uppercased hex, so
-\verb{\%7E} becomes \code{~} while \verb{\%2F} stays \verb{\%2F}. A reference without
-a scheme or authority keeps encoded dots in \code{.} and \code{..} segments
-until resolution. Under
-\code{url_standard = "whatwg"}, existing percent-triplet
-spelling is preserved byte-for-byte. Use "encode" to escape
-readable text in the cleaned HTTP path too.}
-\item{"encode": The browser/percent-encoded rendering. Percent-encodes
-every octet the selected standard does not allow in a path and decodes
-nothing, so a readable non-ASCII path is emitted in its percent-encoded
-UTF-8 form while \verb{\%2F}, \verb{/a//} and every other existing triplet stay as
-written. Under \code{url_standard = "whatwg"} the escaped octets are the
-WHATWG path percent-encode set; otherwise they are those outside
-RFC 3986 \code{pchar} (sub-delimiters, \code{:} and \code{@} stay literal) and a \verb{\%}
-that does not begin a triplet, which becomes \verb{\%25}.
-}
-\item{"decode": The readable rendering. Percent-decodes a triplet
-for an RFC 3986 unreserved octet (\code{A-Z}, \code{a-z}, \code{0-9}, \code{-}, \code{.}, \verb{_},
-\code{~}; section 6.2.2.2) and a run of triplets that forms well-formed
-non-ASCII UTF-8, so a percent-encoded segment is shown as readable
-text: \verb{/\%7Ecaf\%C3\%A9} becomes \verb{/~café}. Every other ASCII triplet
-stays as written, hex case included: reserved octets (\verb{\%2F}, \verb{\%3F},
-\verb{\%23}, ...), \verb{\%25}, controls, space and the rest, since RFC 3986
-section 2.2 makes a reserved character and its triplet
-non-equivalent. So \verb{/a\%2Fb} stays \verb{/a\%2Fb} and \verb{/a\%2541} stays
-\verb{/a\%2541}. A triplet run that is not well-formed UTF-8 (\verb{\%E9}) stays
-as its uppercase triplet.}
-}}
+\item{query_handling}{\strong{Cleaning.} The query of the clean URL. \code{"drop"}
+(default) removes it. \code{"filter"} drops known trackers, such as \code{utm_source}
+and \code{gclid}, and keeps the rest. \code{"allow"} keeps only the parameters named
+in \code{params_keep}. \code{"keep"} keeps all.}
 
-\item{query_handling}{A character string controlling whether (and how) the
-query string is included in \code{clean_url}. Under general admission these
-options apply to HTTP(S) only. Other schemes retain their queries.
-With \code{scheme_acceptance = "web"} the options apply to all admitted schemes.
-The raw \code{query} result field is unaffected.
-\itemize{
-\item{"drop": (Default) Omit the query.}
-\item{"filter": Keep contentful params, dropping known trackers via a
-built-in denylist (e.g. \verb{utm_*}, \code{fbclid}, \code{gclid}). \code{params_drop}
-extends the denylist; \code{params_keep} rescues names (winning over both the
-denylist and empty-dropping).}
-\item{"allow": Keep only params whose names match \code{params_keep}; all
-others are dropped. Here \code{params_keep} is an inclusion criterion only,
-not an empty-rescue.}
-\item{"keep": Keep every param, re-encoded into canonical form (not the
-verbatim original — that stays on the \code{query} field).}
-}
-In every non-"drop" mode the surviving query is re-encoded canonically
-(uppercase percent-hex, spaces as \verb{\%20}) and appended after the path. The
-query is intentionally EXEMPT from \code{case_handling} (query values are
-case-sensitive — tokens, IDs, signatures), so under
-\code{case_handling = "lower"} or \code{"upper"} the \code{clean_url} is no longer
-uniformly cased: scheme/host/path fold but the query keeps its original
-case. Because \code{clean_url} is the key of the deprecated
-\code{\link{canonical_join}}, any
-non-"drop" mode also brings the query into that join key (so \code{?id=1} and
-\code{?id=2} stop collapsing, while \code{utm}-only differences still collapse under
-"filter").}
+\item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
+text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
+keep after all.}
 
-\item{params_keep}{Character vector of parameter-name globs (only \code{*} is
-special), or \code{NULL} (default). In "filter" mode this is the rescue list; in
-"allow" mode it is the allowlist. Ignored in "drop"/"keep".}
+\item{params_drop}{\strong{Cleaning.} More parameter names for \code{"filter"} to drop,
+such as \code{"ref*"}.}
 
-\item{params_drop}{Character vector of parameter-name globs to add to the
-built-in denylist in "filter" mode, or \code{NULL} (default). Ignored in
-"drop"/"allow"/"keep".}
+\item{sort_params}{\strong{Cleaning.} \code{TRUE} sorts the parameters by name, so that
+their order makes no difference. Default \code{FALSE}.}
 
-\item{sort_params}{Logical (default \code{FALSE}). When \code{TRUE}, surviving params
-are stably sorted by decoded key. Active in "filter"/"allow"/"keep".}
+\item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
+a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{empty_param_handling}{One of "keep" (default) or "drop". "drop" removes
-empty-valued params (e.g. \verb{?ref=}), except those rescued by \code{params_keep}
-in "filter" mode.}
+\item{params_case_sensitive}{\strong{Cleaning.} \code{TRUE} makes the case of parameter
+names count in \code{params_keep}, \code{params_drop} and the list of trackers.
+Default \code{FALSE}.}
 
-\item{params_case_sensitive}{Logical (default \code{FALSE}). Controls whether the
-denylist and \code{params_keep}/\code{params_drop} matching is case-sensitive.}
+\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
+as HTML forms write it. Default \code{FALSE}.}
 
-\item{decode_plus}{Logical (default \code{FALSE}). When \code{TRUE}, \code{+} in query
-values is treated as a space (HTML-form decoding) before percent-decoding.
-\code{FALSE} keeps \code{+} literal (RFC 3986 generic behavior).}
+\item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
+(default) and \code{"strip_all"} remove every port, so that
+\verb{https://example.com:8080/} and \verb{https://example.com/} become one although
+they are two sites. \code{"strip_default"} removes only a port that the scheme
+implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
+\code{profile = "seo"} uses \code{"strip_default"}.}
 
-\item{port_handling}{A character string controlling whether the port
-appears in \code{clean_url}. Defaults to "exclude", today's only historical
-behavior. This knob is standalone and standard-independent (editorial, like
-\code{www_handling}) -- \code{url_standard} never governs whether it may be set.
-\itemize{
-\item{"exclude": (Default) The port never appears in \code{clean_url}.}
-\item{"strip_all": Explicit alias of "exclude".}
-\item{"keep": Include the syntactic port in \code{clean_url} when present,
-including a default port under \code{url_standard = "whatwg"}, for callers
-that need the input's port spelling. It shapes \code{clean_url} only: under
-\code{"whatwg"} the \code{port} column stays \code{NA} for a default port (WHATWG URL
-Standard, port state), as \code{\link[=get_port]{get_port()}} reports.}
-\item{"strip_default": Keep only non-default ports (using the same
-scheme-default table), independent of \code{url_standard}. Default-ness is
-judged on the scheme the input was \strong{parsed} with, never on the scheme
-\code{protocol_handling} renders: \verb{http://example.com:443/a} under
-\code{protocol_handling = "https"} keeps \verb{:443}, and \verb{http://example.com:80/a}
-drops \verb{:80} (RFC 3986 §6.2.3; WHATWG URL Standard port state; RUL-016).
-This is the value \code{profile = "seo"} pins.}
-}}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{url_standard}{The standard the URL is parsed under: \code{"whatwg"}
-(default; the WHATWG URL Standard, the URL behavior of the web) or
-\code{"rfc3986"}. \code{NULL} is accepted and means \code{"whatwg"} (ADR 0020). The
-standard selects a coherent set of standard-conformant behaviors for the
-axes it governs — path percent/dot handling, the host IPv4/reg-name
-model, and \code{case_handling} — so callers do not have to hand-assemble the
-low-level knobs. Passing a governed low-level knob (\code{path_normalization}
-or \code{case_handling}) with the value the standard would pick is accepted.
-Under \code{"whatwg"} a value that can shape \code{clean_url} alone
-(\code{case_handling = "lower"} or \code{"upper"}, \code{path_normalization = "both"})
-is applied to \code{clean_url} only, and the parsed components keep the WHATWG
-values; any other value, and any other value under \code{"rfc3986"}, is an
-error that names \code{profile = "rfc-syntax"}, which offers it. Always pass
-it by name. Under \code{"whatwg"} the selector additionally recognizes a
-literal backslash as a path separator for WHATWG-special schemes
-(\code{http}/\code{https}/\code{ftp}) and nulls default ports in parse output; use
-\code{port_handling = "strip_default"} for spec-style clean URL port rendering.
-See \code{\link{resolve_url}} for \code{url_standard}-governed
-reference resolution. The selector does \strong{not} govern whether
-\code{port_handling} may be set (it is a standalone editorial knob), nor does it
-govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling. Another program can
-read another host than the standard does: before you download a URL whose
-host you checked, see "Check the URL you download" in
-\code{vignette("url-standard")}.}
+\item{engine}{\strong{Domain list.} \code{NULL} (default) uses the current Public
+Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
+An engine works only in the R process that made it.}
 
-\item{engine}{Optional \pkg{pslr} engine controlling which Public Suffix List
-backs domain / TLD / subdomain extraction: \code{NULL} (default) resolves
-against \pkg{pslr}'s session-global default list — exactly the historical
-behavior — while a \code{pslr::psl_engine()} snapshot resolves against that
-specific list, per request, without mutating any global state (never call
-\code{pslr::psl_use()} for this). Use it to pin a particular list version or to
-load an alternate list via \code{pslr::psl_engine(source = "path", path = ...)}.
-\strong{Process-local:} an engine holds a C++ external pointer that does \strong{not}
-serialize across R sessions or parallel workers — build it in the process
-that uses it; never cache it to disk or send it to a worker (rebuild one
-per process instead). Only the domain-derived outputs (\code{domain}, \code{tld},
-and the host in \code{clean_url}) depend on it.}
+\item{profile}{\strong{Start here.} A named set of options. \code{"seo"} (or
+\code{"canonical"}) gives one tidy URL per page: https, no \code{www.}, no trailing
+slash, no index page, no query, and a port only where it names another
+site. \code{"browser"} also reads what people type into an address bar,
+\code{"whatwg"} is the default reading, and \code{"rfc-syntax"} reads by RFC 3986 and
+changes nothing. An option you name wins over the profile. \code{\link[=url_profile]{url_profile()}}
+lists what a profile sets.}
 
-\item{profile}{Optional named profile bundling several knobs at once: \code{NULL}
-(default; behaves exactly as the individual arguments select, fully
-backward compatible), \code{"browser"}, \code{"whatwg"}, \code{"rfc-syntax"}, \code{"seo"}, or
-the \code{"seo"} alias \code{"canonical"}. A profile is \strong{separate} from
-\code{url_standard} (it bundles acceptance, interpretation, leniency, and
-canonicalization together) and expands only into arguments you did not
-supply explicitly — an explicit argument always overrides the profile.
-A profile is shorthand for its settings, so an explicit \code{case_handling} or
-\code{path_normalization} is checked against its standard as in a call without
-a profile; only \code{"rfc-syntax"} takes any value of the two.
-\code{"browser"} is a browser-\emph{like} fix-up posture (http-prepending, and
-input starting with a single \code{/} read as a local \verb{file:} path; not
-Chrome-faithful); \code{"whatwg"} is the absolute-URL no-base posture that
-rejects scheme-less input just like the default parser.
-\code{"rfc-syntax"} is RFC 3986 generic syntax as parsing, not normalization
-(case and dot-segments are preserved; an explicit \code{url_standard} other
-than its own \code{"rfc3986"} drops these case and path exceptions);
-\code{"seo"}/\code{"canonical"} is rurl's
-origin-cleaning intent — a \strong{lossy policy projection of a WHATWG-parsed
-URL} (ADR 0017), which claims no resource equivalence:
-\code{url_standard = "whatwg"} underneath (which also resolves \code{.}/\code{..} folder
-segments), https, a Unicode host regardless of the input spelling,
-strip www / trailing slash / index page, drop the whole query, and drop
-a \strong{default} port only (\code{port_handling = "strip_default"}: a
-non-default port names a different origin and survives). Inspect
-the resolved bundle with
-\code{\link{url_profile}}. Also accepted by the deprecated
-\code{\link{canonical_join}} (forwarded through its \code{...}).}
-
-\item{credential_handling}{How \code{clean_url} treats a URL whose parsed
-authority carried a userinfo delimiter (\verb{user@}, \verb{user:password@}, a bare
-\code{@}, or a repeated \code{@}). Defaults to "strip". A policy dial on the clean
-surface (ADR 0017, mutation-table row 12; RUL-001), not a standards axis:
-it composes with every \code{url_standard}, and never
-touches the \code{user} / \code{password} columns, \code{parse_status}, the diagnostics,
-\code{\link{serialize_url}} or \code{\link{get_url_key}}.
-\itemize{
-\item{"strip": (Default) The userinfo is dropped and the rest of the
-URL is emitted, exactly as before this argument existed.}
-\item{"reject": \code{clean_url} is \code{NA} for such a row. RFC 3986 section
-3.2.1 deprecates the \code{user:password} form and lets an application
-reject it; sections 7.5 and 7.6 describe the credential leak and the
-\verb{https://example.com@evil.example/} semantic attack a silently
-collapsed clean URL would hide. Use this when a cleaned URL that
-\emph{looks} like the credential-free original would be misleading.}
-}
-There is no "keep": \code{\link{serialize_url}} already preserves
-credentials under both standards, and \code{\link{format_url}} redacts
-them for display.}
+\item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
+(\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
+(default) removes it. \code{"reject"} gives \code{NA} for such a URL.}
 }
 \value{
-A named list with the following components:
+A named list:
+\describe{
+\item{\code{original_url}}{The string you gave.}
+\item{\code{scheme}}{Such as \code{"https"}.}
+\item{\code{host}}{Such as \code{"www.example.com"}.}
+\item{\code{port}}{An integer. \code{NA} where none is written and, under WHATWG,
+for a port that the scheme implies (\verb{:80} on http). Under RFC 3986 a
+port above 2147483647 does not fit an R integer and makes the URL an
+error.}
+\item{\code{path}}{With the escapes the standard writes: a space is \verb{\%20}.}
+\item{\code{query}, \code{fragment}}{Without the \verb{?} and \verb{#}, never decoded. \code{NA}
+where absent or empty; \code{\link[=get_query]{get_query()}} and \code{\link[=get_fragment]{get_fragment()}} tell the two
+apart. Under WHATWG with the standard's escapes, under RFC 3986 as
+written.}
+\item{\code{user}, \code{password}}{Never decoded. \code{NA} where absent or empty.}
+\item{\code{domain}}{The registered domain, such as \code{"example.co.uk"}. \code{NA}
+for
+an IP address or an unknown suffix.}
+\item{\code{tld}}{The public suffix, such as \code{"co.uk"}.}
+\item{\code{domain_ascii}, \code{domain_unicode}, \code{tld_ascii}, \code{tld_unicode}}{The
+same two in both spellings, whatever \code{host_encoding} says.}
+\item{\code{is_ip_host}}{\code{TRUE} if the host is an IP address.}
+\item{\code{clean_url}}{What \code{\link[=get_clean_url]{get_clean_url()}} returns for the same options.
+Without a profile: scheme, host and path. \code{NA} for a URL that can't be
+read.}
+\item{\code{parse_status}}{How the reading went:
 \itemize{
-\item \code{original_url}: The original URL string provided.
-\item \code{scheme}: The scheme (e.g., "http", "https").
-\item \code{host}: The parsed host (e.g., "www.example.com") before
-cleaning. NA if the host is empty.
-\item \code{port}: The port number, an R integer. RFC 3986 §3.2.3 allows
-any digit run, but a port above 2147483647 does not fit: under
-\code{url_standard = "rfc3986"} it makes the URL a parse error whatever
-its scheme, a representation limit that \code{\link[=get_url_diagnostics]{get_url_diagnostics()}}
-names \code{port-out-of-integer-range} (RUL-036).
-\item \code{path}: The path component. By default WHATWG percent-encodes
-list paths with the path percent-encode set (\verb{/a<b} becomes
-\verb{/a\%3Cb}). Use \code{path_encoding = "decode"} for a readable rendering.
-\item \code{query}: The query string (e.g., "name=value"); never
-percent-decoded. Under \code{url_standard = "whatwg"} it carries the
-standard's percent-encoded spelling (the query percent-encode set is
-applied, so a literal space reports as "\%20"); under
-\code{url_standard = "rfc3986"} it is the raw source spelling,
-preserved byte-for-byte exactly as written in the URL (a bare key such
-as "flag" stays "flag", not "flag="). An absent or empty query gives
-\code{NA}. Use \code{\link[=get_query]{get_query()}} to distinguish them.
-\item \code{fragment}: The fragment identifier (e.g., "section"); never
-percent-decoded, with the same two-branch contract as \code{query} (the
-fragment percent-encode set is applied under \code{url_standard = "whatwg"},
-so a double-quote inside the fragment reports as "\%22"). An absent or
-empty fragment gives \code{NA}. Use \code{\link[=get_fragment]{get_fragment()}} to distinguish them.
-\item \code{user}: The user name for authentication; never percent-decoded.
-Under \code{url_standard = "whatwg"} it carries the standard's percent-encoded
-spelling (the userinfo percent-encode set is applied, so
-\code{"http://a^b@host/"} reports \code{"a\%5Eb"}, and an existing triplet keeps
-its hex case, so \code{"http://a\%7fb@host/"} reports \code{"a\%7fb"}); under
-\code{url_standard = "rfc3986"} it is the raw source spelling, exactly as
-written in the URL. Empty is reported as NA.
-\item \code{password}: The password for authentication, with the same
-encoding contract as \code{user} (so a ":" inside a WHATWG password is
-reported as "\%3A"). Empty is reported as NA.
-\item \code{domain}: The registered domain name (e.g., "example.com"). NA if
-host is an IP, empty, or derivation fails.
-\item \code{tld}: The top-level domain (e.g., "com"). NA if host is an IP,
-empty, or derivation fails.
-\item \code{domain_ascii}, \code{domain_unicode}: The registered domain in both
-canonical spellings, independent of \code{host_encoding}. For an
-internationalized domain, \code{domain_ascii} is the Punycode/A-label form
-(e.g., "xn--mnchen-3ya.de") and \code{domain_unicode} the decoded Unicode form
-(e.g., "münchen.de"); for an ASCII-only domain the two are equal.
-Unlike \code{domain} (which follows \code{host_encoding}, a rendering choice),
-these are stable identity keys — a Unicode host and its A-label share
-one \code{domain_ascii} — so consumers can build an encoding-independent key
-from a single parse. NA under the same conditions as \code{domain}.
-\item \code{tld_ascii}, \code{tld_unicode}: The public suffix (TLD) in both
-canonical spellings, the \code{tld} analog of \code{domain_ascii}/
-\code{domain_unicode}. NA under the same conditions as \code{tld}.
-\item \code{is_ip_host}: Logical, TRUE if the host is an IP address.
-\item \code{clean_url}: A normalized canonical key reconstructed from
-scheme, host, and path, after processing and with case handling
-applied. HTTP(S) queries are dropped by default. Other schemes
-retain their queries under general admission. See \code{query_handling}.
-The port is included only when
-\code{port_handling != "exclude"} (the default is "exclude", so by default
-the port is excluded, as before); fragment and userinfo are always
-excluded (use the dedicated components above to retrieve them). With
-\code{path_encoding = "decode"} the path shows its unreserved and UTF-8
-triplets decoded (reserved ones such as \verb{\%2F} stay encoded), so
-\code{clean_url} is human-readable rather than guaranteed URL-safe. NA on
-a parse error, for ambiguous scheme-less userinfo, or under
-\code{credential_handling = "reject"} when the authority carried a
-userinfo delimiter. A hostless URL can have a clean spelling,
-for example \code{mailto:a@b.com}.
-\item \code{parse_status}: Character string indicating parsing outcome
-("ok", "ok-ftp", "ok-scheme-relative", "error", "warning-no-tld",
-"warning-invalid-tld", "warning-public-suffix", "warning-userinfo").
-Under \code{"infer"}, "warning-userinfo" marks bare userinfo (e.g.
-"user@example.com"): host/domain/tld/user still resolve, but
-\code{clean_url} is NA (rurl will not fabricate a canonical URL from an
-ambiguous, email-shaped, scheme-less string).
+\item \code{"ok"}; \code{"ok-ftp"} for ftp and ftps; \code{"ok-scheme-relative"} for
+\verb{//host} under RFC 3986.
+\item \code{"warning-no-tld"}: the host has no public suffix, such as
+\code{localhost}. \code{"warning-invalid-tld"}: its ending is not on the
+list. \code{"warning-public-suffix"}: the host is itself a suffix, such
+as \code{co.uk}. The URL is read in all three cases.
+\item \code{"warning-userinfo"}: a string such as \code{user@example.com}, read
+with \code{scheme_policy = "infer"}. It may be an email address, so
+\code{clean_url} is \code{NA}.
+\item \code{"error"}: not a URL under this standard, or not let in.
+}}
 }
-Returns \code{NULL} for missing or unparseable input or a disallowed scheme.
-Empty input fails under WHATWG but is a valid empty reference under
-RFC 3986 with general admission and the default scheme policy.
+\code{NULL} for a string that can't be read or is not let in.
 }
 \description{
-This function serves as the core URL processing engine. It parses a URL,
-handles protocol and www prefix modifications, detects IP addresses,
-and derives components like the registered domain and top-level domain (TLD).
-Results are memoized for performance when processing large datasets.
+Returns every part of one URL, its clean form and a status, as a list. For a
+vector of URLs use \code{\link[=safe_parse_urls]{safe_parse_urls()}}, which returns a data frame. For one
+part use its own function, such as \code{\link[=get_host]{get_host()}}; for the clean URL alone,
+\code{\link[=get_clean_url]{get_clean_url()}}.
 }
+\section{Which options matter}{
+
+Start without any, or with \code{profile = "seo"} for the clean URL that suits
+most reports. The options fall into groups, and each argument below starts
+with its group:
+\itemize{
+\item \strong{Cleaning} changes \code{clean_url} only. The other parts always describe the
+URL you gave. Some of these options work on http and https URLs only,
+unless \code{scheme_acceptance = "web"}.
+\item \strong{What to let in} decides which strings are read at all.
+\item \strong{Display} changes how international names and paths are spelled.
+\item \strong{Domain list} decides where the registered domain starts.
+\item \strong{Standard} decides how the URL is read.
+}
+
+\link{rurl_options} explains them group by group.
+}
+
 \examples{
-safe_parse_url(
-  "http://www.Example.com/Path?q=1#Frag",
-  protocol_handling = "keep",
-  case_handling = "lower"
-)
-safe_parse_url(
-  "Example.com/Another",
-  protocol_handling = "none",
-  www_handling = "keep",
-  case_handling = "upper",
-  trailing_slash_handling = "keep"
-)
-p <- safe_parse_url("http://www1.example.com/", www_handling = "strip")
-p$host      # "www1.example.com"
-p$clean_url # "http://example.com/"
-safe_parse_url(
-  "http://www.example.com/path/",
-  trailing_slash_handling = "strip"
-)
-safe_parse_url("192.168.1.1/test")
-safe_parse_url("ftp://user:pass@ftp.example.co.uk:21/file.txt")
-safe_parse_url(
-  "http://deep.sub.domain.example.com",
-  subdomain_levels_to_keep = 0
-)
-safe_parse_url(
-  "http://deep.sub.domain.example.com",
-  subdomain_levels_to_keep = 1
-)
-safe_parse_url(
-  "http://www.deep.sub.domain.example.com",
-  www_handling = "keep",
-  subdomain_levels_to_keep = 0
-)
-safe_parse_url(
-  "http://www.deep.sub.domain.example.com",
-  www_handling = "keep",
-  subdomain_levels_to_keep = 1
-)
-# Query handling: keep contentful params, drop known trackers.
-safe_parse_url(
-  "http://example.com/watch?v=abc&utm_source=nl",
-  query_handling = "filter"
-)$clean_url
-# -> "http://example.com/watch?v=abc"
-# params_keep is a RESCUE in "filter" (wins over the denylist) ...
-safe_parse_url(
-  "http://example.com/?utm_source=nl&id=1",
-  query_handling = "filter", params_keep = "utm_source"
-)$clean_url
-# -> "http://example.com/?utm_source=nl&id=1"
-# ... but an ALLOWLIST in "allow" (only listed names survive).
-safe_parse_url(
-  "http://example.com/?a=1&id=2",
-  query_handling = "allow", params_keep = "id"
-)$clean_url
-# -> "http://example.com/?id=2"
-# "allow" empty-handling asymmetry: params_keep does NOT rescue empties, so
-# an allowed empty param still drops under empty_param_handling = "drop".
-safe_parse_url(
-  "http://example.com/?id=&keep=1",
-  query_handling = "allow", params_keep = c("id", "keep"),
-  empty_param_handling = "drop"
-)$clean_url
-# -> "http://example.com/?keep=1"
+p <- safe_parse_url("https://www.Example.com:8080/Path/?q=1#top")
+p$host
+p$port
+p$query
+p$clean_url
+
+# Options for cleaning change clean_url, not the parts.
+p <- safe_parse_url("http://www.example.com/a/index.html", profile = "seo")
+p$host
+p$clean_url
+
+# A string without a scheme is refused, unless you say how to read it.
+safe_parse_url("example.com/a")
+safe_parse_url("example.com/a", scheme_policy = "infer")$host
 }
 \seealso{
-\code{\link{safe_parse_urls}}
+\code{\link[=safe_parse_urls]{safe_parse_urls()}} for a vector, \link{rurl_options} for every option,
+\code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=serialize_url]{serialize_url()}}.
 }
 \keyword{internal}

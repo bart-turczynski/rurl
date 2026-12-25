@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_port}
 \alias{get_port}
-\title{Get URL ports}
+\title{Get the port}
 \usage{
 get_port(
   url,
@@ -15,124 +15,39 @@ get_port(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{A character string specifying how the scheme is
-presented in \code{clean_url}. Defaults to "keep". It changes nothing
-else: the \code{scheme} column, \code{get_scheme()}, the other components
-and \code{parse_status} always report the parse of the input (ADR 0010).
-\code{scheme_acceptance} controls admission. For example, \verb{mailto:}
-and \verb{ws:} are admitted by default and rejected under \code{"web"}.
-See \code{scheme_policy} for scheme-less inputs.
-\itemize{
-\item{"keep": \code{clean_url} carries the parsed scheme, including
-HTTP when you opt into scheme inference.}
-\item{"none": \code{clean_url} carries the input's own scheme, and
-no scheme for a scheme-less host, a \code{host:port} form such as
-\code{"example.com:8080"} included where rurl reads it as host and
-port (under \code{"rfc3986"} with general acceptance it reads
-\code{example.com} as the scheme, which is kept).}
-\item{"strip": \code{clean_url} drops the scheme of an http or https
-URL; any other scheme (\code{ftp:}, \code{file:}, \code{mailto:}) is
-kept.}
-\item{"http": \code{clean_url} presents an http or https URL as
-"http"; any other scheme (\code{ftp:}, \code{mailto:}) is kept.}
-\item{"https": \code{clean_url} presents an http or https URL as
-"https"; any other scheme is kept.}
-}}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
+(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
+every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
+off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
+schemes, such as \verb{ftp:}, stay.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 
-\item{url_standard}{The standard the URL is parsed under: \code{"whatwg"}
-(default; the WHATWG URL Standard, the URL behavior of the web) or
-\code{"rfc3986"}. \code{NULL} is accepted and means \code{"whatwg"} (ADR 0020). The
-standard selects a coherent set of standard-conformant behaviors for the
-axes it governs — path percent/dot handling, the host IPv4/reg-name
-model, and \code{case_handling} — so callers do not have to hand-assemble the
-low-level knobs. Passing a governed low-level knob (\code{path_normalization}
-or \code{case_handling}) with the value the standard would pick is accepted.
-Under \code{"whatwg"} a value that can shape \code{clean_url} alone
-(\code{case_handling = "lower"} or \code{"upper"}, \code{path_normalization = "both"})
-is applied to \code{clean_url} only, and the parsed components keep the WHATWG
-values; any other value, and any other value under \code{"rfc3986"}, is an
-error that names \code{profile = "rfc-syntax"}, which offers it. Always pass
-it by name. Under \code{"whatwg"} the selector additionally recognizes a
-literal backslash as a path separator for WHATWG-special schemes
-(\code{http}/\code{https}/\code{ftp}) and nulls default ports in parse output; use
-\code{port_handling = "strip_default"} for spec-style clean URL port rendering.
-See \code{\link{resolve_url}} for \code{url_standard}-governed
-reference resolution. The selector does \strong{not} govern whether
-\code{port_handling} may be set (it is a standalone editorial knob), nor does it
-govern \code{path_encoding} (an orthogonal path-presentation knob that layers
-on any profile), IDNA rendering, or query handling. Another program can
-read another host than the standard does: before you download a URL whose
-host you checked, see "Check the URL you download" in
-\code{vignette("url-standard")}.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
-An integer vector of ports.
+An integer vector. \code{NA} for a URL without a port or one that can't be
+read. Under RFC 3986 a port above 2147483647, R's largest integer, makes
+the whole URL unreadable.
 }
 \description{
-Extracts the port component of a URL.
+The number after the host, such as 8080.
 }
 \details{
-Under \code{url_standard = "whatwg"} a port equal to the scheme's default is
-\emph{not part of the parsed URL} (the standard discards it during parsing),
-so \code{"http://example.com:80/"} reports \code{NA} rather than \code{80}.
-Under \code{url_standard = "rfc3986"} the written port is reported as-is,
-up to 2147483647, the largest R integer: a larger port makes the URL a
-parse error, so \code{NA} (RUL-036). This is distinct from
-\code{port_handling}, a
-presentation dial that governs whether a port is rendered into
-\code{clean_url}; the two are independent.
+Under WHATWG the scheme's own port is not part of the URL, so
+\verb{https://example.com:443/} gives \code{NA}, just like \verb{https://example.com/}.
+Under RFC 3986 a written port is always given.
 }
 \examples{
-get_port("http://example.com:8080/path")
-get_port("http://example.com:80/path", url_standard = "whatwg")
+get_port(c("https://example.com:8080/", "https://example.com:443/"))
+get_port("https://example.com:443/", url_standard = "rfc3986")
 }

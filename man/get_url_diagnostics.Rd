@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_url_diagnostics}
 \alias{get_url_diagnostics}
-\title{Report non-fatal diagnostics for each URL under a standard profile}
+\title{Report what is unusual about a URL}
 \usage{
 get_url_diagnostics(
   url,
@@ -15,194 +15,80 @@ get_url_diagnostics(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{url_standard}{Standard profile governing interpretation:
-\code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020, which supersedes ADR 0015's requirement to
-name it). The vocabulary is profile-dependent --- several tokens fire
-under one standard only.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 
-\item{scheme_relative_handling}{How to handle a reference like
-\verb{//example.com/p}. By default, or with explicit \code{"keep"}, leave the
-scheme absent. Under \code{"whatwg"} (including \code{url_standard = NULL}) this
-gives a parse error because there is no base. Use \code{\link[=resolve_url]{resolve_url()}} with
-a base instead. Under \code{"rfc3986"} the reference parses with scheme
-\code{NA} and can have status \code{"ok-scheme-relative"}. Its \code{clean_url} can
-still show the HTTP stand-in. Choose \code{"error"} to reject references
-under either standard, or \code{"http"} or \code{"https"} to supply a scheme
-before parsing. The \code{"browser"} profile supplies \code{"http"} by default.}
+\item{scheme_relative_handling}{\strong{What to let in.} How to read
+\verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
+\code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
+\code{"error"} refuses it under both standards.}
 }
 \value{
-For a length-1 \code{url}, a character vector of zero or more
-diagnostic tokens for that URL. For a length-n \code{url} (including
-\code{n == 0}), a list of length n whose i-th element is the character
-vector of that URL's tokens (\code{character(0)} when it has none).
-
-\strong{An empty result means exactly one thing:} that URL raised no
-diagnostics under the selected standard. \code{character(0)} is
-evidence that the URL is clean under that profile.
+For one URL, a character vector of codes, empty if there are none.
+For any other number of URLs, a list with such a vector for each.
 }
 \description{
-Companion helper for the \code{url_standard} selector: reports the
-non-fatal validation/safety \emph{facts} rurl observed while parsing each
-URL (for example an IPv4 host written in a numeric or non-decimal shorthand,
-or a path segment carrying an encoded reserved byte). Diagnostics are facts,
-not policy: they are emitted keyed to host/path \emph{shape} in both
-standard modes so a security-sensitive consumer can reject a footgun URL
-regardless of which selector it chose, while a link-graph consumer can ignore
-them. The complete token vocabulary is enumerated below under
-\emph{Diagnostic vocabulary (canonical)}.
+Gives short codes for things worth knowing about a URL that was read, such as
+an IP address written as one number (\code{ipv4-number-form}), a login in the URL
+(\code{invalid-credentials}) or a host that other programs read differently
+(\code{host-depends-on-parser}). Use them to pick out URLs for a closer look.
 }
 \details{
-A single URL can carry several diagnostics, so the return shape is not a
-plain scalar-per-URL vector (see \emph{Value}). \code{parse_status} stays
-coarse; diagnostics are never encoded into it.
-
-Two tokens report why a URL \emph{failed} rather than a fact about one that
-parsed. The first is \code{unicode-outside-rfc3986-uri}. Under
-\code{url_standard = "rfc3986"} a directly written non-ASCII character in any
-component is a parse error, because RFC 3986 admits only US-ASCII (section 2)
-and writes non-ASCII data as percent-encoded UTF-8 octets (section 2.5); a
-host is an ASCII \code{reg-name} (section 3.2.2). Write \code{ä} as
-\code{\%C3\%A4}, or parse Unicode input with \code{url_standard = "whatwg"}.
-rurl has no RFC 3987 (IRI) mode. The token fires only where that advice
-holds: the row's twin, each non-ASCII octet written as its \code{\%XX}
-triplet, parses under the same options. A row that also fails for another
-reason (such as an ASCII grammar fault or a scheme the \code{"web"}
-policy refuses) reports no token. A row reports this token alone, under
-either \code{scheme_acceptance}.
-
-The second is \code{port-out-of-integer-range}. RFC 3986 section 3.2.3
-allows a port of any length, but the \code{port} column is an R integer,
-so under \code{url_standard = "rfc3986"} a port above 2147483647 makes
-the URL a parse error on every scheme (RUL-036): a representation limit,
-not a syntax verdict. It fires only where the port alone failed the row
-(the twin with that port written \code{0} parses under the same options),
-and alone, under either \code{scheme_acceptance}.
+A code is a fact, not a fault. Some describe quite ordinary URLs: a \verb{mailto:}
+address carries \code{transform-skipped-ineligible-scheme}, because most cleaning
+options don't work on it.
 }
-\section{Selected facts, not a conformance oracle}{
- The diagnostics are
-deliberately a \strong{selected} set of facts, \strong{not} a complete
-validator. The \emph{absence} of a diagnostic never implies the URL
-conforms to its scheme's specification or to WHATWG/RFC 3986. Full
-per-standard conformance validation is out of scope (ADR 0012 D5).
+\section{An empty result is no clean bill}{
 
-Three tokens are the exception, and consumers may rely on their
-absence: \code{ipv6-non-canonical} and \code{ipv6-embedded-ipv4} (each
-within the scope its entry below states) and
-\code{domain-invalid-ace-label}, which fires on \emph{every} parsed
-URL host that meets its predicate (see its entry below), under both
-\code{"rfc3986"} and \code{"whatwg"}. Its absence means each
-\code{xn--} label of the host
-is, on its own, a genuine A-label. It says nothing about the host's other
-labels or about the DNS rules the other \code{domain-*} tokens report.
+The codes cover selected facts. A URL without any can still break its
+standard's rules, lead to a private address or be read differently by another
+program. \verb{http://[::1]/} leads to your own machine and has no code. To
+check a URL before you download it, see "Check the URL you download" in
+\code{vignette("url-standard")}.
 
-Credentials and host facts describe a URL \emph{authority}, so they are
-reported only where the parse produced one with a host. A URL whose parse
-has none (a WHATWG opaque path such as \code{mailto:a@x.de}; an RFC 3986
-\code{path-rootless} or \code{path-absolute} path, with no authority)
-reports none of them: a \code{mailto:} recipient's domain is not a URL
-host. \code{\link{get_mailto_recipients}} judges recipients.
-
-Two WHATWG-generic facts gate on the \emph{interpreting standard}, not the
-acceptance axis, so they are reported whenever \code{url_standard =
-  "whatwg"} --- including explicit \code{"web"} acceptance path (they are
-route-independent, string-level facts; RURL-sgjzbqzk):
-\itemize{
-\item \code{invalid-URL-unit} / \code{invalid-credentials} --- WHATWG
-validation errors (WHATWG-verbatim names): a malformed \code{\%}-escape
-or a non-URL code point, and credentials (userinfo) in a parsed
-authority. Bounded detection.
+For three codes the absence does say something: \code{ipv6-non-canonical},
+\code{ipv6-embedded-ipv4} and \code{domain-invalid-ace-label} are given for every URL
+they apply to, as described below.
 }
-The default \code{scheme_acceptance = "general"} also reports the
-following facts. Explicit \code{"web"} suppresses them.
+
+\section{Codes for URLs that could not be read}{
+
+A URL that can't be read has no codes, with a few exceptions that say why.
+Two of them exist under RFC 3986 only, and always come alone:
 \itemize{
-\item \code{transform-skipped-ineligible-scheme} --- the scheme is
-non-HTTP(S) and so ineligible for the SEO/semantic Stage-B transforms.
-\item scheme-specific facts: \code{ws-fragment-forbidden} /
-\code{ws-userinfo-forbidden} (RFC 6455),
-\code{mailto-fragment-discouraged} (RFC 6068),
-\code{tel-missing-phone-context} (RFC 3966),
-\code{data-missing-comma} (RFC 2397), and, under \code{"rfc3986"},
-\code{file-non-absolute-path},
-\code{file-userinfo-extension} (userinfo, permitted by RFC 8089
-Appendix E.1's non-normative extended grammar), and
-\code{file-component-outside-rfc8089} (a port, query or fragment,
-which RFC 8089's grammar does not mention and which are therefore
-inherited generic RFC 3986 components).
+\item \code{unicode-outside-rfc3986-uri}: the URL holds characters such as \code{ä}. RFC
+3986 allows them only in escaped form, here \verb{\%C3\%A4} (sections 2 and 2.5).
+The code is given only if escaping them would make the URL readable. Or use
+\code{url_standard = "whatwg"}, which reads them.
+\item \code{port-out-of-integer-range}: the port is above 2147483647, the largest
+integer in R. RFC 3986 has no upper limit, but the \code{port} column does. The
+code is given only if the port is the one thing wrong.
 }
 }
 
 \section{Diagnostic vocabulary (canonical)}{
- This section is the
-\strong{single authoritative enumeration} of the diagnostics vocabulary.
-It is held to the runtime registry (\code{.URL_DIAGNOSTICS}) in both
-directions by \code{tools/diagnostics-doc-consistency.R}, a CI gate: a
-token cannot be added, renamed, or removed without this list moving with
-it. Earlier design documents (including the v1 selector PRD's section 7
-table) are historical records of what the vocabulary was when they were
-accepted --- they are not registries and do not track it.
 
-Tokens marked \emph{general} require \code{scheme_acceptance =
-  "general"}; the rest fire under both acceptance postures. Unless noted,
-a token fires under both \code{"rfc3986"} and \code{"whatwg"}
-(\code{url_standard = NULL} means \code{"whatwg"}).
+These are all the codes. Those marked \emph{general} are given only with
+\code{scheme_acceptance = "general"}, the default. Unless noted, a code can
+occur under both standards. Codes about the host or the login need a URL
+with a host. A \code{mailto:} address has none:
+\code{\link{get_mailto_recipients}} describes its recipients.
 
 \strong{Host --- IPv4 shape.} Facts about a host written as, or coerced
 to, an IPv4 address; security filters typically reject all of them.
-They describe the number however it is spelled: percent-escapes,
-fullwidth digits and one trailing dot do not hide it, under either
-standard. A canonical dotted quad (\code{8.8.8.8}, also as
-\code{8.8.8.8.}) has none of them.
+Percent-escapes, fullwidth digits and one trailing dot do not hide the
+number, under either standard. An address in the usual form
+(\code{8.8.8.8}, also as \code{8.8.8.8.}) has none of them.
 \itemize{
 \item \code{ipv4-number-form} --- numeric IPv4 shorthand instead of
 dotted decimal.
@@ -246,9 +132,6 @@ cannot reach IPv4: a network-specific NAT64 prefix (RFC 6052 section
 2.2) is not visible from the address alone. A caller who knows its
 prefix can test for it with \code{raddr::addr_nat64_embeddings()}.
 }
-An empty result is no evidence that an IPv6 host is safe to fetch:
-\code{[::1]} carries neither token. Judging the destination address is
-the caller's policy, not a diagnostic.
 
 \strong{Host --- DNS length, UTS-46 and charset.} Probed against the
 resolved host; IP literals are excluded.
@@ -285,69 +168,63 @@ and with \code{domain-empty-label} when another label is empty. Hyphen,
 STD3 and length facts alone never fire it. Where it fires, those three
 facts can be missing: they are computed only for a host whose relaxed
 UTS #46 processing succeeds as a whole.
-\item \code{host-charset-shimmed} --- the host carries one of the 15
-code points WHATWG keeps but the historical parser rejected,
-accepted by the shim (ADR 0009: \code{! $ & ( ) * + , ; =}, plus the
-ASCII quotation mark, apostrophe, grave accent, and the two braces).
-\code{"whatwg"} only.
+\item \code{host-charset-shimmed} --- \code{"whatwg"} only: the host
+holds a character that WHATWG allows but no domain name has
+(\code{! $ & ( ) * + , ; =}, a quotation mark, an apostrophe, a grave
+accent or a brace).
 }
 
 \strong{Path.}
 \itemize{
 \item \code{encoded-dot-segment} --- an encoded-dot segment
-(\code{\%2e} / \code{\%2e\%2e}, any hex case) that the profile's dot
-handling acted on.
+(\code{\%2e} / \code{\%2e\%2e}, any hex case) that was resolved like a
+plain dot segment.
 \item \code{encoded-reserved-path-byte} --- the preserved path still
 carries an encoded reserved byte (\code{\%2F}, \code{\%3F},
 \code{\%23}) held as data rather than as a separator.
 }
 
-\strong{Port.} Facts about the raw port versus the resolved scheme's
-WHATWG default, independent of the \code{port_handling} knob.
+\strong{Port.} The port as written, compared with the scheme's own
+port in the WHATWG URL Standard. \code{port_handling} plays no part.
 \itemize{
 \item \code{explicit-default-port} --- the port was written out and
 equals the scheme's default.
 \item \code{non-default-port} --- a port is present and is not the
 scheme's default (including any port on a scheme with no defined
 default).
-\item \code{port-out-of-integer-range} --- the rejection reason for a
-URL that failed under \code{"rfc3986"} only because its port is
-above 2147483647, the largest R integer (RUL-036). Both acceptance
-postures; \code{"rfc3986"} only. See the description above.
+\item \code{port-out-of-integer-range} --- \code{"rfc3986"} only: the
+URL could not be read because its port is too large. See above.
 }
 
 \strong{Input shape --- WHATWG cleanup.} All four are \code{"whatwg"}
-only; \code{"rfc3986"} has no strip or rewrite step.
+only.
 \itemize{
 \item \code{invalid-reverse-solidus} --- a literal \code{\\} was
 reinterpreted as \code{/} (special schemes only).
 \item \code{host-depends-on-parser} --- that \code{\\} ends the host,
 and an \code{@} follows it before the next \code{/}, \code{?} or
-\code{#}: \code{http://good.com\\@evil.com/}. The WHATWG URL Standard
-reads host \code{good.com}; a parser that takes the \code{\\} for
-plain data, curl among them, reads \code{evil.com}. Absence proves
-nothing about what another parser reads.
+\code{#}: \code{http://good.example\\@evil.example/}. The WHATWG URL
+Standard reads host \code{good.example}; a parser that takes the
+\code{\\} for plain data, curl among them, reads \code{evil.example}.
+Absence proves nothing about what another parser reads.
 \item \code{control-char-stripped} --- an ASCII tab/LF/CR was removed
-from the interior of the input (step 1, second half).
+from the interior of the input.
 \item \code{leading-trailing-stripped} --- a leading and/or trailing run
-of C0-control-or-SPACE was removed (step 1, first half).
+of control characters or spaces was removed.
 }
 
-\strong{Layer 5 --- selected per-standard and per-scheme facts}
-(ADR 0012 D5). Described in full under \emph{Selected facts, not a
-conformance oracle} above.
+\strong{Rules of one standard or one scheme.}
 \itemize{
 \item \code{invalid-URL-unit} --- WHATWG validation error: a malformed
 \code{\%}-escape or a non-URL code point. \code{"whatwg"} only.
 \item \code{invalid-credentials} --- WHATWG validation error:
 credentials (userinfo) are present. \code{"whatwg"} only.
-\item \code{unicode-outside-rfc3986-uri} --- the rejection reason for
-a URL that failed under \code{"rfc3986"} because it carries a
-directly written non-ASCII character (RFC 3986 sections 2, 2.5 and
-3.2.2) and whose percent-encoded twin parses. Both acceptance
-postures; \code{"rfc3986"} only. See the description above.
+\item \code{unicode-outside-rfc3986-uri} --- \code{"rfc3986"} only:
+the URL could not be read because it holds non-ASCII characters. See
+above.
 \item \code{transform-skipped-ineligible-scheme} --- \emph{general};
-a non-HTTP(S) scheme, ineligible for the Stage-B transforms.
+the scheme is not http or https, so the options for \code{www.},
+the trailing slash, the index page and the query don't work on it.
 \item \code{ws-fragment-forbidden} --- \emph{general}; a fragment on a
 \code{ws:}/\code{wss:} URL (RFC 6455).
 \item \code{ws-userinfo-forbidden} --- \emph{general}; userinfo on a
@@ -370,12 +247,18 @@ RFC 3986.
 }
 
 \examples{
-get_url_diagnostics("http://example.com/", url_standard = "rfc3986")
-get_url_diagnostics(
-  c("http://example.com/", "http://2130706433/"),
-  url_standard = "whatwg"
-)
+get_url_diagnostics("https://example.com/")
+get_url_diagnostics("http://2130706433/")
+
+# Browsers go to good.example, curl goes to evil.example.
+get_url_diagnostics("http://good.example\\\\@evil.example/")
+
+# For several URLs the result is a list.
+urls <- c("https://example.com/", "https://user:pw@example.com/")
+codes <- get_url_diagnostics(urls)
+urls[lengths(codes) > 0]
 }
 \seealso{
-\code{\link{get_host_type}}, \code{\link{safe_parse_url}}
+\code{\link[=url_readings]{url_readings()}} to see where the two standards read a URL
+differently, \code{\link[=get_host_type]{get_host_type()}}, \code{\link[=check_hosts]{check_hosts()}}.
 }

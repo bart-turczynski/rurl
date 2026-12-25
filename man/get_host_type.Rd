@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_host_type}
 \alias{get_host_type}
-\title{Classify the host of each URL under a standard profile}
+\title{Tell domain names from IP addresses}
 \usage{
 get_host_type(
   url,
@@ -14,93 +14,46 @@ get_host_type(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{url_standard}{Standard profile governing host interpretation:
-\code{"whatwg"} (default) or \code{"rfc3986"}; \code{NULL} means
-\code{"whatwg"} (ADR 0020, which supersedes ADR 0015's requirement to
-name it). Whether a host is an IPv4 literal or a registered name is a
-question only a standard answers, and the default names one.}
+\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{scheme_policy}{Whether to supply a scheme before parsing.
-\itemize{
-\item{"require": (Default) Leave the input as written. Without a
-base, WHATWG rejects \code{example.com/path}. RFC 3986 with general
-admission accepts it as a relative reference with that path and
-no scheme or host (section 4.2). With the default path settings,
-dot segments stay unresolved and encoded dot segments stay encoded.
-Use \code{\link[=resolve_url]{resolve_url()}} with a base.}
-\item{"infer": Prepend \verb{http://} to host-shaped input such as
-\code{example.com/path} before parsing. This also applies to
-\code{example.com:8080} except under RFC 3986 with general admission,
-where \code{example.com} is already a valid scheme (section 3.1).}
-}
-\code{scheme_relative_handling} separately governs \verb{//host}. The
-\code{"browser"} profile selects inference. Explicit arguments override it.}
+\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
+which has no scheme. \code{"require"} (default) reads it as the standard does:
+WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
+it as \verb{http://example.com/a}.}
 
-\item{scheme_acceptance}{Which scheme \emph{tokens} may enter parsing (a
-scheme-acceptance axis, distinct from \code{scheme_policy}, which governs
-scheme-\emph{less} input, and from \code{url_standard}, which governs interpretation).
-\itemize{
-\item{"web": Admit only \code{http}, \code{https}, \code{ftp}, \code{ftps} and \code{file}.
-Other schemes give \code{parse_status = "error"}. The \code{seo} profile
-selects this policy. Under RFC 3986 it also refuses an \code{http},
-\code{https}, \code{ftp} or \code{ftps} URL without a host (\code{http:example.com/a},
-\verb{http:///p}), and a \code{file} URL that has neither \verb{//} nor an absolute
-path (\code{file:p}); \verb{file:/etc/hosts} is accepted. Under WHATWG, \code{ftps}
-is no special scheme: a URL without a host is refused here
-(\code{ftps:h.com/x}), and a host reads as it does under \code{"general"}.}
-\item{"general": (Default) Admit any syntactically valid scheme token.
-\code{url_standard} decides how to parse the URL. WHATWG opaque hosts
-receive no www-stripping, domain/TLD derivation or IDNA conversion.
-Under RFC 3986, eligible registered names such as the host in
-\verb{ftps://example.com/} can receive domain and TLD fields.
-WHATWG reads \code{tel:1234} as a telephone URL by default. Explicit
-\code{scheme_policy = "infer"} reads it as a host and port.
-Once recognized, a non-special scheme with no slash has no authority, so
-\code{host}, \code{user}, \code{port} and the \code{domain}/\code{tld} columns are
-all \code{NA} and the entire remainder is the \code{path} (\code{query}/\code{fragment} are
-still split off). This includes \verb{mailto:} — the recipient's \code{@} never
-re-triggers authority parsing, and the accessors (\code{get_host()},
-\code{get_user()}, \code{get_domain()}) give \code{NA} too. To decompose a \verb{mailto:}
-recipient, use \code{get_mailto_recipients()}.}
-}
-Note that \verb{file:} is admitted under \emph{both} values, including the default.
-A \verb{file:} URL denotes local-filesystem access, and one with a non-empty
-host (\verb{file://server/share/x}) is a UNC path on Windows, so dereferencing
-it reaches a remote SMB share. rurl parses \verb{file:} URLs; it never opens
-them. Restricting schemes before anything dereferences them is the
-caller's job — see \code{SECURITY.md}.}
+\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
+every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
+https, ftp, ftps and file, and refuses the rest.}
 }
 \value{
-A character vector the same length as \code{url}, each element one of
-the \code{host_type} tokens above, or \code{NA} for a row that cannot be
-classified under the selected standard.
-
-\strong{\code{NA} means exactly one thing:} this row is unclassifiable
-under the selected standard. An all-\code{NA} result is evidence about
-the input, not about the call.
+A character vector:
+\itemize{
+\item \code{"domain"}: a name with a registered domain, such as \code{www.example.com}.
+\item \code{"reg-name"}: any other name, such as \code{localhost}.
+\item \code{"ipv4"}, \code{"ipv6"}: an IP address.
+\item \code{"ipvfuture"}: an address such as \verb{[v1.x]}, under RFC 3986 only.
+\item \code{"missing"}: the URL has no host, such as \code{mailto:jane@example.com}.
+\item \code{NA}: the URL can't be read.
+}
 }
 \description{
-Companion helper for the \code{url_standard} selector: reports the host
-\emph{type} of each URL as exactly one of \code{"domain"}, \code{"ipv4"},
-\code{"ipv6"}, \code{"ipvfuture"}, \code{"reg-name"}, or \code{"missing"}.
-\code{"ipvfuture"} is an RFC 3986 IPvFuture literal such as \code{[v1.x]},
-which only \code{"rfc3986"} parses. Unlike a raw host
-string, \code{host_type} is a function of \emph{both} the host and the
-selected standard: the numeric host \code{2130706433} is a \code{"reg-name"}
-under \code{"rfc3986"} but an \code{"ipv4"} address under \code{"whatwg"}.
-Callers reading the result must therefore know which selector produced it.
+Says what kind of host each URL has.
 }
 \details{
-The metadata is intentionally exposed through this helper rather than as a
-column on \code{\link{safe_parse_urls}} or a field on
-\code{\link{safe_parse_url}}, keeping those functions' output shapes fixed
-(ADR 0006).
+The answer depends on the standard. A browser takes \verb{http://2130706433/} for
+the IP address 127.0.0.1, so it is \code{"ipv4"} under WHATWG. RFC 3986 takes it
+for a name.
 }
 \examples{
-get_host_type("http://example.com/", url_standard = "rfc3986")
-get_host_type("http://2130706433/", url_standard = "whatwg")
+get_host_type(c(
+  "https://example.com/", "http://localhost/",
+  "http://192.168.0.1/", "http://2130706433/"
+))
+get_host_type("http://2130706433/", url_standard = "rfc3986")
 }
 \seealso{
-\code{\link{get_url_diagnostics}}, \code{\link{get_parse_verdicts}},
-\code{\link{safe_parse_url}}
+\code{\link[=check_hosts]{check_hosts()}} to test hosts against rules, \code{\link[=get_url_diagnostics]{get_url_diagnostics()}}
+for IP addresses in disguise.
 }

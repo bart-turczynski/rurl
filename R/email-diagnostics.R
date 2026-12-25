@@ -475,10 +475,14 @@
          collapse = "")
 )
 
-#' Per-recipient email diagnostics for the mailto: positional recipient list
+#' List the recipients of mailto: links
 #'
-#' Companion helper (ADR 0006) that reports structural, per-recipient
-#' \emph{facts} about the recipients in the positional \code{to} of a
+#' One row per recipient, with the two halves of the address and what kind each
+#' is. For most uses \code{mailto_local_part_raw} (before the \code{@@}) and
+#' \code{mailto_domain_raw} (after it) are enough.
+#'
+#' In detail, it reports structural, per-recipient \emph{facts} about the
+#' recipients in the positional \code{to} of a
 #' \code{mailto:} URL --- the comma-separated \code{addr-spec} list before the
 #' \code{?} (RFC 6068 section 2). Recipients carried in \code{to}/\code{cc}/
 #' \code{bcc} \emph{hfields} are RFC 5322 address-lists and are deliberately
@@ -549,8 +553,8 @@
 #'   classification; it decides \code{parse_status} and
 #'   \code{url_diagnostics}. It defaults to \code{"rfc3986"}, the generic
 #'   syntax RFC 6068 builds on; \code{NULL} means \code{"whatwg"}, as it does
-#'   everywhere \code{url_standard} is a parameter (ADR 0020 D4), so
-#'   \code{url_standard = NULL} is not the same as omitting the argument here.
+#'   everywhere else, so \code{url_standard = NULL} is not the same as omitting
+#'   the argument here.
 #' @param smtp_wire Logical; when \code{TRUE}, compute the opt-in SMTP
 #'   wire-projection columns (see the corresponding section). Defaults to
 #'   \code{FALSE}.
