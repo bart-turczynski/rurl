@@ -43,7 +43,7 @@ test_that("the clean URL of the general route leaves a name as parsed", {
         url, profile = "rfc-syntax", host_encoding = encoding,
         case_handling = case
       )
-      expect_identical(tolower(clean), tolower(url))
+      expect_identical(.ascii_tolower(clean), .ascii_tolower(url))
     }
   }
 })

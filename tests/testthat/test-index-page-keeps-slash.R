@@ -27,7 +27,7 @@ test_that("index_page_handling = 'strip' leaves the directory", {
   )
 })
 
-test_that("profile = 'seo' and trailing_slash_handling = 'strip' are as before", {
+test_that("the seo profile and trailing_slash_handling strip are as before", {
   url <- paste0(
     "http://h.test/", c("a/index.html", "index.html", "a//index.html", "a/")
   )

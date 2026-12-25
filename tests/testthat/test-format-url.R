@@ -153,7 +153,7 @@ test_that("E2b escapes every invisible character and unusual blank (#108)", {
   char <- intToUtf8(hidden, multiple = TRUE)
   code <- sprintf("<U+%04X>", hidden)
   encoded <- vapply(char, function(ch) {
-    paste0("%", toupper(as.character(charToRaw(ch))), collapse = "")
+    paste(sprintf("%%%02X", as.integer(charToRaw(ch))), collapse = "")
   }, "", USE.NAMES = FALSE)
   for (before in paste0("https://h.test/", c("a", "?a", "#a"))) {
     want <- paste0(before, code, "b")
