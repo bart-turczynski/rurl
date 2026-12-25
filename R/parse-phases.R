@@ -32,22 +32,20 @@
   "(?!(?<=\\r)\\n)"
 )
 
-# ICU's `.` matches any code point but the seven terminators above (LF, VT,
-# FF, CR, U+0085, U+2028, U+2029; measured against stringi), so its `.*`
-# stops at the first one. Byte mode's `.` is any byte but LF, and ICU's `.`
-# cannot be spelled in bytes without a group repeated per multibyte
-# character, which hits PCRE's match limit on a multi-megabyte row (`sub()`
-# then only warns and leaves the row uncut). So no pattern here spells it.
-# The sites that cut with ICU's `.*` first split the row at its terminators
-# (`.icu_split_lines()`), and then cut a part that holds none, where ICU's
-# `.` is byte mode's `(?s:.)`. PCRE's match limit also counts each retry of
-# a group or an assertion after a repeat gives back a byte, so a repeat here
-# is possessive, or is followed by a literal its class excludes (PCRE then
-# makes it possessive), or ends the match; a repeat that may give back must
-# not be retried at every byte. Each iteration of a repeated group counts
-# too, so a group is not repeated once per delimiter of the row. Every cut and
-# test below is linear in the row and stays under the limit at any length
-# (RURL-atlidhyh).
+# Only tests of a HOST read a line terminator that way. In the rest of a URL a
+# raw U+000B, U+000C, U+0085, U+2028 or U+2029 is data like any other code
+# point: WHATWG percent-encodes it in a path, and fails it in a host (WHATWG URL
+# section 4.4; #68). So the cuts between its parts and the tests of a path run
+# to the true end, with `(?s)`, a negated class or `\z`, and never with a `.` or
+# a `$` that stops at a line.
+#
+# PCRE's match limit counts each retry of a group or an assertion after a repeat
+# gives back a byte, so a repeat here is possessive, or is followed by a literal
+# its class excludes (PCRE then makes it possessive), or ends the match; a
+# repeat that may give back must not be retried at every byte. Each iteration of
+# a repeated group counts too, so a group is not repeated once per delimiter of
+# the row. Every cut and test below is linear in the row and stays under the
+# limit at any length (RURL-atlidhyh).
 
 # A line terminator, and the same at the true end.
 .ICU_TERMINATOR <- paste0(
@@ -62,16 +60,29 @@
   "(?>\\r\\n?|[\\n\\x0b\\x0c]|\\xc2\\x85|\\xe2\\x80[\\xa8\\xa9])(?!\\z)"
 )
 
-# On a part with no terminator: from the first "/", "?" or "#" to the end;
-# through the last "@"; a leading "[" through the first "]". The cut through
-# the last "@" ends where this match starts: the only "@" from which "@"-free
-# bytes run to the end is the last one. The anchored `\A(?s:.)*@` ran to the
-# end and gave the row back byte by byte to reach that "@", and past ~1e7
-# bytes hit PCRE's match limit (RURL-atlidhyh); unanchored, each start is a
-# fresh match and the possessive run gives nothing back.
-.ICU_FROM_PATH_DELIM <- "(?s)[/?#].*\\z"
-.ICU_THROUGH_LAST_AT <- "@[^@]*+\\z"
+# Where an authority ends: the first "/", "?" or "#", to the end of the row.
+.FROM_PATH_DELIM <- "(?s)[/?#].*\\z"
+
+# The last "@" and what follows it. The only "@" from which "@"-free bytes run
+# to the end is the last one. An anchored `\A(?s:.)*@` ran to the end and gave
+# the row back byte by byte to reach that "@", and past ~1e7 bytes hit PCRE's
+# match limit (RURL-atlidhyh); unanchored, each start is a fresh match and the
+# possessive run gives nothing back.
+.FROM_LAST_AT <- "@[^@]*+\\z"
+
+# A leading "[" through the first "]".
 .ICU_BRACKET_HEAD <- "\\A\\[[^\\]]*+\\]"
+
+# What follows the last "@" of each authority: its host and port. All of it
+# where there is no "@".
+.after_last_at <- function(authority) {
+  at <- .bytes_locate(authority, .FROM_LAST_AT)[, "start"]
+  has <- which(!is.na(at))
+  authority[has] <- .bytes_cut(
+    authority[has], at[has] + 1L, .Machine$integer.max
+  )
+  authority
+}
 
 # A whole run of C0 controls and spaces, for a trailing trim: the pattern
 # appends the end it means. The lookbehind lets the run start only where a
@@ -83,79 +94,6 @@
 # quadratic in the run and over PCRE's match limit past ~1e7 bytes
 # (RURL-atlidhyh), this is tried once per run and gives nothing back.
 .C0_SPACE_RUN <- "(?<![\\x00-\\x20])[\\x00-\\x20]++"
-
-# Split each row into `head` (through its last inner terminator, or ""),
-# `line` (the rest, without the final terminator; it holds no terminator)
-# and `final` (the final terminator, or ""). For non-NA rows. Every
-# terminator is found in one left-to-right scan, a CRLF taken whole; the
-# last one is final when it ends the row.
-.icu_split_lines <- function(x) {
-  nb <- nchar(x, type = "bytes")
-  g <- gregexpr(.ICU_TERMINATOR, x, perl = TRUE, useBytes = TRUE)
-  body_end <- nb
-  head_end <- integer(length(x))
-  for (i in seq_along(x)) {
-    s <- g[[i]]
-    if (s[1L] < 0L) {
-      next
-    }
-    e <- s + attr(s, "match.length") - 1L
-    k <- length(s)
-    if (e[k] == nb[i]) {
-      body_end[i] <- s[k] - 1L
-      k <- k - 1L
-    }
-    if (k > 0L) {
-      head_end[i] <- e[k]
-    }
-  }
-  list(
-    head = .bytes_cut(x, 1L, head_end),
-    line = .bytes_cut(x, head_end + 1L, body_end),
-    final = .bytes_cut(x, body_end + 1L, nb)
-  )
-}
-
-# The ICU `sub("[/?#].*$", "", x)`: the path, query and fragment cut. ICU's
-# `.*` cannot cross a terminator and its `$` needs the true end or the final
-# terminator, so the cut can only start on the last line: there it is the
-# first `[/?#]`, and the final terminator stays after it. A row with no
-# terminator is all last line. Finding the last line first, rather than
-# retrying the cut at every earlier delimiter, keeps this linear.
-.icu_cut_tail <- function(x) {
-  .bytes_check_input(x)
-  out <- .bytes_utf8(sub(.ICU_FROM_PATH_DELIM, "", x, perl = TRUE,
-                         useBytes = TRUE))
-  multi <- grepl(.ICU_TERMINATOR, x, perl = TRUE, useBytes = TRUE)
-  if (any(multi)) {
-    p <- .icu_split_lines(x[multi])
-    line <- .bytes_utf8(sub(.ICU_FROM_PATH_DELIM, "", p$line, perl = TRUE,
-                            useBytes = TRUE))
-    out[multi] <- .bytes_utf8(paste0(p$head, line, p$final))
-  }
-  out
-}
-
-# The ICU `sub("^.*@", "", x)`: drop everything through the last "@" before
-# the first terminator, the userinfo of an authority.
-.icu_cut_through_last_at <- function(x) {
-  .bytes_check_input(x)
-  out <- x
-  todo <- which(!is.na(x))
-  if (!length(todo)) {
-    return(out)
-  }
-  y <- x[todo]
-  first <- regexpr(.ICU_TERMINATOR, y, perl = TRUE, useBytes = TRUE)
-  line1_end <- ifelse(first > 0L, first - 1L, nchar(y, type = "bytes"))
-  line1 <- .bytes_cut(y, 1L, line1_end)
-  # `m` is the byte of the last "@" in line 1, so the cut keeps what follows.
-  m <- regexpr(.ICU_THROUGH_LAST_AT, line1, perl = TRUE, useBytes = TRUE)
-  hit <- m > 0L
-  y[hit] <- .bytes_cut(y[hit], m[hit] + 1L, .Machine$integer.max)
-  out[todo] <- y
-  .bytes_utf8(out)
-}
 
 # The ICU `sub("^(\\[[^\\]]*\\]).*$", "\\1", x)`: a bracketed host, without
 # what follows it on its line. `[^\]]*` may cross a terminator; `.*$` then
@@ -176,38 +114,6 @@
     out[hit] <- xs
   }
   .bytes_utf8(out)
-}
-
-# The ICU capture `stri_match_first_regex(x, paste0(prefix, "(.*)$"))`, in
-# bytes (RURL-yqmoztoj). `prefix` is start-anchored and holds its own groups;
-# the last column is the `(.*)` group. Byte mode runs `prefix` then the rest
-# of the row to the true end, so `prefix` takes the span ICU's first attempt
-# gave it. ICU's `.*$` then needs that rest to hold no terminator but a final
-# one, which it leaves out of the group and the match. Giving `prefix` back a
-# byte only lengthens the rest, so a row that fails there fails everywhere:
-# it is no match, all NA. The rest is split once at its terminators, so the
-# check is linear. A row led by U+FEFF is read as data, where stringi read
-# past the mark, so the prefix does not match there. No caller masks such a
-# row: byte mode reads the mark as data, so the prefix finds no scheme on it
-# (RURL-dddxutjf removed the masks). `.parse_whatwg_file_urls_vec()`'s only
-# caller hands it no such row, since the `^[Ff][Ii][Ll][Ee]:` test that
-# selects its rows is byte mode too.
-.icu_capture_to_end <- function(x, prefix) {
-  m <- .bytes_capture(x, paste0(prefix, "((?s:.*))\\z"))
-  last <- ncol(m)
-  multi <- !is.na(m[, last]) &
-    grepl(.ICU_TERMINATOR, m[, last], perl = TRUE, useBytes = TRUE)
-  if (any(multi)) {
-    p <- .icu_split_lines(m[multi, last])
-    whole <- m[multi, 1L]
-    keep <- nchar(whole, type = "bytes") - nchar(p$final, type = "bytes")
-    rows <- m[multi, , drop = FALSE]
-    rows[, 1L] <- .bytes_cut(whole, 1L, keep)
-    rows[, last] <- p$line
-    rows[p$head != "", ] <- NA_character_
-    m[multi, ] <- rows
-  }
-  m
 }
 
 # The WHATWG forbidden domain code points (`.WHATWG_FORBIDDEN_HOST_CP`,
@@ -232,9 +138,9 @@
 # optional trailing "/": the rows `index_page_handling = "strip"` hands to
 # `._strip_index_page()`. Was the ICU `(?i)/(index|default)\.[^/]+/?$`; ICU
 # folds no non-ASCII code point to these letters, so the classes lose no
-# match, and `$` stays ICU's.
+# match. A raw line separator in the path is data (#68), so the end is `\z`.
 .INDEX_PAGE_TAIL <- paste0(
-  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?", .ICU_END
+  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?\\z"
 )
 
 # A host bracketed end to end: the ICU `^\[.*\]$`, with ICU's `.` and `$`
@@ -352,12 +258,12 @@
 .classify_input_host_vec <- function(url) {
   # Strip a leading "scheme://" or scheme-relative "//", then the path/query/
   # fragment, to isolate the authority (userinfo + host + port).
-  # Byte mode (ADR 0019). ICU's `.` and `$` are kept (`.icu_cut_tail()`,
-  # `.icu_cut_through_last_at()`), so an interior line terminator still ends the
-  # cut as before.
+  # The first of those ends the authority, whatever stands behind it: a raw line
+  # separator in a path is path text (WHATWG URL section 4.4, path state; #68).
+  # Byte mode (ADR 0019).
   s <- .bytes_replace(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://", "")
   s <- .bytes_replace(s, "^//", "")
-  authority <- .icu_cut_tail(s)
+  authority <- .bytes_replace(s, .FROM_PATH_DELIM, "")
 
   has_userinfo <- .bytes_detect(authority, "@", fixed = TRUE)
   has_userinfo[is.na(has_userinfo)] <- FALSE
@@ -367,7 +273,7 @@
   # stri_startswith_fixed(), which reads past a U+FEFF that starts its input
   # (see .starts_with_bom()): a host led by the mark is not bracketed
   # (RURL-opwjlnla).
-  host_ui <- .icu_cut_through_last_at(authority)
+  host_ui <- .after_last_at(authority)
   bracketed <- startsWith(host_ui, "[")
   bracketed[is.na(bracketed)] <- FALSE
   # `[^:]*` takes every line terminator, so `\z` reads as ICU's `$` did. The
@@ -737,10 +643,9 @@
   # A row led by U+FEFF has neither a scheme nor "//": the byte-mode capture
   # reads the mark as data and finds neither (ADR 0019), so the mask the
   # stringi match needed is gone (RURL-dddxutjf).
-  m <- .icu_capture_to_end(
-    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)?(//)([^/?#]*)"
-  )
-  authority <- m[, 4L]
+  authority <- .bytes_capture(
+    url, "^(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?//([^/?#]*+)"
+  )[, 2L]
   eligible <- !is.na(authority) &
     .bytes_detect(authority, .UTS46_FULL_STOP_VARIANTS)
   eligible[is.na(eligible)] <- FALSE
@@ -752,7 +657,7 @@
   # fixed locators and stri_sub() read past a U+FEFF that starts their input,
   # so splitting `authority` once dropped a mark that starts the userinfo
   # (RURL-exdlurql). The authority ends at the first "/", "?" or "#"; userinfo
-  # runs through the LAST "@" in it, where `.ICU_THROUGH_LAST_AT` starts in
+  # runs through the LAST "@" in it, where `.FROM_LAST_AT` starts in
   # the authority's bytes. A greedy `[^/?#]*@` backtracked byte by byte from
   # the end of the authority and hit PCRE's match limit on a long one
   # (RURL-yqmoztoj); the possessive `(?:[^/?#@]*+@)++` that replaced it still
@@ -764,7 +669,7 @@
   prefix_end <- .bytes_locate(url, prefix)[, "end"]
   authority_end <- .bytes_locate(url, paste0(prefix, "[^/?#]*+"))[, "end"]
   userinfo_at <- .bytes_locate(
-    .bytes_cut(url, prefix_end + 1L, authority_end), .ICU_THROUGH_LAST_AT
+    .bytes_cut(url, prefix_end + 1L, authority_end), .FROM_LAST_AT
   )[, "start"]
   host_start <- prefix_end + ifelse(is.na(userinfo_at), 0L, userinfo_at) + 1L
   before_host <- .bytes_cut(url, 1L, host_start - 1L)
@@ -820,8 +725,8 @@
     return(no_op)
   }
 
-  m <- .icu_capture_to_end(
-    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)(//)([^/?#]*)"
+  m <- .bytes_capture(
+    url, "^([a-zA-Z][a-zA-Z0-9+.-]*:)(//)([^/?#]*+)((?s:.*))\\z"
   )
   authority <- m[, 4L]
   # A row led by U+FEFF has no scheme, so the byte-mode capture finds none
@@ -855,10 +760,10 @@
     # Byte-indexed for the same reason as the shim's slice (RURL-kmpnbvdl):
     # `authority` is a capture, so it is declared UTF-8 no matter what
     # octets it holds, and `substr()` threw on `http://a@@<80>b/`. The last
-    # "@" is where `.ICU_THROUGH_LAST_AT` starts. (`.last_byte_index()` is
+    # "@" is where `.FROM_LAST_AT` starts. (`.last_byte_index()` is
     # linear too since RURL-rweowcfz; this one regex was the RURL-atlidhyh
     # fix and stays.)
-    last <- regexpr(.ICU_THROUGH_LAST_AT, a, perl = TRUE, useBytes = TRUE)[1L]
+    last <- regexpr(.FROM_LAST_AT, a, perl = TRUE, useBytes = TRUE)[1L]
     paste0(
       .percent_encode_userinfo_charset(.bytes_cut(a, 1L, last - 1L)),
       .bytes_cut(a, last, .Machine$integer.max)
@@ -1055,9 +960,7 @@
 }
 
 .whatwg_file_drive_path <- function(path) {
-  .bytes_replace(
-    path, paste0("^/([A-Za-z])\\|(?=/|", .ICU_END, ")"), "/\\1:"
-  )
+  .bytes_replace(path, "^/([A-Za-z])\\|(?=/|\\z)", "/\\1:")
 }
 
 # WHATWG "path state" for a `file:` path rooted at a normalized Windows drive
@@ -1084,10 +987,10 @@
 # segment in these rows and leaves them untouched.
 .whatwg_file_shorten_drive_path <- function(path) {
   # Byte mode (ADR 0019): `%2e` either case is spelled `%2[eE]`, which loses
-  # no fold (ICU folds nothing else to "e"), and `$` is ICU's (`.ICU_END`).
-  end <- paste0("(?:/|", .ICU_END, ")")
+  # no fold (ICU folds nothing else to "e").
+  end <- "(?:/|\\z)"
   mask <- !is.na(path) &
-    .bytes_detect(path, paste0("^/[A-Za-z]:(?=/|", .ICU_END, ")")) &
+    .bytes_detect(path, "^/[A-Za-z]:(?=/|\\z)") &
     .bytes_detect(path, paste0("/(?:\\.|%2[eE]){1,2}", end))
   if (!any(mask)) {
     return(path)
@@ -1118,8 +1021,7 @@
     return(out)
   }
 
-  m <- .icu_capture_to_end(url, "^[Ff][Ii][Ll][Ee]:")
-  rest <- m[, 2L]
+  rest <- .bytes_capture(url, "^[Ff][Ii][Ll][Ee]:((?s:.*))\\z")[, 2L]
   ok <- !is.na(rest)
   if (!any(ok)) {
     return(out)
@@ -1165,9 +1067,7 @@
     # the empty string the file state set. `file://C:/` is `file:///C:/`
     # exactly as `file://C|/` is (RURL-ufsltsit: the `:` spelling was missed,
     # so `file://C:/` was rejected outright).
-    drive_authority <- .bytes_detect(
-      authority, paste0("^[A-Za-z][:|]", .ICU_END)
-    )
+    drive_authority <- .bytes_detect(authority, "^[A-Za-z][:|]\\z")
     drive_authority[is.na(drive_authority)] <- FALSE
     if (any(drive_authority)) {
       # The buffer IS the first path segment, so a slash-less `file://d:` has
@@ -1274,11 +1174,10 @@
   }
 
   # Step 1: outer C0/space trim (U+0000..U+0020 at either end). NA passes
-  # through unchanged. Byte mode (ADR 0019). The end is ICU's `$`, which the
-  # trim has always used: the class takes every ASCII line terminator, but not
-  # a final U+0085, U+2028 or U+2029, before which the run is still trimmed.
+  # through unchanged. Byte mode (ADR 0019). A final U+0085, U+2028 or U+2029
+  # is no space, and keeps the run in front of it (#68).
   url <- .bytes_replace(url, "^[\\x00-\\x20]+", "")
-  url <- .bytes_replace(url, paste0(.C0_SPACE_RUN, .ICU_END), "")
+  url <- .bytes_replace(url, paste0(.C0_SPACE_RUN, "\\z"), "")
 
   # Recognized-scheme set = .WHATWG_SPECIAL_SCHEMES; authority table =
   # .SPECIAL_AUTHORITY_SCHEMES, the same set minus `file`. Schemes are ASCII
@@ -1409,11 +1308,11 @@
       ._remove_dot_segments
     }
     # Byte mode (ADR 0019): `%2e` either case is `%2[eE]`, which loses no fold
-    # (ICU folds nothing else to "e"), and `$` is ICU's (`.ICU_END`).
+    # (ICU folds nothing else to "e").
     detect_pattern <- if (is_whatwg) {
-      paste0("(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|", .ICU_END, ")")
+      "(?:^|/)(?:\\.|%2[eE]){1,2}(?:/|\\z)"
     } else {
-      paste0("(?:^|/)\\.{1,2}(?:/|", .ICU_END, ")")
+      "(?:^|/)\\.{1,2}(?:/|\\z)"
     }
     mask <- !is.na(path_work) & nzchar(path_work) &
       .bytes_detect(path_work, detect_pattern)

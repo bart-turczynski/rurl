@@ -71,8 +71,7 @@ test_that("only parsers and the resolver call the functions that read text", {
     .rewrite_whatwg_backslashes_vec = ".route_text",
     .map_whatwg_domain_separators_vec = ".route_text",
     .apply_browser_fixup_vec = ".route_text",
-    .classify_input_host_vec = c(".route_urls", ".written_host_vec"),
-    .written_host_vec = ".route_urls",
+    .classify_input_host_vec = ".route_urls",
     .host_port_shape_vec = ".route_scheme",
     .encode_userinfo_charset_vec = ".route_input",
     .scheme_prefix = c(".route_scheme", ".general_parse_vec"),
@@ -117,7 +116,7 @@ test_that("only they hold a pattern for the front of a URL", {
   expect_setequal(holds, c(
     # The router and its rewrites.
     ".route_scheme", ".host_port_shape_vec", ".classify_input_host_vec",
-    ".written_host_vec", ".rfc3986_unweb_shape",
+    ".rfc3986_unweb_shape",
     ".rewrite_whatwg_backslashes_vec", ".map_whatwg_domain_separators_vec",
     ".encode_userinfo_charset_vec",
     # The parsers and the RFC 3986 grammar.

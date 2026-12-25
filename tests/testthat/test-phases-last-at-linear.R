@@ -2,8 +2,8 @@
 # and under PCRE's match limit (RURL-atlidhyh). Each block pins the helper's
 # reading on short rows first, then a row long enough to have hit the limit.
 
-test_that(".icu_cut_through_last_at() cuts through the last \"@\" of line 1", {
-  cut <- .icu_cut_through_last_at
+test_that(".after_last_at() cuts through the last \"@\"", {
+  cut <- .after_last_at
   # The last "@" wins; with none, nothing is cut.
   expect_identical(cut("u@h"), "h")
   expect_identical(cut("a@b@c"), "c")
@@ -15,14 +15,13 @@ test_that(".icu_cut_through_last_at() cuts through the last \"@\" of line 1", {
   expect_identical(cut(NA_character_), NA_character_)
   expect_identical(cut(c("a@b", NA, "c", "d@e@f")), c("b", NA, "c", "f"))
   expect_identical(cut(character()), character())
-  # ICU's `.` stops at the first line terminator, so an "@" after one is not
-  # reached; the terminator and all after it stay.
-  expect_identical(cut("a@b\nc@d"), "b\nc@d")
-  expect_identical(cut("a\n@b"), "a\n@b")
-  expect_identical(cut("a@b\r\nc@d"), "b\r\nc@d")
-  expect_identical(cut("a@b\u2028c@d"), "b\u2028c@d")
-  expect_identical(cut("a@b\u0085c@d"), "b\u0085c@d")
-  expect_identical(cut("a@b\vc@d"), "b\vc@d")
+  # A line terminator is data: it ends neither the userinfo nor the cut (#68).
+  expect_identical(cut("a@b\nc@d"), "d")
+  expect_identical(cut("a\n@b"), "b")
+  expect_identical(cut("a@b\r\nc@d"), "d")
+  expect_identical(cut("a@b\u2028c@d"), "d")
+  expect_identical(cut("a@b\u0085c"), "b\u0085c")
+  expect_identical(cut("a@b\vc@d"), "d")
   # U+3002 and other multibyte code points are data; positions are bytes.
   expect_identical(cut("u\u3002i@h\u3002b"), "h\u3002b")
   expect_identical(cut("\u00fc@\u00df@\u00e9"), "\u00e9")
@@ -55,10 +54,10 @@ test_that("the last-\"@\" cut stays under the match limit on a long row", {
   # last "@": past ~1e7 bytes `regexpr()` warned and the row went uncut, so
   # the userinfo read as part of the host token.
   host <- paste0("h", strrep("a", long_n), "\u3002b")
-  expect_no_warning(out <- .icu_cut_through_last_at(paste0("u\u3002i@", host)))
+  expect_no_warning(out <- .after_last_at(paste0("u\u3002i@", host)))
   # `expect_true(identical())`: a failure must not print the row.
   expect_true(identical(out, host))
-  expect_no_warning(out <- .icu_cut_through_last_at(strrep("@", long_n)))
+  expect_no_warning(out <- .after_last_at(strrep("@", long_n)))
   expect_identical(out, "")
 })
 
@@ -158,16 +157,13 @@ strip_trim <- function(x) .strip_whatwg_control_chars_vec(x, "whatwg")$url
 fixup_trim <- function(x) .apply_browser_fixup_vec(x, "browser", "whatwg")
 
 test_that("the trailing C0/space trims cut the final run only", {
-  # The WHATWG strip ends at the true end; the browser fixer at ICU's `$`,
-  # so it also trims a run before a final U+2028.
-  expect_identical(strip_trim(trim_rows), c(
+  # Both end at the true end: a run before a final U+2028 is no end (#68).
+  trimmed <- c(
     "http://a/", "http://a/ b", "http://a/", "http://a/", "http://a/ \u2028",
     "http://a/", "", "", "http://a/\u2028", NA
-  ))
-  expect_identical(fixup_trim(trim_rows), c(
-    "http://a/", "http://a/ b", "http://a/", "http://a/", "http://a/\u2028",
-    "http://a/", "", "", "http://a/\u2028", NA
-  ))
+  )
+  expect_identical(strip_trim(trim_rows), trimmed)
+  expect_identical(fixup_trim(trim_rows), trimmed)
 })
 
 test_that("the trailing trims stay under the match limit on a long run", {

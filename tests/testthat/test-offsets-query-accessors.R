@@ -182,23 +182,22 @@ for (loc in names(ctypes)) {
     })
   })
 
-  test_that(paste("._strip_index_page() keeps ICU's `.` and `$` under", loc), {
+  test_that(paste("._strip_index_page() reads a terminator as data,", loc), {
     in_ctype(loc, ctypes[[loc]], {
       s <- rurl:::._strip_index_page
-      # ICU's `.*` stops at a line terminator, so a directory holding one
-      # never matched; `[^/]+` crosses one; `$` also matches before a final
-      # terminator (CRLF as one).
-      expect_identical(s("/a\nb/index.html"), "/a\nb/index.html")
-      expect_identical(s("/a\rb/index.html"), "/a\rb/index.html")
-      expect_identical(s("/a\vb/index.html"), "/a\vb/index.html")
-      expect_identical(s("/a\fb/index.html"), "/a\fb/index.html")
-      expect_identical(s("/a\u0085/index.html"), "/a\u0085/index.html")
-      expect_identical(s("/a\u2028b/index.html"), "/a\u2028b/index.html")
-      expect_identical(s("/a\u2029b/index.html"), "/a\u2029b/index.html")
+      # A line terminator is data in a path (#68), in the directory, in the page
+      # and behind it.
+      expect_identical(s("/a\nb/index.html"), "/a\nb")
+      expect_identical(s("/a\rb/index.html"), "/a\rb")
+      expect_identical(s("/a\vb/index.html"), "/a\vb")
+      expect_identical(s("/a\fb/index.html"), "/a\fb")
+      expect_identical(s("/a\u0085/index.html"), "/a\u0085")
+      expect_identical(s("/a\u2028b/index.html"), "/a\u2028b")
+      expect_identical(s("/a\u2029b/index.html"), "/a\u2029b")
       expect_identical(s("/a/index.html\n"), "/a")
       expect_identical(s("/a/index.html\r"), "/a")
       expect_identical(s("/a/index.ht\nml"), "/a")
-      expect_identical(s("/a/index.html/\r\n"), "/a")
+      expect_identical(s("/a/index.html/\r\n"), "/a/index.html/\r\n")
       expect_identical(s("/a/index.\u2029"), "/a")
       expect_identical(s("/a/index.html/\n\n"), "/a/index.html/\n\n")
       expect_identical(s("/a/index.html/\r\r"), "/a/index.html/\r\r")
@@ -237,7 +236,6 @@ for (loc in names(ctypes)) {
                   "check under", loc), {
     in_ctype(loc, ctypes[[loc]], {
       expect_true(rurl:::.bytes_check_pattern(rurl:::.INDEX_PAGE_TAIL, FALSE))
-      expect_true(rurl:::.bytes_check_pattern(rurl:::.ICU_TERMINATOR, FALSE))
     })
   })
 
