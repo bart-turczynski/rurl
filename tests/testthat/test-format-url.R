@@ -167,7 +167,7 @@ test_that("the characters beside a hidden range stay readable (#108)", {
   # not (E2c), and U+1680, a blank that is drawn as a line.
   beside <- c(
     0x00A1, 0x00AC, 0x00AE, 0x034E, 0x0350, 0x061B, 0x061D, 0x115E, 0x1161,
-    0x1680, 0x17B3, 0x17B6, 0x180A, 0x1810, 0x1FFE, 0x2010, 0x2027, 0x2030,
+    0x1680, 0x17B3, 0x17B6, 0x180A, 0x1810, 0x1FFF, 0x2010, 0x2027, 0x2030,
     0x205E, 0x2070, 0x27FF, 0x2801, 0x2FFF, 0x3001, 0x3163, 0x3165, 0xFDFF,
     0xFE10, 0xFEFE, 0xFF00, 0xFF9F, 0xFFA1, 0xFFEF, 0xFFFC, 0x1BC9F, 0x1BCA4,
     0x1D172, 0x1D17B, 0xDFFFF, 0xE1000
@@ -180,11 +180,13 @@ test_that("hidden text and a blank at the end of a URL can be seen (#108)", {
   expect_identical(
     fmt(c(
       "http://h.test/%F3%A0%81%A9%F3%A0%81%A7ok", "http://h.test/a%E2%80%A8b",
-      "http://h.test/%E2%9D%A4%EF%B8%8F", "http://h.test/a%C2%A0"
+      "http://h.test/%E2%9D%A4%EF%B8%8F", "http://h.test/a%C2%A0",
+      "http://a\u2800b.test/"
     )),
     c(
       "http://h.test/<U+E0069><U+E0067>ok", "http://h.test/a<U+2028>b",
-      "http://h.test/\u2764<U+FE0F>", "http://h.test/a<U+00A0>"
+      "http://h.test/\u2764<U+FE0F>", "http://h.test/a<U+00A0>",
+      "http://a<U+2800>b.test/  [host: xn--ab-10y.test]"
     )
   )
 })

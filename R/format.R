@@ -373,8 +373,8 @@
 #'
 #' * The user name and password are hidden.
 #' * Characters that nobody can see show as codes such as `<U+202E>`: invisible
-#'   ones, line breaks, blanks other than the ordinary space, and those that
-#'   turn the reading direction. Some emoji end in one, `<U+FE0F>`.
+#'   ones, line breaks, unusual blanks such as the no-break space, and those
+#'   that turn the reading direction. Some emoji end in one, `<U+FE0F>`.
 #' * Letters are decoded, so `caf%C3%A9` reads `café`. Escapes that would change
 #'   what the URL says, such as `%2F`, stay.
 #' * An international host is shown in both of its spellings. One without a

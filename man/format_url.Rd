@@ -23,8 +23,8 @@ What it changes:
 \itemize{
 \item The user name and password are hidden.
 \item Characters that nobody can see show as codes such as \verb{<U+202E>}: invisible
-ones, line breaks, blanks other than the ordinary space, and those that
-turn the reading direction. Some emoji end in one, \verb{<U+FE0F>}.
+ones, line breaks, unusual blanks such as the no-break space, and those
+that turn the reading direction. Some emoji end in one, \verb{<U+FE0F>}.
 \item Letters are decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes that would change
 what the URL says, such as \verb{\%2F}, stay.
 \item An international host is shown in both of its spellings. One without a
