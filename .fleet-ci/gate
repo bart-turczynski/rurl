@@ -42,6 +42,10 @@ What one run does, in order:
   - full tier: runs every docs and cheap gate, and R CMD check and the
     locale legs only when they all passed (status.json's `skipped` says
     when they did not);
+  - full tier with .fleet-ci.yml's gate_locale_tests: the C leg runs only
+    the test files it names, against the main check's installed copy; each
+    one must be there, run to its end in the C locale, pass at least one
+    expectation, fail none, and skip only for an allowed_skips reason;
   - fails on any failed gate, a check without a `Status:` line or with a
     non-zero exit, an ERROR or WARNING, a NOTE no allowed_notes entry
     matches (when .fleet-ci.yml sets allowed_notes), a missing testthat
@@ -76,7 +80,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 # bin/classify is loaded as a module below; write no __pycache__ next to it
 # (in a package, that would be an untracked file in .fleet-ci/).
 sys.dont_write_bytecode = True
-GATE_VERSION = "5"
+GATE_VERSION = "6"
 FLEET_PROJECT = "bart-turczynski/fleet-ci"
 VARIANT_VARS = {"fleet-r": "FLEET_IMAGE_R_RELEASE", "fleet-r-idn2": "FLEET_IMAGE_IDN2_RELEASE"}
 SCRUB_EXACT = ("R_PROFILE_USER", "R_ENVIRON_USER")
@@ -173,18 +177,23 @@ def target_base(repo, sha, remote):
     return git(repo, "merge-base", sha, target, check=False) or ""
 
 
+def ci_variable(data, name):
+    """The consumer's top-level variable NAME, or None."""
+    variables = data.get("variables") if isinstance(data, dict) else None
+    value = variables.get(name) if isinstance(variables, dict) else None
+    return value.get("value") if isinstance(value, dict) else value
+
+
 def release_variant(data):
     """The consumer's FLEET_RELEASE_VARIANT (top-level variables), default fleet-r."""
-    variables = data.get("variables") if isinstance(data, dict) else None
-    value = variables.get("FLEET_RELEASE_VARIANT") if isinstance(variables, dict) else None
-    if isinstance(value, dict):
-        value = value.get("value")
+    value = ci_variable(data, "FLEET_RELEASE_VARIANT")
     return str(value) if value is not None else "fleet-r"
 
 
-def check_pin(repo, sha, dev, variant="fleet-r"):
+def check_pin(repo, sha, dev, variant="fleet-r", short_leg=False):
     """.fleet-ci/VERSION must be the fleet-ci SHA the .gitlab-ci.yml include pins,
-    and .fleet-ci.yml's VARIANT the release variant .gitlab-ci.yml sets."""
+    and .fleet-ci.yml's VARIANT the release variant .gitlab-ci.yml sets.
+    SHORT_LEG (gate_locale_tests is set): t2-locale must not be switched off."""
     version = (show(repo, sha, ".fleet-ci/VERSION") or "").strip()
     text = show(repo, sha, ".gitlab-ci.yml")
     if text is None:
@@ -200,6 +209,11 @@ def check_pin(repo, sha, dev, variant="fleet-r"):
             ".fleet-ci.yml variant is %s, but .gitlab-ci.yml sets FLEET_RELEASE_VARIANT %s "
             "(both default to fleet-r): make them name the same image" % (variant, ci_variant)
         )
+    variables = data.get("variables") if isinstance(data, dict) else None
+    if short_leg and "FLEET_LOCALE" in (variables or {}) and \
+            ci_variable(data, "FLEET_LOCALE") not in ("true", True):
+        raise GateError(".fleet-ci.yml sets gate_locale_tests, but .gitlab-ci.yml switches t2-locale off "
+                        "(FLEET_LOCALE), so nothing would run the whole suite under C")
     inc = data.get("include") if isinstance(data, dict) else None
     inc = [inc] if isinstance(inc, dict) else (inc if isinstance(inc, list) else [])
     refs = [str(e.get("ref")) for e in inc if isinstance(e, dict) and e.get("project") == FLEET_PROJECT]
@@ -521,6 +535,25 @@ def apply_exclusions(src, exclude_tests):
     return problems
 
 
+def check_locale_tests(src, files):
+    """Each gate_locale_tests file is in the export, under exactly that name.
+    From the directory's own listing: macOS would open test-A.R for test-a.R.
+    Raises, before anything slow runs."""
+    d = os.path.join(src, "tests", "testthat")
+    names = os.listdir(d) if os.path.isdir(d) else []
+    missing = [f for f in files if os.path.basename(f) not in names or not os.path.isfile(os.path.join(src, f))]
+    # testthat selects by the name between test- (or test_) and .R.
+    stem = lambda f: re.sub(r"\.[rR]$", "", re.sub(r"^test[-_]", "", os.path.basename(f)))  # noqa: E731
+    twins = [n for n in names if re.search(r"^test.*\.[rR]$", n) and "tests/testthat/" + n not in files
+             and stem(n) in {stem(f) for f in files}]
+    if twins:
+        raise GateError("gate_locale_tests: testthat cannot tell %s from a listed file; list it too, or rename it"
+                        % ", ".join(sorted(twins)))
+    if missing:
+        raise GateError("gate_locale_tests: not in the pushed tree: %s; a renamed or deleted test file "
+                        "must change in .fleet-ci.yml too" % ", ".join(missing))
+
+
 def has_test_files(src):
     """Any tests/testthat/test*.R left in the export, after apply_exclusions:
     a tree whose every test file is excluded runs no test, and PASS 0 is
@@ -585,28 +618,102 @@ def parse_skips(text):
     return out
 
 
+def verify_locale_tests(rec, config):
+    """The C leg's record (gate-run.R's locale_tests()) against
+    gate_locale_tests: exactly the named files ran, each to its end and in the
+    C locale throughout, each with a passing expectation, none with a failure,
+    an error or a skip that is not on allowed_skips. Anything the record does
+    not say counts against it. Returns problems."""
+    where = "locale leg C, gate_locale_tests"
+
+    def count(r, key):
+        n = r.get(key)
+        return n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None
+
+    problems = []
+    if rec.get("session") != "C" or rec.get("utf8") is not False:
+        problems.append("%s: the test process ran in LC_CTYPE %s, not in C" % (where, rec.get("session")))
+    files = rec.get("files")
+    files = [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+    want = [os.path.basename(p) for p in config["gate_locale_tests"]]
+    for name in sorted({str(f.get("file")) for f in files} - set(want)):
+        problems.append("%s: %s ran, but is not on the list" % (where, name))
+    allowed = {a["reason"] for a in config["allowed_skips"]}
+    for name in want:
+        recs = [f for f in files if f.get("file") == name]
+        if len(recs) != 1:
+            problems.append("%s: %s %s" % (where, name, "ran %d times" % len(recs) if recs else
+                                           "did not run; is it kept out of the package by .Rbuildignore?"))
+            continue
+        r = recs[0]
+        n = {k: count(r, k) for k in ("tests", "passed", "passed_in_c", "new_snapshots", "failed", "errors", "skipped")}
+        if None in n.values():
+            problems.append("%s: %s has no complete record" % (where, name))
+            continue
+        say("%s: %s: FAIL %d | SKIP %d | PASS %d" % (where, name, n["failed"] + n["errors"], n["skipped"], n["passed"]))
+        if r.get("ended") is not True:
+            problems.append("%s: %s did not run to its end (a return() or skip() outside test_that()?)"
+                            % (where, name))
+        if n["failed"] or n["errors"]:
+            problems.append("%s: %s: %d failure(s), %d error(s)" % (where, name, n["failed"], n["errors"]))
+        if not n["tests"]:
+            problems.append("%s: %s ran no test" % (where, name))
+        elif not n["passed"]:
+            problems.append("%s: %s has no passing expectation%s, so it proves nothing"
+                            % (where, name, ": everything in it was skipped" if n["skipped"] else ""))
+        elif not n["passed_in_c"]:
+            problems.append("%s: every passing expectation of %s ran in another locale, so it proves nothing about C"
+                            % (where, name))
+        if n["new_snapshots"]:
+            problems.append("%s: %s: %d snapshot(s) or reference file(s) are not in the package, so nothing was "
+                            "compared; commit them" % (where, name, n["new_snapshots"]))
+        ctypes = r.get("ctypes")
+        if ctypes != ["C"]:
+            problems.append("%s: %s did not stay in the C locale (LC_CTYPE seen: %s); a test helper, or the file, "
+                            "sets another one" % (where, name, ", ".join(map(str, ctypes or ["none"]))))
+        skips = r.get("skips")
+        skips = skips if isinstance(skips, list) else []
+        if len(skips) != n["skipped"]:
+            problems.append("%s: %s: SKIP %d, but %d reason(s)" % (where, name, n["skipped"], len(skips)))
+        for reason in sorted(set(map(str, skips))):
+            if reason in allowed:
+                say("%s: %s: allowed skip (%d): %s" % (where, name, skips.count(reason), reason))
+            else:
+                problems.append("%s: %s: unexpected skip (%d): %s; allow it in .fleet-ci.yml allowed_skips "
+                                "with a why, or fix the test" % (where, name, skips.count(reason), reason))
+    return problems
+
+
 def verify_legs(status, config):
     """Each `locale_legs` entry has a complete, clean check, its own (as in
     t2-locale) or the main one in the same locale, and the locale assertions
-    ran against it. Without `locale_legs`, the assertions
-    need t2-locale's default leg, C. Returns problems."""
+    ran against it. With `gate_locale_tests` the C leg has the record of those
+    test files instead of a check. Without `locale_legs`, the assertions
+    and gate_locale_tests need t2-locale's default leg, C. Returns problems."""
     problems = []
     legs = status.get("legs") or {}
-    want = config.get("locale_legs") or (["C"] if config.get("locale_assertions") else [])
+    short = config.get("gate_locale_tests")
+    want = config.get("locale_legs") or (["C"] if config.get("locale_assertions") or short else [])
     for leg in want:
         rec = legs.get(leg)
         if not isinstance(rec, dict):
             problems.append("locale leg %s did not run" % leg)
             continue
         if rec.get("error"):
-            problems.append("locale leg %s: R CMD check: %s" % (leg, rec["error"].strip().splitlines()[0]))
+            what = "gate_locale_tests" if short and leg == "C" else "R CMD check"
+            problems.append("locale leg %s: %s: %s" % (leg, what, one_line(rec["error"]) if short and leg == "C"
+                                                       else rec["error"].strip().splitlines()[0]))
             continue
-        if not rec.get("complete"):
-            problems.append("locale leg %s: 00check.log has no Status line" % leg)
-        if rec.get("exit") != 0:
-            problems.append("locale leg %s: R CMD check exited with status %s" % (leg, rec.get("exit")))
-        if rec.get("errors") or rec.get("warnings"):
-            problems.append("locale leg %s: %s ERROR(s), %s WARNING(s)" % (leg, rec.get("errors"), rec.get("warnings")))
+        if short and leg == "C":
+            problems += verify_locale_tests(rec, config)
+        else:
+            if not rec.get("complete"):
+                problems.append("locale leg %s: 00check.log has no Status line" % leg)
+            if rec.get("exit") != 0:
+                problems.append("locale leg %s: R CMD check exited with status %s" % (leg, rec.get("exit")))
+            if rec.get("errors") or rec.get("warnings"):
+                problems.append("locale leg %s: %s ERROR(s), %s WARNING(s)"
+                                % (leg, rec.get("errors"), rec.get("warnings")))
         if config.get("locale_assertions") and rec.get("assertions") != len(config["locale_assertions"]):
             problems.append("locale leg %s: %s of %d locale assertions ran"
                             % (leg, rec.get("assertions"), len(config["locale_assertions"])))
@@ -838,6 +945,16 @@ def container_timings(out):
     return [(label, s) for label, s in parts if isinstance(s, (int, float))]
 
 
+def locale_tests_ran(out):
+    """[(file, failures and errors, skipped, passed)] of a gate_locale_tests leg, for the run's record."""
+    try:
+        with open(os.path.join(out, "status.json"), encoding="utf-8") as fh:
+            files = json.load(fh)["legs"]["C"]["files"]
+        return [(f["file"], f["failed"] + f["errors"], f["skipped"], f["passed"]) for f in files]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
 def record_run(entry):
     """One JSON line per run (run_gate) in ~/.local/state/fleet-ci/gates.jsonl: the only
     record of a failed gate, and of what a gate's time went on. Never fails it."""
@@ -914,7 +1031,7 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
             say("classify: %s" % r)
     entry.update(tree=tree, tier=tier)
     say("%s: tier %s (classifier %s), tree %s" % (sha[:12], tier, classify.CLASSIFIER_VERSION, tree[:12]))
-    check_pin(repo, sha, dev, config["variant"])
+    check_pin(repo, sha, dev, config["variant"], short_leg="gate_locale_tests" in config)
     images = parse_images(show(repo, sha, ".fleet-ci/images"))
     image, identity, is_override = choose_image(images, config["variant"], override, dev)
     if is_override:
@@ -941,6 +1058,7 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
         if tier == "full":
             problems += apply_exclusions(src, config["exclude_tests"])
             has_tests = has_test_files(src)
+            check_locale_tests(src, config.get("gate_locale_tests", []))
             t0 = time.time()
             problems += run_host_gates(repo, sha, base, config["host_gates"], work)
             lap("host gates", t0)
@@ -967,6 +1085,7 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
             code = docker_step(image, src, out, tier, None)
         lap("container %s" % tier, t0)
         parts = container_timings(out)
+        ran = locale_tests_ran(out)
         if code != 0:
             problems.append("the container step exited %d" % code)
         problems += verify_check(out, config, has_tests)
@@ -978,6 +1097,8 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
     if parts:
         say("container: %s" % ", ".join("%s %.1fs" % p for p in parts))
     entry.update(passed=not problems, problems=problems, container=parts)
+    if tier == "full" and config.get("gate_locale_tests"):
+        entry["locale_tests"] = ran
     if problems:
         for p in problems:
             say("FAIL: %s" % p)

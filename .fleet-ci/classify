@@ -53,9 +53,10 @@ REGULAR_MODES = ("100644", "100755")
 ZERO_MODE = "000000"
 
 # The .fleet-ci.yml schema, version 1. Every key is optional; an unknown key
-# is an error, so a typo never silently drops a setting. allowed_notes alone
-# gets no default: absent (NOTEs never fail) is not the same as [] (every
-# NOTE fails), so the normalized config carries it only when it is set.
+# is an error, so a typo never silently drops a setting. Two keys get no
+# default, so the normalized config carries them only when they are set:
+# allowed_notes, whose absence (NOTEs never fail) is not the same as [] (every
+# NOTE fails), and gate_locale_tests, which has no empty form.
 CONFIG_SCHEMA = {
     "version": "int",
     "variant": "variant",
@@ -68,12 +69,16 @@ CONFIG_SCHEMA = {
     "locales": "strings",
     "locale_assertions": "strings",
     "locale_legs": "strings",
+    "gate_locale_tests": "test_files",
     "exclude_tests": "path_why",
     "allowed_skips": "reason_why",
     "allowed_notes": "regexes",
     "pages_keep": "strings",
     "pre_gate_hooks": "strings",
 }
+# A gate_locale_tests entry: one test file as testthat finds them (test*.R
+# directly in tests/testthat), spelled out, no glob.
+TEST_FILE = re.compile(r"tests/testthat/test[^/*?\[\]\s]*\.[rR]")
 VARIANTS = ("fleet-r", "fleet-r-idn2")
 # An agent instruction file, which pages_keep should never name: the whole
 # stem, any case, or FP_ and anything. The pages job in templates/r-package.yml
@@ -176,6 +181,25 @@ def check_locales(value):
         seen[name] = l
 
 
+def check_test_files(key, value):
+    """A list that names nothing, or one file twice, is a mistake, never "run
+    no test": the gate runs only what is listed."""
+    if not isinstance(value, list) or not value:
+        raise ConfigError(
+            ".fleet-ci.yml: %s must be a list of at least one test file; "
+            "without the key the whole suite runs in the leg" % key
+        )
+    for v in value:
+        if not isinstance(v, str) or not v.isascii() or not TEST_FILE.fullmatch(v):
+            raise ConfigError(
+                ".fleet-ci.yml: %s entry %r must be one test file, tests/testthat/test<name>.R "
+                "(ASCII, no blank, no glob)" % (key, v)
+            )
+    twice = sorted({v for v in value if value.count(v) > 1})
+    if twice:
+        raise ConfigError(".fleet-ci.yml: %s names %s twice" % (key, ", ".join(twice)))
+
+
 def check_config(data):
     """Validate a parsed .fleet-ci.yml; return it with defaults filled."""
     if data is None:
@@ -229,6 +253,8 @@ def check_config(data):
                             ".fleet-ci.yml: pages_keep entry '%s' is an agent file, which the site never "
                             "publishes; the pages job will refuse it" % v
                         )
+        elif kind == "test_files":
+            check_test_files(key, value)
         else:
             first = "path" if kind == "path_why" else "reason"
             if not isinstance(value, list):
@@ -265,26 +291,34 @@ def check_config(data):
         p = entry["path"]
         if not re.match(r"^tests/[^\0]+$", p) or ".." in p.split("/") or p.endswith("/"):
             raise ConfigError(".fleet-ci.yml: exclude_tests path '%s' must be a file under tests/" % p)
+    if "gate_locale_tests" in out:
+        excluded = {e["path"] for e in out["exclude_tests"]} & set(out["gate_locale_tests"])
+        if excluded:
+            raise ConfigError(
+                ".fleet-ci.yml: gate_locale_tests names %s, which exclude_tests removes from the gate"
+                % ", ".join(sorted(excluded))
+            )
+        if out["locale_legs"] and "C" not in out["locale_legs"]:
+            raise ConfigError(
+                ".fleet-ci.yml: gate_locale_tests shortens the C leg, but locale_legs (%s) has none, "
+                "so t2-locale would never run the whole suite under C" % ", ".join(out["locale_legs"])
+            )
     return out
 
 
-def yaml_to_data(path):
-    here = os.path.dirname(os.path.realpath(__file__))
-    res = subprocess.run(
-        [os.path.join(here, "yaml2json"), path], capture_output=True, text=True, check=False
-    )
-    if res.returncode != 0:
-        raise ConfigError(res.stderr.strip() or "yaml2json failed on %s" % path)
-    return json.loads(res.stdout)
-
-
 def load_config_file(path):
-    return check_config(yaml_to_data(path))
+    try:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as err:
+        raise ConfigError("%s: %s" % (path, err.strerror))
+    return load_config_text(text)
 
 
 def load_config_text(text):
+    # --once: a merge can leave two lists, and YAML would keep the last unseen.
     res = subprocess.run(
-        [os.path.join(os.path.dirname(os.path.realpath(__file__)), "yaml2json"), "-"],
+        [os.path.join(os.path.dirname(os.path.realpath(__file__)), "yaml2json"), "--once", "gate_locale_tests", "-"],
         input=text,
         capture_output=True,
         text=True,
