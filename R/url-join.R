@@ -85,12 +85,9 @@
 # the axes consult.
 #
 # `keyable` is the KEY's own verdict and is authoritative for "can this row
-# match at all". `warned` is the refinement the `warnings` axis needs, and it
-# rides the SHIPPED verdict layers (R/verdicts.R) read off the SAME parse pass
-# under the SAME options object -- not a second, parallel notion of validity.
-# That matters: `parse_status` is literally pi(L1, L2, L3), so consuming the
-# layers is consuming the one derivation rather than re-deriving a 16-argument
-# call site, which is precisely how a compensation gate silently narrows.
+# match at all". `warned` is the refinement the `warnings` axis needs, and it is
+# the shipped `parse_status` of the SAME parse pass under the SAME options
+# object -- not a second, parallel notion of validity.
 #
 # The agreement `L1 == "pass"` <-> `keyable` is MEASURED (0 disagreements over a
 # 483-row corpus, both classes populated) and asserted as a test. It is a
@@ -98,7 +95,7 @@
 # the authority for matching.
 #
 # `warned` is NULL under `warnings = "allow"`, the default: that value ignores
-# it, and the verdicts it reads cost a second pass over the parsed rows (#49).
+# it, and the status it reads costs a second pass over the parsed rows (#49).
 .url_join_side_state <- function(url, policy, warnings, engine = NULL) {
   url <- if (is.factor(url)) as.character(url) else url
   key <- .url_key_compute_vec(url, policy, engine)
@@ -116,23 +113,22 @@
   }
   opts <- .url_key_parse_options(policy, engine)
   url <- unname(as.character(url))
-  v <- attr(._parse_urls_cached(url, opts, with_clean_url = FALSE), "verdicts")
+  status <- ._parse_urls_cached(url, opts, with_clean_url = FALSE)$parse_status
 
   # A warning row is parseable but carries an accept-with-note: userinfo on a
-  # scheme-less input (L2) or a host whose PSL annotation did not resolve (L3).
-  # These are exactly the rows the legacy `join_parse_status = "ok_or_warning"`
-  # dial governed, now a first-class axis instead of a parse-status string test.
+  # scheme-less input, a host whose PSL annotation did not resolve, or a host
+  # that is itself a public suffix. The status decides, as the help page says,
+  # so that no warning is missed: the verdict layers were read here one by one,
+  # and the last of these three was not among them (#113).
   #
   # NOTE the one asymmetry `engine` introduces. It cannot move a key byte -- the
   # key frames no PSL-derived component, and that is asserted -- so identity
-  # non-interference holds unconditionally. But L3 IS a PSL annotation, so a
-  # divergent suffix list could in principle move `warned`, and therefore which
-  # rows are eligible under `warnings = "reject"`. Identity stays engine-
-  # independent; ELIGIBILITY does not, and that distinction is deliberate rather
-  # than overlooked.
-  keyable &
-    (v$layer2_policy_verdict == "warn-userinfo" |
-       v$layer3_annotation_state == "unknown")
+  # non-interference holds unconditionally. But three of the warnings come from
+  # a PSL annotation, so a divergent suffix list could in principle move
+  # `warned`, and therefore which rows are eligible under `warnings = "reject"`.
+  # Identity stays engine-independent; ELIGIBILITY does not, and that
+  # distinction is deliberate rather than overlooked.
+  keyable & .is_warning_status(status)
 }
 
 # Apply the `invalid` and `warnings` axes to one side, returning the surviving

@@ -85,8 +85,8 @@ test_that("no scheme is refused by the joins", {
   expect_identical(res$row.y, 1:5)
 })
 
-# The load-bearing agreement that lets `warned` ride the shipped verdict layers
-# instead of a second notion of validity. Both classes must be populated, or the
+# The load-bearing agreement that lets the key decide what can match, beside the
+# shipped verdict layers. Both classes must be populated, or the
 # assertion would pass vacuously on an all-keyable corpus.
 test_that("keyability agrees with the L1 syntax verdict, matched posture", {
   u <- c(
@@ -115,6 +115,53 @@ test_that("warned rows are keyable and carry an accept-with-note", {
   # `warned` is masked by `keyable`, so no row is both invalid and warning --
   # which is what keeps the two axes independent.
   expect_true(all(s$keyable[s$warned]))
+})
+
+# A URL for each warning that `parse_status` knows. The names come from
+# R/status-constants.R, so a new warning fails this test until it has a row here
+# (#113).
+.warning_urls <- c(
+  "warning-no-tld" = "http://localhost/",
+  "warning-invalid-tld" = "http://example.invalidtld/",
+  "warning-public-suffix" = "http://co.uk/",
+  "warning-userinfo" = "user@example.com"
+)
+
+test_that("every warning counts for `warnings`, whatever its name (#113)", {
+  ns <- environment(.is_warning_status)
+  status <- unlist(mget(ls(ns, pattern = "^\\.STATUS_", all.names = TRUE), ns))
+  known <- sort(unname(status[.is_warning_status(status)]))
+  expect_identical(sort(names(.warning_urls)), known)
+
+  for (name in known) {
+    d <- data.frame(url = c(.warning_urls[[name]], "http://a.com/"), id = 1:2)
+    # The join reads a URL without a scheme, as its keys do.
+    expect_identical(
+      get_parse_status(d$url, scheme_policy = "infer"), c(name, "ok")
+    )
+    expect_identical(url_semi_join(d, d, by = "url")$id, 1:2, info = name)
+    expect_identical(
+      url_semi_join(d, d, by = "url", warnings = "reject")$id, 2L, info = name
+    )
+    expect_identical(
+      url_left_join(d, d, by = "url", warnings = "reject")$id.y, c(NA, 2L),
+      info = name
+    )
+    expect_error(
+      url_semi_join(d, d, by = "url", warnings = "error"),
+      class = "rurl_url_join_warning_error", info = name
+    )
+  }
+})
+
+test_that("a suffix with more labels, or a root dot, is a warning too (#113)", {
+  d <- data.frame(url = c("http://co.uk/", "http://github.io/", "http://com./"))
+  expect_identical(nrow(url_semi_join(d, d, by = "url")), 3L)
+  expect_identical(
+    nrow(url_semi_join(d, d, by = "url", warnings = "reject")), 0L
+  )
+  expect_error(url_semi_join(d, d, by = "url", warnings = "error"),
+               "3 warning row", class = "rurl_url_join_warning_error")
 })
 
 # --- `by`: the named-vector idiom (KJ-O5 / P3.2 D-E) -------------------------
