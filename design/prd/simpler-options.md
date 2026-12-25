@@ -279,8 +279,9 @@ last version of the names and rules, so that only their shape differs.
 
 ### Design 1: one function per question, few options each
 
-`tidy_url()` is new and gives today's `profile = "seo"`. Every function that reads
-a URL has `missing_scheme` and `url_standard`. Everything else is either the
+`tidy_url()` is new and gives today's `profile = "seo"`. The functions
+that take `scheme_policy` today, the parse functions and `serialize_url()` get
+`missing_scheme`, and so does `tidy_url()` (section 5). Everything else is either the
 function's own question or rare.
 
 ```r
@@ -306,14 +307,15 @@ rules for parameters, with `?id=1&utm_source=2&ref=3`:
 | `params_drop = "ref", query = "drop_trackers"` | `id=1` | these go, and the trackers |
 | `params_keep` with `query = "drop_trackers"` | error | could mean "only these" or "spare these trackers" |
 | `params_drop` with `query = "drop"`, or both lists | error | they contradict each other |
-| `sort_params`, `empty_param_handling`, `params_case_sensitive` or `decode_plus` with `query = "drop"` or no option for the query | error | the query is gone, so they would do nothing |
+| `sort_params`, `empty_param_handling`, `params_case_sensitive` or `decode_plus` with `query = "drop"` or without `query`, if there is no list | error | the query is gone, so they would do nothing |
 | `params_case_sensitive` with `query = "keep"` and no list | error | there are no names to compare |
 
-`get_query()` follows the same rules, but keeps the query if no option is given. The
+`get_query()` follows the same rules, but there no option means `query = "keep"`, so
+`get_query(x, sort_params = TRUE)` works. The
 rules look at the options, not at what is left of one URL: `params_drop = "*"` with
 `sort_params = TRUE` is allowed. `query` takes its three values in full, not
 shortened. An empty list is a list: `params_keep = character()` keeps none, and
-`params_drop = character()` drops none. `*` in a name stands for any text, and letter case doesn't
+`params_drop = character()` drops none. `NULL` is the same as leaving the option out. `*` in a name stands for any text, and letter case doesn't
 count unless `params_case_sensitive = TRUE`.
 
 **The message about a dropped query** (decision 8):
@@ -327,14 +329,16 @@ tidy_url(c("https://example.com/shoes?variant=42&utm_source=news",
 ```
 
 - It comes only from `tidy_url()`, and only if the call names no option for the query:
-  neither `query` nor `params_keep` or `params_drop`. `get_clean_url()` stays silent.
-- It is a `message()` with a class of its own, not a warning, and there is at most one per
+  neither `query` nor `params_keep` or `params_drop` (`NULL` counts as not named). `get_clean_url()` stays silent.
+- It is a `message()` of class `rurl_query_dropped`, not a warning, and there is at most one per
   call, however many URLs there are.
 - It names parameters that the built-in tracker list doesn't know, those on the most URLs
-  first, and at most five. If there are more, it gives their number and points to
+  first, then in the order they appear, and at most five. If there are more, it gives their number and points to
   `query_param_summary()`.
 - The names come from the URLs, so somebody else may have written them. The message
-  shortens long ones and escapes control characters, line breaks and quotes.
+  shortens long ones and escapes control characters, line breaks and quotes. The advice
+  `params_keep = c(...)` lists only names that are shown unchanged and hold no `*`. If
+  there are none, that sentence is left out.
 - Only trackers in the query, an empty query, or a row that gives `NA`: no message.
 
 | | Design 1 |
@@ -460,7 +464,9 @@ open: an options object can come later for people who repeat a setup.
 
 `get_clean_url()` keeps all 26 options and their defaults. It and the two parse functions
 also take `"add"` for `www_handling` and `trailing_slash_handling` (decision 6): the same
-as `"keep"` today, which means "add it if it is missing". This table is for a call
+as `"keep"` today, which means "add it if it is missing". As today, a numbered `www2.`
+becomes `www.` too. `url_profile()` accepts `"add"` as well, and returns the word that the
+call used. This table is for a call
 with `profile = "seo"` that moves to `tidy_url()`. A call without a profile gives a
 half-clean form that `tidy_url()` doesn't offer: keep `get_clean_url()` there, or
 move to the tidy form on purpose. "Rare" means: still accepted, through `...`, and
@@ -530,7 +536,8 @@ which of these names still work.
 | `safe_parse_urls()`, `safe_parse_url()`, `serialize_url()` | Get `missing_scheme`. The first two still take the old pair. |
 | `serialize_url()`, `url_key_policy()` | `standard` becomes `url_standard`. |
 | `resolve_url()` | Returns the whole address. `output`, `form` and the cleaning options go. `output = "clean"` and the cleaning options stop with an error, because the answer they shaped is gone. |
-| `get_url_key()`, the joins, `format_url()`, `url_profile()`, `url_readings()`, `query_param_summary()`, the cache functions | No change. |
+| `get_url_key()`, the joins, `format_url()`, `url_readings()`, `query_param_summary()`, the cache functions | No change. |
+| `url_profile()` | Also accepts `"add"` (decision 6). |
 
 For `resolve_url()`:
 
@@ -599,11 +606,14 @@ The 28 that keep working with a warning:
 The rules for them:
 
 - **An old name keeps its old meaning.** `scheme_policy = "infer"` still reads
-  `example.com/a` as http and leaves `//example.com/a` alone, and `query_handling =
+  `example.com/a` as http and still gives `NA` for `//example.com/a`, and `query_handling =
   "filter"` with `params_keep` still spares a tracker in `get_query()`. The warning says so
-  where the new way differs.
+  where the new way differs. The one exception is `form`: it now works with or without
+  `output = "serialized"`, because `resolve_url()` always returns the whole address. Under
+  WHATWG it changes nothing, as today.
 - **An old and a new name for the same thing in one call are an error**, such as
   `source` with `tld_source`, or `scheme_policy` with `missing_scheme`.
+  This also holds for the six silent names and in the two parse functions.
 - They stand behind `...`, need their full name, and are not in the argument list. The
   help names them only in one table on `?rurl_options`.
 - The warning is a `deprecatedWarning`, one per call and old name. rurl's own code never
@@ -619,8 +629,9 @@ wrong there. The 28 still give the right answer, and an error would only cost th
 time. No released or coming package of ours uses one of the 28: with the strict trial,
 which stops on them, the calls gave no error.
 
-The parse functions can't drop their old options yet. pagerankr names 22 of the old options, so `get_clean_url()`
-and the parse functions have to know them until pagerankr has moved.
+The parse functions can't drop their old options yet. pagerankr names 22 of the
+old options, so `get_clean_url()` and the parse functions have to know them until
+pagerankr has moved.
 
 **What a script for 3.1.0 meets.** Most of it comes with 4.0.0 as it is and is on the
 upgrade page: addresses without a scheme give `NA`, other schemes are read. This design
@@ -628,6 +639,8 @@ adds
 
 - the 27 errors and the 28 warnings. All these names but one exist in 3.1.0. The one,
   `scheme_relative_handling` in `get_url_diagnostics()`, is new in 4.0.0;
+- errors in `resolve_url()` for `output = "clean"` and for the options it passed on through
+  `...`, such as `www_handling` or `profile`. They are not among the 27;
 - an error for an option without its name, as in `get_domain(x, "keep")`, or with a
   shortened one, as in `safe_parse_urls(x, www = "strip")`. None of our packages does
   either;
@@ -743,10 +756,10 @@ tests, M takes several files and new tests.
 
 | | Step | Size |
 |---|---|---|
-| 1 | `missing_scheme` in all functions that read a URL. In the parser that is three places: `R/options.R`, one line in `R/route.R`, the cache key in `R/parse.R`. `serialize_url()` has to read the same string as the other functions, and to check `missing_scheme` and `url_standard` before it reads anything. | S |
-| 2 | `tidy_url()`, with the rules for parameters, the message about a dropped query, and the slash of a removed index page. The value `"add"` in the three old functions. | M |
-| 3 | One name for the standard and the domain list. `resolve_url()` returns the whole address. | S |
-| 4 | Put `...` after the input. The 27 names stop, the 28 warn, the 6 stay silent, with one table that gives the message for each. Move or rewrite the tests that pin the old lists. With the strict trial about 240 of 2,398 fail, most of them about options, `resolve_url()` and the second spellings. With the 28 working it should be fewer, but that was not measured. | M |
+| 1 | `missing_scheme` in the 21 functions that take `scheme_policy`, the parse functions and `serialize_url()`. In the parser that is three places: `R/options.R`, one line in `R/route.R`, the cache key in `R/parse.R`. `serialize_url()` has to read the same string as the other functions, and to check `missing_scheme` and `url_standard` before it reads anything. | S |
+| 2 | `tidy_url()`, with the rules for parameters, the message about a dropped query, and the slash of a removed index page. The value `"add"` in the three old functions and `url_profile()`. | M |
+| 3 | One name for the standard and the domain list. `resolve_url()` returns the whole address. The old names stay accepted until step 4. | S |
+| 4 | Put `...` after the input. The 27 names stop, the 28 warn, the 6 stay silent, with one table that gives the message for each. The table also covers `output = "clean"` and the options that `resolve_url()` passed on: it advises `get_clean_url(resolve_url(l, p), ...)` or `tidy_url(resolve_url(l, p))`. Move or rewrite the tests that pin the old lists. With the strict trial about 240 of 2,398 fail, most of them about options, `resolve_url()` and the second spellings. With the 28 working it should be fewer, but that was not measured. | M |
 | 5 | Help, README, vignettes, the upgrade page, `NEWS.md`, the surface contract, the glossary, an ADR. Batch 8's texts carry over with other names. | M |
 | 6 | Our packages' test suites against the result, and a fresh test with readers | S |
 | 7 | After 4.0.0 is on CRAN: the new names in pagerankr (M), ssrfr, robotstxtr and sitemapr (S each) | M |
@@ -766,10 +779,11 @@ none of them gets a warning or the new message.
   rare options it takes, and an unknown name is an error with a suggestion.
 - `tidy_url()` gives `NA` for `mailto:` and unknown schemes, and a clean URL for
   ftp and file, as `profile = "seo"` does today.
-- `url_standard = NULL` means WHATWG in the functions that parse (ADR 0020) and is an
-  error in `serialize_url()` and `url_key_policy()`. With one name for both, one rule
-  would be better. `test-url-standard-null-is-whatwg.R` already asks every function with
-  an argument `url_standard` to read `NULL` as WHATWG.
+- `url_standard = NULL` means WHATWG everywhere (ADR 0020, D4), so also in
+  `serialize_url()` and `url_key_policy()` under the new name. The old
+  `standard = NULL` stays an error. `test-url-standard-null-is-whatwg.R` asks every
+  function with an argument `url_standard` for this, and needs a case of its own for
+  `url_key_policy()`, whose first argument is not a URL.
 - Speed of the message about a dropped query: it needs the names of parameters that
   the tidy form throws away. Measure it on a long list.
 - `tidy_url("http://www.example.com:8080/a")` gives `https://example.com:8080/a`, as
