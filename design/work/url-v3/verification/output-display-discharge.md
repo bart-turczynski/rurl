@@ -91,8 +91,8 @@ criteria are locatable without reading the whole file.
   sweep. It is verified to be **version-independent by construction**: the E2
   blocks are static range matrices, and `:: "the escape decision performs no
   runtime category lookup"` deparses the namespace objects and fails if a general
-  category ever appears in the escape path. The four E2c drift probes (U+2065,
-  U+FFF8, U+110BD, U+E0001) are the non-vacuous complement — an implementation
+  category ever appears in the escape path. The four E2c drift probes (U+0378,
+  U+1FFFF, U+110BD, U+0600) are the non-vacuous complement — an implementation
   spelled "escape Cc/Cf/Cs/Co/Cn" passes every other test in this file and fails
   only that one.
 - It makes **no product decision**. P2.2 remains the single writer of the output

@@ -170,6 +170,7 @@
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
+- `format_url()` shows every invisible character, line break and unusual blank as a code, such as `<U+2028>`; most, such as hidden tag characters, were raw, in 3.1.0 too (WHATWG URL §4.8.3) (#108).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
 ### Breaking changes

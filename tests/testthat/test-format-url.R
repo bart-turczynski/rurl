@@ -137,6 +137,58 @@ test_that("E2b escapes the marks, joiners and invisibles D-D names", {
   }
 })
 
+test_that("E2b escapes every invisible character and unusual blank (#108)", {
+  # WHATWG URL section 4.8.3 shows encoded bytes as characters "unless that
+  # renders those sequences invisible". First and last code point of each range
+  # that Unicode marks as ignorable, breaks a line at, or draws as a blank.
+  first <- c(
+    0x00A0, 0x034F, 0x115F, 0x17B4, 0x180B, 0x2000, 0x2028, 0x205F, 0x2800,
+    0x3000, 0x3164, 0xFE00, 0xFFA0, 0xFFF0, 0x1BCA0, 0x1D173, 0xE0000
+  )
+  last <- c(
+    0x00A0, 0x034F, 0x1160, 0x17B5, 0x180F, 0x200F, 0x202F, 0x206F, 0x2800,
+    0x3000, 0x3164, 0xFE0F, 0xFFA0, 0xFFFB, 0x1BCA3, 0x1D17A, 0xE0FFF
+  )
+  hidden <- unlist(Map(seq, first, last))
+  char <- intToUtf8(hidden, multiple = TRUE)
+  code <- sprintf("<U+%04X>", hidden)
+  encoded <- vapply(char, function(ch) {
+    paste0("%", toupper(as.character(charToRaw(ch))), collapse = "")
+  }, "", USE.NAMES = FALSE)
+  for (before in paste0("https://h.test/", c("a", "?a", "#a"))) {
+    want <- paste0(before, code, "b")
+    expect_identical(fmt(paste0(before, encoded, "b")), want)
+    expect_identical(fmt(paste0(before, char, "b")), want)
+  }
+})
+
+test_that("the characters beside a hidden range stay readable (#108)", {
+  # The code points just before and after each range of the list, assigned or
+  # not (E2c), and U+1680, a blank that is drawn as a line.
+  beside <- c(
+    0x00A1, 0x00AC, 0x00AE, 0x034E, 0x0350, 0x061B, 0x061D, 0x115E, 0x1161,
+    0x1680, 0x17B3, 0x17B6, 0x180A, 0x1810, 0x1FFE, 0x2010, 0x2027, 0x2030,
+    0x205E, 0x2070, 0x27FF, 0x2801, 0x2FFF, 0x3001, 0x3163, 0x3165, 0xFDFF,
+    0xFE10, 0xFEFE, 0xFF00, 0xFF9F, 0xFFA1, 0xFFEF, 0xFFFC, 0x1BC9F, 0x1BCA4,
+    0x1D172, 0x1D17B, 0xDFFFF, 0xE1000
+  )
+  url <- paste0("https://h.test/a", intToUtf8(beside, multiple = TRUE), "b")
+  expect_identical(fmt(url), url)
+})
+
+test_that("hidden text and a blank at the end of a URL can be seen (#108)", {
+  expect_identical(
+    fmt(c(
+      "http://h.test/%F3%A0%81%A9%F3%A0%81%A7ok", "http://h.test/a%E2%80%A8b",
+      "http://h.test/%E2%9D%A4%EF%B8%8F", "http://h.test/a%C2%A0"
+    )),
+    c(
+      "http://h.test/<U+E0069><U+E0067>ok", "http://h.test/a<U+2028>b",
+      "http://h.test/\u2764<U+FE0F>", "http://h.test/a<U+00A0>"
+    )
+  )
+})
+
 # --- E2c and the Unicode-version invariance duty (P2.7 §7) --------------------
 
 test_that("E2c passes through code points no enumeration lists", {
@@ -144,15 +196,14 @@ test_that("E2c passes through code points no enumeration lists", {
   # non-vacuous: each is a code point a general-category implementation would
   # escape, and whose category is exactly what moves between Unicode releases.
   #
-  #   U+2065  -- unassigned (Cn), and deliberately inside the gap D-D leaves
-  #              between U+2060-U+2064 and U+2066-U+206F
-  #   U+FFF8  -- unassigned (Cn), immediately below the U+FFF9-U+FFFB hazards
+  #   U+0378  -- unassigned (Cn)
+  #   U+1FFFF -- a noncharacter (Cn)
   #   U+110BD -- assigned format character (Cf) that is NOT a display hazard
-  #   U+E0001 -- deprecated LANGUAGE TAG (Cf), likewise not listed
+  #   U+0600  -- ARABIC NUMBER SIGN (Cf), a visible sign too
   #
   # An implementation spelled "escape Cc/Cf/Cs/Co/Cn" passes every other test
   # in this file and fails this one.
-  for (cp in c(0x2065, 0xFFF8, 0x110BD, 0xE0001)) {
+  for (cp in c(0x0378, 0x1FFFF, 0x110BD, 0x0600)) {
     expect_equal(
       fmt(paste0("https://example.com/", intToUtf8(cp))),
       paste0("https://example.com/", intToUtf8(cp))
