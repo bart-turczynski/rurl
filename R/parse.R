@@ -2101,7 +2101,9 @@ safe_parse_urls <- function(url,
     store_idx <- need_idx[cacheable[need_idx]]
     if (length(store_idx) > 0L) {
       cells <- lapply(a_fields, function(nm) {
-        .shared_cells(a_uniq[[nm]][store_idx], ascii = nm == "parse_state")
+        .shared_cells(
+          a_uniq[[nm]][store_idx], ascii = nm %in% c("parse_state", "refusal")
+        )
       })
       store_vals <- lapply(seq_along(store_idx), function(i) {
         lapply(cells, `[[`, i)

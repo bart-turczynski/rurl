@@ -23,8 +23,10 @@ test_that("the general route's host:port test stays under the match limit", {
   # `[0-9]+(?:\z|/)` gave a digit run back byte by byte before failing: with
   # ~1e7 digits and no "/" or end after them it warned.
   x <- paste0("h:", strrep("1", long_n), "x")
-  expect_no_warning(out <- .host_port_shape_vec(x))
-  expect_false(out)
+  opts <- .parse_options(url_standard = "whatwg", scheme_acceptance = "general")
+  expect_no_warning(out <- .route_urls(x, opts))
+  expect_identical(out$route, "general")
+  expect_false(out$looks_like_host_port)
 })
 
 test_that(".last_byte_index() finds the last single-byte literal", {

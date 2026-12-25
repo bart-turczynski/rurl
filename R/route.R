@@ -22,9 +22,10 @@
 #
 #   missing          the input is NA
 #   scheme-relative  `//host` under `scheme_relative_handling = "error"`
-#   scheme           a scheme off the web allowlist under web acceptance (ADR
-#                    0012 D3); the one reason the verdict layers report as a
-#                    policy rejection
+#   scheme           a scheme web acceptance does not take (ADR 0012 D3): one
+#                    off the web allowlist or, under `whatwg`, one on it that is
+#                    not `.route_scheme()`'s `accepted`, such as `http:?q`. The
+#                    one reason the verdict layers report as a policy rejection
 #   no-scheme        no scheme under `scheme_policy = "require"`, where the
 #                    settings do not admit an RFC 3986 relative reference
 #   no-authority     `ftps:80/x` under `whatwg` with inference off: a supported
@@ -130,10 +131,12 @@
 #   host_port    reads as a bare `host:port` under inference
 #   bare         no scheme and no `//`: inference reads it behind `http://`
 #   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`). Under `whatwg` it
-#                needs its `//`, which `.rewrite_whatwg_backslashes_vec()` has
-#                written for every special scheme. An `rfc3986` URL need not
-#                have one (sections 3 and 3.1): whether `http:x/a` may go
-#                without a host is the verdict layers' question (#37).
+#                needs its `//`. `.rewrite_whatwg_backslashes_vec()` has written
+#                that for a special scheme with something before its `?` or `#`,
+#                so `http:`, `http:?q` and `ftps:h.com/x` are left without. An
+#                `rfc3986` URL need not have one (sections 3 and 3.1): whether
+#                `http:x/a` may go without a host is the verdict layers'
+#                question (#37).
 #   numeric_ftps `ftps:80/x` under `whatwg` with inference off
 .route_scheme <- function(text, opts) {
   whatwg <- .is_whatwg(opts$url_standard)
