@@ -171,8 +171,9 @@ test_that("a numeric host is told behind a dot, fullwidth or escaped (#63)", {
   )
 })
 
-test_that("a raw line terminator behind the host hides no number (#63)", {
-  # WHATWG percent-encodes these in a path, and none of it is the host.
+test_that("a raw line terminator beside the host hides no number (#63)", {
+  # WHATWG percent-encodes these in a path and in the userinfo, and neither is
+  # the host.
   number <- c("ipv4-number-form", "ipv4-non-dotted")
   for (raw in c("\u2028", "\u2029", "\u0085", "\x0b", "\x0c")) {
     urls <- paste0(
@@ -187,7 +188,17 @@ test_that("a raw line terminator behind the host hides no number (#63)", {
       label = encodeString(raw)
     )
   }
-  expect_true(check_hosts("http://example.com/a@%31:x\u2028b")$seo)
+  told <- get_url_diagnostics(
+    c("http://%31:p\u2028q@example.com/", "http://x\u2028@%31/",
+      "http://%32@x\u2028@y@%31:81/@%33\u2028"), "whatwg"
+  )
+  expect_identical(told, list("invalid-credentials",
+                              c(number, "invalid-credentials"),
+                              c(number, "non-default-port",
+                                "invalid-credentials")))
+  expect_identical(check_hosts(c("http://example.com/a@%31:x\u2028b",
+                                 "http://%31:p\u2028q@example.com/"))$seo,
+                   c(TRUE, TRUE))
 })
 
 test_that("a name of very many numbers costs no reading of them (#63)", {

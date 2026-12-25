@@ -97,16 +97,19 @@
 }
 
 # The host token of each URL as written. The classifier's own, `token`, is it,
-# save where a raw line terminator follows the authority: the classifier cuts
-# within one line, which leaves path text in its token (#68). Such a row is read
-# again without its path, so that no diagnostic takes that text for a host.
+# save where the URL holds a raw line terminator: the classifier cuts within one
+# line, which leaves path text or userinfo in its token (#68). Such a row's host
+# is cut out here, between the last "@" of the authority and its end, so that no
+# diagnostic takes other text for a host.
 .written_host_vec <- function(url, token) {
   asked <- which(.detects(url, .ICU_TERMINATOR))
   if (length(asked) > 0L) {
-    authority <- .bytes_capture(
-      url[asked], "\\A(?:(?:[a-zA-Z][a-zA-Z0-9+.-]*+:)?//)?[^/?#]*+"
-    )[, 1L]
-    token[asked] <- .classify_input_host_vec(authority)$host_token
+    host <- .bytes_capture(
+      url[asked], "\\A(?:(?:[a-zA-Z][a-zA-Z0-9+.-]*+:)?//)?([^/?#]*+)"
+    )[, 2L]
+    at <- regexpr(.ICU_THROUGH_LAST_AT, host, perl = TRUE, useBytes = TRUE)
+    host <- .bytes_cut(host, pmax(at, 0L) + 1L, .Machine$integer.max)
+    token[asked] <- .classify_input_host_vec(host)$host_token
   }
   token
 }
