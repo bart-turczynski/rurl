@@ -130,6 +130,7 @@
 - `get_url_diagnostics()`, `get_host_type()` and `check_hosts()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#40).
 - `check_hosts()`, `is_valid_host()` and `check_schemes()` are faster, also on a first call: each reads the parse once instead of up to three times (#53).
 - `get_url_diagnostics()` and `check_hosts()` now report the `ipv4-*` facts of a number behind a trailing dot, percent-escapes or fullwidth digits, such as `http://134744072./` (WHATWG URL §3.5) (#63).
+- Under `"whatwg"` with `scheme_acceptance = "web"`, `get_parse_verdicts()` reports a hostless `http:` or `HTTPS:#f` as a syntax failure, not a rejected scheme (WHATWG URL §4.4) (#64).
 
 ### Deprecated
 

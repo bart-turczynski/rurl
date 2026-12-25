@@ -27,8 +27,9 @@
 #   scheme-relative  `//host` under `scheme_relative_handling = "error"`
 #   scheme           a scheme web acceptance does not take (ADR 0012 D3): one
 #                    off the web allowlist or, under `whatwg`, one on it that is
-#                    not `.route_scheme()`'s `accepted`, such as `http:?q`. The
-#                    one reason the verdict layers report as a policy rejection
+#                    not `.route_scheme()`'s `accepted`, such as `ftps:h.com/x`.
+#                    The one reason the verdict layers report as a policy
+#                    rejection
 #   no-scheme        no scheme under `scheme_policy = "require"`, where the
 #                    settings do not admit an RFC 3986 relative reference
 #   no-authority     `ftps:80/x` under `whatwg` with inference off: a supported
@@ -133,13 +134,15 @@
 #   whatwg_file  a `file:` row under `whatwg`
 #   host_port    reads as a bare `host:port` under inference
 #   bare         no scheme and no `//`: inference reads it behind `http://`
-#   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`). Under `whatwg` it
-#                needs its `//`. `.rewrite_whatwg_backslashes_vec()` has written
-#                that for a special scheme with something before its `?` or `#`,
-#                so `http:`, `http:?q` and `ftps:h.com/x` are left without. An
-#                `rfc3986` URL need not have one (sections 3 and 3.1): whether
-#                `http:x/a` may go without a host is the verdict layers'
-#                question (#37).
+#   accepted     on the web allowlist (`.SUPPORTED_SCHEMES`), so that a failure
+#                is the URL's own and not the setting's. `ftps` needs its `//`
+#                under `whatwg`: it is not special there, so `ftps:h.com/x` is
+#                valid and has no host to give web acceptance (#64). Only its
+#                `numeric_ftps` rows go on, to the refusal `no-authority`. A
+#                special scheme needs none: `http:` and `http:?q` have no host,
+#                and the web parser fails them (WHATWG URL section 4.4). Nor
+#                does an `rfc3986` URL (sections 3 and 3.1): whether `http:x/a`
+#                may go without a host is the verdict layers' question (#37).
 #   numeric_ftps `ftps:80/x` under `whatwg` with inference off
 .route_scheme <- function(text, opts) {
   whatwg <- .is_whatwg(opts$url_standard)
@@ -170,7 +173,9 @@
     whatwg_file = whatwg_file,
     host_port = host_port,
     bare = !relative & (!written | host_port),
-    accepted = supported & (!whatwg | slashes | whatwg_file | numeric_ftps),
+    accepted = supported & (
+      !whatwg | slashes | name %in% .WHATWG_SPECIAL_SCHEMES | numeric_ftps
+    ),
     numeric_ftps = numeric_ftps
   )
 }
