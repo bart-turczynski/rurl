@@ -192,8 +192,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   standards-correct parsing: `is_valid_host()`, `check_hosts()`, and the
   `.HOST_POLICY_RULES` vocabulary (`url` / `dns` / `web` / `registrable` /
   `seo`). It never changes how a URL parses, never touches `parse_status`, and
-  never widens the parse fields — it is a companion helper composed from
-  `get_host_type()` / `get_url_diagnostics()` / `get_host()` (ADR 0006). It is
+  never widens the parse fields — it is a companion helper that reads the facts
+  behind `get_host_type()`, `get_url_diagnostics()` and `get_host()` from one read
+  of the cached parse (ADR 0006). It is
   also not a conformance oracle (ADR 0012 D5): `web = TRUE` means "no practical
   footgun rurl checks for", and the absence of a `reasons` token is not a
   conformance claim. The one fact the parser cannot express is the underscore
@@ -208,8 +209,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   deliberately not offered, because that would make `parse_status` a function
   of a caller's local policy rather than of the standard (RUL-021, ADR 0006).
   The `reasons` vocabulary is descriptive by ruling and carries no risk label.
-  Composed from `get_scheme()` / `get_scheme_class()` and `.SUPPORTED_SCHEMES`,
-  which is why it collates after `accessors.R`.
+  It takes every fact from one read of the cached parse, never from the URL text,
+  and classes a scheme as `get_scheme_class()` does.
 - **R/canonical_join.R** — dataset joining by canonicalized URL keys
   (`canonical_join()`). Deprecated (warns on every call), removed in rurl 5.0.0
   (RURL-atrvocqe). Legacy: its key **is** the cleaned display string. The

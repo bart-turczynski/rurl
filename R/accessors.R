@@ -1965,8 +1965,13 @@ get_scheme_class <- function(url, url_standard = "whatwg",
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard
   )
-  out <- rep("missing-or-error", length(url))
-  out[!is.na(scheme) & !(scheme %in% .WHATWG_SPECIAL_SCHEMES)] <- "non-special"
+  .scheme_class_vec(scheme)
+}
+
+# The `.SCHEME_CLASSES` token of each parsed scheme.
+.scheme_class_vec <- function(scheme) {
+  out <- rep("non-special", length(scheme))
+  out[is.na(scheme)] <- "missing-or-error"
   out[scheme %in% .WHATWG_SPECIAL_SCHEMES] <- "special"
   out
 }

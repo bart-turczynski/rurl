@@ -295,9 +295,9 @@ test_that("the WHATWG reverse-solidus rewrite reaches the serializer surface", {
 })
 
 test_that("a backslash authority introducer still carries an authority", {
-  # Regression: `.has_explicit_authority()` greps a literal "://", which this
-  # input does not contain, so the FSSS emitted no "//" and DROPPED the host
-  # even though the parser had resolved it. WHATWG's
+  # Regression: a scan for a literal "://", which this input does not contain,
+  # made the FSSS emit no "//" and DROP the host even though the parser had
+  # resolved it. WHATWG's
   # special-authority-ignore-slashes state accepts the "\"-bearing run.
   expect_identical(
     serialize_url("https:/\\/\\/\\github.com/foo/bar", standard = "whatwg"),

@@ -626,16 +626,12 @@
 # probe, eq-U6 (LF), yal-002 (TAB), yal-003 (CR/LF), which WHATWG
 # strips-and-accepts.
 #
-# This function is deliberately the single seam for step 1, shared by the router
-# and `.has_explicit_authority()`: putting step 1 here (never at a call site) is
-# what keeps every stage's strip byte-identical by construction. It is not all
+# This function is deliberately the single seam for step 1: putting it here
+# (never at a call site) keeps every strip byte-identical. It is not all
 # that comes before a parser, though: .route_text() runs the browser fixer first
 # (RURL-vmsmlflr). A caller that runs this alone sees what a parser sees only
-# where the fixer is a no-op or cannot change its answer:
-# the url-key, resolve and scheme-policy surfaces never run under
-# `fixup_posture = "browser"`. The parse itself no longer asks
-# `.has_explicit_authority()` about `mailto:` rows: the ADR 0012 D7 recipient
-# install that did was withdrawn by RUL-037 (RURL-ezzhzoyf).
+# where the fixer is a no-op or cannot change its answer: the url-key and
+# resolve surfaces never run under `fixup_posture = "browser"`.
 .strip_whatwg_control_chars_vec <- function(url, url_standard) {
   n <- length(url)
   no_op <- list(

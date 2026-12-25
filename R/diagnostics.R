@@ -116,11 +116,16 @@
       call. = FALSE
     )
   }
+  .append_token(diag, mask, token)
+}
+
+# `token` added to the character vector of every row where `mask` is TRUE.
+.append_token <- function(tokens, mask, token) {
   mask[is.na(mask)] <- FALSE
   if (any(mask)) {
-    diag[mask] <- lapply(diag[mask], c, token)
+    tokens[mask] <- lapply(tokens[mask], c, token)
   }
-  diag
+  tokens
 }
 
 # The twin of each URL whose authority port is a digit run above 2147483647,
@@ -160,15 +165,14 @@
 # --- The facts (#40) ---------------------------------------------------------
 
 # The host type and the diagnostics of the distinct URLs `url`, from their Stage
-# A columns `a` and the row facts derived from those (R/parse-state.R). Nothing
-# here parses a row that parsed; only `.failed_row_diagnostics()` parses, to say
-# why a row failed. Returns the two columns `._url_metadata_vec()` does.
+# A columns `a` and the row facts read off those (R/parse-state.R). Nothing here
+# parses a row that parsed; only `.failed_row_diagnostics()` parses, to say why
+# a row failed. Returns the two columns `._url_metadata_vec()` does.
 #
 # Each block below pushes its own tokens, and their order is the order of a
 # row's tokens in the result. A row that failed has none but its reason.
-.derive_url_metadata_vec <- function(a, opts, url) {
+.derive_url_metadata_vec <- function(a, facts, opts, url) {
   live <- !a$null_row
-  facts <- .row_facts_vec(a, live, opts)
   # The host-shape and credentials facts describe a URL AUTHORITY
   # (RURL-cjxdaqym), so they need a row whose parse produced one. A general row
   # says so: a WHATWG opaque path and an RFC 3986 path-rootless or path-absolute
@@ -643,18 +647,21 @@
 # character vectors). Separate from the 14 parse columns, which it never widens
 # (ADR 0006).
 #
-# The Stage A rows come from the cache the parse surface fills, and go into it
-# where they are new, so a URL parsed before under the same Stage A options is
-# not parsed again. Reads `url` itself, so it owns the input boundary for the
-# companion helpers and the host policy (RURL-cwzickqy). Attributes go because
-# the lookup deduplicates, and `unique()` reads a matrix by row.
+# Each distinct URL is described once.
 ._url_metadata_vec <- function(url, opts) {
-  url <- .prepare_url_input(url)$url
-  attributes(url) <- NULL
-  if (length(url) == 0L) {
-    return(list(host_type = character(0), diagnostics = list()))
-  }
-  rows <- ._stage_a_rows_cached(url, opts)
-  meta <- .derive_url_metadata_vec(rows$columns, opts, rows$uniq)
+  rows <- .cached_rows(url, opts)
+  a <- rows$columns
+  facts <- .row_facts_vec(a, !a$null_row, opts)
+  meta <- .derive_url_metadata_vec(a, facts, opts, rows$uniq)
   lapply(meta, function(column) column[rows$pos])
+}
+
+# The Stage A rows of `url` for the helpers that describe a URL. They come from
+# the cache the parse fills, and go into it where they are new, so a URL parsed
+# before under the same Stage A options is not parsed again. The input boundary
+# (RURL-cwzickqy) is `._stage_a_rows_cached()`'s. Attributes go because that
+# deduplicates, and `unique()` reads a matrix by row.
+.cached_rows <- function(url, opts) {
+  attributes(url) <- NULL
+  ._stage_a_rows_cached(url, opts)
 }

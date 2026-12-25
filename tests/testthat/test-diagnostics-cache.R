@@ -1,6 +1,6 @@
-# The diagnostics read the Stage A rows the full_parse cache keeps (#40): a URL
-# whose row is cached is not parsed again, and the answer is the same whatever
-# the cache holds.
+# The diagnostics (#40) and the host and scheme policy helpers (#53) read the
+# Stage A rows the full_parse cache keeps: a URL whose row is cached is not
+# parsed again, and the answer is the same whatever the cache holds.
 
 dc_reset <- function() {
   rurl_cache_config(
@@ -67,8 +67,16 @@ dc_facts <- function(urls, options) {
   options <- as.list(options)
   list(
     do.call(get_url_diagnostics, c(list(urls), options)),
-    do.call(get_host_type, c(list(urls), options))
+    do.call(get_host_type, c(list(urls), options)),
+    do.call(is_valid_host, c(list(urls), options)),
+    dc_columns(do.call(check_hosts, c(list(urls), options))),
+    dc_columns(do.call(check_schemes, c(list(urls, "HTTP"), options)))
   )
+}
+
+# A data frame as one row per URL, so that `rev()` turns the rows around.
+dc_columns <- function(frame) {
+  lapply(seq_len(nrow(frame)), function(i) as.list(frame[i, ]))
 }
 
 test_that("a cached row that parsed is not parsed again", {
@@ -197,6 +205,74 @@ test_that("a matrix and a named vector give one answer per element", {
   expect_identical(get_url_diagnostics(urls), want)
   expect_identical(get_url_diagnostics(c(a = "http://h.com/", b = "foo:a")),
                    want[1:2])
+})
+
+test_that("each policy helper reads the parse once and renders nothing else", {
+  withr::defer(dc_reset())
+  dc_reset()
+  log <- new.env()
+  read <- ._stage_a_rows_cached
+  local_mocked_bindings(
+    ._stage_a_rows_cached = function(...) {
+      log$reads <- log$reads + 1L
+      read(...)
+    },
+    ._parse_stage_b_vec = function(...) stop("Stage B ran")
+  )
+  helpers <- list(check_hosts, is_valid_host, check_schemes)
+  for (helper in helpers) {
+    for (std in c("whatwg", "rfc3986")) {
+      log$reads <- 0L
+      helper(dc_urls, url_standard = std)
+      expect_identical(log$reads, 1L)
+    }
+  }
+})
+
+test_that("the policy helpers agree with the accessors", {
+  withr::defer(dc_reset())
+  dc_reset()
+  for (i in seq_len(nrow(dc_options))) {
+    options <- as.list(dc_options[i, ])
+    label <- toString(options)
+    get <- function(f, ...) do.call(f, c(list(dc_urls, ...), options))
+    hosts <- get(check_hosts)
+    schemes <- get(check_schemes)
+    scheme <- get(get_scheme)
+    parsed <- get(safe_parse_urls)
+    expect_identical(hosts$host, get(get_host), label = label)
+    expect_identical(Encoding(hosts$host), Encoding(get(get_host)),
+                     label = label)
+    expect_identical(hosts$host_type, get(get_host_type), label = label)
+    expect_identical(schemes$scheme, scheme, label = label)
+    expect_identical(schemes$scheme_class, get(get_scheme_class), label = label)
+    # RFC 3986 section 3 and WHATWG's opaque path: no `//`, no authority. A
+    # special scheme has one under `whatwg` however it is written, and inference
+    # supplies a host without a scheme with one.
+    told <- vapply(schemes$reasons, function(x) "no-authority" %in% x, NA)
+    special <- scheme %in% .WHATWG_SPECIAL_SCHEMES
+    slashes <- grepl("^[[:space:]]*[a-z]+:(//|\\\\)", dc_urls)
+    want <- !is.na(scheme) & !slashes & is.na(parsed$host) &
+      !(options$url_standard == "whatwg" & special)
+    expect_identical(told, want, label = label)
+  }
+})
+
+test_that("a policy helper answers each element of any character vector", {
+  urls <- c("http://h_1.com/", "foo:a", "http://h_1.com/")
+  want <- check_hosts(urls)
+  expect_identical(check_hosts(c(a = urls[1L], urls[2:3]))$reasons,
+                   want$reasons)
+  expect_identical(want$reasons[[3L]],
+                   c("domain-std3-violation", "not-registrable",
+                     "underscore-label"))
+  # No name in the batch, one row, and no row at all.
+  expect_true(is_valid_host("http://127.0.0.1/"))
+  expect_true(is_valid_host("http://h.com/", "dns"))
+  expect_null(names(is_valid_host("http://h.com/")))
+  expect_identical(is_valid_host(character()), logical())
+  expect_identical(check_schemes(character(), "http")$allowed, logical())
+  expect_identical(check_schemes(character())$reasons, list())
 })
 
 test_that("a host type follows the session's suffix list", {
