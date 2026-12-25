@@ -524,7 +524,8 @@
 #     decoded, for the same reason.
 #   * `domain-empty-label` is asked of the mapped host: UTS #46 section 4 maps
 #     before it breaks the name into labels, so a label of ignored code points
-#     alone (U+200B) is an empty one (#100, `.empty_ignored_labels_vec()`). It
+#     alone (U+200B) is an empty one (#100, `.write_mapped_labels_vec()`, which
+#     also maps the spelling of an `xn--` label before it is judged, #104). It
 #     is a direct strsplit check, not a probe call: it is
 #     cheaper than a scoped `validate_domain()` call and does not compete with
 #     `host_normalize()`'s ambiguity at all (it never inspects other rules).
@@ -581,7 +582,7 @@
     return(out)
   }
 
-  h <- .empty_ignored_labels_vec(host[probe_idx])
+  h <- .write_mapped_labels_vec(host[probe_idx], empty = TRUE)
 
   # domain-empty-label: direct structural detector, no host_normalize() call.
   # strsplit(..., fixed = TRUE) drops a trailing "" for a trailing dot
@@ -857,14 +858,9 @@
 # stop. Returns the hosts and whether each has an invalid `xn--` label, in which
 # case it comes back as it is.
 .decode_mapped_ace_vec <- function(host) {
-  parts <- .split_host_labels(.bytes_replace(
+  parts <- .split_host_labels(.write_mapped_labels_vec(.bytes_replace(
     host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
-  ))
-  label <- unlist(parts, use.names = FALSE)
-  mapped <- .ascii_mapped_label_vec(label)
-  ace <- which(startsWith(mapped, "xn--"))
-  label[ace] <- mapped[ace]
-  parts <- utils::relist(label, parts)
+  )))
   table <- .ace_label_table(parts)
   invalid <- .invalid_ace_label_any(parts, table$invalid)
   host[!invalid] <- .decode_valid_ace_vec(
@@ -873,18 +869,21 @@
   list(host = host, invalid = invalid)
 }
 
-# Each host with every label that UTS #46 maps to nothing written as the empty
-# label it is.
-.empty_ignored_labels_vec <- function(host) {
+# Each host with every label that UTS #46 maps to one that starts with `xn--`
+# written as it maps, since section 4 maps a name before it judges a label
+# (#104). With `empty = TRUE`, a label it maps to nothing is written as the
+# empty label it is, too (#100).
+.write_mapped_labels_vec <- function(host, empty = FALSE) {
   asked <- which(.bytes_detect(host, .NON_ASCII_BYTE))
   if (length(asked) == 0L) {
     return(host)
   }
   parts <- .split_host_labels(host[asked])
   label <- unlist(parts, use.names = FALSE)
-  ignored <- .is(.ascii_mapped_label_vec(label), "")
-  if (any(ignored)) {
-    label[ignored] <- ""
+  mapped <- .ascii_mapped_label_vec(label)
+  at <- which(startsWith(mapped, "xn--") | (empty & mapped == ""))
+  if (length(at) > 0L) {
+    label[at] <- mapped[at]
     host[asked] <- vapply(
       utils::relist(label, parts), paste, "", collapse = ".", USE.NAMES = FALSE
     )
