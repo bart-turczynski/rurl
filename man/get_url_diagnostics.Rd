@@ -26,7 +26,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{scheme_relative_handling}{\strong{What to let in.} How to read
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
@@ -133,8 +135,8 @@ cannot reach IPv4: a network-specific NAT64 prefix (RFC 6052 section
 prefix can test for it with \code{raddr::addr_nat64_embeddings()}.
 }
 
-\strong{Host --- DNS length, UTS-46 and charset.} Probed against the
-resolved host; IP literals are excluded.
+\strong{Host --- names.} Whether the parts of the name, its labels, follow
+the rules for domain names. IP addresses have none of these codes.
 \itemize{
 \item \code{domain-label-too-long} --- a label exceeds the DNS 63-byte
 limit.
@@ -142,13 +144,14 @@ limit.
 253-byte limit.
 \item \code{domain-empty-label} --- the host contains an empty label
 (a \code{".."} run, or a leading dot).
-\item \code{domain-hyphen-violation} --- a label breaks the UTS-46
-hyphen rules (leading/trailing hyphen, or \code{"--"} in positions
-3--4 of a non-\code{xn--} label).
-\item \code{domain-std3-violation} --- a label carries a code point
-outside the STD3 LDH set.
-\item \code{domain-invalid-ace-label} --- a label beginning
-\code{xn--} (in any ASCII case) is not a genuine A-label: its Punycode
+\item \code{domain-hyphen-violation} --- a label starts or ends with a
+hyphen, or has \code{"--"} as its third and fourth character without
+starting with \code{xn--}.
+\item \code{domain-std3-violation} --- a label holds a character other
+than letters, digits and hyphens, such as \code{_}.
+\item \code{domain-invalid-ace-label} --- a label starts with
+\code{xn--}, the mark of an international name, but isn't one that was
+encoded properly. Exactly: its Punycode
 decode fails (including an empty or all-ASCII result), or the decoded
 label fails the UTS #46 Validity Criteria (section 4.1) under the
 WHATWG URL Standard's non-strict flags (\code{CheckHyphens},

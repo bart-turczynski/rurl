@@ -21,11 +21,11 @@ get_parse_verdicts(
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
 \code{"whatwg"}. See \code{vignette("url-standard")}.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{scheme_relative_handling}{\strong{What to let in.} How to read
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
@@ -39,7 +39,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
@@ -49,9 +51,11 @@ count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk})
 A data frame with one row per URL and three character columns:
 \itemize{
 \item \code{layer1_syntax_verdict}: \code{"fail"} if the string could not be read, else
-\code{"pass"}. A URL that an option kept out before it was read also says
-\code{"pass"}, so look at the next column too.
-\item \code{layer2_policy_verdict}: \code{"rejected-scheme"} if an option kept it out.
+\code{"pass"}. A URL that \code{scheme_acceptance} kept out also says \code{"pass"}, so
+look at the next column too. A \verb{//host} string that
+\code{scheme_relative_handling} refuses says \code{"fail"}.
+\item \code{layer2_policy_verdict}: \code{"rejected-scheme"} if \code{scheme_acceptance} kept
+it out.
 Otherwise \code{"admitted"}, \code{"admitted-ftp"} (ftp and ftps),
 \code{"admitted-scheme-relative"} (\verb{//host}) or \code{"warn-userinfo"} (a string
 such as \code{user@example.com}).
@@ -64,8 +68,9 @@ reserved.
 }
 \description{
 \code{\link[=get_parse_status]{get_parse_status()}} says \code{"error"} both for a string that is no URL and for
-a URL that an option kept out. This function tells the two apart, and says
-separately whether the host has a known suffix.
+a URL that \code{scheme_acceptance} kept out. This function tells the two apart,
+and says separately whether the host has a known suffix. It doesn't say what
+is wrong with a string that is no URL.
 }
 \examples{
 # Both have the status "error": one is kept out, one is no URL.

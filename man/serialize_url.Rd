@@ -25,7 +25,8 @@ serialise_url(
 \item{standard}{\code{"whatwg"} (default) or \code{"rfc3986"}. \code{NULL} is an error.}
 
 \item{form}{For RFC 3986 only: \code{"source"} (default) or \code{"normalized"}, as
-described above. It is ignored for WHATWG, which has one spelling.}
+"The spellings" describes. It is ignored for WHATWG, which has one
+spelling.}
 
 \item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
 copy of the Public Suffix List. It doesn't change the result.}
@@ -51,9 +52,9 @@ There are no options for cleaning. \code{serialise_url()} is the same function.
 
 \itemize{
 \item \code{standard = "whatwg"} writes what a browser shows: lower case in the scheme
-and host, \code{.} and \code{..} steps resolved, no port if it is the scheme's own,
-and characters such as a space or \code{é} escaped where the standard asks for
-it.
+and in the host of a web address, \code{.} and \code{..} steps resolved, no port if
+it is the scheme's own, and characters such as a space or \code{é} escaped where
+the standard asks for it.
 \item \code{standard = "rfc3986"} leaves the string as it is. RFC 3986 doesn't rewrite
 a valid URL, so this only tells you whether it is one.
 \item \verb{standard = "rfc3986", form = "normalized"} applies the changes that RFC

@@ -21,7 +21,7 @@ like the input.}
 \item{\code{whatwg_host}, \code{rfc3986_host}}{The host under each standard. \code{NA}
 where the address is \code{NA} or names no host. The RFC 3986 host can be
 in its normal form: \code{example.com} for \verb{ftps://EXAMPLE.com/}.}
-\item{\code{differs}}{One of the values above.}
+\item{\code{differs}}{One of the values listed in this page.}
 }
 }
 \description{

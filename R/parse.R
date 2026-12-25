@@ -23,11 +23,11 @@
 #' [rurl_options] explains them group by group.
 #'
 #' @param url One URL. For a vector use [safe_parse_urls()].
-#' @param protocol_handling **Cleaning.** The scheme of the clean URL. `"keep"`
-#'   (default) leaves it as read. `"https"` or `"http"` writes that scheme on
-#'   every http and https URL, and `"strip"` leaves it off them. `"none"` leaves
-#'   off only a scheme that rurl supplied itself (see `scheme_policy`). Other
-#'   schemes, such as `ftp:`, stay.
+#' @param protocol_handling **Cleaning.** The scheme of the clean URL. It has no
+#'   effect in a function that doesn't return one. `"keep"` (default) leaves it
+#'   as read. `"https"` or `"http"` writes that scheme on every http and https
+#'   URL, and `"strip"` leaves it off them. `"none"` leaves off only the scheme
+#'   that `scheme_policy = "infer"` added. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
@@ -40,16 +40,17 @@
 #'   leaves the path. `"lower"` and `"upper"` change the path too, but not the
 #'   query. `"keep"` needs `profile = "rfc-syntax"`.
 #' @param trailing_slash_handling **Cleaning.** The slash at the end of the
-#'   path. `"none"` (default) leaves it, `"strip"` removes it, and `"keep"`
-#'   *adds* a missing one.
+#'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
+#'   `https://example.com/`, and `"keep"` *adds* a missing one.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
-#'   as `index.html` or `default.aspx` from the end of the path. `"keep"` is the
-#'   default.
+#'   as `index.html` or `default.aspx` from the end of the path. `"keep"` is
+#'   the default.
 #' @param path_normalization,path_normalisation **Cleaning.** `"both"` writes
-#'   repeated slashes in the path as one. The steps `.` and `..` are resolved
-#'   anyway, so `"dot_segments"` changes nothing, and `"none"` and
-#'   `"collapse_slashes"` need `profile = "rfc-syntax"`. Both spellings of the
-#'   argument name work; use one.
+#'   repeated slashes in the path as one. Otherwise leave it out: the steps `.`
+#'   and `..` are resolved anyway, so `"dot_segments"` changes nothing, and
+#'   `"none"` and `"collapse_slashes"` are an error without
+#'   `profile = "rfc-syntax"`. Both spellings of the argument name work; use
+#'   one.
 #' @param scheme_relative_handling **What to let in.** How to read
 #'   `//example.com/p`. `"https"` or `"http"` supplies that scheme. With
 #'   `"keep"` (default) the string has no scheme, and only RFC 3986 accepts it.
@@ -64,12 +65,13 @@
 #'   gives `münchen.de`, and `"idna"` the `xn--` form.
 #' @param path_encoding **Display.** How to write escapes in the path. `"keep"`
 #'   (default) leaves them. `"decode"` makes the path readable, except where
-#'   that would change its meaning: `%2F` stays. `"encode"` escapes everything
-#'   that is not allowed in a path as it is.
-#' @param query_handling **Cleaning.** The query of the clean URL. `"drop"`
-#'   (default) removes it. `"filter"` drops known trackers, such as `utm_source`
-#'   and `gclid`, and keeps the rest. `"allow"` keeps only the parameters named
-#'   in `params_keep`. `"keep"` keeps all.
+#'   that would change its meaning: `%2F` stays. `"encode"` escapes accents and
+#'   spaces in the clean URL too.
+#' @param query_handling **Cleaning.** The query of the clean URL, for http and
+#'   https (see `scheme_acceptance` for others). `"drop"` (default) removes it.
+#'   `"filter"` drops known trackers, such as `utm_source` and `gclid`, and
+#'   keeps the rest. `"allow"` keeps only the parameters named in `params_keep`.
+#'   `"keep"` keeps all.
 #' @param params_keep **Cleaning.** Parameter names, where `*` stands for any
 #'   text. With `"allow"`, the only ones to keep. With `"filter"`, trackers to
 #'   keep after all.
@@ -83,7 +85,7 @@
 #'   names count in `params_keep`, `params_drop` and the list of trackers.
 #'   Default `FALSE`.
 #' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the query as a space,
-#'   as HTML forms write it. Default `FALSE`.
+#'   as search pages write it. Default `FALSE`.
 #' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although
@@ -96,7 +98,9 @@
 #'   it as `http://example.com/a`.
 #' @param scheme_acceptance **What to let in.** `"general"` (default) reads
 #'   every scheme, `mailto:` and `tel:` included. `"web"` reads only http,
-#'   https, ftp, ftps and file, and refuses the rest.
+#'   https, ftp, ftps and file, and refuses the rest. The cleaning options for
+#'   `www.`, path and query, which otherwise work on http and https only, then
+#'   work on all five.
 #' @param url_standard **Standard.** `"whatwg"` (default) reads a URL as
 #'   browsers do. `"rfc3986"` follows the older general grammar. `NULL` means
 #'   `"whatwg"`. See `vignette("url-standard")`.
@@ -129,8 +133,8 @@
 #'       written.}
 #'     \item{`user`, `password`}{Never decoded. `NA` where absent or empty.}
 #'     \item{`domain`}{The registered domain, such as `"example.co.uk"`. `NA`
-#'     for
-#'       an IP address or an unknown suffix.}
+#'       for an IP address, an unknown suffix or a name that breaks the rules
+#'       for host names. See [get_domain()].}
 #'     \item{`tld`}{The public suffix, such as `"co.uk"`.}
 #'     \item{`domain_ascii`, `domain_unicode`, `tld_ascii`, `tld_unicode`}{The
 #'       same two in both spellings, whatever `host_encoding` says.}

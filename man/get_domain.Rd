@@ -20,11 +20,11 @@ get_domain(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -52,7 +52,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
@@ -64,7 +66,9 @@ An engine works only in the R process that made it.}
 }
 \value{
 A character vector. \code{NA} for an IP address, a host with an unknown
-suffix, and a URL that can't be read.
+suffix, a name that breaks the rules for host names, such as
+\code{my_shop.example.com}, and a URL that can't be read. Under WHATWG also for
+schemes that browsers have no rules for, such as ftps.
 }
 \description{
 The part of the host that somebody registered: \code{example.co.uk} for

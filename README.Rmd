@@ -83,11 +83,12 @@ site.
 | to accept addresses without `https://` | add `scheme_policy = "infer"` |
 | one part of the address | `get_host()`, `get_domain()`, `get_path()`, `get_query()` and others |
 | all parts, as a data frame | `safe_parse_urls()` |
+| to find the addresses that can't be read | `get_parse_status(x) == "error"` |
 | the whole address, exactly as a browser would write it | `serialize_url()` |
 | to compare rurl with another URL parser | `serialize_url()`; see `vignette("comparing-parsers")` |
 | to find the same address in two spellings | `get_url_key()` |
 | to join two tables by address | `url_left_join()` and its family |
-| to turn a relative link into a full address | `resolve_url()` |
+| to turn a relative link into a full address | `resolve_url(link, page, output = "serialized")` |
 | to check an address before you download it | `get_host()`, then download `serialize_url()` |
 | to show an address to a person, password hidden | `format_url()` |
 | to see where browsers and RFC 3986 disagree | `url_readings()` |
@@ -129,6 +130,10 @@ get_clean_url(
 )
 ```
 
+To keep only the parameters you list, use `query_handling = "allow"` with
+`params_keep`. If paths hold accents, add `path_encoding = "decode"`, or `/café`
+and `/caf%C3%A9` stay two addresses.
+
 An address without a scheme gives `NA`, because the standard needs one. If your
 list has such rows, say how to read them. The first option is for
 `example.com/a`, the second for `//example.com/a`:
@@ -141,9 +146,12 @@ get_clean_url(
 )
 ```
 
+Use them only for a list of web addresses. Among links taken from a page,
+`page.php?id=1` would become `https://page.php`.
+
 `url_profile("seo")` lists what the profile sets. Without a profile,
-`get_clean_url()` changes less, but it drops the query and every port, `:8080`
-included. If you set the options one by one, add
+`get_clean_url()` changes less, but it drops the query of http and https addresses
+and every port, `:8080` included. If you set the options one by one, add
 `port_handling = "strip_default"` to keep such a port.
 
 Not sure which parameters matter? Count them first. `would_drop` marks what
@@ -168,7 +176,8 @@ safe_parse_urls(c(u, "not a url"))[c("host", "path", "parse_status")]
 ```
 
 The domain comes from the Public Suffix List, so `example.co.uk` is found
-correctly. Cleaning options never change these parts, only the clean address.
+correctly. Cleaning options change the clean address, not these parts. Only
+`get_query()` takes the options for the query.
 
 ## Match and join
 
@@ -186,10 +195,12 @@ url_left_join(clicks, crawl, by = "url")
 ```
 
 To treat `http` and `https` as the same page, pass
-`policy = url_key_policy(scheme_equality = "http_https")`. To match looser still,
-without `www.` or the query, clean both columns with
-`get_clean_url(x, profile = "seo")` and `merge()` on the result with
-`incomparables = NA`.
+`policy = url_key_policy(scheme_equality = "http_https")`. An address without a
+scheme matches neither, so put `https://` in front of such rows first.
+
+To ignore `www.` or a trailing slash too, clean both columns with
+`get_clean_url()` and `merge()` on the result. `vignette("getting-started")` shows
+how, and what to watch for.
 
 ## Check an address before you download it
 

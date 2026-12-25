@@ -240,16 +240,19 @@
 #' Find out why a URL was rejected
 #'
 #' [get_parse_status()] says `"error"` both for a string that is no URL and for
-#' a URL that an option kept out. This function tells the two apart, and says
-#' separately whether the host has a known suffix.
+#' a URL that `scheme_acceptance` kept out. This function tells the two apart,
+#' and says separately whether the host has a known suffix. It doesn't say what
+#' is wrong with a string that is no URL.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL and three character columns:
 #'   * `layer1_syntax_verdict`: `"fail"` if the string could not be read, else
-#'     `"pass"`. A URL that an option kept out before it was read also says
-#'     `"pass"`, so look at the next column too.
-#'   * `layer2_policy_verdict`: `"rejected-scheme"` if an option kept it out.
+#'     `"pass"`. A URL that `scheme_acceptance` kept out also says `"pass"`, so
+#'     look at the next column too. A `//host` string that
+#'     `scheme_relative_handling` refuses says `"fail"`.
+#'   * `layer2_policy_verdict`: `"rejected-scheme"` if `scheme_acceptance` kept
+#'     it out.
 #'     Otherwise `"admitted"`, `"admitted-ftp"` (ftp and ftps),
 #'     `"admitted-scheme-relative"` (`//host`) or `"warn-userinfo"` (a string
 #'     such as `user@example.com`).

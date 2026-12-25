@@ -88,11 +88,12 @@ the query work on http and https URLs. With \code{scheme_acceptance = "web"},
 which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \describe{
 \item{\code{protocol_handling}}{\code{"keep"} (default), \code{"https"}, \code{"http"},
-\code{"strip"} (no scheme) or \code{"none"} (no scheme where you gave none). Only
-http and https URLs change.}
+\code{"strip"} (no scheme) or \code{"none"} (no scheme where
+\code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
-it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}.}
+it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
+addresses stay as they are.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registered domain. It works after
 \code{www_handling}, and a \code{www.} that is still there stays.}
@@ -143,12 +144,13 @@ lists. Default \code{FALSE}.}
 \code{params_keep} saves under \code{"filter"}.}
 \item{\code{sort_params}}{\code{TRUE} sorts by name. Parameters with the same name
 keep their order.}
-\item{\code{decode_plus}}{\code{TRUE} reads \code{+} as a space.}
+\item{\code{decode_plus}}{\code{TRUE} reads \code{+} as a space, as search pages write it:
+\code{?q=red+shoes} becomes \verb{?q=red\%20shoes}.}
 }
 
 Unless it is dropped, the query is written in one spelling, with a space as
-\verb{\%20}. Schemes that these options don't cover, such as \verb{mailto:}, keep their
-query as it is.
+\verb{\%20}, and \code{?flag} becomes \verb{?flag=}. Schemes that these options don't cover,
+such as \verb{mailto:}, keep their query as it is.
 }
 
 \section{Display}{
@@ -157,14 +159,15 @@ query as it is.
 \item{\code{host_encoding}}{An international host has two spellings:
 \code{münchen.de} and \verb{xn--mnchen-3ya.de}. \code{"unicode"} gives the first and
 \code{"idna"} the second. \code{"keep"} (default) gives the second under WHATWG,
-and the host as written under RFC 3986. The clean URL, host, domain and
-suffix follow it.}
+and leaves the host as it is under RFC 3986. The clean URL, host, domain
+and suffix follow it.}
 \item{\code{path_encoding}}{\code{"keep"} (default) leaves escapes as the standard
 writes them. The \code{path} part is then always escaped, while the clean URL
 shows readable letters if you gave readable letters. \code{"decode"} shows
 letters, digits, \code{-}, \code{.}, \verb{_}, \code{~} and non-English text without escapes.
-An escape that has a meaning, such as \verb{\%2F}, stays. \code{"encode"} escapes
-everything that is not allowed in a path, in the clean URL too.}
+An escape that has a meaning, such as \verb{\%2F}, stays. The text can then
+hold invisible characters, so escape it before you put it in a page or a
+log. \code{"encode"} escapes accents and spaces in the clean URL too.}
 }
 
 RFC 3986 allows only ASCII, so under it \code{"unicode"} and \code{"decode"} give text
@@ -177,9 +180,9 @@ to show, not a URL to read again.
 \item{\code{tld_source}, \code{source}}{Which suffixes count: \code{"all"} (default),
 \code{"icann"} or \code{"private"}. For \code{user.github.io} the domain is
 \code{user.github.io} with \code{"all"} and \code{github.io} with \code{"icann"}. It also
-decides where \code{subdomain_levels_to_keep} starts to count, and whether the
-status is a warning. The argument is \code{tld_source} in \code{\link[=safe_parse_url]{safe_parse_url()}}
-and \code{\link[=safe_parse_urls]{safe_parse_urls()}}, and \code{source} in the \verb{get_*()} functions.}
+decides whether the status is a warning. The argument is \code{tld_source} in
+\code{\link[=safe_parse_url]{safe_parse_url()}} and \code{\link[=safe_parse_urls]{safe_parse_urls()}}, and \code{source} in the \verb{get_*()}
+functions.}
 \item{\code{engine}}{Another Public Suffix List, from \code{pslr::psl_engine()}.
 Create it in the R process that uses it: it can't be saved or sent to a
 parallel worker.}

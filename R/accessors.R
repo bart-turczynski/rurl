@@ -59,9 +59,12 @@
 #' Gives one word per URL: whether rurl could read it, and whether its host ends
 #' in a known suffix.
 #'
-#' `"error"` covers two cases: the string is no URL under this standard, or an
-#' option such as `scheme_acceptance` kept it out. [get_parse_verdicts()] tells
-#' them apart.
+#' `"error"` covers two cases: the string is no URL under this standard, or
+#' `scheme_acceptance` kept it out. [get_parse_verdicts()] tells them apart.
+#'
+#' `example.com:8080/a` has the status `"ok"`, because by the standard it is a
+#' URL with the scheme `example.com`. Look for a missing host too, or set
+#' `scheme_policy = "infer"`, which reads it as `http://example.com:8080/a`.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -73,7 +76,9 @@
 #'   * `"ok"`; `"ok-ftp"` for ftp and ftps; `"ok-scheme-relative"` for `//host`
 #'     under RFC 3986.
 #'   * `"warning-no-tld"`: the host has no public suffix, such as `localhost`.
-#'     `"warning-invalid-tld"`: its ending is not on the list.
+#'     `"warning-invalid-tld"`: its ending is not on the list, or a part of the
+#'     name breaks the rules for host names, such as the `_` in
+#'     `my_shop.example.com`.
 #'     `"warning-public-suffix"`: the host is itself a suffix, such as `co.uk`.
 #'     The URL is read in all three cases.
 #'   * `"warning-userinfo"`: a string such as `user@example.com`, read with
@@ -136,6 +141,8 @@ get_parse_status <- function(url,
 #' * Add `scheme_policy = "infer"` if some rows lack the `https://`, and
 #'   `scheme_relative_handling = "https"` if some start with `//`. Without them
 #'   such rows give `NA`.
+#' * Add `path_encoding = "decode"` if paths hold accents. Without it `/café`
+#'   and `/caf%C3%A9` stay two URLs.
 #' * If you set the options one by one instead, add
 #'   `port_handling = "strip_default"`. The default removes every port, and
 #'   `example.com:8080` is another site than `example.com`.
@@ -146,10 +153,9 @@ get_parse_status <- function(url,
 #' **Standard** about how the URL is read. [rurl_options] explains them group by
 #' group.
 #'
-#' @section What is lost:
-#' A clean URL is a label for a page, and may not open it. The fragment, user
-#' name and password are always removed. The query and port are removed unless
-#' you ask for them.
+#' @section What is lost: A clean URL is a label for a page, and may not open
+#' it. The fragment, user name and password are always removed. The query of
+#' http and https URLs and the port are removed unless you ask for them.
 #'
 #' Some steps never change where a URL leads: lower case in the host, resolved
 #' `..` steps, no `:443` on https. Others are a guess about the site: https, no
@@ -161,8 +167,7 @@ get_parse_status <- function(url,
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#'   It matters here only for `subdomain_levels_to_keep` and
-#'   `www_handling = "if_no_subdomain"`.
+#'   It matters here only for `subdomain_levels_to_keep`.
 #' @return A character vector with one clean URL per element of `url`, in the
 #'   same order. `NA` for a URL that can't be read or is not let in. For a list
 #'   of pages without repeats, use `unique()` on it.
@@ -315,7 +320,9 @@ get_clean_url <- function(url,
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
 #' @return A character vector. `NA` for an IP address, a host with an unknown
-#'   suffix, and a URL that can't be read.
+#'   suffix, a name that breaks the rules for host names, such as
+#'   `my_shop.example.com`, and a URL that can't be read. Under WHATWG also for
+#'   schemes that browsers have no rules for, such as ftps.
 #' @seealso [get_host()], [get_subdomain()], [get_tld()]
 #' @export
 #' @examples
@@ -408,8 +415,9 @@ get_scheme <- function(url, protocol_handling = "keep",
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#' @param case_handling The host is always in lower case, so `"lower"` (default)
-#'   and `"lower_host"` are the same, and the other values are an error. For the
+#' @param case_handling Leave it out. The standard decides the letter case:
+#'   lower case for http, https, ftp, ws, wss and file. `"lower"` (default) and
+#'   `"lower_host"` are the same, and the other values are an error. For the
 #'   host as written, use `safe_parse_urls(url, profile = "rfc-syntax")`.
 #' @return A character vector. `NA` for a URL without a host, such as
 #'   `mailto:jane@example.com`, and for one that can't be read.
@@ -487,8 +495,9 @@ get_host <- function(url,
 #'   effect here: `/dir` and `/dir/` are two paths. [get_clean_url()] can remove
 #'   a slash or an index page.
 #' @return A character vector. Characters that don't belong in a path are
-#'   escaped, and escapes stay as written. Use `path_encoding = "decode"` for a
-#'   readable path.
+#'   escaped, and under WHATWG escapes stay as written. Use
+#'   `path_encoding = "decode"` for a readable path. It can hold invisible
+#'   characters, so escape it before you put it in a page or a log.
 #' @export
 #' @examples
 #' get_path("https://example.com/some/./path?query=1")
@@ -580,7 +589,12 @@ get_path <- function(
 #' @inheritParams safe_parse_url
 #' @param format `"string"` (default) for one string per URL, or `"list"` for a
 #'   list per URL with one element per parameter name.
-#' @param decode `TRUE` (default) makes the query readable, as described above.
+#' @param query_handling `"keep"` (default) gives the whole query. `"filter"`
+#'   drops known trackers, such as `utm_source` and `gclid`, `"allow"` keeps
+#'   only the parameters named in `params_keep`, and `"drop"` removes all.
+#' @param decode_plus `TRUE` reads a `+` as a space, as search pages write it.
+#'   Default `FALSE`.
+#' @param decode `TRUE` (default) makes the query readable, as the details say.
 #'   `FALSE` gives it as it stands in the URL, or, if you filter or sort it, in
 #'   one standard spelling.
 #' @return
@@ -1181,8 +1195,8 @@ get_subdomain <- function(url,
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
 #' @inheritParams safe_parse_url
-#' @return A character vector. `NA` for an IP address, a host with an unknown
-#'   suffix, and a URL that can't be read.
+#' @return A character vector. `NA` where [get_domain()] gives it, except for a
+#'   host that is itself a suffix, such as `co.uk`.
 #' @seealso [get_domain()]
 #' @export
 #' @examples
@@ -1346,8 +1360,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       prefix can test for it with \code{raddr::addr_nat64_embeddings()}.
 #'   }
 #'
-#'   \strong{Host --- DNS length, UTS-46 and charset.} Probed against the
-#'   resolved host; IP literals are excluded.
+#'   \strong{Host --- names.} Whether the parts of the name, its labels, follow
+#'   the rules for domain names. IP addresses have none of these codes.
 #'   \itemize{
 #'     \item \code{domain-label-too-long} --- a label exceeds the DNS 63-byte
 #'       limit.
@@ -1355,13 +1369,14 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       253-byte limit.
 #'     \item \code{domain-empty-label} --- the host contains an empty label
 #'       (a \code{".."} run, or a leading dot).
-#'     \item \code{domain-hyphen-violation} --- a label breaks the UTS-46
-#'       hyphen rules (leading/trailing hyphen, or \code{"--"} in positions
-#'       3--4 of a non-\code{xn--} label).
-#'     \item \code{domain-std3-violation} --- a label carries a code point
-#'       outside the STD3 LDH set.
-#'     \item \code{domain-invalid-ace-label} --- a label beginning
-#'       \code{xn--} (in any ASCII case) is not a genuine A-label: its Punycode
+#'     \item \code{domain-hyphen-violation} --- a label starts or ends with a
+#'       hyphen, or has \code{"--"} as its third and fourth character without
+#'       starting with \code{xn--}.
+#'     \item \code{domain-std3-violation} --- a label holds a character other
+#'       than letters, digits and hyphens, such as \code{_}.
+#'     \item \code{domain-invalid-ace-label} --- a label starts with
+#'       \code{xn--}, the mark of an international name, but isn't one that was
+#'       encoded properly. Exactly: its Punycode
 #'       decode fails (including an empty or all-ASCII result), or the decoded
 #'       label fails the UTS #46 Validity Criteria (section 4.1) under the
 #'       WHATWG URL Standard's non-strict flags (\code{CheckHyphens},
@@ -1556,6 +1571,8 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #' `would_drop` ignores letter case unless `params_case_sensitive = TRUE`. It is
 #' worked out for the first URL that has the parameter, and is `FALSE` for
 #' schemes other than http and https, whose query is not filtered by default.
+#'
+#' URLs without a scheme, such as `example.com/?id=1`, are not counted.
 #'
 #' @param urls A character vector of URLs.
 #' @param level `"param"` (default) for one row per parameter name, or `"value"`

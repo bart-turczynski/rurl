@@ -21,7 +21,7 @@ resolve_url(
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) or \code{"rfc3986"}.}
 
-\item{output}{\code{"clean"} (default) or \code{"serialized"}, as described above.}
+\item{output}{\code{"clean"} (default) or \code{"serialized"}, the full address.}
 
 \item{form}{For \code{output = "serialized"} under RFC 3986: \code{"source"} (default)
 or \code{"normalized"}. See \code{\link[=serialize_url]{serialize_url()}}.}
@@ -47,7 +47,8 @@ as \code{\link[=serialize_url]{serialize_url()}} writes it. That is what you nee
 
 \code{base_url} is the address of the page, with its scheme. A base that can't be
 read or has no scheme gives \code{NA}. Under WHATWG that holds even if the link is
-a full URL itself. Under RFC 3986 such a link doesn't need the base.
+a full URL itself, except where the base is \code{NA}. Under RFC 3986 such a link
+doesn't need the base.
 
 With a base such as \code{mailto:jane@example.com}, WHATWG takes only full URLs
 and links that start with \verb{#}.

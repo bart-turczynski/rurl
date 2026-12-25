@@ -21,11 +21,11 @@ get_path(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{case_handling}{The path always keeps its letter case, so \code{"lower_host"}
 (default) and \code{"keep"} are the same, and the other values are an error.}
@@ -40,8 +40,8 @@ case or without repeated slashes, see \code{\link[=get_clean_url]{get_clean_url(
 
 \item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
 (default) leaves them. \code{"decode"} makes the path readable, except where
-that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes everything
-that is not allowed in a path as it is.}
+that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and
+spaces in the clean URL too.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -50,7 +50,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
@@ -58,8 +60,9 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 }
 \value{
 A character vector. Characters that don't belong in a path are
-escaped, and escapes stay as written. Use \code{path_encoding = "decode"} for a
-readable path.
+escaped, and under WHATWG escapes stay as written. Use
+\code{path_encoding = "decode"} for a readable path. It can hold invisible
+characters, so escape it before you put it in a page or a log.
 }
 \description{
 The part between the host and the \verb{?}, such as \verb{/shop/shoes}.

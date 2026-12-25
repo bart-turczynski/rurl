@@ -645,9 +645,9 @@
 
 #' Join two tables by URL
 #'
-#' Joins that match rows whose URLs are the same address, however they are
-#' spelled: `http://example.com:80/a` matches `http://example.com/a`. They
-#' compare the keys that [get_url_key()] makes.
+#' Joins that match rows whose URLs the standard reads as the same address:
+#' `http://example.com:80/a` matches `HTTP://Example.com/a#top`. They compare
+#' the keys that [get_url_key()] makes. [url_key_policy()] lists what counts.
 #'
 #' Often one table says `http` and the other `https`. Set
 #' `policy = url_key_policy(scheme_equality = "http_https")` to match them.
@@ -673,7 +673,8 @@
 #' unmatched rows do, unless you set `invalid`.
 #'
 #' `example.com/a`, without a scheme, can be read here. It matches the same
-#' address without a scheme, but not `http://example.com/a`.
+#' address without a scheme, but not `http://example.com/a`. Put `http://` in
+#' front of such rows if they should match full URLs.
 #'
 #' @section Errors:
 #' An error names the rows by number and never shows a URL, which could hold a

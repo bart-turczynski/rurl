@@ -35,7 +35,7 @@ Default \code{FALSE}.}
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
 \item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as HTML forms write it. Default \code{FALSE}.}
+as search pages write it. Default \code{FALSE}.}
 }
 \value{
 A data frame.
@@ -60,6 +60,8 @@ Letter case counts in a name, so \code{utm_source} and \code{UTM_SOURCE} get two
 \code{would_drop} ignores letter case unless \code{params_case_sensitive = TRUE}. It is
 worked out for the first URL that has the parameter, and is \code{FALSE} for
 schemes other than http and https, whose query is not filtered by default.
+
+URLs without a scheme, such as \code{example.com/?id=1}, are not counted.
 }
 \examples{
 urls <- c(

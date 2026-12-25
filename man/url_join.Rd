@@ -129,9 +129,9 @@ the \code{suffix}, such as \code{url.x} and \code{url.y}. The semi and anti join
 columns of \code{x} only.
 }
 \description{
-Joins that match rows whose URLs are the same address, however they are
-spelled: \verb{http://example.com:80/a} matches \verb{http://example.com/a}. They
-compare the keys that \code{\link[=get_url_key]{get_url_key()}} makes.
+Joins that match rows whose URLs the standard reads as the same address:
+\verb{http://example.com:80/a} matches \verb{HTTP://Example.com/a#top}. They compare
+the keys that \code{\link[=get_url_key]{get_url_key()}} makes. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts.
 }
 \details{
 Often one table says \code{http} and the other \code{https}. Set
@@ -163,7 +163,8 @@ They never match, not even each other. They stay in the result where
 unmatched rows do, unless you set \code{invalid}.
 
 \code{example.com/a}, without a scheme, can be read here. It matches the same
-address without a scheme, but not \verb{http://example.com/a}.
+address without a scheme, but not \verb{http://example.com/a}. Put \verb{http://} in
+front of such rows if they should match full URLs.
 }
 
 \section{Errors}{

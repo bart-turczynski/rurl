@@ -37,11 +37,11 @@ safe_parse_urls(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -58,18 +58,19 @@ leaves the path. \code{"lower"} and \code{"upper"} change the path too, but not 
 query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
 \item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
-path. \code{"none"} (default) leaves it, \code{"strip"} removes it, and \code{"keep"}
-\emph{adds} a missing one.}
+path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
+\verb{https://example.com/}, and \code{"keep"} \emph{adds} a missing one.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
-as \code{index.html} or \code{default.aspx} from the end of the path. \code{"keep"} is the
-default.}
+as \code{index.html} or \code{default.aspx} from the end of the path. \code{"keep"} is
+the default.}
 
 \item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
-repeated slashes in the path as one. The steps \code{.} and \code{..} are resolved
-anyway, so \code{"dot_segments"} changes nothing, and \code{"none"} and
-\code{"collapse_slashes"} need \code{profile = "rfc-syntax"}. Both spellings of the
-argument name work; use one.}
+repeated slashes in the path as one. Otherwise leave it out: the steps \code{.}
+and \code{..} are resolved anyway, so \code{"dot_segments"} changes nothing, and
+\code{"none"} and \code{"collapse_slashes"} are an error without
+\code{profile = "rfc-syntax"}. Both spellings of the argument name work; use
+one.}
 
 \item{scheme_relative_handling}{\strong{What to let in.} How to read
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
@@ -88,13 +89,14 @@ gives \code{münchen.de}, and \code{"idna"} the \verb{xn--} form.}
 
 \item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
 (default) leaves them. \code{"decode"} makes the path readable, except where
-that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes everything
-that is not allowed in a path as it is.}
+that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and
+spaces in the clean URL too.}
 
-\item{query_handling}{\strong{Cleaning.} The query of the clean URL. \code{"drop"}
-(default) removes it. \code{"filter"} drops known trackers, such as \code{utm_source}
-and \code{gclid}, and keeps the rest. \code{"allow"} keeps only the parameters named
-in \code{params_keep}. \code{"keep"} keeps all.}
+\item{query_handling}{\strong{Cleaning.} The query of the clean URL, for http and
+https (see \code{scheme_acceptance} for others). \code{"drop"} (default) removes it.
+\code{"filter"} drops known trackers, such as \code{utm_source} and \code{gclid}, and
+keeps the rest. \code{"allow"} keeps only the parameters named in \code{params_keep}.
+\code{"keep"} keeps all.}
 
 \item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
 text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
@@ -114,7 +116,7 @@ names count in \code{params_keep}, \code{params_drop} and the list of trackers.
 Default \code{FALSE}.}
 
 \item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as HTML forms write it. Default \code{FALSE}.}
+as search pages write it. Default \code{FALSE}.}
 
 \item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
 (default) and \code{"strip_all"} remove every port, so that
@@ -130,7 +132,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

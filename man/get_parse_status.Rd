@@ -18,11 +18,11 @@ get_parse_status(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -46,7 +46,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
@@ -58,7 +60,9 @@ A character vector:
 \item \code{"ok"}; \code{"ok-ftp"} for ftp and ftps; \code{"ok-scheme-relative"} for \verb{//host}
 under RFC 3986.
 \item \code{"warning-no-tld"}: the host has no public suffix, such as \code{localhost}.
-\code{"warning-invalid-tld"}: its ending is not on the list.
+\code{"warning-invalid-tld"}: its ending is not on the list, or a part of the
+name breaks the rules for host names, such as the \verb{_} in
+\code{my_shop.example.com}.
 \code{"warning-public-suffix"}: the host is itself a suffix, such as \code{co.uk}.
 The URL is read in all three cases.
 \item \code{"warning-userinfo"}: a string such as \code{user@example.com}, read with
@@ -71,9 +75,12 @@ Gives one word per URL: whether rurl could read it, and whether its host ends
 in a known suffix.
 }
 \details{
-\code{"error"} covers two cases: the string is no URL under this standard, or an
-option such as \code{scheme_acceptance} kept it out. \code{\link[=get_parse_verdicts]{get_parse_verdicts()}} tells
-them apart.
+\code{"error"} covers two cases: the string is no URL under this standard, or
+\code{scheme_acceptance} kept it out. \code{\link[=get_parse_verdicts]{get_parse_verdicts()}} tells them apart.
+
+\code{example.com:8080/a} has the status \code{"ok"}, because by the standard it is a
+URL with the scheme \code{example.com}. Look for a missing host too, or set
+\code{scheme_policy = "infer"}, which reads it as \verb{http://example.com:8080/a}.
 }
 \examples{
 get_parse_status(c("https://example.com/", "http://localhost/", "not a url"))

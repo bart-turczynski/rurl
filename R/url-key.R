@@ -482,6 +482,10 @@ as.character.rurl_url_key <- function(x, ...) {
 #'   query's parameters, a trailing slash, letter case in the path, and a bare
 #'   `?`.
 #' * The user name, password and fragment don't.
+#' * Escapes count as written: `/%7Ea` and `/~a` are two URLs, and so are
+#'   `/%c3%a9` and `/%C3%A9`.
+#' * The letter case of the host doesn't count for http, https, ftp, ws, wss and
+#'   file. Under WHATWG it does for other schemes, such as ftps.
 #' * `:80` under http and `:443` under https are the same as no port. No other
 #'   port is ignored, not even `:21` under ftp.
 #' * A host without a scheme, such as `example.com`, gets a key too. It equals
@@ -533,16 +537,16 @@ url_key_policy <- function(standard = c("whatwg", "rfc3986"),
 
 #' Compare URLs and find duplicates
 #'
-#' Gives each URL a key. Two URLs have the same key if they are the same
-#' address, however they are spelled: `HTTP://Example.com:80/a` and
-#' `http://example.com/a`. Use keys to find duplicates, to group or to match.
+#' Gives each URL a key. Two URLs have the same key if the standard reads them
+#' as the same address: `HTTP://Example.com:80/a` and `http://example.com/a`.
+#' Use keys to find duplicates, to group or to match.
 #'
 #' For two tables use [url_left_join()] and its siblings, which do this for you.
 #'
 #' These make no difference: letter case in the scheme and host, `:80` on http,
 #' `:443` on https, `.` and `..` steps, the user name, the password and the
-#' `#fragment`. `http` and `https`, or `/a` and `/a/`, are different addresses
-#' and get different keys. [url_key_policy()] lists what counts, and can treat
+#' `#fragment`. These do: `http` or `https`, `/a` or `/a/`, and an escape such
+#' as `/%7Ea` for `/~a`. [url_key_policy()] lists what counts, and can treat
 #' `http` and `https` as one.
 #'
 #' @section URLs that can't be read:

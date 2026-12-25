@@ -16,17 +16,17 @@ A character vector of class \code{rurl_url_key}, with the names of \code{url}.
 \code{NA} for a URL that can't be read.
 }
 \description{
-Gives each URL a key. Two URLs have the same key if they are the same
-address, however they are spelled: \verb{HTTP://Example.com:80/a} and
-\verb{http://example.com/a}. Use keys to find duplicates, to group or to match.
+Gives each URL a key. Two URLs have the same key if the standard reads them
+as the same address: \verb{HTTP://Example.com:80/a} and \verb{http://example.com/a}.
+Use keys to find duplicates, to group or to match.
 }
 \details{
 For two tables use \code{\link[=url_left_join]{url_left_join()}} and its siblings, which do this for you.
 
 These make no difference: letter case in the scheme and host, \verb{:80} on http,
 \verb{:443} on https, \code{.} and \code{..} steps, the user name, the password and the
-\verb{#fragment}. \code{http} and \code{https}, or \verb{/a} and \verb{/a/}, are different addresses
-and get different keys. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat
+\verb{#fragment}. These do: \code{http} or \code{https}, \verb{/a} or \verb{/a/}, and an escape such
+as \verb{/\%7Ea} for \verb{/~a}. \code{\link[=url_key_policy]{url_key_policy()}} lists what counts, and can treat
 \code{http} and \code{https} as one.
 }
 \section{URLs that can't be read}{

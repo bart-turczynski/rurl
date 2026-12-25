@@ -599,7 +599,8 @@
 #' @section The base:
 #' `base_url` is the address of the page, with its scheme. A base that can't be
 #' read or has no scheme gives `NA`. Under WHATWG that holds even if the link is
-#' a full URL itself. Under RFC 3986 such a link doesn't need the base.
+#' a full URL itself, except where the base is `NA`. Under RFC 3986 such a link
+#' doesn't need the base.
 #'
 #' With a base such as `mailto:jane@example.com`, WHATWG takes only full URLs
 #' and links that start with `#`.
@@ -626,7 +627,7 @@
 #'   `"#top"`, `"//host/p"` or a full URL.
 #' @param base_url The page the links are on: one URL for all, or one for each.
 #' @param url_standard **Standard.** `"whatwg"` (default) or `"rfc3986"`.
-#' @param output `"clean"` (default) or `"serialized"`, as described above.
+#' @param output `"clean"` (default) or `"serialized"`, the full address.
 #' @param form For `output = "serialized"` under RFC 3986: `"source"` (default)
 #'   or `"normalized"`. See [serialize_url()].
 #' @param ... For `output = "clean"`: `profile` and any option of

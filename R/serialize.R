@@ -525,9 +525,9 @@
 #'
 #' @section The spellings:
 #' * `standard = "whatwg"` writes what a browser shows: lower case in the scheme
-#'   and host, `.` and `..` steps resolved, no port if it is the scheme's own,
-#'   and characters such as a space or `é` escaped where the standard asks for
-#'   it.
+#'   and in the host of a web address, `.` and `..` steps resolved, no port if
+#'   it is the scheme's own, and characters such as a space or `é` escaped where
+#'   the standard asks for it.
 #' * `standard = "rfc3986"` leaves the string as it is. RFC 3986 doesn't rewrite
 #'   a valid URL, so this only tells you whether it is one.
 #' * `standard = "rfc3986", form = "normalized"` applies the changes that RFC
@@ -544,7 +544,8 @@
 #' @param url A character vector of URLs.
 #' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
 #' @param form For RFC 3986 only: `"source"` (default) or `"normalized"`, as
-#'   described above. It is ignored for WHATWG, which has one spelling.
+#'   "The spellings" describes. It is ignored for WHATWG, which has one
+#'   spelling.
 #' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
 #'   copy of the Public Suffix List. It doesn't change the result.
 #'

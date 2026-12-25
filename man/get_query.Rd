@@ -24,23 +24,22 @@ get_query(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{format}{\code{"string"} (default) for one string per URL, or \code{"list"} for a
 list per URL with one element per parameter name.}
 
-\item{decode}{\code{TRUE} (default) makes the query readable, as described above.
+\item{decode}{\code{TRUE} (default) makes the query readable, as the details say.
 \code{FALSE} gives it as it stands in the URL, or, if you filter or sort it, in
 one standard spelling.}
 
-\item{query_handling}{\strong{Cleaning.} The query of the clean URL. \code{"drop"}
-(default) removes it. \code{"filter"} drops known trackers, such as \code{utm_source}
-and \code{gclid}, and keeps the rest. \code{"allow"} keeps only the parameters named
-in \code{params_keep}. \code{"keep"} keeps all.}
+\item{query_handling}{\code{"keep"} (default) gives the whole query. \code{"filter"}
+drops known trackers, such as \code{utm_source} and \code{gclid}, \code{"allow"} keeps
+only the parameters named in \code{params_keep}, and \code{"drop"} removes all.}
 
 \item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
 text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
@@ -59,8 +58,8 @@ their order makes no difference. Default \code{FALSE}.}
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as HTML forms write it. Default \code{FALSE}.}
+\item{decode_plus}{\code{TRUE} reads a \code{+} as a space, as search pages write it.
+Default \code{FALSE}.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -69,7 +68,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

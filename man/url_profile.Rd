@@ -11,10 +11,10 @@ url_profile(profile = NULL, ...)
 \code{"rfc-syntax"}.}
 
 \item{...}{Options that you would give besides the profile, to see the
-combination. The options for single query parameters, such as
-\code{sort_params}, and \code{path_encoding} are not accepted: no profile sets them.
-If you change \code{url_standard}, the exceptions for case and path in the
-profile no longer apply.}
+combination. Options that no profile sets are not accepted, such as
+\code{sort_params}, \code{path_encoding} and \code{subdomain_levels_to_keep}. If you
+change \code{url_standard}, the exceptions for case and path in the profile no
+longer apply.}
 }
 \value{
 A named list with the options and their values. The last element,

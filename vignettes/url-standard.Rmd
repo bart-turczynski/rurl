@@ -155,8 +155,8 @@ checked(
 ```
 
 `get_domain()` accepts every subdomain. To allow one host only, compare
-`get_host()`. For an address without a scheme, check and download what
-`get_clean_url(url, scheme_policy = "infer")` returns.
+`get_host()`. An address without a scheme gives `NA`. Put `http://` in front of it
+before you call `checked()`.
 
 If you pass the string to the `curl` program, add its option `-g`. Without it,
 `curl` turns an address with `{a,b}` or `[1-3]` in it into several downloads.
@@ -239,6 +239,6 @@ on their own, without a page to resolve against. `serialize_url()` gives the
 expected address for all 336 valid ones and `NA` for all 202 invalid ones. RFC 3986
 has no official test suite.
 
-rurl accepts a few hosts that the WHATWG standard refuses: names with a label that
-starts with `xn--` but isn't a properly encoded name. `get_url_diagnostics()` marks
-them with `domain-invalid-ace-label`.
+The standard accepts a host in plain ASCII even if a part of it starts with `xn--`
+but isn't a properly encoded name, and so does rurl. `get_url_diagnostics()` marks
+such a host with `domain-invalid-ace-label`.

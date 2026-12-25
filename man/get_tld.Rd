@@ -33,7 +33,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
@@ -44,8 +46,8 @@ Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
 An engine works only in the R process that made it.}
 }
 \value{
-A character vector. \code{NA} for an IP address, a host with an unknown
-suffix, and a URL that can't be read.
+A character vector. \code{NA} where \code{\link[=get_domain]{get_domain()}} gives it, except for a
+host that is itself a suffix, such as \code{co.uk}.
 }
 \description{
 The ending under which people register names: \code{com}, but also \code{co.uk} and

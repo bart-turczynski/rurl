@@ -48,7 +48,7 @@
 #'     \item{`whatwg_host`, `rfc3986_host`}{The host under each standard. `NA`
 #'       where the address is `NA` or names no host. The RFC 3986 host can be
 #'       in its normal form: `example.com` for `ftps://EXAMPLE.com/`.}
-#'     \item{`differs`}{One of the values above.}
+#'     \item{`differs`}{One of the values listed in this page.}
 #'   }
 #'
 #' @seealso [serialize_url()] and [get_host()] for one reading at a time,

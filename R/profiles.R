@@ -34,10 +34,10 @@
 #' @param profile `"seo"`, `"canonical"`, `"browser"`, `"whatwg"` or
 #'   `"rfc-syntax"`.
 #' @param ... Options that you would give besides the profile, to see the
-#'   combination. The options for single query parameters, such as
-#'   `sort_params`, and `path_encoding` are not accepted: no profile sets them.
-#'   If you change `url_standard`, the exceptions for case and path in the
-#'   profile no longer apply.
+#'   combination. Options that no profile sets are not accepted, such as
+#'   `sort_params`, `path_encoding` and `subdomain_levels_to_keep`. If you
+#'   change `url_standard`, the exceptions for case and path in the profile no
+#'   longer apply.
 #' @return A named list with the options and their values. The last element,
 #'   `customized`, is `TRUE` if you gave options of your own.
 #' @seealso [rurl_options] for what each option does.

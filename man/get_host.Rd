@@ -21,11 +21,11 @@ get_host(
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. \code{"keep"}
-(default) leaves it as read. \code{"https"} or \code{"http"} writes that scheme on
-every http and https URL, and \code{"strip"} leaves it off them. \code{"none"} leaves
-off only a scheme that rurl supplied itself (see \code{scheme_policy}). Other
-schemes, such as \verb{ftp:}, stay.}
+\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
+effect in a function that doesn't return one. \code{"keep"} (default) leaves it
+as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
+URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
+that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -41,8 +41,9 @@ URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
 \code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
 front is not counted; \code{www_handling} decides about it.}
 
-\item{case_handling}{The host is always in lower case, so \code{"lower"} (default)
-and \code{"lower_host"} are the same, and the other values are an error. For the
+\item{case_handling}{Leave it out. The standard decides the letter case:
+lower case for http, https, ftp, ws, wss and file. \code{"lower"} (default) and
+\code{"lower_host"} are the same, and the other values are an error. For the
 host as written, use \code{safe_parse_urls(url, profile = "rfc-syntax")}.}
 
 \item{host_encoding}{\strong{Display.} How to write an international host, in the
@@ -57,7 +58,9 @@ it as \verb{http://example.com/a}.}
 
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest.}
+https, ftp, ftps and file, and refuses the rest. The cleaning options for
+\code{www.}, path and query, which otherwise work on http and https only, then
+work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

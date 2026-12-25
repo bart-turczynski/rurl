@@ -343,7 +343,9 @@
 
 #' Show a URL to a person
 #'
-#' Writes a URL so that somebody can read it safely, in a report or on a screen:
+#' Writes a URL so that somebody can read it safely, in a report or on a screen.
+#'
+#' What it changes:
 #'
 #' * The user name and password are hidden.
 #' * Invisible characters and those that turn the reading direction show as

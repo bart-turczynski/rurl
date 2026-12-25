@@ -36,6 +36,15 @@ The profile writes `https`, and removes `www.`, a trailing slash, an index page,
 the query and the `#fragment`. It keeps a port such as `:8080`, because another
 port is another site.
 
+If your paths hold accents, add `path_encoding = "decode"`. Without it, `/café` and
+`/caf%C3%A9` stay two addresses:
+
+```{r accents}
+u <- c("https://example.com/caf\u00e9", "https://example.com/caf%C3%A9")
+get_clean_url(u, profile = "seo")
+get_clean_url(u, profile = "seo", path_encoding = "decode")
+```
+
 A cleaned address is good for a report or for grouping. It may not open the same
 page: some sites need the `www.`, the slash or the query.
 
@@ -59,8 +68,11 @@ get_clean_url(
 )
 ```
 
+If you keep a query, `sort_params = TRUE` puts its parameters in order, so
+`?a=1&b=2` and `?b=2&a=1` become one.
+
 `query_param_summary()` counts the parameters in a list of addresses, which helps
-you decide:
+you decide. It skips addresses without a scheme:
 
 ```{r summary}
 query_param_summary(c(
@@ -86,6 +98,10 @@ get_clean_url(
 `scheme_policy = "infer"` is for `example.com/a`, and `scheme_relative_handling` is
 for `//example.com/b`.
 
+Use them only for a list of web addresses, not for links taken from a page. There
+`page.php?id=1` would become `https://page.php`, and `tel:123` would become
+`https://tel:123`. For links, see [Relative links](#relative-links).
+
 ## Change one thing at a time
 
 `url_profile("seo")` lists what the profile sets. `?rurl_options` explains every
@@ -99,7 +115,8 @@ get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 0)
 ```
 
 Without a profile, `get_clean_url()` keeps `http`, `www.`, slashes and index
-pages. It drops the query and every port, `:8080` included. Add
+pages. It drops the query of http and https addresses and every port, `:8080`
+included. Add
 `port_handling = "strip_default"` to keep a port that names another site.
 
 # The parts of an address
@@ -126,7 +143,29 @@ The second row has no port, because 80 is what `http` uses anyway. The third is
 not an address: its parts are `NA`, and `parse_status` is `"error"`.
 
 Cleaning options change `clean_url` only. The other columns always describe the
-address you gave.
+address you gave. If you want the host of the cleaned address, clean first:
+
+```{r clean-host}
+get_host(u)
+get_host(get_clean_url(u, profile = "seo"))
+```
+
+## Rows that can't be read
+
+`get_parse_status()` finds them:
+
+```{r unreadable}
+x <- c("https://example.com/a", "example.com/b", "/shop/c",
+       "https://exa mple.com/", "example.com:8080/d")
+data.frame(x, status = get_parse_status(x), host = get_host(x))
+```
+
+rurl doesn't say what is wrong with a string. Most often it has no scheme, is a
+relative link, or has a space or another forbidden character in the host.
+
+The last row is a trap. By the standard, `example.com:8080/d` is a URL with the
+scheme `example.com`, so its status is `"ok"`. A missing host gives it away, and
+`scheme_policy = "infer"` reads it as you meant it.
 
 ## Domains
 
@@ -145,6 +184,9 @@ The list also holds suffixes that belong to companies, such as `github.io`. With
 get_domain("https://user.github.io/")
 get_domain("https://user.github.io/", source = "icann")
 ```
+
+A name that breaks the rules for host names, such as `my_shop.example.com` with its
+`_`, has no domain here: the result is `NA`.
 
 # The whole address
 
@@ -188,7 +230,9 @@ key[1] == key
 
 Capitals in the host, `:443` on `https`, `/a/../b`, a user name and the
 `#fragment` don't count. A trailing slash, `www.`, the query, and `http` against
-`https` do. An address that can't be read has the key `NA`.
+`https` do. Escapes count as written, so `/%7Ea` and `/~a` differ. An address that
+can't be read has the key `NA`. `example.com/b`, without a scheme, does get a key,
+but it equals that of no full address.
 
 To drop repeated addresses, keep the rows without a key yourself. `duplicated()`
 takes one `NA` for a repeat of another:
@@ -223,13 +267,24 @@ url_left_join(
 )
 ```
 
-To match addresses that differ in more than spelling, such as `www.` or the query,
-clean both columns first and merge on the result. `incomparables = NA` keeps
-unreadable rows from matching each other:
+Rows without a scheme don't match full addresses even then. Put `https://` in front
+of them first.
+
+To match addresses that differ in more than spelling, such as `www.` or a trailing
+slash, clean both columns first and merge on the result. Two things to watch for:
+
+- `profile = "seo"` drops the query. If `?id=1` and `?id=2` are different pages, add
+  `query_handling = "filter"`, or they all match each other.
+- `merge()` gives every pair, so clicks repeat if a clean address occurs twice in
+  the other table. Check with `anyDuplicated()`.
+
+`incomparables = NA` keeps unreadable rows from matching each other:
 
 ```{r join-clean}
-clicks$key <- get_clean_url(clicks$page, profile = "seo")
-crawl$key <- get_clean_url(crawl$address, profile = "seo")
+clean <- function(x) get_clean_url(x, profile = "seo", query_handling = "filter")
+clicks$key <- clean(clicks$page)
+crawl$key <- clean(crawl$address)
+anyDuplicated(crawl$key)
 merge(clicks, crawl, by = "key", all.x = TRUE, incomparables = NA)
 ```
 
@@ -244,6 +299,12 @@ resolve_url("../b?x=1#f", "https://example.com/c/d")
 
 The default result is cleaned, without the query and fragment. For the full
 address, use `output = "serialized"`.
+
+This also completes bare paths, such as those in a traffic report:
+
+```{r paths}
+resolve_url(c("/shop/a?id=1", "/about"), "https://example.com", output = "serialized")
+```
 
 # Check an address before you download it
 

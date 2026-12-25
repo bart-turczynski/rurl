@@ -10,7 +10,9 @@
 #'   parser: [serialize_url()].
 #' * The same URL in two spellings: [get_url_key()]. Join tables on it:
 #'   [url_left_join()] and its family.
-#' * A relative link to a full URL: [resolve_url()].
+#' * A relative link to a full URL:
+#'   `resolve_url(link, page, output = "serialized")`. See [resolve_url()].
+#' * Which URLs can't be read: [get_parse_status()].
 #' * A URL to show to a person: [format_url()].
 #' * Where the two URL standards disagree: [url_readings()].
 #' * Which query parameters a set of URLs has: [query_param_summary()].
@@ -114,11 +116,12 @@ NULL
 #' which `profile = "seo"` sets, they also work on ftp, ftps and file.
 #' \describe{
 #'   \item{`protocol_handling`}{`"keep"` (default), `"https"`, `"http"`,
-#'     `"strip"` (no scheme) or `"none"` (no scheme where you gave none). Only
-#'     http and https URLs change.}
+#'     `"strip"` (no scheme) or `"none"` (no scheme where
+#'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
-#'     it to a bare domain. Numbered ones such as `www2.` count as `www.`.}
+#'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
+#'     addresses stay as they are.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registered domain. It works after
 #'     `www_handling`, and a `www.` that is still there stays.}
@@ -165,26 +168,28 @@ NULL
 #'     `params_keep` saves under `"filter"`.}
 #'   \item{`sort_params`}{`TRUE` sorts by name. Parameters with the same name
 #'     keep their order.}
-#'   \item{`decode_plus`}{`TRUE` reads `+` as a space.}
+#'   \item{`decode_plus`}{`TRUE` reads `+` as a space, as search pages write it:
+#'     `?q=red+shoes` becomes `?q=red%20shoes`.}
 #' }
 #'
 #' Unless it is dropped, the query is written in one spelling, with a space as
-#' `%20`. Schemes that these options don't cover, such as `mailto:`, keep their
-#' query as it is.
+#' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
+#' such as `mailto:`, keep their query as it is.
 #'
 #' @section Display:
 #' \describe{
 #'   \item{`host_encoding`}{An international host has two spellings:
 #'     `münchen.de` and `xn--mnchen-3ya.de`. `"unicode"` gives the first and
 #'     `"idna"` the second. `"keep"` (default) gives the second under WHATWG,
-#'     and the host as written under RFC 3986. The clean URL, host, domain and
-#'     suffix follow it.}
+#'     and leaves the host as it is under RFC 3986. The clean URL, host, domain
+#'     and suffix follow it.}
 #'   \item{`path_encoding`}{`"keep"` (default) leaves escapes as the standard
 #'     writes them. The `path` part is then always escaped, while the clean URL
 #'     shows readable letters if you gave readable letters. `"decode"` shows
 #'     letters, digits, `-`, `.`, `_`, `~` and non-English text without escapes.
-#'     An escape that has a meaning, such as `%2F`, stays. `"encode"` escapes
-#'     everything that is not allowed in a path, in the clean URL too.}
+#'     An escape that has a meaning, such as `%2F`, stays. The text can then
+#'     hold invisible characters, so escape it before you put it in a page or a
+#'     log. `"encode"` escapes accents and spaces in the clean URL too.}
 #' }
 #'
 #' RFC 3986 allows only ASCII, so under it `"unicode"` and `"decode"` give text
@@ -195,9 +200,9 @@ NULL
 #'   \item{`tld_source`, `source`}{Which suffixes count: `"all"` (default),
 #'     `"icann"` or `"private"`. For `user.github.io` the domain is
 #'     `user.github.io` with `"all"` and `github.io` with `"icann"`. It also
-#'     decides where `subdomain_levels_to_keep` starts to count, and whether the
-#'     status is a warning. The argument is `tld_source` in [safe_parse_url()]
-#'     and [safe_parse_urls()], and `source` in the `get_*()` functions.}
+#'     decides whether the status is a warning. The argument is `tld_source` in
+#'     [safe_parse_url()] and [safe_parse_urls()], and `source` in the `get_*()`
+#'     functions.}
 #'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
 #'     Create it in the R process that uses it: it can't be saved or sent to a
 #'     parallel worker.}

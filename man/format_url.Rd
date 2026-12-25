@@ -16,9 +16,10 @@ copy of the Public Suffix List. It doesn't change the result.}
 A character vector. \code{NA} for a string that is no URL under WHATWG.
 }
 \description{
-Writes a URL so that somebody can read it safely, in a report or on a screen:
+Writes a URL so that somebody can read it safely, in a report or on a screen.
 }
 \details{
+What it changes:
 \itemize{
 \item The user name and password are hidden.
 \item Invisible characters and those that turn the reading direction show as

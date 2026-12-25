@@ -34,6 +34,10 @@ should look, and would match pages that are different.
 query's parameters, a trailing slash, letter case in the path, and a bare
 \verb{?}.
 \item The user name, password and fragment don't.
+\item Escapes count as written: \verb{/\%7Ea} and \verb{/~a} are two URLs, and so are
+\verb{/\%c3\%a9} and \verb{/\%C3\%A9}.
+\item The letter case of the host doesn't count for http, https, ftp, ws, wss and
+file. Under WHATWG it does for other schemes, such as ftps.
 \item \verb{:80} under http and \verb{:443} under https are the same as no port. No other
 port is ignored, not even \verb{:21} under ftp.
 \item A host without a scheme, such as \code{example.com}, gets a key too. It equals
