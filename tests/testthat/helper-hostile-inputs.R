@@ -17,6 +17,9 @@
 #   bytes         an element marked "bytes" holding octet 0xFC.
 #   latin1        an element marked "latin1" holding octet 0xFC (U+00FC).
 #   utf8_twin     the same row spelled in UTF-8: the control for `latin1`.
+#   nonchar       U+FFFF, valid UTF-8 that chartr() stops on.
+#   ace_nonchar   the same inside a label (or a path segment, ...) that starts
+#                 with "xn--". In the host it reached such a call (#116).
 #   na            NA_character_ (it has no position).
 #   long          hi_long_n octets of "a" and then the sentinel "ztailz" lead
 #                 the component.
@@ -35,6 +38,11 @@ hi_payload <- function(class, long_n = hi_long_n) {
     bytes = list(octets = as.raw(0xFC), mark = "bytes"),
     latin1 = list(octets = as.raw(0xFC), mark = "latin1"),
     utf8_twin = list(octets = as.raw(c(0xC3, 0xBC)), mark = "UTF-8"),
+    nonchar = list(octets = as.raw(c(0xEF, 0xBF, 0xBF)), mark = "UTF-8"),
+    ace_nonchar = list(octets = c(charToRaw("xn--a"),
+                                  as.raw(c(0xEF, 0xBF, 0xBF)),
+                                  charToRaw("b.")),
+                       mark = "UTF-8"),
     long = list(octets = charToRaw(paste0(strrep("a", long_n), hi_sentinel)),
                 mark = "unknown")
   )
@@ -44,7 +52,7 @@ hi_payload <- function(class, long_n = hi_long_n) {
   payloads[[class]]
 }
 hi_classes <- c("bom", "zwsp", "invalid_utf8", "bytes", "latin1",
-                "utf8_twin", "na", "long")
+                "utf8_twin", "nonchar", "ace_nonchar", "na", "long")
 
 # URL templates, as named parts. A position is the name of the part the
 # payload is put in front of; `lead` puts it before the whole URL.

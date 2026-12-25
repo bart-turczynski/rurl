@@ -161,6 +161,7 @@
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
 - `get_query(format = "list")` keeps a value whole: `?k=YQ==` gives `YQ==`. Without a query option it gave `YQ=`, one `=` short, in 3.1.0 too (WHATWG URL §5.1) (#114).
+- Under `"rfc3986"`, one raw U+FFFE or U+FFFF in an `xn--` label no longer stops `check_hosts()`, `is_valid_host()`, `get_host_type()` and `get_url_diagnostics()` with an error, as in 3.1.0 (#116).
 - `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).
 - `get_query(format = "list")` with a query option, and `query_param_summary()`, decode a token with a stray `%`: `caf%C3%A9%` is `café%`, in 3.1.0 it was not (WHATWG URL §1.3) (#94).
 - `get_path(path_encoding = "decode")`, `get_clean_url()`, `get_query()` and `format_url()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).

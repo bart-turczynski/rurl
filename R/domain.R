@@ -810,9 +810,7 @@
       .rfc3492_decode(substring(x, 5L, .Machine$integer.max))
     }, character(1), USE.NAMES = FALSE)
   }
-  folded <- chartr(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", ace
-  )
+  folded <- .ascii_tolower(ace)
   decoded <- rep(NA_character_, length(folded))
   readable <- .byte_length(folded) <= .ACE_LABEL_MAX_OCTETS
   decoded[readable] <- decode(folded[readable])

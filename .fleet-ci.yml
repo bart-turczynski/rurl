@@ -88,12 +88,14 @@ gate_locale_tests:
   - tests/testthat/test-assumed-scheme-slashes.R
   - tests/testthat/test-clean-url-kept-query.R
   - tests/testthat/test-cleaning-options-keep-columns.R
+  - tests/testthat/test-decode-makes-no-triplet.R
   - tests/testthat/test-diagnostics-cache.R
   - tests/testthat/test-diagnostics-ignored-label.R
   - tests/testthat/test-file-drive-letter-root.R
   - tests/testthat/test-host-depends-on-parser.R
   - tests/testthat/test-host-to-unicode.R
   - tests/testthat/test-inferred-scheme-backslash.R
+  - tests/testthat/test-one-bad-element.R
   - tests/testthat/test-one-reader.R
   - tests/testthat/test-query-list-valid-utf8.R
   - tests/testthat/test-query-stray-percent.R
