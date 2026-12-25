@@ -109,6 +109,22 @@ test_that("unread arguments are evaluated in the function's own order", {
                              case_handling = "keep"), "no url")
 })
 
+test_that("an accessor evaluates nothing after the option that fails", {
+  read <- new.env()
+  note <- function(name, value) {
+    read$names <- c(read$names, name)
+    value
+  }
+  expect_error(get_user(opt_url, scheme_policy = note("policy", "infer"),
+                        protocol_handling = note("protocol", "bad")), "'arg'")
+  expect_identical(read$names, "protocol")
+  expect_error(
+    get_parse_verdicts(opt_url, url_standard = "bad",
+                       protocol_handling = "bad"),
+    "keep.+none.+strip"
+  )
+})
+
 test_that("an argument a wrapper passes on counts as its caller gave it", {
   # `case_handling = "keep"` conflicts with the standard, if it is supplied. A
   # wrapper's own default is a value like any other.

@@ -218,15 +218,18 @@
 # values of governed knobs that shape `clean_url` alone (`.apply_clean_only()`,
 # ADR 0020 D4a); Stage B applies them after the record took the governed value.
 # NULL means clean_url is built from the record's own values.
+#
+# Each option is evaluated when its row is checked, so the first bad one is the
+# error and nothing after it is evaluated.
 .parse_options <- function(..., profile_authorized = NULL, clean_only = NULL) {
-  given <- list(...)
-  stopifnot(all(names(given) %in% names(.OPTIONS)))
+  given <- ...names()
+  stopifnot(all(given %in% names(.OPTIONS)))
   # `opts[name] <- list()` keeps an element whose value is NULL.
   opts <- list()
   for (name in names(.OPTIONS)) {
     opts[name] <- list(
-      if (name %in% names(given)) {
-        .option_value(name, given[[name]])
+      if (name %in% given) {
+        .option_value(name, ...elt(match(name, given)))
       } else {
         .option_default(name)
       }
