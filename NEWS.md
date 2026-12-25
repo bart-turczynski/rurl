@@ -164,7 +164,6 @@
 - `get_query(format = "list")` with a query option, and `query_param_summary()`, decode a token with a stray `%`: `caf%C3%A9%` is `café%`, in 3.1.0 it was not (WHATWG URL §1.3) (#94).
 - `get_path(path_encoding = "decode")`, `get_clean_url()` and `get_query()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).
 - Under `"rfc3986"`, an IP address in brackets is written in lower case under every scheme, with its zeros: `[0ABC::1]` is `[0abc::1]`; 3.1.0 gave `[abc::1]` (RFC 3986 §3.2.2) (#88).
-- Under `"rfc3986"`, the clean URL of a `file:` URL has its host in lower case, as `host` has it: `file://H.TEST/a` becomes `file://h.test/a` (RFC 3986 §6.2.2.1) (#88).
 - `www_handling` and `profile = "seo"` leave a `www.` that is part of the registered domain or the whole host: `www.de` became `de`, and `file://www./a` became `file:///a`, in 3.1.0 too (#90).
 - `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).

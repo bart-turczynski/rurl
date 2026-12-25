@@ -31,18 +31,20 @@ test_that("an IP literal has one case under every scheme and acceptance", {
   }
 })
 
-test_that("the clean URL of a file: URL has the host that `host` has", {
-  url <- c("file://H.TEST/A", "file://0X7f.1/", "file://a%2fB/x", "FILE://H/a")
-  host <- c("h.test", "0x7f.1", "a%2Fb", "h")
-  out <- safe_parse_urls(url, url_standard = "rfc3986")
-  expect_identical(out$host, host)
-  expect_identical(
-    out$clean_url, paste0("file://", host, c("/A", "/", "/x", "/a"))
-  )
-  # No option reaches the name of a scheme that rurl does not know.
-  expect_identical(
-    get_clean_url("foo://H.TEST/A", url_standard = "rfc3986"), "foo://H.TEST/A"
-  )
+test_that("the clean URL of the general route leaves a name as parsed", {
+  url <- c("file://H.TEST/A", "file://a%2fB/x", "foo://H.TEST/A")
+  expect_identical(get_clean_url(url, url_standard = "rfc3986"), url)
+  # U+017F in capitals is "S", so the host options would name this machine.
+  long_s <- "file://localho%C5%BFt/a"
+  for (encoding in c("keep", "idna", "unicode")) {
+    for (case in c("keep", "upper")) {
+      clean <- get_clean_url(
+        long_s, url_standard = "rfc3986", host_encoding = encoding,
+        case_handling = case
+      )
+      expect_identical(tolower(clean), tolower(long_s))
+    }
+  }
 })
 
 test_that("the host as written and the source form keep the capitals", {
