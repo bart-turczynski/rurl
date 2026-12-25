@@ -1565,10 +1565,11 @@
 #
 # What the parser that owned a row knew about it and the other Stage A columns
 # cannot say, as one short ASCII string per row, cached as the Stage A field
-# `parse_state`. `.pack_parse_state()` writes it and `.unpack_parse_state()`
-# is its only reader. One string, because every cached field costs a gather
-# per warm batch and a cell per entry, and because the string holds a handful
-# of distinct values, so a batch of cache entries shares its cells.
+# `parse_state`. `.pack_parse_state()` writes it; `.unpack_parse_state()` reads
+# all of it, `.recorded_presence()` digit 2 or 3 alone. One string, because
+# every cached field costs a gather per warm batch and a cell per entry, and
+# because the string holds a handful of distinct values, so a batch of cache
+# entries shares its cells.
 #
 # Six digits, then the port as spelled where `raw_port` cannot give it back:
 #

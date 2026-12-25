@@ -34,8 +34,8 @@
 
 # Only tests of a HOST read a line terminator that way. In the rest of a URL a
 # raw U+000B, U+000C, U+0085, U+2028 or U+2029 is data like any other code
-# point: WHATWG percent-encodes it in a path, and fails it in a host (WHATWG URL
-# section 4.4; #68). So the cuts between its parts and the tests of a path run
+# point: WHATWG percent-encodes it in a path and in an opaque host, and fails it
+# in the host of a special scheme (WHATWG URL sections 3.5 and 4.4; #68). So the cuts between its parts and the tests of a path run
 # to the true end, with `(?s)`, a negated class or `\z`, and never with a `.` or
 # a `$` that stops at a line.
 #

@@ -391,9 +391,10 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   One field, `parse_state`, records what the parser that owned the row knew
   and the other columns cannot say: the route, empty against absent query and
   fragment, the path and host kinds, whether a `//` introduces the authority,
-  and the port's spelling. `.pack_parse_state()` writes it for every route and
-  `.unpack_parse_state()` is its only reader; it is `NA` for a null row, whose
-  route or refusal has a field of its own.
+  and the port's spelling. `.pack_parse_state()` writes it for every route.
+  `.unpack_parse_state()` reads all of it and `.recorded_presence()` the query's
+  or the fragment's kind alone. It is `NA` for a null row, whose route or refusal
+  has a field of its own.
   Three more fields keep how the source spelled a part, only where the parse
   folded it: `source_scheme`, `source_host` (under `rfc3986`) and
   `source_userinfo`. `NA` there means "as the parsed column says";

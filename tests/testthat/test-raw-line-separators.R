@@ -2,7 +2,8 @@
 #
 # The basic URL parser drops tab, LF and CR (WHATWG URL section 4.4, step 3).
 # U+000B, U+000C, U+0085, U+2028 and U+2029 it keeps: the path, query, fragment
-# and authority states percent-encode them, and a host that holds one fails.
+# and authority states percent-encode them. So does an opaque host, but the host
+# of a special scheme that holds one fails.
 # Patterns taken over from ICU stopped at them, so `http://[::1]/a<U+2028>b` was
 # refused, `file:///a<U+2028>b` too, and one that ended a `file:` URL was lost.
 # The expected strings are Node's `new URL(x).href`. At the end of a URL, U+000B

@@ -426,9 +426,9 @@
   list(name = "authority_userinfo", default = FALSE, template = logical(1)),
   # What the parser that owned the row knew and the columns above cannot say:
   # the route, empty against absent, the path and host kinds, the `//`, and the
-  # port's spelling. Packed in one string by `.pack_parse_state()` and
-  # read only through `.unpack_parse_state()` (R/parse-state.R). NA for a null
-  # row.
+  # port's spelling. Packed in one string by `.pack_parse_state()` and read
+  # through `.unpack_parse_state()` or, for one part's presence,
+  # `.recorded_presence()` (R/parse-state.R). NA for a null row.
   list(name = "parse_state", default = NA_character_, template = character(1)),
   # These five and `route` serve the diagnostics alone (#40), cached so that
   # they parse nothing a second time: the host token as written, which of
