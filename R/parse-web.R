@@ -440,7 +440,7 @@
 #   "decode"  every triplet decoded, which is what WHATWG stores.
 #   "keep"    the source spelling, save that unreserved triplets are decoded
 #             and the hex of the others is in upper case (RFC 3986 sections
-#             6.2.2.2 and 6.2.2.1).
+#             6.2.2.2 and 6.2.2.1). `host_pct_octets = "any"` spells it so too.
 #
 # host_ipv4: which host tokens are an IPv4 ADDRESS; see
 # `.web_ipv4_normalize()`.
@@ -514,7 +514,7 @@
 .WEB_RULE_NAMES <- names(.WEB_READING_RULES$whatwg)
 
 # Stop unless `rules` is a complete row: every column, in the table's order.
-# This runs once per URL, so it is one comparison of names.
+# This runs once per URL, so it is one comparison of names, not of values.
 .check_web_rules <- function(rules) {
   if (!identical(names(rules), .WEB_RULE_NAMES)) {
     stop(
@@ -878,7 +878,8 @@
 # Host parse: bracketed IPv6 literal, or a percent-decoded registered name /
 # IPv4 address. Returns NULL on rejection.
 #
-# `rules` is a row of `.WEB_READING_RULES`; its host columns are read here.
+# `rules` is a row of `.WEB_READING_RULES`, which `.parse_web_url_one()` has
+# checked; its host columns are read here.
 .web_parse_host <- function(host, rules) {
   # Byte-based throughout: `nchar()`/`substring()`/`endsWith()` all throw
   # "invalid multibyte string" on a declared-UTF-8 host token holding invalid
@@ -949,11 +950,10 @@
   if (identical(rules$host_pct_octets, "any") && any(hb == 0x25L)) {
     return(.web_host_pct_unreserved(host))
   }
-  # VALIDATION always runs on the fully decoded host, whatever the spelling
-  # rule -- `%2F` is a "/" in a host however it is written, and a policy that
-  # renders it encoded must not thereby stop judging it. That separation is the
-  # whole point: the pre-parse mask this replaces blanked every triplet, so it
-  # widened ACCEPTANCE as a side effect of wanting a different SPELLING.
+  # Under "restricted" the check runs on the fully decoded host, whatever
+  # `host_pct` says: `%2F` is a "/" in a host however it is spelled back. The
+  # pre-parse mask this replaces blanked every triplet, so it widened ACCEPTANCE
+  # as a side effect of wanting a different SPELLING.
   decoded <- .web_host_percent_decode(host)
   if (is.null(decoded) || !nzchar(decoded)) {
     return(NULL)

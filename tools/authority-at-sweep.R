@@ -12,8 +12,8 @@
 #
 # WHY IT IS CHECKED IN. Written for RURL-ezhzpkhg deletion 3 (moving the
 # repeated-"@" recovery out of the pre-parse `.encode_excess_authority_at_vec()`
-# repair and into `.parse_web_url_one(last_at_userinfo = TRUE)`), where it paid
-# for itself immediately: the obvious port of the old eligibility gate
+# repair and into the parser, now the `last_at_userinfo` column of
+# `.WEB_READING_RULES`), where it paid for itself immediately: the obvious port of the old eligibility gate
 # (`!is.null(url_standard)`) scored as a 165-row WIDENING of `rfc3986`, because
 # the deleted repair's regex required a literal "//" and so had never fired on a
 # THREE-slash URL. Nothing else in the suite caught that. The remaining
