@@ -138,7 +138,7 @@ is set across parse→present.
 | layer2_policy_verdict | enum (membership → G3.6) | n/a | derived | acceptance/admission outcome layered OVER a parsed URL; cannot be altered by L3 (P1.1 §2) | companion (`get_parse_verdicts()`) | Stage-A/B→verdict | P1.1@a7e0a59 | SETTLED |
 | layer3_annotation_state | enum {not-requested, not-applicable, known, unknown, invalid-input, dependency-error} | n/a | PSL | optional typed annotation state (S7-F3); MUST NOT alter L1/L2 and MUST NOT be a bare NA (P1.1 §2). Typed-state set fixed by P1.1; resolution rules are G3.6 (P2.3 §2) | companion (`get_parse_verdicts()` L3, opt-in) | Stage-B (PSL)→verdict | P1.1@a7e0a59 | SETTLED |
 | looks_like_protocol | logical | n/a | classifier | token looks like a scheme | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
-| refusal | enum (`.REFUSAL`, `R/route.R`) | NA = a parser got the row | classifier | why no parser got the row; the value `scheme` feeds L2 admission (#41, which removed `original_has_allowed_scheme` and `rfc3986_path_rootless`) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| refusal | enum (`.REFUSAL`, `R/route.R`) | n/a | classifier | why no parser got the row, NA where one did; the value `scheme` feeds L2 admission (#41, which removed `original_has_allowed_scheme` and `rfc3986_path_rootless`) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | is_scheme_relative | logical | n/a | classifier | scheme-relative input; feeds L2 `admitted-scheme-relative` | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | looks_like_host_port | logical | n/a | classifier | `host:port` form, read by `whatwg` keys and joins | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 
