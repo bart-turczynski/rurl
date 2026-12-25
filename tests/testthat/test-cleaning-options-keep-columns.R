@@ -35,16 +35,13 @@ cok_options <- list(
 )
 
 # Values WHATWG does not allow for the record, so they act as cleaning options
-# there (ADR 0020 D4a). An explicit `path_normalization` on top of a bundle
-# replaces the bundle's own path rule for the parse too, so "both" is a
-# cleaning option only without a profile.
-cok_case_folds <- list(
-  list(case_handling = "lower"), list(case_handling = "upper")
-)
+# there, with a profile or without one (ADR 0020 D4a, #62).
 cok_whatwg_options <- list(
-  whatwg_general = c(cok_case_folds, list(list(path_normalization = "both"))),
-  whatwg_web = c(cok_case_folds, list(list(path_normalization = "both"))),
-  whatwg = cok_case_folds, browser = cok_case_folds, seo = cok_case_folds
+  list(case_handling = "lower"), list(case_handling = "upper"),
+  list(path_normalization = "both")
+)
+cok_whatwg_postures <- c(
+  "whatwg_general", "whatwg_web", "whatwg", "browser", "seo"
 )
 
 cok_urls <- unique(c(
@@ -95,9 +92,9 @@ test_that("no cleaning option changes a parsed column", {
 })
 
 test_that("under whatwg, a disallowed case or path value is one too", {
-  for (p in names(cok_whatwg_options)) {
+  for (p in cok_whatwg_postures) {
     base <- cok_parsed(cok_postures[[p]])
-    for (option in cok_whatwg_options[[p]]) {
+    for (option in cok_whatwg_options) {
       got <- cok_parsed(cok_postures[[p]], option)
       info <- cok_info(p, option)
       expect_identical(got$columns, base$columns, info = info)

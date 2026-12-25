@@ -177,7 +177,7 @@ wpt_rel_id <- function(base, input) paste0(base, " >> ", input)
 # (R/parse-phases.R) now reads it after percent-decoding and UTS-46 mapping,
 # in the host parser's own order, and all three are `http://192.168.0.1/`.
 # The last, `tel:1234567890`, matched the scheme-less `<host>:<port>`
-# carve-out in `.general_parsed_mask()` (R/parse-state.R) and was diverted
+# carve-out in `.route_general()` (R/route.R) and was diverted
 # from the opaque parser to the web route, which rejected it, while WHATWG's
 # scheme state reads `tel` as the scheme and `1234567890` as its opaque path.
 # The carve-out is now off under `whatwg` whenever `scheme_policy =

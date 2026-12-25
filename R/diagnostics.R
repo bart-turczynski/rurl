@@ -188,26 +188,14 @@
   # state") or an RFC 3986 path-rootless / path-absolute hier-part (RFC 3986
   # section 3). A web-route row counts as having one here, but a WHATWG
   # special-scheme row such as `file:u@1.2.3.999` can still parse no host, so
-  # the host-shape facts below also require a parsed host. The same pure
-  # re-parse feeds the Layer 5 block.
+  # the host-shape facts below also require a parsed host. The same table of
+  # components feeds the Layer 5 block.
   general <- identical(opts$scheme_acceptance, "general")
-  gen_b <- NULL
-  gp <- rep(FALSE, n)
-  if (general && !is.null(url)) {
-    # It reads the string Stage A's general route reads
-    # (.general_route_input_vec()), not the raw input: under rfc3986 with
-    # scheme_relative_handling = "keep" (the only handling these callers
-    # pass) that string gives a `//` row the `http:` stand-in (RURL-ozpxupgq),
-    # so the raw one disagreed with Stage A about which `//` rows are
-    # general-routed (RURL-cwzickqy).
-    gen_b <- .general_parse_vec(.general_route_input_vec(url, opts),
-                                opts$url_standard, opts$scheme_acceptance,
-                                opts$scheme_policy)
-    gp <- gen_b$general_parsed & live
-  }
+  read <- a$components
+  gp <- general & live & .is(read$route, "general")
   has_authority <- live
   if (any(gp)) {
-    has_authority[gp] <- gen_b$host_kind[gp] != "absent"
+    has_authority[gp] <- read$host_kind[gp] != "absent"
   }
 
   # --- host model (RURL-luwvkwhd, PRD §6.2) ----------------------------------
@@ -413,9 +401,9 @@
   # --- Layer 5 SELECTED diagnostics (ADR 0012 D5 + Layer 5, RURL-izsouyxs) ---
   # SELECTED facts, never a conformance oracle: absence of any token below does
   # NOT imply the URL conforms to its scheme's RFC or to WHATWG (D5). Reached
-  # only through PURE RE-CALLS (.general_parse_vec / .rfc3986_generic_uri_ok /
-  # .stage_b_eligibility), the codebase's established Stage-B pattern; Stage A
-  # stays cacheable.
+  # only through Stage A's components and PURE RE-CALLS
+  # (.rfc3986_generic_uri_ok / .stage_b_eligibility), the codebase's established
+  # Stage-B pattern; Stage A stays cacheable.
   is_whatwg <- .is_whatwg(opts$url_standard)
   is_rfc <- identical(opts$url_standard, "rfc3986")
 
@@ -502,7 +490,7 @@
       inferred <- !a$is_scheme_relative &
         (!a$looks_like_protocol | a$looks_like_host_port) & !is.na(url)
       if (general) {
-        inferred <- inferred & !gen_b$general_parsed
+        inferred <- inferred & !.is(read$route, "general")
       }
       # Keep the twin bare so it must pass the same host-shape check.
       twin[inferred] <- .port_overflow_twin(url[inferred], bare = TRUE)
@@ -523,18 +511,17 @@
     scheme_lc <- .ascii_tolower(a$final_scheme)
 
     # `transform-skipped-ineligible-scheme`: mirror ._parse_stage_b_vec's
-    # eligibility computation exactly -- re-run the pure general parser to
-    # recover the state kinds, build the path/host-kind proxies the classifier
+    # eligibility computation exactly -- take the state kinds from the general
+    # parser's components, build the path/host-kind proxies the classifier
     # needs, then read `!semantic_transform_eligible` (the non-HTTP(S) rows a
     # global SEO transform would skip under general acceptance, ADR 0012 D2).
-    # `gen_b` / `gp` are that re-parse, run once above for `has_authority`.
     is_special_row <- !is.na(scheme_lc) & scheme_lc %in% .WHATWG_SPECIAL_SCHEMES
     pk <- .whatwg_path_kind(is_special_row, a$raw_path)
     hk <- .host_kind(a$final_host)
     if (any(gp)) {
-      pk[gp] <- gen_b$path_kind[gp]
+      pk[gp] <- read$path_kind[gp]
       pk[gp & is.na(pk)] <- "list"
-      hk[gp] <- gen_b$host_kind[gp]
+      hk[gp] <- read$host_kind[gp]
     }
     elig <- .stage_b_eligibility(
       "general", a$final_scheme, opts$url_standard,
@@ -548,7 +535,7 @@
     if (is_whatwg) {
       # ws/wss (RFC 6455 forbids both a fragment AND userinfo) -- TWO separate
       # facts. ws/wss parse via the SPECIAL-scheme web route under whatwg
-      # (they are in .WHATWG_SPECIAL_SCHEMES), NOT via .general_parse_vec, so
+      # (they are in .WHATWG_SPECIAL_SCHEMES), NOT via the general parser, so
       # read fragment/userinfo from the Stage-A columns for that route.
       is_ws <- !is.na(scheme_lc) & scheme_lc %in% c("ws", "wss")
       diag <- .diag_add(
@@ -563,15 +550,15 @@
     # data route to the general parser under BOTH postures; `file` routes there
     # only under rfc3986 (whatwg `file` is a special scheme on the web
     # route), so the file facts are rfc-only.
-    gs <- .ascii_tolower(gen_b$scheme)
+    gs <- .ascii_tolower(read$scheme)
     # `mailto`: fragment present (RFC 6068 section 2 SHOULD NOT).
     diag <- .diag_add(
-      diag, gp & gs == "mailto" & !is.na(gen_b$fragment),
+      diag, gp & gs == "mailto" & read$fragment_kind != "absent",
       "mailto-fragment-discouraged"
     )
     # `data`: missing the mandatory comma (RFC 2397).
-    data_has_comma <- !is.na(gen_b$path) &
-      .bytes_detect(gen_b$path, ",", fixed = TRUE)
+    data_has_comma <- !is.na(read$path) &
+      .bytes_detect(read$path, ",", fixed = TRUE)
     diag <- .diag_add(
       diag, gp & gs == "data" & !data_has_comma, "data-missing-comma"
     )
@@ -580,7 +567,7 @@
     # Byte mode with each letter spelled as an ASCII class (ADR 0019). No
     # non-ASCII code point folds to a letter of the name or to a run of them,
     # so ICU's caseless match found the same rows.
-    tel_num <- gen_b$path
+    tel_num <- read$path
     tel_global <- !is.na(tel_num) & startsWith(tel_num, "+")
     tel_ctx <- !is.na(tel_num) & .bytes_detect(
       tel_num, ";[Pp][Hh][Oo][Nn][Ee]-[Cc][Oo][Nn][Tt][Ee][Xx][Tt]="
@@ -604,14 +591,14 @@
       is_file <- gp & gs == "file"
       diag <- .diag_add(
         diag,
-        is_file & gen_b$rfc_path_form %in% c("rootless", "empty"),
+        is_file & read$rfc_path_form %in% c("rootless", "empty"),
         "file-non-absolute-path"
       )
       diag <- .diag_add(
-        diag, is_file & !is.na(gen_b$userinfo), "file-userinfo-extension"
+        diag, is_file & read$has_userinfo, "file-userinfo-extension"
       )
-      outside_8089 <- !is.na(gen_b$query) | !is.na(gen_b$fragment) |
-        !is.na(gen_b$port)
+      outside_8089 <- read$query_kind != "absent" |
+        read$fragment_kind != "absent" | !is.na(read$port_token)
       diag <- .diag_add(
         diag, is_file & outside_8089, "file-component-outside-rfc8089"
       )

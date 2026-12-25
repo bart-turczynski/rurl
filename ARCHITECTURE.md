@@ -29,7 +29,7 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → utils.R → strings-base.R →
 percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
+parse-phases.R → route.R → clean-url.R → parse.R → verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 canonical_join.R →
 resolve.R → serialize.R → format.R → url-key.R → url-join.R → zzz.R
@@ -60,7 +60,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.check_url_standard_conflicts()`), and the Stage-A/Stage-B split
   (`._parse_stage_a_vec` / `._parse_stage_b_vec`) plus the cache-key derivation
   (`.parse_cache_keys()`). `parse-phases.R` holds the decomposed per-phase
-  helpers `.prepare_urls_for_parse_vec()` … `.assemble_parse_result_vec()`, including
+  helpers `.classify_input_host_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
   `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`)
@@ -99,7 +99,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   (`.RFC3986_*` regex constants, `.rfc3986_generic_uri_ok()`,
   `.rfc3986_uniform_gate_ok()`); the posture host/opaque parsers
   (`.parse_opaque_urls_vec()`, `.parse_rfc_file_urls_vec()`); the
-  general-acceptance router (`.general_parse_vec()`); the recorded parse
+  general parser that runs them (`.general_parse_vec()`); the recorded parse
   state (`.pack_parse_state()`, `.unpack_parse_state()`); and the row facts
   (`.row_facts_vec()`). Why the vocabulary is
   richer than one `opaque` flag: ADR 0012 D2 shows a single boolean cannot
@@ -107,6 +107,19 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `authority_delimiter_present`, `authority_payload_kind` and `host_kind` are
   all retained. The vocabulary is internal state only — empty and absent hosts
   still both surface as `NA` publicly.
+- **R/route.R** — which parser owns each row, or why none does, and what the owner
+  read. The only file that calls the parsers.
+  `.route_urls()` gives every row one route (web, WHATWG `file:` or general) or
+  one refusal with its reason, plus the one string that its parser and the RFC
+  3986 grammar gate both read. The settings are asked first and can refuse any
+  row; the checks on what the web parser can read count for web rows only. The
+  reason stays internal: `.derive_verdict_layers_vec()` reads it to tell a scheme
+  the settings refuse from a syntax failure. `.read_components()` runs each row's
+  parser and returns one table: route, refusal, whether the row parsed (the
+  grammar gate included) and its components, the same columns whichever parser
+  read them. The table ends before the host is interpreted: the numeric-host
+  rules and the domain lookup are Stage A's. Failed rows keep their components for
+  `get_mailto_recipients()` (RUL-031); Stage A drops those of failed general rows.
 - **R/clean-url.R** — the clean URL
   ([ADR 0017](design/adr/0017-clean-url-is-a-lossy-policy-projection.md)).
   `.clean_url_vec()` takes Stage A's columns, the row facts, the `domain`
@@ -140,7 +153,11 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.rfc_unreserved_normalize()` / `.whatwg_preserve_normalize()`), the
   per-standard `path_encoding = "encode"` serializers
   (`.rfc3986_path_percent_encode()` / `.whatwg_path_percent_encode()`) and
-  query-string parsing (`._parse_query_string()`).
+  query-string parsing (`._parse_query_string()`). `._query_occurrences()` is
+  the one place the filter args are applied to a query's parameters: the
+  cleaner, `get_query()` where a filter arg is active, and the preview in
+  `query_param_summary()` all read its decisions. Which URLs the filter applies
+  to is a row fact, not decided here.
 - **R/percent-coding.R** — the in-tree percent-coding primitives `.pct_escape()`
   / `.pct_unescape()`, byte-exact replacements for `curl::curl_escape()` /
   `curl::curl_unescape()` on every reachable input (two deviations, both
@@ -332,9 +349,8 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
 (ADR 0003):
 
 - **Stage A (`._parse_stage_a_vec`)** — the option-*independent*, cacheable
-  parse: prepare the URL (`.prepare_urls_for_parse_vec()`), run the in-tree `.parse_web_url_one()`, extract raw
-  components, detect IP hosts, apply the `url_standard` host model, derive
-  domain/TLD via `pslr`. Its output is keyed by `.parse_cache_keys()` (the URL
+  parse: route the URL and read its components (`.read_components()`), detect IP
+  hosts, apply the `url_standard` host model, derive domain/TLD via `pslr`. Its output is keyed by `.parse_cache_keys()` (the URL
   plus the small set of options that change *what is parsed*, notably
   `url_standard` and `scheme_policy`, plus the per-request `engine` identity so
   two engines over different lists never share a memoized domain/TLD —

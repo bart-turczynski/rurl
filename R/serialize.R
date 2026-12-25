@@ -264,7 +264,7 @@
 
 # TRUE where a parsed row is a bare host (`h.com/p`, `u@h.com:80`) that the
 # posture read behind an inferred `http://`: the rows
-# `.prepare_urls_for_parse_vec()` flags `add_http`, off the columns the cache
+# `.route_scheme()` calls `bare` (R/route.R), off the columns the cache
 # holds. Only the key and the joins infer a scheme here. Under `rfc3986` a
 # scheme-shaped `h.com:80/p` is in the mask too, although the general route
 # reads it as the scheme `h.com` and a path. It has no parsed host, so the

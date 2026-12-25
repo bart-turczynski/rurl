@@ -472,30 +472,22 @@ test_that("outputs that echo the input keep the caller's own element", {
   expect_identical(safe_parse_urls(input)$original_url, input)
 })
 
-test_that("diagnostics re-parse the string Stage A's general route reads", {
-  # Under rfc3986 with scheme_relative_handling = "keep" (the companion
-  # helpers' setting), Stage A hands a `//` row the `http:` stand-in before
-  # the general route reads it (RURL-ozpxupgq), which claims `///p`, `//` and
-  # `//u@/p` and leaves `//h/p` on the web route. The diagnostics' second
-  # general parse, which feeds the eligibility classifier, read the raw
-  # string and claimed none of them. Every general parse one diagnostics call
-  # runs must agree with Stage A's.
+test_that("diagnostics read the general rows Stage A read", {
+  # Under rfc3986 a `//` row is read behind the `http:` stand-in
+  # (RURL-ozpxupgq), which gives `///p`, `//` and `//u@/p` to the general parser
+  # and leaves `//h/p` to the web one. The diagnostics once ran a second general
+  # parse on the raw string and claimed none of them; now they read Stage A's
+  # components, so each URL is parsed once.
   real <- .general_parse_vec
   acc <- new.env()
-  acc$seen <- list()
   local_mocked_bindings(.general_parse_vec = function(url, ...) {
-    r <- real(url, ...)
-    acc$seen[[length(acc$seen) + 1L]] <- r$general_parsed
-    r
+    acc$seen <- c(acc$seen, url)
+    real(url, ...)
   })
   u <- c("///p", "//", "//u@/p", "//h/p")
   get_url_diagnostics(u, url_standard = "rfc3986",
                       scheme_acceptance = "general")
-  routed <- Filter(function(g) length(g) == length(u), acc$seen)
-  expect_gte(length(routed), 2L)
-  for (g in routed) {
-    expect_identical(g, c(TRUE, TRUE, TRUE, FALSE))
-  }
+  expect_identical(acc$seen, paste0("http:", u[1:3]))
 })
 
 # --- Ownership: no export reads a URL string around the boundary -----------

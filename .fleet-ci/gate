@@ -37,7 +37,8 @@ What one run does, in order:
   - runs the tier in the container (bin/gate-run.R) from the image named in
     .fleet-ci/images, with NOT_CRAN=true, both incoming checks off and the
     pak download cache volume for that R version, architecture and variant,
-    held under a lock;
+    held under a lock until the dependencies are installed, so the checks of
+    two gates can overlap;
   - full tier: runs every docs and cheap gate, and R CMD check and the
     locale legs only when they all passed (status.json's `skipped` says
     when they did not);
@@ -47,7 +48,8 @@ What one run does, in order:
     summary, a testthat run reporting PASS 0 while a tests/testthat/test*.R
     is left after exclude_tests, and any skip whose reason is not on
     .fleet-ci.yml's allowed_skips;
-  - after a pass, writes the stamp under $(git rev-parse --git-common-dir)/verify-pass.
+  - after a pass, writes the stamp under $(git rev-parse --git-common-dir)/verify-pass;
+  - appends the run's timings, pass or fail, to ~/.local/state/fleet-ci/gates.jsonl.
 
 Before the digests are published, FLEET_CI_IMAGE_OVERRIDE=<local tag> names
 the image; it is refused once a digest is published unless --dev is given.
@@ -74,7 +76,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 # bin/classify is loaded as a module below; write no __pycache__ next to it
 # (in a package, that would be an untracked file in .fleet-ci/).
 sys.dont_write_bytecode = True
-GATE_VERSION = "4"
+GATE_VERSION = "5"
 FLEET_PROJECT = "bart-turczynski/fleet-ci"
 VARIANT_VARS = {"fleet-r": "FLEET_IMAGE_R_RELEASE", "fleet-r-idn2": "FLEET_IMAGE_IDN2_RELEASE"}
 SCRUB_EXACT = ("R_PROFILE_USER", "R_ENVIRON_USER")
@@ -343,13 +345,16 @@ def cache_volume(rver, arch, variant):
 
 
 class CacheLock:
-    """mkdir lock per cache volume, so two runs never write one cache at once."""
+    """mkdir lock per cache volume, so two runs never write one cache at once.
+    release() may come before the end of the `with` block, and more than once:
+    only the holder's first call removes the lock, never another run's."""
 
     def __init__(self, name, root=None, timeout=3600):
         root = root or os.path.join(os.path.expanduser("~"), ".cache", "fleet-ci", "locks")
         os.makedirs(root, exist_ok=True)
         self.path = os.path.join(root, name + ".lock")
         self.timeout = timeout
+        self.held = False
 
     def _stale(self):
         try:
@@ -387,6 +392,7 @@ class CacheLock:
                 os.mkdir(self.path)
                 with open(os.path.join(self.path, "pid"), "w", encoding="utf-8") as fh:
                     fh.write(str(os.getpid()))
+                self.held = True
                 return self
             except FileExistsError:
                 try:
@@ -404,8 +410,13 @@ class CacheLock:
                     told = True
                 time.sleep(1)
 
+    def release(self):
+        if self.held:
+            self.held = False
+            shutil.rmtree(self.path, ignore_errors=True)
+
     def __exit__(self, *exc):
-        shutil.rmtree(self.path, ignore_errors=True)
+        self.release()
 
 
 def host_user():
@@ -423,7 +434,8 @@ def own_cache_cmd(image, volume, user):
 
 
 def docker_run_cmd(image, src, out, step, volume, readonly_src=False, user=None):
-    """The one docker command a step runs; every check setting is here."""
+    """The one docker command a step runs; every check setting is here. VOLUME
+    is the pak cache, or None for the docs tier, which installs nothing."""
     cmd = [docker_bin(), "run", "--rm", "--init",
            "--user", user or host_user(),
            # The user has no passwd entry, so no home of its own.
@@ -431,10 +443,10 @@ def docker_run_cmd(image, src, out, step, volume, readonly_src=False, user=None)
            "-v", "%s:/src%s" % (src, ":ro" if readonly_src else ""),
            "-v", "%s:/out" % out,
            "-v", "%s:/fleet/gate-run.R:ro" % os.path.join(HERE, "gate-run.R"),
-           "-v", "%s:/pak-cache" % volume,
-           "-e", "R_PKG_CACHE_DIR=/pak-cache",
            # The image's apt layer is the whole system layer (as in its build).
            "-e", "PKG_SYSREQS=false"]
+    if volume is not None:
+        cmd += ["-v", "%s:/pak-cache" % volume, "-e", "R_PKG_CACHE_DIR=/pak-cache"]
     for k, v in sorted(CHECK_ENV.items()):
         cmd += ["-e", "%s=%s" % (k, v)]
     cmd += ["-w", "/src", image, "fleet-tools", "Rscript", "/fleet/gate-run.R", step]
@@ -574,8 +586,9 @@ def parse_skips(text):
 
 
 def verify_legs(status, config):
-    """Each `locale_legs` entry ran its own check (as t2-locale does), and the
-    locale assertions ran against it. Without `locale_legs`, the assertions
+    """Each `locale_legs` entry has a complete, clean check, its own (as in
+    t2-locale) or the main one in the same locale, and the locale assertions
+    ran against it. Without `locale_legs`, the assertions
     need t2-locale's default leg, C. Returns problems."""
     problems = []
     legs = status.get("legs") or {}
@@ -718,6 +731,23 @@ def verify_check(out, config, has_testthat=True):
 # --- the pass stamp ---------------------------------------------------------------------
 
 
+def lock_digest(path):
+    """sha256 of the resolved pkg.lock with its packages in a fixed order. pak
+    lists the same packages in one order or another from run to run, and that
+    alone made a passed tree run again; any other difference still counts."""
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        lock = json.loads(raw)
+        if not isinstance(lock["packages"], list):
+            raise TypeError
+        lock["packages"] = sorted(lock["packages"], key=lambda p: json.dumps(p, sort_keys=True))
+        raw = json.dumps(lock, sort_keys=True).encode()
+    except (ValueError, KeyError, TypeError):
+        pass  # not the shape we know: key on the bytes as they are
+    return hashlib.sha256(raw).hexdigest()
+
+
 def stamp_name(tree, tier, image_id, lock_hash):
     key = "\n".join(["fleet-gate %s" % GATE_VERSION, tree, tier, classify.CLASSIFIER_VERSION, image_id, lock_hash])
     return "%s.%s.%s" % (tree, tier, hashlib.sha256(key.encode()).hexdigest()[:24]), key
@@ -757,24 +787,115 @@ def clear_out(out, keep=("config.json", "pkg.lock")):
             os.remove(path)
 
 
-def docker_step(image, src, out, step, volume, readonly_src=False):
+def run_and_release(cmd, marker, lock):
+    """CMD's exit status, as subprocess.run() gives it, but LOCK is released as
+    soon as CMD writes MARKER. Without the marker the caller's `with` does it."""
+    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL) as proc:
+        try:
+            while lock.held:
+                try:
+                    return proc.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    if os.path.exists(marker):
+                        lock.release()
+            return proc.wait()
+        except BaseException:
+            proc.kill()
+            raise
+
+
+def docker_step(image, src, out, step, volume, readonly_src=False, lock=None):
+    """Run STEP in the container. With LOCK (the full tier's), the cache lock is
+    released when gate-run.R writes /out/installed: nothing after its
+    dependency install uses the cache."""
     clear_out(out)
     user = host_user()
-    if not user.startswith("0:"):
+    if volume is not None and not user.startswith("0:"):
         own = own_cache_cmd(image, volume, user)
         if subprocess.run(own, stdin=subprocess.DEVNULL, capture_output=True, check=False).returncode != 0:
             raise GateError("could not hand the pak cache volume %s to %s" % (volume, user))
     cmd = docker_run_cmd(image, src, out, step, volume, readonly_src, user)
     say("$ " + " ".join(shlex.quote(c) for c in cmd))
+    if lock is not None:
+        return run_and_release(cmd, os.path.join(out, "installed"), lock)
     return subprocess.run(cmd, stdin=subprocess.DEVNULL, check=False).returncode
 
 
+def container_timings(out):
+    """(label, seconds) for each part of the container run, from status.json."""
+    try:
+        with open(os.path.join(out, "status.json"), encoding="utf-8") as fh:
+            status = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    parts = [("install", status.get("install_seconds"))]
+    for kind in ("docs", "cheap", "locale"):
+        secs = [g.get("seconds") for g in status.get("gates") or [] if g.get("kind") == kind]
+        parts.append((kind, sum(s for s in secs if isinstance(s, (int, float))) if secs else None))
+    parts.append(("check", (status.get("check") or {}).get("seconds")))
+    for leg, rec in (status.get("legs") or {}).items():
+        parts.append(("leg %s" % leg, rec.get("seconds") if isinstance(rec, dict) else None))
+    return [(label, s) for label, s in parts if isinstance(s, (int, float))]
+
+
+def record_run(entry):
+    """One JSON line per run (run_gate) in ~/.local/state/fleet-ci/gates.jsonl: the only
+    record of a failed gate, and of what a gate's time went on. Never fails it."""
+    path = os.path.join(os.path.expanduser("~"), ".local", "state", "fleet-ci", "gates.jsonl")
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, sort_keys=True) + "\n")
+    except OSError as err:
+        say("warning: could not record the run in %s: %s" % (path, err))
+
+
+def keep_output(out, keep, name):
+    """A copy of OUT at KEEP/NAME, replacing an earlier one. Two gates of one
+    commit may finish together, so each copies to a directory of its own and
+    renames that into place. A copy that fails is no failed gate."""
+    try:
+        os.makedirs(keep, exist_ok=True)
+        mine = tempfile.mkdtemp(prefix=name + ".", dir=keep)
+        shutil.copytree(out, mine, symlinks=True, dirs_exist_ok=True)
+        dest = os.path.join(keep, name)
+        for _ in range(10):
+            shutil.rmtree(dest, ignore_errors=True)
+            try:
+                os.rename(mine, dest)
+                break
+            except OSError:
+                pass  # the other gate's copy got there first
+        else:
+            dest = mine
+        say("kept the container's output in %s" % dest)
+    except OSError as err:
+        say("warning: could not keep the container's output in %s: %s" % (keep, err))
+
+
 def run_gate(repo, sha, base, tier, dev, override):
+    """run_tier(), recorded: a run that ended in a verdict or a GateError, not
+    one a pass stamp skipped."""
     t_start = time.time()
-    timings = []
+    entry = {"started": round(t_start, 1), "repo": repo, "sha": sha, "tier": tier, "gate": GATE_VERSION,
+             "laps": [], "container": []}
+    try:
+        return run_tier(repo, sha, base, tier, dev, override, entry)
+    except GateError as err:
+        entry.update(passed=False, problems=[str(err)])
+        raise
+    finally:
+        if "passed" in entry:
+            entry["seconds"] = round(time.time() - t_start, 1)
+            record_run(entry)
+
+
+def run_tier(repo, sha, base, tier, dev, override, entry):
+    t_start = time.time()
+    timings = entry["laps"]
 
     def lap(label, t0):
-        timings.append("%s %.1fs" % (label, time.time() - t0))
+        timings.append((label, round(time.time() - t0, 1)))
 
     tree = git(repo, "rev-parse", sha + "^{tree}")
     text = show(repo, sha, ".fleet-ci.yml")
@@ -791,6 +912,7 @@ def run_gate(repo, sha, base, tier, dev, override):
             raise GateError(str(err))
         for r in reasons:
             say("classify: %s" % r)
+    entry.update(tree=tree, tier=tier)
     say("%s: tier %s (classifier %s), tree %s" % (sha[:12], tier, classify.CLASSIFIER_VERSION, tree[:12]))
     check_pin(repo, sha, dev, config["variant"])
     images = parse_images(show(repo, sha, ".fleet-ci/images"))
@@ -824,10 +946,11 @@ def run_gate(repo, sha, base, tier, dev, override):
             lap("host gates", t0)
             t0 = time.time()
             with CacheLock(volume):
+                lap("lock wait", t0)
+                t0 = time.time()
                 if docker_step(image, src, out, "resolve", volume, readonly_src=True) != 0:
                     raise GateError("the dependency resolution failed")
-            with open(os.path.join(out, "pkg.lock"), "rb") as fh:
-                lock_hash = hashlib.sha256(fh.read()).hexdigest()
+            lock_hash = lock_digest(os.path.join(out, "pkg.lock"))
             lap("resolve", t0)
         name, key = stamp_name(tree, tier, identity, lock_hash)
         if not problems and has_stamp(repo, name):
@@ -835,19 +958,26 @@ def run_gate(repo, sha, base, tier, dev, override):
                 % (name, tree[:12], tier))
             return 0
         t0 = time.time()
-        with CacheLock(volume):
-            code = docker_step(image, src, out, tier, volume)
+        if tier == "full":
+            with CacheLock(volume) as lock:
+                lap("lock wait", t0)
+                t0 = time.time()
+                code = docker_step(image, src, out, tier, volume, lock=lock)
+        else:
+            code = docker_step(image, src, out, tier, None)
         lap("container %s" % tier, t0)
+        parts = container_timings(out)
         if code != 0:
             problems.append("the container step exited %d" % code)
         problems += verify_check(out, config, has_tests)
         keep = os.environ.get("FLEET_GATE_KEEP")
         if keep:
-            dest = os.path.join(keep, "%s-%s" % (sha[:12], tier))
-            shutil.rmtree(dest, ignore_errors=True)
-            shutil.copytree(out, dest, symlinks=True)
-            say("kept the container's output in %s" % dest)
-    say("timings: %s; total %.1fs" % (", ".join(timings), time.time() - t_start))
+            keep_output(out, keep, "%s-%s" % (sha[:12], tier))
+    total = time.time() - t_start
+    say("timings: %s; total %.1fs" % (", ".join("%s %.1fs" % t for t in timings), total))
+    if parts:
+        say("container: %s" % ", ".join("%s %.1fs" % p for p in parts))
+    entry.update(passed=not problems, problems=problems, container=parts)
     if problems:
         for p in problems:
             say("FAIL: %s" % p)

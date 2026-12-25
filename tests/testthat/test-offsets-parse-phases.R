@@ -101,37 +101,6 @@ test_that("the userinfo charset encoding rebuilds from the same captures", {
   ))
 })
 
-test_that("the RFC 3986 path-rootless split keeps its captures", {
-  url <- off_u(c(
-    "http:ex.com/p?q#f", "https:a.b", "ftp:a.b.c?x", "http:ex.com/p\n",
-    "http:ex.com/p\nx", "http:ex.com\u2028",
-    "http:ex.com/\u00e9\u4f8b?\u00e9#\u4f8b",
-    "\ufeffhttp:ex.com/p", "http:\ufeffex.com/p", "http:ex.com#a?b",
-    "http:ex.com/p\r\n", NA, "", "http:/ex.com", "mailto:a.b",
-    off_inv(c(charToRaw("http:ex.com/"), 0xff, charToRaw("?q#f")))
-  ))
-  r <- rurl:::.rfc3986_path_rootless_vec(url, "rfc3986")
-  expect_identical(r$is_path_rootless, c(
-    TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE,
-    FALSE, FALSE, FALSE, FALSE, TRUE
-  ))
-  expect_identical(r$scheme, c(
-    "http", "https", "ftp", "http", NA, "http", "http", NA, NA, "http",
-    "http", NA, NA, NA, NA, "http"
-  ))
-  expect_same_bytes(r$path, c(
-    "ex.com/p", "a.b", "a.b.c", "ex.com/p", NA, "ex.com", "ex.com/\u00e9\u4f8b",
-    NA, NA, "ex.com", "ex.com/p", NA, NA, NA, NA,
-    off_inv(c(charToRaw("ex.com/"), 0xff))
-  ))
-  expect_same_bytes(r$query, c(
-    "q", NA, "x", NA, NA, NA, "\u00e9", NA, NA, NA, NA, NA, NA, NA, NA, "q"
-  ))
-  expect_same_bytes(r$fragment, c(
-    "f", NA, NA, NA, NA, NA, "\u4f8b", NA, NA, "a?b", NA, NA, NA, NA, NA, "f"
-  ))
-})
-
 test_that("the WHATWG file parser cuts host and path at the same bytes", {
   url <- off_u(c(
     "file:///C:/x", "file://host/share/p", "file:\\\\srv\\s\\p", "file://C|/p",

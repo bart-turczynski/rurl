@@ -120,7 +120,6 @@ is set across parse→present.
 | raw_path | character | absent / present-empty / present-nonempty | source | Stage-A immutable path slice; feeds `path` | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | path_kind | enum {list, opaque} | n/a | classifier | WHATWG opaque/list discriminator (`.PATH_KIND`); RFC posture never inherits it | internal | Stage-A | P1.1@a7e0a59 | SETTLED |
 | rfc_path_form | enum {abempty, absolute, rootless, empty} | n/a | classifier | RFC 3986 §3.3 path form (`.RFC_PATH_FORM`); carried instead of `path_kind` in RFC posture | internal | Stage-A | P1.1@a7e0a59 | SETTLED |
-| rfc3986_path_rootless | logical | n/a | classifier | RFC scheme + rootless-path row (`http:example.com`); parseable but hostless — must not be demoted to error for lacking an authority under `general` acceptance; `web` acceptance requires a host (RUL-039) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | query | character | absent / present-empty / present-nonempty | derived | ends the empty-vs-absent collapse (P1.1 §1.2); public NA is the compat projection; distinct from `raw_query` | public | Stage-B | P1.1@a7e0a59 | SETTLED |
 | raw_query | character | absent / present-empty / present-nonempty | source | Stage-A immutable query slice; feeds `query`; mutation-grade token structure is out of scope (S1-F6, query contract) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | query_kind | enum {absent, empty, present} | absent / present-empty / present-nonempty | classifier | delimiter presence for query; `empty` (`?`) distinct from `absent` so serializers can retain a trailing `?` | internal | Stage-A | P1.1@a7e0a59 | SETTLED |
@@ -138,10 +137,10 @@ is set across parse→present.
 | layer1_syntax_verdict | enum (membership → G3.6) | n/a | derived | pure standard-parse outcome; computed FIRST; invariant under policy/annotation (P1.1 §2). Layer + independence fixed by P1.1; enum membership/fatality are G3.6 (P2.3 §1) | companion (`get_parse_verdicts()`) | Stage-A→verdict | P1.1@a7e0a59 | SETTLED |
 | layer2_policy_verdict | enum (membership → G3.6) | n/a | derived | acceptance/admission outcome layered OVER a parsed URL; cannot be altered by L3 (P1.1 §2) | companion (`get_parse_verdicts()`) | Stage-A/B→verdict | P1.1@a7e0a59 | SETTLED |
 | layer3_annotation_state | enum {not-requested, not-applicable, known, unknown, invalid-input, dependency-error} | n/a | PSL | optional typed annotation state (S7-F3); MUST NOT alter L1/L2 and MUST NOT be a bare NA (P1.1 §2). Typed-state set fixed by P1.1; resolution rules are G3.6 (P2.3 §2) | companion (`get_parse_verdicts()` L3, opt-in) | Stage-B (PSL)→verdict | P1.1@a7e0a59 | SETTLED |
-| looks_like_protocol | logical | n/a | classifier | token looks like a scheme; feeds the L2 web-unsupported-scheme demotion | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
-| original_has_allowed_scheme | logical | n/a | classifier | input bore an allowed scheme; feeds L2 admission | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| looks_like_protocol | logical | n/a | classifier | token looks like a scheme | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| refusal | enum (`.REFUSAL`, `R/route.R`) | n/a | classifier | why no parser got the row, NA where one did; the value `scheme` feeds L2 admission (#41, which removed `original_has_allowed_scheme` and `rfc3986_path_rootless`) | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 | is_scheme_relative | logical | n/a | classifier | scheme-relative input; feeds L2 `admitted-scheme-relative` | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
-| looks_like_host_port | logical | n/a | classifier | `host:port` form; excludes the row from unsupported-scheme demotion | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
+| looks_like_host_port | logical | n/a | classifier | `host:port` form, read by `whatwg` keys and joins | internal | Stage-A (cached) | P1.1@a7e0a59 | SETTLED |
 
 ## Scope boundaries
 

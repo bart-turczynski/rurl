@@ -458,6 +458,15 @@
 
 # --- Public helper -----------------------------------------------------------
 
+# A `mailto:` scheme as either standard can find it: behind leading C0 controls
+# or spaces, and with tabs and newlines between its letters, which WHATWG step 1
+# removes. It lets through more than either accepts; the router decides.
+.MAILTO_SPELLING <- paste0(
+  "\\A[\\x00-\\x20]*+[Mm]",
+  paste0("[\\t\\n\\r]*+", c("[Aa]", "[Ii]", "[Ll]", "[Tt]", "[Oo]", ":"),
+         collapse = "")
+)
+
 #' Per-recipient email diagnostics for the mailto: positional recipient list
 #'
 #' Companion helper (ADR 0006) that reports structural, per-recipient
@@ -660,20 +669,25 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   # The general route's own input step (the WHATWG step 1 strip under
   # "whatwg"), so the recipients are split from the string the verdict below
   # is decided on: `mailto:a@b\t.de` is `mailto:a@b.de` there.
-  gen <- .general_parse_vec(
-    .general_route_input_vec(.prepare_url_input(url)$url, opts),
-    opts$url_standard, opts$scheme_acceptance, opts$scheme_policy
-  )
-  is_mailto <- gen$general_parsed &
-    !is.na(gen$scheme) &
-    .ascii_tolower(gen$scheme) == "mailto"
+  # Only rows spelled like a `mailto:` are read, so a column of links costs one
+  # scan and no parse.
+  prepared <- .prepare_url_input(url)$url
+  spelled <- which(.bytes_detect(prepared, .MAILTO_SPELLING))
+  if (length(spelled) == 0L) {
+    return(empty)
+  }
+  read <- .read_components(prepared[spelled], opts)
+  is_mailto <- .is(read$route, "general") &
+    .is(.ascii_tolower(read$scheme), "mailto")
 
   # The recipients are split from the general parser's path whatever the URL
   # parse verdict, so each row also carries that verdict and its diagnostics
   # (maintainer ruling 2026-10-25, RUL-031): a recipient of a URL the selected
   # standard rejects is a diagnostic fact, never a validity claim. Both come
   # from the same entry points the caller would use, so they cannot drift.
-  mailto_idx <- which(is_mailto)
+  mailto_idx <- spelled[is_mailto]
+  path <- rep(NA_character_, length(url))
+  path[spelled] <- read$path
   verdict <- rep(NA_character_, length(url))
   diags <- vector("list", length(url))
   if (length(mailto_idx) > 0L) {
@@ -686,7 +700,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
 
   rows <- vector("list", length(url))
   for (i in mailto_idx) {
-    recips <- .email_split_recipients(gen$path[i])
+    recips <- .email_split_recipients(path[i])
     if (length(recips) == 0L) {
       next
     }

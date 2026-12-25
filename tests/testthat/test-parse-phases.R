@@ -3,43 +3,6 @@
 # These exercise each normalization phase in isolation so behavior changes can
 # be localized to a single phase rather than the former ~486-line monolith.
 
-prep_one <- rurl:::.prepare_urls_for_parse_vec
-
-test_that("Phase 1 prefixes scheme-less hosts with http://", {
-  prep <- prep_one("example.com", "keep", "keep")
-  expect_equal(prep$url_to_parse, "http://example.com")
-  expect_false(prep$looks_like_protocol)
-  expect_false(prep$original_has_allowed_scheme)
-  expect_false(prep$is_scheme_relative)
-})
-
-test_that("Phase 1 keeps supported explicit schemes as-is", {
-  prep <- prep_one("https://example.com/p", "keep", "keep")
-  expect_equal(prep$url_to_parse, "https://example.com/p")
-  expect_true(prep$looks_like_protocol)
-  expect_true(prep$original_has_allowed_scheme)
-})
-
-test_that("Phase 1 treats host:port as a host, not a scheme", {
-  prep <- prep_one("example.com:8080/p", "keep", "keep")
-  expect_true(prep$looks_like_host_port)
-  expect_equal(prep$url_to_parse, "http://example.com:8080/p")
-})
-
-test_that(".prepare_urls_for_parse_vec rejects bad schemes under keep/none", {
-  expect_true(prep_one("mailto:a@b.com", "keep", "keep")$rejected)
-  expect_true(prep_one("mailto:a@b.com", "none", "keep")$rejected)
-})
-
-test_that(".prepare_urls_for_parse_vec honors scheme-relative handling", {
-  expect_true(prep_one("//cdn.example.com", "keep", "error")$rejected)
-  prep_http <- prep_one("//cdn.example.com", "keep", "http")
-  expect_true(prep_http$is_scheme_relative)
-  expect_equal(prep_http$url_to_parse, "http://cdn.example.com")
-  prep_keep <- prep_one("//cdn.example.com", "keep", "keep")
-  expect_equal(prep_keep$url_to_parse, "http://cdn.example.com")
-})
-
 test_that(".parse_web_url_one returns NULL on unparseable input", {
   parsed <- rurl:::.parse_web_url_one("ht!tp://")
   expect_true(is.null(parsed) || is.list(parsed))
@@ -284,60 +247,58 @@ test_that("the verdict layers classify outcomes", {
   expect_equal(
     status_of(
       TRUE, "example.com", FALSE, "com",
-      "example.com", "keep", "http", TRUE, TRUE, FALSE, FALSE, "keep"
+      "example.com", "keep", "http", NA, FALSE, "keep"
     ),
     "ok"
   )
   expect_equal(
     status_of(
       TRUE, "203.0.113.1", TRUE, NA_character_,
-      NA_character_, "keep", "http", FALSE, TRUE, FALSE, FALSE, "keep"
+      NA_character_, "keep", "http", NA, FALSE, "keep"
     ),
     "ok"
   )
   expect_equal(
     status_of(
       TRUE, "files.example.com", FALSE, "com",
-      "example.com", "keep", "ftp", TRUE, TRUE, FALSE, FALSE, "keep"
+      "example.com", "keep", "ftp", NA, FALSE, "keep"
     ),
     "ok-ftp"
   )
   expect_equal(
     status_of(
       TRUE, "localhost", FALSE, NA_character_,
-      NA_character_, "keep", "http", FALSE, TRUE, FALSE, FALSE, "keep"
+      NA_character_, "keep", "http", NA, FALSE, "keep"
     ),
     "warning-no-tld"
   )
   expect_equal(
     status_of(
       TRUE, "example.com", FALSE, "com",
-      "example.com", "keep", "http", TRUE, TRUE, FALSE, TRUE, "keep"
+      "example.com", "keep", "http", NA, TRUE, "keep"
     ),
     "ok-scheme-relative"
   )
 })
 
-test_that("the verdict layers keep host:port off scheme demotion", {
-  # RURL-aldwnots: a scheme-less host:port matches the scheme regex
-  # (looks_like_protocol = TRUE, original_has_allowed_scheme = FALSE) but is a
-  # valid host:port form (looks_like_host_port = TRUE), so it must stay "ok"
-  # rather than being demoted to "error".
-  expect_equal(
-    status_of(
-      TRUE, "example.com", FALSE, "com",
-      "example.com", "keep", "http", TRUE, FALSE, TRUE, FALSE, "keep"
-    ),
-    "ok"
-  )
-  # A genuinely unsupported scheme (looks_like_host_port = FALSE) still demotes.
-  expect_equal(
-    status_of(
-      TRUE, "example.com", FALSE, "com",
-      "example.com", "keep", "http", TRUE, FALSE, FALSE, FALSE, "keep"
-    ),
-    "error"
-  )
+test_that("only a refused scheme is a policy rejection", {
+  layers <- function(refusal, ...) {
+    rurl:::.derive_verdict_layers_vec(
+      FALSE, NA_character_, FALSE, NA_character_, NA_character_, "keep",
+      NA_character_, refusal, FALSE, "keep", ...
+    )
+  }
+  # The scheme is why there is no parse, so the row reports no syntax failure.
+  scheme <- layers("scheme")
+  expect_identical(scheme$layer1_syntax_verdict, "pass")
+  expect_identical(scheme$layer2_policy_verdict, "rejected-scheme")
+  expect_identical(rurl:::.project_parse_status_vec(scheme), "error")
+  # Any other refusal, and a parse failure (NA), read as a syntax failure.
+  for (refusal in c(setdiff(rurl:::.REFUSAL, "scheme"), NA)) {
+    got <- layers(refusal)
+    expect_identical(got$layer1_syntax_verdict, "fail", info = refusal)
+    expect_identical(got$layer2_policy_verdict, "admitted", info = refusal)
+  }
 })
 
 test_that("get_parse_status agrees with clean_url for scheme-less host:port", {

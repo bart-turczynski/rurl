@@ -323,14 +323,13 @@ test_that("seo: an explicit dial still overrides the profile (iron rule)", {
     ),
     "https://xn--mnchen-3ya.de/a"
   )
-  # the bundle now selects a url_standard, whose .parse_options() expansion
-  # governs path_normalization -- an explicit value must still win over it
+  # a governed one overrides within what the bundle's standard allows (#62)
   expect_identical(
     get_clean_url(
-      "http://example.com/a/./b/../c",
-      profile = "seo", path_normalization = "none"
+      "http://example.com/a//b/../c",
+      profile = "seo", path_normalization = "both"
     ),
-    "https://example.com/a/./b/../c"
+    "https://example.com/a/c"
   )
   res <- url_profile("seo", host_encoding = "keep")
   expect_true(res$customized)
@@ -407,7 +406,7 @@ test_that("the LEGACY join seam converges on its own default under ADR 0017", {
   )
 })
 
-test_that("the LEGACY profile seam skips the conflict matrix (P3.1 D-E)", {
+test_that("the LEGACY profile seam runs the conflict matrix (#62)", {
   A <- data.frame(URL = "http://ex.com/a", ValA = 1L, stringsAsFactors = FALSE)
   B <- data.frame(URL = "http://ex.com/a", ValB = 2L, stringsAsFactors = FALSE)
 
@@ -415,23 +414,28 @@ test_that("the LEGACY profile seam skips the conflict matrix (P3.1 D-E)", {
   # keying, not the v3 identity model. Pinning how it dispatches is not an
   # endorsement of a presentation bundle reaching the join key.
   #
-  # A profile authorizes its own combination, so an explicit governed knob that
-  # would conflict under a DIRECT url_standard call is accepted here (iron
-  # rule), exactly as in safe_parse_url(). This must NOT error. It does warn:
-  # `profile` is a presentation bundle, and P3.1 D-E.1 makes those non-silent.
+  # A profile is shorthand for its settings, so a governed knob its standard
+  # cannot honor stops the call with a profile as it does without one, and
+  # before the legacy-dial warning (ADR 0020 D4a).
+  for (args in list(
+    list(profile = "seo", url_standard = "whatwg"),
+    list(profile = "seo"), list(prof = "seo"), list(url_standard = "whatwg")
+  )) {
+    expect_no_warning(
+      expect_error(
+        cj_deprecated(do.call(
+          canonical_join, c(list(A, B, path_normalization = "none"), args)
+        )),
+        "governs `path_normalization`"
+      ),
+      class = "rurl_legacy_join_dial_warning"
+    )
+  }
+  # A value it can honor is accepted, and warns as a legacy dial.
   expect_warning(
-    cj_deprecated(canonical_join(
-      A, B,
-      profile = "seo", url_standard = "whatwg", path_normalization = "none"
-    )),
+    cj_deprecated(canonical_join(A, B, profile = "seo",
+                                 path_normalization = "both")),
     class = "rurl_legacy_join_dial_warning"
-  )
-  # Sanity: the same combination WITHOUT a profile still fails fast.
-  expect_error(
-    cj_deprecated(
-      canonical_join(A, B, url_standard = "whatwg", path_normalization = "none")
-    ),
-    "governs `path_normalization`"
   )
 })
 

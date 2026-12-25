@@ -313,8 +313,7 @@ test_that("pi decides the scheme-less userinfo status (row 3)", {
       web_ok = TRUE, final_host = "example.com",
       is_ip_host = FALSE, tld = "com", domain = "example.com",
       protocol_handling = "keep", final_scheme = "http",
-      looks_like_protocol = FALSE, original_has_allowed_scheme = FALSE,
-      looks_like_host_port = FALSE, is_scheme_relative = FALSE,
+      refusal = NA_character_, is_scheme_relative = FALSE,
       scheme_relative_handling = "keep", scheme_less_userinfo = slu
     ))
   }

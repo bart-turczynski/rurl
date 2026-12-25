@@ -54,6 +54,9 @@ doc/*
 report.html
 LOCAL_WORKFLOW_NOTES.md
 
+# Extracts testthat writes for a failed test
+/tests/testthat/_problems/
+
 # HTML widget assets (generated; excluded from package build via .Rbuildignore)
 /lib/
 

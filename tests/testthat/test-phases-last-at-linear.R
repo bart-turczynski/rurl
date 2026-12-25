@@ -104,10 +104,11 @@ test_that("the userinfo span stays under the match limit on a long row", {
 })
 
 prep_host_port <- function(x) {
-  .prepare_urls_for_parse_vec(x, "keep", "keep")$looks_like_host_port
+  opts <- .parse_options(scheme_policy = "infer", scheme_acceptance = "web")
+  .route_urls(x, opts)$looks_like_host_port
 }
 
-test_that("Phase 1 reads a scheme-less host:port before / ? # or the end", {
+test_that("the router reads a scheme-less host:port before / ? # or the end", {
   expect_identical(
     prep_host_port(c("example.com:8080", "example.com:8080/p", "h:1x",
                      "urn:a:1", "h:80?q", "h:80#f", "h:", "h:8080\u2028")),

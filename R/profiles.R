@@ -74,7 +74,9 @@
 #'   drops the bundle's case and path exceptions (\code{path_normalization},
 #'   \code{case_handling}, \code{path_identity}) that you did not pass, since
 #'   they hold under its own standard only. Explicit case and path settings
-#'   must pass the new standard's checks as in \code{\link{safe_parse_url}}.
+#'   must pass the selected standard's checks as in
+#'   \code{\link{safe_parse_url}}, except those \code{"rfc-syntax"} takes under
+#'   its own standard.
 #'   The standards profiles take their scheme-relative default from the
 #'   selected standard. Explicit \code{"keep"} resolves to \code{"error"}
 #'   under WHATWG because the parser has no base.

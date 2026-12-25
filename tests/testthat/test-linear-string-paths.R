@@ -13,8 +13,8 @@ test_that("the general route's host:port shape reads digits to / ? # or end", {
          NA)
   want <- c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE,
             FALSE)
-  expect_identical(.general_parsed_mask(x, "whatwg", "general"), want)
-  expect_identical(.general_parsed_mask(x, NULL, "general"), want)
+  opts <- .parse_options(url_standard = "whatwg", scheme_policy = "infer")
+  expect_identical(.is(.route_urls(x, opts)$route, "general"), want)
 })
 
 test_that("the general route's host:port test stays under the match limit", {
@@ -23,8 +23,10 @@ test_that("the general route's host:port test stays under the match limit", {
   # `[0-9]+(?:\z|/)` gave a digit run back byte by byte before failing: with
   # ~1e7 digits and no "/" or end after them it warned.
   x <- paste0("h:", strrep("1", long_n), "x")
-  expect_no_warning(out <- .general_parsed_mask(x, "whatwg", "general"))
-  expect_true(out)
+  opts <- .parse_options(url_standard = "whatwg", scheme_acceptance = "general")
+  expect_no_warning(out <- .route_urls(x, opts))
+  expect_identical(out$route, "general")
+  expect_false(out$looks_like_host_port)
 })
 
 test_that(".last_byte_index() finds the last single-byte literal", {

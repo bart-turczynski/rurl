@@ -87,22 +87,19 @@
 # `file_without_path` is TRUE for an `rfc3986` `file:` row that has no authority
 # and no absolute path (`file:p`, `file:`). RFC 8089 section 2 gives a `file:`
 # URL without `//` only the `local-path = path-absolute` form.
+#
+# `refusal` is the reason `.route_urls()` gave the row, or NA. Only "scheme"
+# reaches a layer of its own; the other reasons read as a syntax failure.
 .derive_verdict_layers_vec <- function(web_ok, final_host, is_ip_host, tld,
                                        domain, protocol_handling, final_scheme,
-                                       looks_like_protocol,
-                                       original_has_allowed_scheme,
-                                       looks_like_host_port,
+                                       refusal,
                                        is_scheme_relative,
                                        scheme_relative_handling,
-                                       rfc3986_path_rootless = NULL,
                                        scheme_acceptance = "web",
                                        is_general = NULL,
                                        scheme_less_userinfo = NULL,
                                        file_without_path = NULL) {
   n <- length(final_host)
-  if (is.null(rfc3986_path_rootless)) {
-    rfc3986_path_rootless <- rep(FALSE, n)
-  }
   if (is.null(is_general)) {
     is_general <- rep(FALSE, n)
   }
@@ -117,17 +114,15 @@
 
   scheme_lower <- .ascii_tolower(final_scheme)
   is_file <- web_ok & !is.na(scheme_lower) & scheme_lower == "file"
-  is_rootless <- web_ok & rfc3986_path_rootless
   is_general_ok <- web_ok & is_general
   host_present <- web_ok & !is.na(final_host) & final_host != ""
   # The shapes that legitimately carry no host: a `file:` URL with a path (RFC
-  # 8089 section 2), and under general acceptance an RFC rootless path and a
-  # general-routed opaque / non-special-authority row. Web acceptance holds
+  # 8089 section 2), and under general acceptance a general-routed row, an RFC
+  # rootless path (`http:h.com`) included. Web acceptance holds
   # http(s) and ftp(s) to their own schemes, which require a host whatever the
   # path looks like (RFC 9110 sections 4.2.1 and 4.2.2; RFC 1738 section 3.1;
   # RUL-003, RUL-039).
-  host_optional <- (is_file & !file_without_path) |
-    (is_rootless & !web_acceptance) | is_general_ok
+  host_optional <- (is_file & !file_without_path) | is_general_ok
 
   # --- L2 policy ------------------------------------------------------------
   # Computed BEFORE L1 because an admission rejection explains an absent parse
@@ -159,13 +154,7 @@
   # ADR 0012 D3: under `web` an unsupported scheme-bearing token is demoted.
   # This is a POLICY rejection, not a syntax failure -- the distinction the
   # single `error` value destroys and this companion surface exists to recover.
-  if (web_acceptance) {
-    unsupported <- looks_like_protocol &
-      !original_has_allowed_scheme &
-      !looks_like_host_port
-    unsupported[is.na(unsupported)] <- FALSE
-    layer2[unsupported] <- "rejected-scheme"
-  }
+  layer2[.is(refusal, "scheme")] <- "rejected-scheme"
   rejected <- layer2 == "rejected-scheme"
 
   # --- L1 syntax ------------------------------------------------------------

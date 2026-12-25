@@ -27,6 +27,7 @@ Collate:
     'path-query.R'
     'parse-web.R'
     'parse-phases.R'
+    'route.R'
     'clean-url.R'
     'parse.R'
     'verdicts.R'

@@ -24,6 +24,7 @@
 - `profile = "rfc-syntax"` with `url_standard = "whatwg"` or `NULL` resolves dot segments (`/a/../b` is `/b`), and `url_profile()` no longer lists its case and path exceptions there (WHATWG URL, path state) (`RURL-wvqchweq`).
 - Changing a profile's `url_standard` now checks explicit `case_handling` and `path_normalization` against the new standard (WHATWG URL, host parsing and path state; RFC 3986 §6.2.2) (#12).
 - Under `"whatwg"`, `path` and `get_path()` now percent-encode list paths by default (`/école` becomes `/%C3%A9cole`). `clean_url` stays readable (WHATWG URL, path state) (#4).
+- Profiles `"whatwg"`, `"browser"` and `"seo"`: `path_normalization = "both"` shapes only `clean_url`; `"none"`, `"collapse_slashes"` and `case_handling = "keep"` now stop the call (WHATWG URL §4.4) (#62).
 - Under named WHATWG profiles, `case_handling = "upper"` or `"lower"` now changes only `clean_url`, preserving parsed path case and percent escapes (WHATWG URL §4.4) (#23).
 - Under `"rfc3986"`, `path_encoding = "encode"` only adds escapes: `%2F`, empty segments and `pchar` sub-delimiters survive (RFC 3986 §3.3) (`RURL-dbyavcjt`).
 - `path_encoding = "decode"` decodes only unreserved and non-ASCII UTF-8 triplets; reserved ones such as `%2F` and `%3F` stay encoded (RFC 3986 §2.2) (`RURL-eokizmdi`).
@@ -95,7 +96,7 @@
 - On R 4.1, `url_standard = "whatwg"` writes an IPv6 host with the shortest hexadecimal pieces (`[::7f00:1]`, not `[::7f00:0001]`) (WHATWG IPv6 serializer) (`SEOR-nxycpzlk`).
 - `check_schemes()` lowercases `allowed_schemes` as ASCII, so `"FILE"` admits `file:` URLs under a Turkish or Azeri locale (`SEOR-rxxuzhmc`).
 - `resolve_url()` now resolves under the standard its `profile` selects, as it already parsed; an explicit `url_standard` still overrides the profile's (`RURL-nwujwmft`).
-- `resolve_url()` with a `profile` no longer errors on a governed knob such as `path_normalization` passed beside an explicit `url_standard`, matching `safe_parse_url()` (`RURL-frwyfdhp`).
+- `resolve_url()` with `profile = "rfc-syntax"` beside an explicit `url_standard = "rfc3986"` accepts any `path_normalization` or `case_handling`, as `safe_parse_url()` does (`RURL-frwyfdhp`).
 - WHATWG percent-encoding in `serialize_url()`, `safe_parse_urls()` and `get_url_key()` runs once per call, about 20 to 40 times faster; long runs of bytes to escape parse faster too (`RURL-khcicsca`).
 - Rows above about 10 MB no longer read userinfo as the host, keep `:port` on the host, or skip the trailing C0-or-space trim (`RURL-atlidhyh`).
 - Multi-megabyte rows no longer warn "PCRE error 'match limit exceeded'", and finding the last `@` or `:` is no longer quadratic in the number of matches (`RURL-rweowcfz`).

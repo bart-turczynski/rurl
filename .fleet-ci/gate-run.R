@@ -2,8 +2,9 @@
 #
 # bin/gate starts it as `fleet-tools Rscript /fleet/gate-run.R STEP` with the
 # pushed tree exported (blob by blob) at /src, an output directory at /out
-# holding config.json (the validated .fleet-ci.yml), and the shared pak
-# download cache at R_PKG_CACHE_DIR. It never sees a .git directory, an
+# holding config.json (the validated .fleet-ci.yml), and, for resolve and
+# full's dependency install, the shared pak download cache at
+# R_PKG_CACHE_DIR. It never sees a .git directory, an
 # untracked file or the maintainer's R library. Steps:
 #
 #   resolve  resolve the package's dependencies from current CRAN
@@ -17,7 +18,8 @@
 #            cheap gates, one R CMD check through fleet_check(), and, as
 #            t2-locale: one more check per `locale_legs` entry (default C
 #            when there are locale assertions) under LC_ALL=<leg>, the
-#            locale assertions against it. The check and the legs run only
+#            locale assertions against it; a leg in the main check's own
+#            locale reuses that check. The check and the legs run only
 #            when every docs and cheap gate passed; otherwise they are
 #            skipped, and status.json's `skipped` says so (what, and after
 #            which failed gates).
@@ -478,8 +480,16 @@ dir.create(pak_only)
 file.symlink(file.path(Sys.getenv("FLEET_TOOLS_LIB", "/opt/fleet-tools/library"), "pak"), file.path(pak_only, "pak"))
 tools_paths <- .libPaths()
 .libPaths(c(run_lib, pak_only))
+install_start <- Sys.time()
 pak::lockfile_install(file.path(out, "pkg.lock"), lib = run_lib, update = TRUE)
+status$install_seconds <- round(as.numeric(difftime(Sys.time(), install_start, units = "secs")), 1)
 .libPaths(tools_paths)
+# Nothing below uses the shared pak cache: a gate that calls pak gets a cache
+# of its own under HOME. bin/gate releases the cache lock on this marker, so
+# another gate can install while this one checks. Keep both lines together,
+# and every use of the cache above them.
+Sys.unsetenv("R_PKG_CACHE_DIR")
+invisible(file.create(file.path(out, "installed")))
 say("dependencies installed into the private run library ", run_lib)
 # The docs and cheap phase: every gate in it runs, whatever the others report.
 phase_start <- length(status$gates)
@@ -550,32 +560,45 @@ status$check <- check
 if (length(legs)) {
   # As t2-locale does: one check per leg under LC_ALL=<leg>, into its own
   # directory, then every locale assertion against that leg's .Rcheck, with
-  # the same LC_ALL. bin/gate requires a complete, clean check per leg.
+  # the same LC_ALL. bin/gate requires a complete, clean check per leg. A leg
+  # whose locale is the main check's own LC_ALL would repeat that check with
+  # fewer options (no --as-cran, no vignettes), so it reuses its result and
+  # its .Rcheck, and the assertions run against that. The default leg, C,
+  # never matches: CHECK_ENV in bin/gate sets C.UTF-8.
   status$legs <- list()
   old_lc <- Sys.getenv("LC_ALL")
   for (leg in legs) {
-    say("locale leg LC_ALL=", leg)
-    leg_dir <- file.path(out, "legs", leg)
-    Sys.setenv(LC_ALL = leg)
-    lres <- tryCatch(
-      fleet_check(
-        src, run_lib,
-        args = c("--no-manual", "--ignore-vignettes"),
-        build_args = c("--no-manual", "--no-build-vignettes"),
-        check_dir = leg_dir, error_on = "never",
-        env = c(R_LIBS = run_lib, R_LIBS_SITE = "NULL", R_LIBS_USER = "NULL")
-      ),
-      error = function(e) e
-    )
-    Sys.setenv(LC_ALL = old_lc)
-    rec <- list()
-    if (inherits(lres, "error")) {
-      rec$error <- conditionMessage(lres)
+    t0 <- Sys.time()
+    if (identical(leg, old_lc)) {
+      say("locale leg LC_ALL=", leg, ": the main check ran under it, reusing its result")
+      leg_dir <- check_dir
+      rec <- check[intersect(c("error", "exit", "errors", "warnings"), names(check))]
+      rec$reused <- TRUE
     } else {
-      rec$exit <- as.integer(lres$status)
-      rec$errors <- length(lres$errors)
-      rec$warnings <- length(lres$warnings)
+      say("locale leg LC_ALL=", leg)
+      leg_dir <- file.path(out, "legs", leg)
+      Sys.setenv(LC_ALL = leg)
+      lres <- tryCatch(
+        fleet_check(
+          src, run_lib,
+          args = c("--no-manual", "--ignore-vignettes"),
+          build_args = c("--no-manual", "--no-build-vignettes"),
+          check_dir = leg_dir, error_on = "never",
+          env = c(R_LIBS = run_lib, R_LIBS_SITE = "NULL", R_LIBS_USER = "NULL")
+        ),
+        error = function(e) e
+      )
+      Sys.setenv(LC_ALL = old_lc)
+      rec <- list()
+      if (inherits(lres, "error")) {
+        rec$error <- conditionMessage(lres)
+      } else {
+        rec$exit <- as.integer(lres$status)
+        rec$errors <- length(lres$errors)
+        rec$warnings <- length(lres$warnings)
+      }
     }
+    rec$seconds <- round(as.numeric(difftime(Sys.time(), t0, units = "secs")), 1)
     leg_rcheck <- Sys.glob(file.path(leg_dir, "*.Rcheck"))
     leg_log <- file.path(leg_rcheck, "00check.log")
     rec$complete <- length(leg_rcheck) == 1L && file.exists(leg_log) &&

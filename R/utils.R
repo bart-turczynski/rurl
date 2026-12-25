@@ -392,22 +392,16 @@
   list(name = "tld_unicode", default = NA_character_, template = character(1)),
   list(name = "host_is_ace", default = FALSE, template = logical(1)),
   list(name = "looks_like_protocol", default = FALSE, template = logical(1)),
-  list(
-    name = "original_has_allowed_scheme", default = FALSE,
-    template = logical(1)
-  ),
+  # Why no parser got the row (`.REFUSAL`, R/route.R), NA where one did. By it
+  # the verdict layers tell a scheme the settings refuse from a syntax failure.
+  list(name = "refusal", default = NA_character_, template = character(1)),
   list(name = "is_scheme_relative", default = FALSE, template = logical(1)),
-  # host:port input (RURL-aldwnots): matches the scheme regex but is a valid
-  # host:port form, so it must be excluded from the unsupported-scheme demotion
-  # in parse-status derivation. Cached with the rest of Stage A.
+  # host:port input (RURL-aldwnots): matches the scheme regex but reads as a
+  # bare host and port under scheme inference. `whatwg` keys and joins ask.
   list(name = "looks_like_host_port", default = FALSE, template = logical(1)),
   # Scheme-less input carrying userinfo (D5): drives the warning-userinfo status
   # and the NA clean_url in Stage B. Cached with the rest of Stage A.
   list(name = "scheme_less_userinfo", default = FALSE, template = logical(1)),
-  # RFC 3986 scheme + path-rootless special-scheme rows (`http:example.com`):
-  # parseable but hostless. Only web acceptance fails them, for the host their
-  # scheme requires (RUL-039).
-  list(name = "rfc3986_path_rootless", default = FALSE, template = logical(1)),
   # Whether this row's userinfo was actually SPLIT into a username and a
   # password (RURL-ovpguvva). Stage B keys the WHATWG userinfo percent-encode
   # set off it, because encoding an UNDIVIDED userinfo would render its
@@ -426,13 +420,11 @@
   # read only through `.unpack_parse_state()` (R/parse-state.R). NA for a null
   # row.
   list(name = "parse_state", default = NA_character_, template = character(1)),
-  # Whether Stage A produced NO usable parse for this row (invalid input, a
-  # Phase-1 rejection, or a parse failure). Cached WITH the other fields rather
-  # than signaled by caching a NULL value, so a null row's classifier flags --
-  # `looks_like_protocol` / `original_has_allowed_scheme` /
-  # `looks_like_host_port`, which are what distinguish an admission REJECTION
-  # from a syntax FAILURE -- survive a cache hit instead of reverting to their
-  # defaults. Without this the layered verdicts (R/verdicts.R) would depend on
-  # cache warmth, which P1.1 §2 forbids.
+  # Whether Stage A produced NO usable parse for this row (a refusal or a parse
+  # failure). Cached WITH the other fields rather than signaled by caching a
+  # NULL value, so a null row's `refusal`, which is what distinguishes an
+  # admission REJECTION from a syntax FAILURE, survives a cache hit instead of
+  # reverting to its default. Without this the layered verdicts (R/verdicts.R)
+  # would depend on cache warmth, which P1.1 §2 forbids.
   list(name = "null_row", default = TRUE, template = logical(1))
 )

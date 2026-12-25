@@ -779,13 +779,48 @@
   surv | keep_hit
 }
 
-# Tokenize a raw query, decode for matching, select the surviving pairs per the
-# filter args, and (optionally) stably sort by decoded key. Returns the
-# surviving pairs in output order -- both the raw and decoded key/value plus the
-# opacity flags -- or NULL when there is no query or nothing survives. Shared by
-# ._filter_query_params() (canonical render) and get_query() (decoded / list
-# render) so the selection + ordering logic lives in exactly one place. Callers
-# must handle query_handling = "drop" themselves (it never reaches here).
+# The parameter occurrences of one raw query, in the order written, each with
+# the decision the filter args make on it: parallel vectors holding the raw and
+# decoded key and value, whether each token is opaque, and `survives`. NULL
+# where the query holds no pair. This is the one place the filter args are
+# applied to a query. The cleaner, and get_query() where a filter arg is active,
+# take the survivors (._query_surviving_pairs()); query_param_summary() reports
+# every occurrence.
+# Which URLs the filter applies to is not decided here: a scheme it leaves alone
+# is a row fact (.row_facts_vec()).
+._query_occurrences <- function(query,
+                                query_handling,
+                                params_keep,
+                                params_drop,
+                                params_case_sensitive,
+                                empty_param_handling,
+                                decode_plus,
+                                denylist_source = "builtin") {
+  pairs <- ._parse_query_pairs(query)
+  if (length(pairs$key) == 0L) {
+    return(NULL)
+  }
+  key_opaque <- .token_is_opaque(pairs$key)
+  val_opaque <- .token_is_opaque(pairs$value)
+  dec_key <- .decode_query_tokens(pairs$key, key_opaque, FALSE, decode_plus)
+  dec_val <- .decode_query_tokens(pairs$value, val_opaque, TRUE, decode_plus)
+  list(
+    raw_key = pairs$key, raw_value = pairs$value,
+    dec_key = dec_key, dec_value = dec_val,
+    key_opaque = key_opaque, val_opaque = val_opaque,
+    survives = ._select_params(
+      dec_key, dec_val, query_handling, params_keep, params_drop,
+      params_case_sensitive, empty_param_handling, denylist_source
+    )
+  )
+}
+
+# The occurrences of one raw query that survive the filter args, in output
+# order: as written, or stably sorted by decoded key. The columns are those of
+# ._query_occurrences() without the decision; NULL when there is no query or
+# nothing survives. Shared by ._filter_query_params() (canonical render) and
+# get_query() (decoded / list render). Callers must handle
+# query_handling = "drop" themselves (it never reaches here).
 ._query_surviving_pairs <- function(query,
                                     query_handling,
                                     params_keep,
@@ -795,34 +830,24 @@
                                     empty_param_handling,
                                     decode_plus,
                                     denylist_source) {
-  pairs <- ._parse_query_pairs(query)
-  if (length(pairs$key) == 0L) {
+  occurrences <- ._query_occurrences(
+    query, query_handling, params_keep, params_drop, params_case_sensitive,
+    empty_param_handling, decode_plus, denylist_source
+  )
+  if (is.null(occurrences)) {
     return(NULL)
   }
-
-  key_opaque <- .token_is_opaque(pairs$key)
-  val_opaque <- .token_is_opaque(pairs$value)
-  dec_key <- .decode_query_tokens(pairs$key, key_opaque, FALSE, decode_plus)
-  dec_val <- .decode_query_tokens(pairs$value, val_opaque, TRUE, decode_plus)
-
-  idx <- which(._select_params(
-    dec_key, dec_val, query_handling, params_keep, params_drop,
-    params_case_sensitive, empty_param_handling, denylist_source
-  ))
+  idx <- which(occurrences$survives)
   if (length(idx) == 0L) {
     return(NULL)
   }
   if (sort_params) {
     # Stable sort by decoded key (radix is stable, so repeated keys keep their
     # original relative order).
-    idx <- idx[order(dec_key[idx], method = "radix")]
+    idx <- idx[order(occurrences$dec_key[idx], method = "radix")]
   }
-
-  list(
-    raw_key = pairs$key[idx], raw_value = pairs$value[idx],
-    dec_key = dec_key[idx], dec_value = dec_val[idx],
-    key_opaque = key_opaque[idx], val_opaque = val_opaque[idx]
-  )
+  occurrences$survives <- NULL
+  lapply(occurrences, `[`, idx)
 }
 
 # Filter + canonicalize one raw query string's pairs per query_handling and

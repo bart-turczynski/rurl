@@ -41,7 +41,7 @@ expect_row <- function(x, std, expected) {
 # row before the gate's verdict masks it, and the email facts read that
 # decomposition, so the byte cuts stay pinned on `.general_parse_vec()`.
 gen_cut <- function(x) {
-  g <- .general_parse_vec(u8(x), "rfc3986", "general", "infer")
+  g <- .general_parse_vec(u8(x), "rfc3986")
   g[c("ok", "scheme", "userinfo", "host", "port", "path", "query",
       "fragment")]
 }

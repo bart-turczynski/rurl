@@ -295,9 +295,9 @@ for (loc in names(ctypes)) {
   })
 
   test_that(paste("an rfc3986 path-rootless octet fails its row under", loc), {
-    # `http:example.com/...` is RFC 3986 path-rootless, split by
-    # `.rfc3986_path_rootless_vec()` rather than the web parser. Its
-    # `nchar()` threw `invalid multibyte string` out of the batch.
+    # `http:example.com/...` is RFC 3986 path-rootless, which the general
+    # parser reads. Splitting it once threw `invalid multibyte string` out of
+    # the batch.
     with_ctype(loc, ctypes[[loc]], {
       rootless <- c(oct("http:example.com/caf", 0xE9),
                     oct("http:example.com/a?q=caf", 0xE9),
@@ -395,20 +395,4 @@ test_that(".extract_raw_path_vec() cuts an undecodable path without throwing", {
   )
   expect_identical(out[1:2], c("/a", "/b"))
   expect_identical(charToRaw(out[3L]), c(charToRaw("/caf"), as.raw(0xE9)))
-})
-
-test_that(".rfc3986_path_rootless_vec() splits in bytes, totally", {
-  bad <- utf8_marked(oct("http:example.com/caf", 0xE9, "?q#f"))
-  out <- rurl:::.rfc3986_path_rootless_vec(
-    c("http:example.com/a?q=1#f", "http:example.com/caf\u00e9?#", bad),
-    "rfc3986"
-  )
-  expect_identical(out$is_path_rootless, c(TRUE, TRUE, TRUE))
-  expect_identical(out$path[1:2], c("example.com/a", "example.com/caf\u00e9"))
-  expect_identical(out$query, c("q=1", NA, "q"))
-  expect_identical(out$fragment, c("f", NA, "f"))
-  expect_identical(
-    charToRaw(out$path[3L]),
-    c(charToRaw("example.com/caf"), as.raw(0xE9))
-  )
 })

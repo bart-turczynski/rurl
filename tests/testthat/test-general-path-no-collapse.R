@@ -10,9 +10,9 @@
 # collapsing `path_normalization` as selector-governed. Under `"whatwg"`, the
 # default since ADR 0020 (NULL reads as it), "collapse_slashes" is rejected
 # too and "both" collapses slashes in clean_url only (D4a) -- and not on a
-# general-routed row, whose clean_url keeps its slashes. The other route to a
-# general-routed row with a collapsing dial is a named profile plus an
-# explicit override that keeps the profile's standard (ADR 0012 D6).
+# general-routed row, whose clean_url keeps its slashes. A WHATWG profile
+# follows the same rule (#62). `profile = "rfc-syntax"` under its own standard
+# takes any dial (ADR 0012 D6).
 
 dials <- c("both", "collapse_slashes")
 
@@ -48,15 +48,17 @@ test_that("the direct selectors cannot reach a collapsing dial", {
 
 test_that("special schemes still collapse under both", {
   url <- "http://h.com/a//b/./c"
-  for (prof in c("rfc-syntax", "whatwg", "browser")) {
+  # Under a WHATWG profile the parsed path keeps them (#62).
+  path <- c(`rfc-syntax` = "/a/b/c", whatwg = "/a//b/c", browser = "/a//b/c")
+  for (prof in names(path)) {
     r <- safe_parse_urls(url, profile = prof, path_normalization = "both")
-    expect_identical(r$path, "/a/b/c", label = prof)
+    expect_identical(r$path, path[[prof]], label = prof)
     expect_identical(r$clean_url, "http://h.com/a/b/c", label = prof)
   }
   # Under whatwg, ws: and file: are special and take the web route.
   r <- safe_parse_urls(c("ws://h/a//b/./c", "file:///a//b/./c"),
                        profile = "whatwg", path_normalization = "both")
-  expect_identical(r$path, c("/a/b/c", "/a/b/c"))
+  expect_identical(r$path, c("/a//b/c", "/a//b/c"))
   expect_identical(r$clean_url, c("ws://h/a/b/c", "file:///a/b/c"))
   # The default whatwg arm collapses clean_url on request (ADR 0020 D4a);
   # the path column is the WHATWG path, and "collapse_slashes" cannot be
@@ -83,21 +85,13 @@ test_that("general-route clean_url keeps the slashes under either dial", {
                     path_normalization = "collapse_slashes")$clean_url,
     "foo://h/a//b/./c"
   )
-  # The whatwg arm runs the standard's dot step on clean_url whatever the dial.
-  expect_identical(
-    safe_parse_urls(url, profile = "whatwg",
-                    path_normalization = "collapse_slashes")$clean_url,
-    "foo://h/a//b/c"
-  )
 })
 
-test_that("whatwg: an opaque path is untouched under either dial", {
-  for (pn in dials) {
-    r <- safe_parse_urls("foo:a//b/./c", profile = "whatwg",
-                         path_normalization = pn)
-    expect_identical(r$path, "a//b/./c", label = pn)
-    expect_identical(r$clean_url, "foo:a//b/./c", label = pn)
-  }
+test_that("whatwg: an opaque path is untouched under both", {
+  r <- safe_parse_urls("foo:a//b/./c", profile = "whatwg",
+                       path_normalization = "both")
+  expect_identical(r$path, "a//b/./c")
+  expect_identical(r$clean_url, "foo:a//b/./c")
 })
 
 test_that("dot_segments and none already leave the slashes alone", {
@@ -108,11 +102,12 @@ test_that("dot_segments and none already leave the slashes alone", {
                       path_normalization = "dot_segments")$path,
       "/a//b/c", label = prof
     )
-    expect_identical(
-      safe_parse_urls(url, profile = prof, path_normalization = "none")$path,
-      "/a//b/./c", label = prof
-    )
   }
+  expect_identical(
+    safe_parse_urls(url, profile = "rfc-syntax",
+                    path_normalization = "none")$path,
+    "/a//b/./c"
+  )
 })
 
 # --- The fix ------------------------------------------------------------------
@@ -142,14 +137,6 @@ test_that("switching browser to RFC 3986 checks the collapsing dial", {
 
 test_that("collapse_slashes: the general path column matches none", {
   url <- "foo://h/a//b/./c"
-  for (prof in c("rfc-syntax", "whatwg")) {
-    expect_identical(
-      safe_parse_urls(url, profile = prof,
-                      path_normalization = "collapse_slashes")$path,
-      safe_parse_urls(url, profile = prof, path_normalization = "none")$path,
-      label = prof
-    )
-  }
   # rfc-syntax: no dot step either, so the path matches clean_url exactly.
   r <- safe_parse_urls(url, profile = "rfc-syntax",
                        path_normalization = "collapse_slashes")

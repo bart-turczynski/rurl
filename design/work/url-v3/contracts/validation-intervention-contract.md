@@ -136,7 +136,7 @@ availability). Field names are consumed from artifact 3 (`layer1_syntax_verdict`
 | `admitted` | accepted, no note | no | P2.3@a7e0a59 (§1) | SETTLED |
 | `admitted-scheme-relative` | scheme-relative input retained under `scheme_relative_handling == "keep"` (shipped `ok-scheme-relative`); an **accept sub-state**, not a warning | no | P2.3@a7e0a59 (§1) | SETTLED |
 | `admitted-ftp` | FTP-family scheme retained under `protocol_handling != "strip"` (shipped `ok-ftp`); an accept sub-state | no | P2.3@a7e0a59 (§1) | SETTLED |
-| `rejected-scheme` | under `scheme_acceptance == "web"` an unsupported scheme-bearing token is demoted (`looks_like_protocol & !original_has_allowed_scheme & !looks_like_host_port`, ADR 0012 D3); a **policy** rejection, distinct from an L1 structural failure though both collapse to shipped `error` | **FATAL** | P2.3@a7e0a59 (§1) | SETTLED |
+| `rejected-scheme` | under `scheme_acceptance == "web"` an unsupported scheme-bearing token is demoted (refusal `scheme` in `R/route.R`, ADR 0012 D3); a **policy** rejection, distinct from an L1 structural failure though both collapse to shipped `error` | **FATAL** | P2.3@a7e0a59 (§1) | SETTLED |
 | `warn-userinfo` | scheme-less userinfo-shaped input (`user@example.com`): host/domain/tld/user resolve but `clean_url` is `NA` and the row is non-joinable; accepted with a note (confirmed a **Layer-2 policy** outcome, not L3 — P1.1 Q4) | no (accept-with-note) | P2.3@a7e0a59 (§1); P1.1@a7e0a59 (Q4) | SETTLED |
 
 ## Shipped-value → layer map (the C-07 map)
@@ -271,7 +271,7 @@ This contract owns the **validation/intervention (input-side)** matrices. It doe
 
 - **Canonical-state field vocabulary** (`layer1_syntax_verdict`,
   `layer2_policy_verdict`, `layer3_annotation_state`, `parse_status`, the
-  classifier flags `looks_like_protocol` / `original_has_allowed_scheme` /
+  classifier flags `looks_like_protocol` / `refusal` /
   `is_scheme_relative` / `looks_like_host_port` / `scheme_less_userinfo`) —
   consumed from artifact 3 (`contract-canonical-state`) without renaming. This
   contract enumerates their **values/semantics**; artifact 3 names the fields.

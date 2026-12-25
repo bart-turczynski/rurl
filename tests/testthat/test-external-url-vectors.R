@@ -488,7 +488,7 @@ test_that("yoU-aRe-a-Liar paper divergences pin to the documented set", {
   # yal-009 `www.php.net:80/...` NO LONGER diverges: WHATWG's scheme state reads
   #   a dotted `www.php.net` as the SCHEME (dots are legal scheme code points)
   #   with an opaque path, and the `whatwg` profile now does too. The
-  #   scheme-less host:port carve-out in `.general_parsed_mask()` is off under
+  #   scheme-less host:port carve-out in `.route_general()` is off under
   #   `scheme_policy = "require"` (RURL-lxdwuacn, RUL-014); the filed deviation
   #   (RURL-yeikpnan) and its `rurl_deviation` accounting were re-baselined in
   #   that slice. `scheme_policy = "infer"` still reads host:port (ADR 0010).

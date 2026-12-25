@@ -10,8 +10,8 @@
 # the presentation phases over the cached Stage A columns.
 #
 # The per-phase unit tests (test-parse-phases.R) call these functions directly.
-# `.parse_web_url_one()` reads one URL at a time; Stage A calls it in its single
-# per-URL loop and extracts the raw columns itself.
+# `.parse_web_url_one()` reads one URL at a time; `.read_web_rows()` (R/route.R)
+# loops over the web rows and makes the raw columns.
 # ---------------------------------------------------------------------------
 
 # Byte-mode spellings of the two ICU regex behaviors the boolean and
@@ -626,13 +626,12 @@
 # probe, eq-U6 (LF), yal-002 (TAB), yal-003 (CR/LF), which WHATWG
 # strips-and-accepts.
 #
-# This function is deliberately the single seam for step 1, shared by prep, the
-# Stage-A general route and `.has_explicit_authority()`: putting step 1 here
-# (never at a call site) is what keeps every stage's strip byte-identical by
-# construction. It is not the whole general-route input, though: prep and
-# Stage A run the browser fixer first, Stage A through
-# .general_route_input_vec() (RURL-vmsmlflr). A caller that runs this alone
-# sees that input only where the fixer is a no-op or cannot change its answer:
+# This function is deliberately the single seam for step 1, shared by the router
+# and `.has_explicit_authority()`: putting step 1 here (never at a call site) is
+# what keeps every stage's strip byte-identical by construction. It is not all
+# that comes before a parser, though: .route_text() runs the browser fixer first
+# (RURL-vmsmlflr). A caller that runs this alone sees what a parser sees only
+# where the fixer is a no-op or cannot change its answer:
 # the url-key, resolve and scheme-policy surfaces never run under
 # `fixup_posture = "browser"`. The parse itself no longer asks
 # `.has_explicit_authority()` about `mailto:` rows: the ADR 0012 D7 recipient
@@ -832,8 +831,8 @@
   # A row led by U+FEFF has no scheme, so the byte-mode capture finds none
   # and the row is left as written (ADR 0019); the mask the stringi match
   # needed (RURL-opwjlnla) is gone (RURL-dddxutjf). The pipeline never hands
-  # this helper such a row anyway: Phase 1 prefixes "http://" to every row
-  # led by the mark (`add_http`).
+  # this helper such a row anyway: `.route_urls()` refuses it or reads it
+  # behind an inferred "http://".
   has_at <- !is.na(authority) &
     .bytes_detect(authority, "@", fixed = TRUE)
   has_at[is.na(has_at)] <- FALSE
@@ -928,114 +927,8 @@
   .gsub_decodable("%([0-9a-f]{2})", "%\\U\\1", x, perl = TRUE)
 }
 
-# RFC 3986 scheme + path-rootless support for special schemes without `//`
-# (RURL-pwsacxvo). In RFC 3986 section 3, an authority is present only when the
-# scheme-specific part starts with a literal `//`; otherwise `http:example.com`
-# is `scheme = "http"`, no authority, `path = "example.com"`. The web parser
-# rejects
-# these as malformed HTTP URLs, so selector mode records the components here and
-# Stage A installs them directly instead of going through the web parser.
-#
-# This slice is intentionally limited to host-shaped path-rootless
-# (`scheme:example.com[/...]`) for the http/https/ftp family that WHATWG treats
-# as recoverable authority URLs. Other RFC-valid path-rootless strings (for
-# example ones starting with `@` or `:`), single-slash (`scheme:/path`) forms,
-# and file-state variants are left outside this change. Literal backslash
-# remains inert/rejected under RFC 3986.
-.rfc3986_path_rootless_vec <- function(url, url_standard) {
-  n <- length(url)
-  no_op <- list(
-    is_path_rootless = rep(FALSE, n),
-    scheme = rep(NA_character_, n),
-    path = rep(NA_character_, n),
-    query = rep(NA_character_, n),
-    fragment = rep(NA_character_, n),
-    query_kind = rep("absent", n),
-    fragment_kind = rep("absent", n)
-  )
-  if (!identical(url_standard, "rfc3986")) {
-    return(no_op)
-  }
-
-  m <- .icu_capture_to_end(url, "^([a-zA-Z][a-zA-Z0-9+.-]*):")
-  scheme <- m[, 2L]
-  rest <- m[, 3L]
-  scheme_lower <- .ascii_tolower(scheme)
-  first_segment <- .icu_cut_tail(rest)
-  # `^[A-Za-z0-9._~-]+(\.[A-Za-z0-9._~-]+)+$`, read without its repeated
-  # group, whose backtracking a many-label segment overflowed (RURL-rrumztrf):
-  # every byte in the class up to ICU's end, and a dot with a class byte on
-  # either side. The class holds ".", so one such dot is all the group asked.
-  seg_class <- "[A-Za-z0-9._~-]"
-  host_shaped_first_segment <-
-    .bytes_detect(first_segment, paste0("^", seg_class, "++", .ICU_END)) &
-    .bytes_detect(first_segment, paste0("(?<=", seg_class, ")\\.", seg_class))
-  host_shaped_first_segment[is.na(host_shaped_first_segment)] <- FALSE
-  # A row led by U+FEFF has no scheme (RURL-biunpazk): the byte-mode capture
-  # finds none, so `rest` is NA there and the mask the stringi match needed is
-  # gone (RURL-dddxutjf). A host-shaped first segment starts with a class
-  # byte, so `rest` cannot start with "/", "\" or the mark on an eligible
-  # row; the two prefix tests are base R.
-  eligible <- !is.na(rest) &
-    scheme_lower %in% .SPECIAL_AUTHORITY_SCHEMES &
-    host_shaped_first_segment &
-    rest != "" &
-    !startsWith(rest, "/") &
-    !startsWith(rest, "\\") &
-    !.bytes_detect(rest, "\\", fixed = TRUE)
-  eligible[is.na(eligible)] <- FALSE
-  if (!any(eligible)) {
-    return(no_op)
-  }
-
-  # Located and cut in BYTES (RURL-otrpfhmq). `rest` is a capture, marked
-  # UTF-8 whatever its octets, and `nchar()`/`substr()` THROW `invalid
-  # multibyte string` on one holding
-  # invalid octets, which aborted the whole batch. The delimiters are ASCII, so
-  # a byte cut yields the same substrings as a character cut on every decodable
-  # element; an undecodable one is now split too, and the uniform RFC 3986
-  # gate rejects it (RURL-kmpnbvdl).
-  split <- lapply(rest[eligible], function(x) {
-    hash <- .bytes_locate(x, "#", fixed = TRUE)[[1L, "start"]]
-    qmark <- .bytes_locate(x, "?", fixed = TRUE)[[1L, "start"]]
-    n_bytes <- nchar(x, type = "bytes")
-
-    end_path <- n_bytes
-    if (!is.na(qmark)) {
-      end_path <- min(end_path, qmark - 1L)
-    }
-    if (!is.na(hash)) {
-      end_path <- min(end_path, hash - 1L)
-    }
-    path <- if (end_path > 0L) .bytes_cut(x, 1L, end_path) else ""
-
-    query <- NA_character_
-    if (!is.na(qmark) && (is.na(hash) || qmark < hash)) {
-      query_end <- if (!is.na(hash)) hash - 1L else n_bytes
-      query <- .bytes_cut(x, qmark + 1L, query_end)
-    }
-
-    fragment <- NA_character_
-    if (!is.na(hash)) {
-      fragment <- .bytes_cut(x, hash + 1L, n_bytes)
-    }
-
-    c(path = path, query = query, fragment = fragment)
-  })
-  parts <- do.call(rbind, split)
-
-  no_op$is_path_rootless[eligible] <- TRUE
-  no_op$scheme[eligible] <- scheme[eligible]
-  no_op$path[eligible] <- parts[, "path"]
-  no_op$query[eligible] <- .blank_to_na(parts[, "query"])
-  no_op$fragment[eligible] <- .blank_to_na(parts[, "fragment"])
-  no_op$query_kind[eligible] <- .presence_kind(parts[, "query"])
-  no_op$fragment_kind[eligible] <- .presence_kind(parts[, "fragment"])
-  no_op
-}
-
 # Split one `file:` rest into path, query and fragment, located and cut in
-# BYTES (ADR 0019), as the RFC 3986 rootless split is. `rest` is a byte-mode
+# BYTES (ADR 0019). `rest` is a byte-mode
 # capture, declared UTF-8 whatever its octets, and `nchar()`/`substr()` threw
 # `invalid multibyte string` on one holding invalid octets, which aborted the
 # whole vector (RURL-yqmoztoj). The delimiters are ASCII, so a byte cut gives
@@ -1362,8 +1255,8 @@
 #      This step invents a scheme, so it runs only where the infer seam would:
 #      `scheme_policy = "infer"`, and only under `url_standard = "whatwg"`,
 #      whose file state the fixed row is written for. It sits here, not at the
-#      add_http seam, because the `file:` row detection below reads the string
-#      before that seam runs.
+#      inference step of `.route_input()`, because the `file:` rows are told
+#      apart before that step runs.
 #
 # The recognized-scheme set is .WHATWG_SPECIAL_SCHEMES (referenced directly,
 # not copied); the authority table is that set minus `file`. `ftps` is
@@ -1435,358 +1328,6 @@
   }
 
   url
-}
-
-# The string the general route parses: the browser fixer's output, then WHATWG
-# step 1's strip (RURL-lsgdeisl), the same two passes in the same order as at
-# the top of .prepare_urls_for_parse_vec(). Stage A calls this; so does every
-# caller that runs the general parser again, so that they agree on which rows
-# are general-routed.
-#
-# The general route read the raw input until RURL-vmsmlflr, so a row the fixer
-# rewrote was claimed on its raw spelling while the web route parsed the fixed
-# one. Under `rfc3986`, where the general route owns `file:` (RFC 8089) and the
-# odd-slash `http:` rows, `  file:///a/b` and `file;///a/b` fell to the web
-# route, which read `a` as the host, and `file;p` failed; `http:a/b` kept its
-# raw rootless path although step 3 had written `http://a/b`. A fixed row now
-# parses as its fixed spelling typed directly. That includes `ws:`/`wss:`,
-# which are not web-route schemes under `rfc3986` (`.general_parsed_mask()`):
-# `  wss://h/x` now reads like `wss://h/x`, a generic URI whose reg-name gets
-# no PSL split (ADR 0012 D2), where the web route used to parse the trimmed
-# string as a special-scheme URL. The rules that must not reach a
-# non-special scheme stay out: steps 2, 3 and 3b match special schemes only,
-# step 1's trim is scheme-blind by definition (and under `whatwg` the strip
-# already does it), and the special-scheme backslash rewrite is not applied.
-# A byte-for-byte no-op unless fixup_posture == "browser", or a `//` row under
-# `rfc3986` with "keep", "http" or "https" (below).
-#
-# Under `rfc3986`, a `//`-led row is also handed the prefix Phase 1 gives the
-# web route: the `http:` stand-in under `scheme_relative_handling = "keep"`
-# (RURL-ozpxupgq), and the assumed `http:` or `https:` under "http" or "https"
-# (RURL-vubwgoxo). The general route's own rules then decide which of these
-# rows the web route cannot read: `.rfc_odd_slash_run()` claims `///p` and
-# `////p`, `.rfc_empty_authority_host()` claims `//`, `//u@/p` and `//:80/x`,
-# and every `//host` row stays on the web route, byte-identical. The web route
-# models the special-scheme authority, whose state skips a slash run, so
-# `///p` read as host `p`, the reading of `//p`. RFC 3986 section 4.2 makes a
-# network-path reference `"//" authority path-abempty`, and section 3.2's
-# `reg-name` may be empty, so `///p` is an empty authority and the path `/p`.
-# The general parser reads it that way: under `rfc3986` it is the generic
-# syntax, in which the prefix is only a scheme name, never a special scheme.
-# Under "keep" the row reports no scheme, as every "keep" row does (Phase 13);
-# under "http" or "https" it reports the assumed scheme, so the row parses as
-# its spelled `http:///p` or `https:///p` twin does. "error" rejects the row
-# in Phase 1, and `whatwg` reads the slash run the special-scheme way, so
-# none of them gets the prefix here.
-.general_route_input_vec <- function(url, opts) {
-  url <- .apply_browser_fixup_vec(
-    url, opts$fixup_posture, opts$url_standard, opts$scheme_policy
-  )
-  url <- .strip_whatwg_control_chars_vec(url, opts$url_standard)$url
-  srh <- opts$scheme_relative_handling
-  if (identical(opts$url_standard, "rfc3986") &&
-        isTRUE(srh %in% c("keep", "http", "https"))) {
-    # The same test Phase 1 draws: a U+FEFF-led row is never scheme-relative.
-    # Base `startsWith()` reads the mark as data, so it needs no mask.
-    rel <- startsWith(url, "//")
-    rel <- !is.na(rel) & rel
-    # The prefix Phase 1 writes: "keep" parses behind `http:`.
-    prefix <- if (identical(srh, "https")) "https:" else "http:"
-    url[rel] <- paste0(prefix, url[rel])
-  }
-  url
-}
-
-# Phase 1 (vector): scheme detection, supported-scheme policy, the host-shape
-# gate, and building the string handed to the parser. Returns the per-URL
-# columns plus
-# a logical `rejected` column marking rows the scalar pipeline returned NULL for
-# (scheme-relative under "error" handling; a bare unsupported scheme under
-# keep/none; a scheme-less input that is not host-shaped (D1); or an IP attempt
-# that is not a canonical literal (D2/D3)) and a `scheme_less_userinfo` flag
-# (D5). An input's supported scheme is decided against .SUPPORTED_SCHEMES.
-.prepare_urls_for_parse_vec <- function(url,
-                                       protocol_handling,
-                                       scheme_relative_handling,
-                                       url_standard = "whatwg",
-                                       scheme_policy = "infer",
-                                       scheme_acceptance = "web",
-                                       fixup_posture = "none") {
-  n <- length(url)
-
-  # Bounded browser fixer (RURL-jynceqrj, ADR 0012 Layer 6a) runs BEFORE the
-  # standards-required WHATWG preprocessing below. It is a deterministic single
-  # pass that repairs the input STRING (outer C0/space trim, `;`->`:` and `://`
-  # insertion for recognized special schemes, `file://` before a leading single
-  # `/`) so the fixed string flows through the ordinary parse path. A
-  # byte-for-byte no-op unless fixup_posture == "browser". The step-4 fallback
-  # `http` prepend is NOT here: it is the existing scheme_policy = "infer" seam
-  # at the add_http mask below (ADR 0012 D4).
-  url <- .apply_browser_fixup_vec(
-    url, fixup_posture, url_standard, scheme_policy
-  )
-
-  # WHATWG input stripping (RURL-tyetpjym, RURL-yvxpanix) runs FIRST -- it is
-  # the WHATWG parser's step 1 (trim leading/trailing C0-or-space, then remove
-  # all ASCII tab/LF/CR), so every scheme/host
-  # regex and the backslash recognizer below see the already-stripped string.
-  # A no-op (byte-for-byte `url` unchanged) unless url_standard == "whatwg".
-  cc <- .strip_whatwg_control_chars_vec(url, url_standard)
-  url <- cc$url
-  whatwg_file_input <- url
-
-  # A row led by U+FEFF (after step 1 under WHATWG) has no scheme, so it is
-  # never a scheme or scheme-relative row, and the rewrites below leave it
-  # alone: WHATWG's scheme start state and RFC 3986 S3.1 both need an ASCII
-  # alpha first. Every scheme and "//" test below runs in byte
-  # mode or base R, which reads the mark as data (ADR 0019), so the
-  # `.starts_with_bom()` mask the stringi matches needed (RURL-vhionecz,
-  # RURL-biunpazk) is gone (RURL-dddxutjf).
-
-  # WHATWG literal backslash recognition (RURL-ledntyab) runs next: for
-  # eligible rows it rewrites "\" to "/" ahead of every scheme/host regex
-  # below, so the rest of this function sees an already-normalized string.
-  # A no-op (byte-for-byte `url` unchanged) unless url_standard == "whatwg".
-  bs <- .rewrite_whatwg_backslashes_vec(url, url_standard)
-  url <- bs$url
-
-  # WHATWG UTS-46 alternative full-stop mapping (RURL-odsmwsxu) runs next: for
-  # eligible rows it maps U+3002/U+FF0E/U+FF61 to ASCII "." in the HOST only
-  # (not userinfo, not a bracketed IPv6 literal), so a Unicode-dot host coerces
-  # through the existing IPv4/label handling (and IDN names normalize their
-  # separators) instead of reaching the parser as an un-splittable literal. A
-  # no-op unless url_standard == "whatwg".
-  sep <- .map_whatwg_domain_separators_vec(url, url_standard)
-  url <- sep$url
-
-  url_lower <- .ascii_tolower(url)
-  is_whatwg_file <- .is_whatwg(url_standard) &
-    .bytes_detect(whatwg_file_input, "^[Ff][Ii][Ll][Ee]:")
-  is_whatwg_file[is.na(is_whatwg_file)] <- FALSE
-
-  # A scheme-bearing input is "allowed" only if its scheme is one rurl supports
-  # (.SUPPORTED_SCHEMES). any(startsWith(., "<scheme>://")) per row, no loop.
-  allowed_prefixes <- paste0(.SUPPORTED_SCHEMES, "://")
-  original_has_allowed_scheme <- Reduce(
-    `|`, lapply(allowed_prefixes, function(p) startsWith(url_lower, p))
-  )
-  original_has_allowed_scheme[is.na(original_has_allowed_scheme)] <- FALSE
-  original_has_allowed_scheme <- original_has_allowed_scheme | is_whatwg_file
-
-  # Only whether the scheme capture matched was read, so this is a detect.
-  looks_like_protocol <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*:")
-  looks_like_protocol[is.na(looks_like_protocol)] <- FALSE
-  rfc_rootless <- .rfc3986_path_rootless_vec(url, url_standard)
-
-  has_scheme_slashes <- .bytes_detect(url, "^[a-zA-Z][a-zA-Z0-9+.-]*://")
-  has_scheme_slashes[is.na(has_scheme_slashes)] <- FALSE
-
-  is_scheme_relative <- startsWith(url, "//")
-  is_scheme_relative[is.na(is_scheme_relative)] <- FALSE
-
-  rejected <- rep(FALSE, n)
-  if (scheme_relative_handling == "error") {
-    rejected <- rejected | is_scheme_relative
-  }
-  if (scheme_relative_handling %in% c("http", "https")) {
-    # Treat scheme-relative URLs as having an inferred scheme for the logic.
-    looks_like_protocol[is_scheme_relative] <- TRUE
-    original_has_allowed_scheme[is_scheme_relative] <- TRUE
-  }
-
-  looks_like_host_port <- rep(FALSE, n)
-  check_numeric <- scheme_policy == "infer" || scheme_acceptance == "web"
-  maybe_host_port <- check_numeric & looks_like_protocol &
-    !original_has_allowed_scheme &
-    !has_scheme_slashes
-  if (any(maybe_host_port)) {
-    lhp <- .host_port_shape_vec(url)
-    if (scheme_policy == "infer") {
-      looks_like_host_port[maybe_host_port] <- lhp[maybe_host_port]
-    } else {
-      # Without inference, file:1234 and tel:1234 both have a scheme
-      # (RFC 3986 section 3.1). Check the token on these ambiguous rows. A `?`
-      # or `#` ends the port only under inference (RUL-040).
-      at <- which(
-        maybe_host_port & lhp &
-          !.bytes_detect(url, "\\A[^/:]+:[0-9]++[?#]")
-      )
-      token <- .bytes_replace(url_lower[at], ":(?s:.*)\\z", "")
-      original_has_allowed_scheme[at] <- token %in% .SUPPORTED_SCHEMES
-      # FTPS is on the web allowlist but is not WHATWG special. The
-      # numeric path supplies no authority for the web parser.
-      if (.is_whatwg(url_standard)) {
-        rejected[at[token == "ftps"]] <- TRUE
-      }
-    }
-  }
-
-  # `allowed_prefixes` asks for "://", which an RFC 3986 URL need not have:
-  # `file:/etc/hosts` and `http:x/a` carry a scheme on the web allowlist
-  # (sections 3 and 3.1). Whether such a row may go without an authority is
-  # judged in `.derive_verdict_layers_vec()`, not here (#37). This runs after
-  # the host:port check, whose rows it must not change.
-  if (identical(url_standard, "rfc3986")) {
-    original_has_allowed_scheme <- original_has_allowed_scheme |
-      .ascii_tolower(.scheme_prefix(url)) %in% .SUPPORTED_SCHEMES
-  }
-
-  # ADR 0012 D3 (Option B): the unsupported-scheme reject is armed on the
-  # scheme-ACCEPTANCE axis, NOT on protocol_handling. Under "web" a
-  # scheme-bearing token outside the curated allowlist is an error regardless
-  # of how the scheme would be presented (keep/none/strip/http/https). Under
-  # "general" this reject is suppressed -- general admits any valid scheme token
-  # and defers shaping to L3/L4 (unimplemented here). Only inference
-  # exempts a host:port shape like `example.com:8080` from this check.
-  if (scheme_acceptance == "web") {
-    unsupported <- looks_like_protocol &
-      !original_has_allowed_scheme &
-      !looks_like_host_port
-    rejected <- rejected | unsupported
-  }
-
-  # Host-shape classification (D1/D2/D5).
-  cls <- .classify_input_host_vec(url)
-
-  # D2/D3: an IP attempt that is not a canonical literal is a coerced/malformed
-  # IP. Applies to every row (scheme-bearing too), so http://12345 and
-  # http://192.168.010.1 are rejected as well as their scheme-less forms.
-  #
-  # url_standard host model (RURL-luwvkwhd): under a selector, a numeric IPv4
-  # attempt is parsed faithfully instead of rejected -- RFC 3986 keeps it as a
-  # reg-name, WHATWG coerces it (and only the post-parse model, not this gate,
-  # decides WHATWG-fatal cases like 256.1.1.1 / 1.2.3.4.5). So the reject is
-  # suppressed for the ipv4-ish attempts; non-canonical IPv6 (ipv6ish) stays
-  # rejected in both modes.
-  bad_ip <- cls$is_ipish & !cls$is_canonical_ip & !cls$is_ipv4ish
-  # A WHATWG `file:` row is never judged here (RURL-otfaotzq). The token above
-  # is cut from text after "scheme://", so a host-less `file:C:/x` keeps its
-  # scheme and reads as the IPv6 attempt "file:C", and the row failed before
-  # the file state ran. That state sends a code point other than "/" or "\" to
-  # the path state, where a colon is path data (`file:///C:/x`,
-  # `file:///ab:cd`). A real authority goes to .parse_whatwg_file_urls_vec()
-  # and the host model after it instead, which fail `file://[::1x]/` and
-  # `file://1:2/` as the standard does; that parser does not yet validate
-  # every bracketed literal (`file://[1::2::3]/` parses, RURL-ohtwkdgi).
-  bad_ip <- bad_ip & !is_whatwg_file
-  rejected <- rejected | bad_ip
-
-  # Rows that get an inferred http:// (scheme-less, non-scheme-relative).
-  add_http <- !is_scheme_relative &
-    (!looks_like_protocol | looks_like_host_port)
-
-  # D1: only fabricate a scheme when the token is host-shaped -- a canonical IP,
-  # localhost, a dotted name, or an explicit host:port. Otherwise the input is
-  # not a URL (asdfghjkl, "hello world", /relative/path, bare 12345). A
-  # numeric IPv4 attempt (bare 2130706433, 0x7f000001) is host-like too, so
-  # scheme-less numeric hosts reach the host model rather than D1.
-  host_like <- cls$is_canonical_ip |
-    cls$is_localhost |
-    cls$is_dotted_name |
-    looks_like_host_port |
-    cls$is_ipv4ish
-  rejected <- rejected | (add_http & !host_like)
-
-  # "require" turns off the HTTP repair. WHATWG without a base and
-  # web-only admission reject these rows. RFC general routes references
-  # through its own grammar, even when the path looks like a host.
-  if (scheme_policy == "require") {
-    rejected <- rejected | add_http
-    add_http[] <- FALSE
-  }
-
-  # D5: scheme-less input carrying userinfo (user@example.com). Not rejected --
-  # host/domain/tld/user still resolve -- but Stage B suppresses clean_url and
-  # sets warning-userinfo. Only flagged for otherwise-parseable host-like rows.
-  scheme_less_userinfo <- add_http & host_like & cls$has_userinfo & !rejected
-
-  url_to_parse <- url
-  if (scheme_relative_handling %in% c("http", "https")) {
-    url_to_parse[is_scheme_relative] <- paste0(
-      scheme_relative_handling, ":", url[is_scheme_relative]
-    )
-  } else {
-    url_to_parse[is_scheme_relative] <- paste0(
-      "http:", url[is_scheme_relative]
-    )
-  }
-  url_to_parse[add_http] <- paste0("http://", url[add_http])
-
-  # The string the uniform RFC 3986 gate judges (RURL-qrfrvmkg). Snapshotted
-  # HERE, between the two kinds of rewrite this function performs:
-  #   * BEFORE it, scheme inference (`add_http`) and scheme-relative expansion
-  #     have run. The gate checks the repaired input where a policy
-  #     supplied a scheme, and accepts RFC references as written otherwise.
-  #   * AFTER it comes the one PARSER-COMPAT rewrite still standing (WHATWG
-  #     userinfo charset acceptance). It exists to get a string past the web
-  #     parser; judging its OUTPUT would
-  #     let a
-  #     repair launder an input the RFC has no production for -- exactly the
-  #     "gated where rurl owns the parser" asymmetry this gate removes. The
-  #     general/`file:` routes gate the source string, and this keeps the
-  #     web route's subject identical to theirs.
-  rfc_gate_input <- url_to_parse
-
-  # WHATWG userinfo charset acceptance (RURL-micalqvh): rewrite the SPACE / C0 /
-  # DEL bytes the parser refuses into the percent-encoded spelling WHATWG
-  # stores. The repeated-"@" recovery that used to run here is now parser
-  # behavior (RURL-ezhzpkhg deletion 3).
-  at <- .encode_userinfo_charset_vec(url_to_parse, url_standard)
-  url_to_parse <- at$url
-
-  # `.encode_userinfo_charset_vec()` is now the ONLY rewrite left after the gate
-  # snapshot, and it is a survivor rather than a leftover: it writes the
-  # spelling WHATWG STORES for a userinfo byte, which the parser cannot infer
-  # because `rfc3986` must stay source-preserving. The other four are gone --
-  # the host-charset shim and the host percent-decode order (deletions 1 and 2,
-  # ADR 0013 superseding ADR 0009), the excess-"@" authority split (3), the pqf
-  # fallback (5) and the WHATWG IPv4 canonicalization (4). Each was a parser
-  # property being decided in front of the parser, and each was gated by a
-  # regex over the whole URL that narrowed the set it claimed to cover.
-
-  list(
-    url_to_parse = url_to_parse,
-    # Subject of the uniform RFC 3986 gate (RURL-qrfrvmkg); see above.
-    rfc_gate_input = rfc_gate_input,
-    looks_like_protocol = looks_like_protocol,
-    original_has_allowed_scheme = original_has_allowed_scheme,
-    is_scheme_relative = is_scheme_relative,
-    looks_like_host_port = looks_like_host_port,
-    # Rows whose web-parser input carries the fabricated "http://"
-    # (RURL-ndwnalfe); a caller with non-web routes ANDs it with the web
-    # route, since only that route reads `url_to_parse`.
-    add_http = add_http,
-    scheme_less_userinfo = scheme_less_userinfo,
-    rejected = rejected,
-    # Original host token + IPv4-attempt flag for the url_standard host model
-    # (RURL-luwvkwhd), consumed by ._parse_stage_a_vec()'s model phase.
-    input_host = cls$host_token,
-    is_ipv4_attempt = cls$is_ipv4ish,
-    # WHATWG backslash recognition (RURL-ledntyab): TRUE where a literal "\"
-    # was actually reinterpreted as "/", consumed by the url_standard
-    # diagnostics seam to emit `invalid-reverse-solidus`.
-    backslash_rewritten = bs$backslash_rewritten,
-    # WHATWG control-char strip (RURL-tyetpjym): TRUE where a tab/LF/CR was
-    # removed, consumed by the diagnostics seam to emit `control-char-stripped`.
-    control_char_stripped = cc$control_char_stripped,
-    # WHATWG leading/trailing strip (RURL-yvxpanix, step 1's first half): TRUE
-    # where a leading/trailing C0-control-or-space run was removed, consumed by
-    # the same seam to emit `leading-trailing-stripped`.
-    leading_trailing_stripped = cc$leading_trailing_stripped,
-    rfc3986_path_rootless = rfc_rootless$is_path_rootless,
-    rfc3986_path_rootless_scheme = rfc_rootless$scheme,
-    rfc3986_path_rootless_path = rfc_rootless$path,
-    rfc3986_path_rootless_query = rfc_rootless$query,
-    rfc3986_path_rootless_fragment = rfc_rootless$fragment,
-    rfc3986_path_rootless_query_kind = rfc_rootless$query_kind,
-    rfc3986_path_rootless_fragment_kind = rfc_rootless$fragment_kind,
-    # Whether a `//` introduced the authority, in the string as the standard's
-    # own rewrites left it (WHATWG reads `http:\\h` and `http:h` as `http://h`).
-    # FALSE for a bare host: the `http://` it is parsed behind is rurl's.
-    authority_delimiter_present = has_scheme_slashes | is_scheme_relative,
-    whatwg_file = is_whatwg_file,
-    whatwg_file_input = whatwg_file_input
-  )
 }
 
 # Recover the raw request path from the prepared URL string (the exact bytes

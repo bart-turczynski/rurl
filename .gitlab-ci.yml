@@ -13,7 +13,7 @@
 # same SHA, in one merge request: .fleet-ci/VERSION must equal `ref:`.
 include:
   - project: bart-turczynski/fleet-ci
-    ref: 3eb3ef76b8a30ed816ad7154180437a6f43fc1c8
+    ref: 26d8e66754536d66d821e257ac5a859b0ede7e5b
     file: templates/r-package.yml
 
 variables:

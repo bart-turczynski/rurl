@@ -160,18 +160,6 @@ test_that("the WHATWG userinfo charset encodes from the last @", {
   )
 })
 
-test_that("the RFC 3986 rootless-path carve-out reads the same rows", {
-  r <- rurl:::.rfc3986_path_rootless_vec(c(
-    "http:a.b/c", "http:a.b", "http:ab/c", "http:/a.b", "http:a.b\\c",
-    "http:.a.b", "http:a.b.", "http:a.b\n", "http:a.b\nx/y", "ftp:a~.b?q#f",
-    "\ufeffhttp:a.b", "mailto:a.b"
-  ), "rfc3986")
-  expect_identical(r$is_path_rootless, c(
-    TRUE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE,
-    FALSE
-  ))
-})
-
 test_that("the WHATWG file helpers keep ICU `$` and the %2e spellings", {
   expect_identical(
     rurl:::.whatwg_file_drive_path(c("/C|/x", "/C|", "/C|\n", "/C|x", "/CC|",
@@ -270,12 +258,12 @@ test_that("the Phase-1 host:port test reads the true end", {
   x <- c("example.com:8080", "example.com:8080/p", "tel:123x",
          "example.com:8080\u2028", "example.com:8080\u0085", "tel:123\u2029",
          "tel:123\n")
-  prep <- rurl:::.prepare_urls_for_parse_vec(
-    x, "keep", "keep", "whatwg", "infer", "general"
-  )
+  routed <- rurl:::.route_urls(x, rurl:::.parse_options(
+    url_standard = "whatwg", scheme_policy = "infer"
+  ))
   # Was TRUE for the three rows ending in U+2028, U+0085 or U+2029; the LF
   # row is stripped by WHATWG step 1 first and stays a host:port.
-  expect_identical(prep$looks_like_host_port,
+  expect_identical(routed$looks_like_host_port,
                    c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE))
   # With the routing twin, such a row is keyed like its non-digit sibling
   # `tel:123x`: an explicit scheme and an opaque path.
