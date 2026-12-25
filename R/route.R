@@ -47,13 +47,15 @@
 #   - route, refusal: one of them is NA on every row.
 #   - input: the one string the row's parser and the RFC 3986 grammar gate both
 #     read. NA on a refused row.
+#   - written_scheme: the scheme as the source spells it (`HTTP`), or NA.
 #   - looks_like_protocol: a scheme was written, or `scheme_relative_handling`
 #     supplies one for a `//host` row.
 #   - is_scheme_relative: the row starts with `//`.
 #   - looks_like_host_port: the row reads as a bare `host:port` under scheme
 #     inference, whatever its route: `rfc3986` routing reads the same text as
-#     a scheme and a path. `whatwg` keys and joins ask.
-#   - scheme_inferred: `input` carries an `http://` the source does not.
+#     a scheme and a path. The host diagnostics ask.
+#   - scheme_inferred: `input` carries an `http://` the source does not. Keys
+#     and joins ask.
 #   - scheme_less_userinfo: a bare `user@host` row (D5).
 #   - authority_delimiter_present: a `//` introduced the authority, in the
 #     string as the standard's own rewrites left it (WHATWG reads `http:\\h`
@@ -82,6 +84,7 @@
     route = route,
     refusal = refusal,
     input = .route_input(text, scheme, route, opts),
+    written_scheme = scheme$spelled,
     looks_like_protocol = scheme$written | (assumed & scheme$relative),
     is_scheme_relative = scheme$relative,
     looks_like_host_port = scheme$host_port,
@@ -143,7 +146,8 @@
 
 # What each row says about its scheme.
 #
-#   name         the written scheme, folded to lower case, or NA
+#   spelled      the written scheme, or NA
+#   name         that scheme folded to lower case
 #   written      TRUE where there is one. A row led by U+FEFF has none: a
 #                scheme starts with an ASCII letter under both standards
 #                (WHATWG scheme start state; RFC 3986 section 3.1).
@@ -166,7 +170,8 @@
   whatwg <- .is_whatwg(opts$url_standard)
   infer <- identical(opts$scheme_policy, "infer")
   url <- text$web
-  name <- .ascii_tolower(.scheme_prefix(url))
+  spelled <- .scheme_prefix(url)
+  name <- .ascii_tolower(spelled)
   written <- !is.na(name)
   supported <- name %in% .SUPPORTED_SCHEMES
   slashes <- .detects(url, "\\A[a-zA-Z][a-zA-Z0-9+.-]*+://")
@@ -184,6 +189,7 @@
     !.detects(url, "\\A[^/:]+:[0-9]++[?#]")
 
   list(
+    spelled = spelled,
     name = name,
     written = written,
     slashes = slashes,
@@ -401,9 +407,11 @@
 #                `fragment` are NA where it is empty too; `has_userinfo`,
 #                `query_kind` and `fragment_kind` tell the two apart.
 #   host_token   the web parser's host before it was decoded or folded
+#   userinfo     the credentials as written, undivided: everything before the
+#                `@`, as `.route_input()` handed it to the parser. NA where
+#                there is none, "" where nothing precedes the `@`.
 #   port         as an integer
-#   port_token   the general parser's port as spelled (`080`, or "" behind a
-#                bare ":"). The other parsers do not record it.
+#   port_token   the port as spelled (`080`, or "" behind a bare ":")
 #   has_userinfo whether an `@` split the authority (RUL-001)
 #   userinfo_split
 #                whether the general parser divided the userinfo into a user and
@@ -422,8 +430,9 @@
 #                a web row, whose parser is handed one either way.
 .component_columns <- function(n) {
   text <- c(
-    "scheme", "user", "password", "host", "host_token", "port_token", "path",
-    "query", "fragment", "path_kind", "rfc_path_form", "host_kind", "host_form"
+    "scheme", "user", "password", "userinfo", "host", "host_token",
+    "port_token", "path", "query", "fragment", "path_kind", "rfc_path_form",
+    "host_kind", "host_form"
   )
   columns <- rep(list(rep(NA_character_, n)), length(text))
   names(columns) <- text
@@ -447,24 +456,19 @@
   rows <- lapply(input, .parse_web_url_one, rules, observe_presence = TRUE)
   read <- which(!vapply(rows, is.null, NA))
   rows <- rows[read]
-  # An absent part is NULL in a row.
+  # An absent part is NULL in a row. The parser cuts bytes, which are declared
+  # UTF-8 here, as every string of the prepared input is.
   part <- function(name) {
     out <- rep(NA_character_, length(input))
     out[read] <- vapply(rows, function(row) {
       .if_null(row[[name]], NA_character_)
     }, "", USE.NAMES = FALSE)
-    out
+    .mark_host_utf8(out)
   }
   port <- rep(NA_integer_, length(input))
   port[read] <- vapply(rows, function(row) {
     suppressWarnings(as.integer(.if_null(row$port, NA_integer_)))
   }, 1L, USE.NAMES = FALSE)
-  # The path is cut from the input, not taken from the parser, which resolves
-  # dot segments: that is `path_normalization`'s question.
-  path <- part("path")
-  path[read] <- .extract_raw_path_vec(
-    input[read], path[read], rules$pqf_bytes
-  )
 
   c(
     list(
@@ -473,11 +477,15 @@
       scheme = part("scheme"),
       user = .blank_to_na(part("user")),
       password = .blank_to_na(part("password")),
+      userinfo = part("userinfo"),
       has_userinfo = !is.na(part("user")),
       host = part("host"),
       host_token = part("host_token"),
       port = port,
-      path = path,
+      port_token = part("port_token"),
+      # Not the parser's `path`, whose dot segments are resolved: that is
+      # `path_normalization`'s question.
+      path = part("raw_path"),
       query = .blank_to_na(part("query")),
       fragment = .blank_to_na(part("fragment")),
       query_kind = part("query_kind"),
@@ -522,6 +530,7 @@
   c(
     list(
       parsed = read$ok,
+      userinfo = read$userinfo,
       has_userinfo = !is.na(read$userinfo),
       query = .blank_to_na(read$query),
       fragment = .blank_to_na(read$fragment),

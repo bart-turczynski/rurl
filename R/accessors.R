@@ -992,32 +992,18 @@ get_query <- function(url,
 }
 
 # Stage A maps absent and empty queries and fragments to NA (ADR 0012 D2).
-# The string accessors recover empty components on parsed rows using the
-# serializer's lexer, which applies WHATWG preprocessing and treats a `?`
-# after `#` as fragment data (WHATWG URL §4.4, RFC 3986 §§3.4, 3.5 and 5.3).
-.component_with_empty_presence <- function(url, field, url_standard, ...) {
+# The string accessors tell the two apart by the kind the parser recorded.
+.component_with_empty_presence <- function(url, field, ...) {
   .extract_from_urls(url, NULL,
     transform = function(cols) {
       value <- cols[[field]]
       null_row <- attr(cols, "null_row")
       value[null_row] <- NA_character_
-      probe <- which(is.na(value) & !null_row)
-      if (field == "fragment" && length(probe) > 0L) {
-        # Neither standard introduces a #. Check the cache's UTF-8 input.
-        source <- cols[["original_url"]][probe]
-        probe <- probe[.bytes_detect(source, "#", fixed = TRUE)]
-      }
-      if (length(probe) > 0L) {
-        # Lex each distinct input once, as the parse cache parses it once.
-        probed <- url[probe]
-        distinct <- unique(probed)
-        lex <- .fsss_source_lex(.prepare_url_input(distinct)$url, url_standard)
-        kind <- lex[[paste0(field, "_kind")]][match(probed, distinct)]
-        value[probe[kind == "empty"]] <- ""
-      }
+      value[.is(
+        .recorded_presence(attr(cols, "parse_state"), field), "empty"
+      )] <- ""
       value
     },
-    url_standard = url_standard,
     ...
   )
 }

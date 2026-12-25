@@ -163,9 +163,9 @@ test_that("the public API reads U+FEFF-led inputs as their U+200B twins", {
 })
 
 # The second close-out slice: the masks in .rfc3986_generic_uri_ok()
-# (R/parse-state.R), the router (R/route.R) and .fsss_source_lex()
-# (R/serialize.R). Each sat in front of a scheme test that now runs in byte
-# mode, where `\A[A-Za-z]` cannot match the mark's first byte.
+# (R/parse-state.R) and the router (R/route.R). Each sat in front of a scheme
+# test that now runs in byte mode, where `\A[A-Za-z]` cannot match the mark's
+# first byte.
 scheme_rows <- c(
   "{M}http://h/", "{M}foo:x", "{M}urn:a:1", "{M}file:///p", "{M}http:///h",
   "{M}http:/h", "{M}https://h/", "{M}ws://h/", "{M}mailto:x@y",
@@ -218,14 +218,6 @@ test_that("a U+FEFF-led row is routed as its U+200B twin", {
   }
 })
 
-test_that("the serializer's source lex reads a U+FEFF-led row as its twin", {
-  rows <- c(scheme_rows, " {M}http://u@h/", "\t{M}http://u@h/")
-  for (an in names(arms)) {
-    expect_twins(rows, function(u) rurl:::.fsss_source_lex(u, arms[[an]]),
-                 label = an)
-  }
-})
-
 test_that("a native-marked U+FEFF-led row finds no scheme either", {
   # The old masks were byte tests, so they caught the mark under any encoding
   # mark; the byte-mode scheme capture must too.
@@ -238,7 +230,5 @@ test_that("a native-marked U+FEFF-led row finds no scheme either", {
       url_standard = arms[[an]], scheme_policy = "infer"
     )
     expect_false("general" %in% rurl:::.route_urls(b, opts)$route, label = an)
-    lex <- rurl:::.fsss_source_lex(b, arms[[an]])
-    expect_identical(lex$host, rep(NA_character_, length(b)), label = an)
   }
 })

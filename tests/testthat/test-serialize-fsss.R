@@ -9,8 +9,14 @@
 # being the oracle P5.3's conformance claims stand on, and the one the audit
 # recorded as having ZERO instances in the suite before this file.
 
-wf <- function(...) rurl:::.serialize_whatwg_full_vec(...)
-rf <- function(...) rurl:::.serialize_rfc_full_vec(...)
+# Both serializers read one record: the parsed parts, with the encoding step of
+# `serialize_url()` behind them.
+wf <- function(...) {
+  rurl:::.serialize_whatwg_full_vec(
+    rurl:::.fsss_encode_record_vec(list(...), "whatwg")
+  )
+}
+rf <- function(form, ...) rurl:::.serialize_rfc_full_vec(list(...), form)
 
 # A host-present http row, so each test varies one axis against a fixed rest.
 w_row <- function(userinfo = NA_character_, host = "h", port = NA_character_,
@@ -96,17 +102,11 @@ test_that("the FSSS takes no presentation dial", {
   # Not a style check: passing `port_handling` or `trailing_slash_handling`
   # must be impossible, because surface (b) is identity and those dials are
   # surface (c)/(d). If someone widens the signature, this fails.
-  fsss_args <- names(formals(rurl:::.serialize_whatwg_full_vec))
-  expect_false(any(c(
-    "port_handling", "trailing_slash_handling", "path_encoding",
-    "case_handling", "www_handling"
-  ) %in% fsss_args))
-
-  rfc_args <- names(formals(rurl:::.serialize_rfc_full_vec))
-  expect_false(any(c(
-    "port_handling", "trailing_slash_handling", "path_encoding",
-    "case_handling", "www_handling"
-  ) %in% rfc_args))
+  expect_named(formals(rurl:::.serialize_whatwg_full_vec), "rec")
+  expect_named(formals(rurl:::.serialize_rfc_full_vec), c("rec", "form"))
+  expect_named(
+    formals(serialize_url), c("url", "standard", "form", "engine")
+  )
 })
 
 test_that("the identity port is emitted even when it is the scheme default", {
@@ -183,9 +183,15 @@ r_row <- function(form, ...) {
     host_kind = "present", authority_delimiter_present = TRUE,
     path = "/a/./b/../c", rfc_path_form = "abempty", query = NA_character_,
     query_kind = "absent", fragment = NA_character_, fragment_kind = "absent",
-    port = NA_character_, form = form
+    port = NA_character_
   )
-  do.call(rf, utils::modifyList(defaults, list(...)))
+  rec <- utils::modifyList(defaults, list(...))
+  # The record holds the scheme folded and the port parsed, and beside each
+  # the spelling that the source form writes.
+  rec$source_scheme <- rec$scheme
+  rec$scheme <- rurl:::.ascii_tolower(rec$scheme)
+  rec$source_port <- rec$port
+  do.call(rf, c(list(form = form), rec))
 }
 
 test_that("the source posture normalizes nothing", {
@@ -264,24 +270,14 @@ test_that("the RFC serializer preserves an empty query or fragment delimiter", {
 # serializer that loses a component fails this on the second pass.
 serialize_state <- function(url, standard) {
   st <- rurl:::.parse_opaque_urls_vec(url, standard)
+  # `foo:` is spelled in lower case, and the general parser keeps the port as
+  # written.
+  st$source_scheme <- st$scheme
+  st$source_port <- st$port
   if (identical(standard, "whatwg")) {
-    rurl:::.serialize_whatwg_full_vec(
-      scheme = st$scheme, userinfo = st$userinfo, host = st$host,
-      host_kind = st$host_kind,
-      authority_delimiter_present = st$authority_delimiter_present,
-      path = st$path, path_kind = st$path_kind, query = st$query,
-      query_kind = st$query_kind, fragment = st$fragment,
-      fragment_kind = st$fragment_kind, port = st$port
-    )
+    do.call(wf, st)
   } else {
-    rurl:::.serialize_rfc_full_vec(
-      scheme = st$scheme, userinfo = st$userinfo, host = st$host,
-      host_kind = st$host_kind,
-      authority_delimiter_present = st$authority_delimiter_present,
-      path = st$path, rfc_path_form = st$rfc_path_form, query = st$query,
-      query_kind = st$query_kind, fragment = st$fragment,
-      fragment_kind = st$fragment_kind, port = st$port, form = "source"
-    )
+    do.call(rf, c(list(form = "source"), st))
   }
 }
 
@@ -374,26 +370,27 @@ test_that("the RFC source posture reproduces its input through the web route", {
 
 # --- vectorization ----------------------------------------------------------
 
-test_that("both serializers are vectorized and recycle", {
+test_that("the serializer is vectorized", {
   out <- wf(
     scheme = c("http", "https"), userinfo = c("u", NA_character_),
-    host = c("a", "b"), host_kind = "present",
-    authority_delimiter_present = TRUE, path = c("/1", "/2"),
-    path_kind = "list", query = NA_character_, query_kind = "absent",
+    host = c("a", "b"), host_kind = rep("present", 2L),
+    path = c("/1", "/2"), path_kind = rep("list", 2L),
+    query = rep(NA_character_, 2L), query_kind = rep("absent", 2L),
     fragment = c("f", NA_character_), fragment_kind = c("present", "absent"),
-    port = NULL
+    port = rep(NA_character_, 2L)
   )
   expect_identical(out, c("http://u@a/1#f", "https://b/2"))
 })
 
 test_that("both serializers accept a zero-length record", {
-  expect_identical(
-    wf(scheme = character(0), userinfo = character(0), host = character(0),
-       host_kind = character(0),
-       authority_delimiter_present = logical(0), path = character(0),
-       path_kind = character(0), query = character(0),
-       query_kind = character(0), fragment = character(0),
-       fragment_kind = character(0), port = NULL),
-    character(0)
-  )
+  for (standard in c("whatwg", "rfc3986")) {
+    rec <- rurl:::.fsss_encode_record_vec(
+      rurl:::.fsss_record_vec(character(0), standard), standard
+    )
+    expect_identical(rurl:::.serialize_whatwg_full_vec(rec), character(0))
+    expect_identical(rurl:::.serialize_rfc_full_vec(rec), character(0))
+    expect_identical(
+      rurl:::.serialize_rfc_full_vec(rec, "normalized"), character(0)
+    )
+  }
 })

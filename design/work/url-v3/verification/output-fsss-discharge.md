@@ -41,7 +41,7 @@ register's own words, that **"output surface (b) … is unbuilt"** and that
 consequently **"parse→serialize→parse … cannot be exercised at all"**.
 
 Both halves of that premise have expired. The serializers shipped in `df00da8`
-(`.serialize_whatwg_full_vec` / `.serialize_rfc_full_vec`, `R/parse-phases.R`),
+(`.serialize_whatwg_full_vec` / `.serialize_rfc_full_vec`, now in `R/serialize.R`),
 and the public entry point `serialize_url()` shipped with this slice, so the
 deferral's `surface_probe` (`export:serialize_url`) resolves present in
 `NAMESPACE` — precisely the condition P0.5 failure condition 3 names. The

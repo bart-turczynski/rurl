@@ -1944,9 +1944,10 @@ safe_parse_urls <- function(url,
 # Shared cached vector parse path for safe_parse_url() (n = 1) and
 # safe_parse_urls(). `parse_input` is a character vector (NA marks elements the
 # caller could not coerce to a parseable string). Returns the list of 14 columns
-# named by .spu_result_fields (canonical order) plus two logical attributes:
-# `null_row`, the rows the scalar pipeline would have returned NULL for, and the
-# row fact `semantic_transform_eligible`.
+# named by .spu_result_fields (canonical order) plus three attributes:
+# `null_row`, the rows the scalar pipeline would have returned NULL for, the
+# row fact `semantic_transform_eligible`, and the recorded `parse_state`, which
+# tells an empty query or fragment from an absent one.
 #
 # `with_clean_url = FALSE` leaves the `clean_url` column out, for the callers
 # that return something else (ADR 0003, amendment for #39). Their results have
@@ -2007,6 +2008,7 @@ safe_parse_urls <- function(url,
   attr(cols, "null_row") <- null_uniq[pos]
   attr(cols, "verdicts") <- lapply(verdicts_uniq, function(col) col[pos])
   attr(cols, "semantic_transform_eligible") <- eligible_uniq[pos]
+  attr(cols, "parse_state") <- rows$columns$parse_state[pos]
   cols
 }
 
@@ -2250,30 +2252,31 @@ safe_parse_urls <- function(url,
   list(url = url, decodable = is.na(url) | validUTF8(url))
 }
 
-# The scheme as the prepared input SPELLS it, for the rows where that token is
-# the scheme the parse settled on (RURL-gkmwqpos, RUL-007). `raw_scheme` is
-# the ASCII-lowercased classification token; this is its source spelling,
-# which RFC 3986 sec 6.2.2.1 treats as un-normalized and which only
-# `serialize_url(form = "source")` renders. Falls back to `raw_scheme` where
-# the prepared input carries no scheme token, where the token differs from the
-# settled scheme other than by case (a fabricated `http://` prefix over a
-# host-port input, a scheme-relative rewrite), or where `raw_scheme` is NA --
-# so the spelling can never name a scheme the parse did not find. It is
-# handed the PARSED scheme, never the one `protocol_handling` presents
-# (RURL-uxkksgtu).
-.source_scheme_spelling_vec <- function(prepared, raw_scheme) {
-  out <- raw_scheme
-  ok <- !is.na(raw_scheme) & !is.na(prepared)
-  if (!any(ok)) {
-    return(out)
-  }
-  # Byte mode (ADR 0019): the pattern is ASCII, so it reads valid UTF-8 as
-  # ICU did, and a leading U+FEFF, which stringi read past, is data that no
-  # scheme starts with.
-  token <- .bytes_capture(prepared[ok], "^([A-Za-z][A-Za-z0-9+.\\-]*):")[, 2L]
-  same <- !is.na(token) & .ascii_tolower(token) == raw_scheme[ok]
-  idx <- which(ok)[same]
-  out[idx] <- token[same]
+# What the cache records of a part's spelling (#44): `written`, only where it is
+# not `parsed` already, which is a column of its own, and only on the rows in
+# `ok`. Most URLs spell most parts as they parse, and an NA costs the cache
+# nothing (`.shared_cells()`). `.as_spelled()` puts the two back together.
+.spelling_to_record <- function(written, parsed, ok) {
+  same <- is.na(written) | (!is.na(parsed) & written == parsed)
+  written[same | !ok] <- NA_character_
+  written
+}
+
+.as_spelled <- function(recorded, parsed) {
+  own <- which(!is.na(recorded))
+  parsed[own] <- recorded[own]
+  parsed
+}
+
+# The undivided userinfo the user and password columns give, NA where the
+# authority had no "@". The columns hold NA for an empty part, so `u:@` reads
+# as `u` here and `:@` as "".
+.joined_userinfo <- function(has_userinfo, user, password) {
+  out <- user
+  out[is.na(user)] <- ""
+  split <- which(!is.na(password))
+  out[split] <- paste0(out[split], ":", password[split])
+  out[!has_userinfo] <- NA_character_
   out
 }
 
@@ -2300,11 +2303,6 @@ safe_parse_urls <- function(url,
   # The one point at which the host's encoding is declared for all downstream
   # consumers (`pslr`, `punycoder::host_normalize()`), whichever parser read it.
   raw_host <- .mark_host_utf8(row$host)
-  # The web parser's own token, kept where it holds a triplet. The general
-  # parser already keeps the spelling of an RFC reg-name.
-  escaped_host <- row$host_token
-  escaped_host[.is_whatwg(opts$url_standard) |
-                 !.detects(escaped_host, "%")] <- NA_character_
   # `host-charset-shimmed` (ADR 0006, ADR 0013): TRUE where a WHATWG parse gave
   # a host carrying one of the 15 `.WEB_HOST_GAP_BYTES` code points
   # (R/parse-web.R). It describes the resulting host, so it covers both
@@ -2326,18 +2324,6 @@ safe_parse_urls <- function(url,
     opts$protocol_handling, row$looks_like_protocol, row$scheme_inferred,
     raw_scheme
   )
-  # The scheme AS SPELLED (RURL-gkmwqpos, RUL-007). The web parser folds
-  # `raw_scheme` to lower case at its scheme production; the general parser does
-  # not, so a classifier that reads its rows folds first. RFC 3986 sec 6.2.2.1
-  # makes scheme case folding a NORMALIZATION, which
-  # `serialize_url(form = "source")` must not apply; it reads the spelling back
-  # from here, the same way the host's source spelling is carried since
-  # RURL-xkhbhaje. Read off the prepared input, and only where the token there
-  # IS the scheme the parse settled on (a fabricated `http://` prefix or a
-  # demoted token falls back to `raw_scheme`), so a disagreeing pair never
-  # emits a scheme the parse did not find.
-  source_scheme <- .source_scheme_spelling_vec(row$input, raw_scheme)
-
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
   is_ip_host <- .detect_ip_host_vec(raw_host)
@@ -2406,18 +2392,38 @@ safe_parse_urls <- function(url,
     port = row$port_token, raw_port = row$port
   )
 
+  # The parts as the source SPELLED them, read off the parser that owned the row
+  # (#44). RFC 3986 section 6.2.2 makes case folding and the decoding of
+  # unreserved triplets normalizations, which `serialize_url(form = "source")`
+  # must not apply (RUL-007, RURL-xkhbhaje). Where inference supplied the
+  # `http://`, the written "scheme" is a host (`H.com:80`). The WHATWG record
+  # has no other host than the parsed one, and the general parser keeps the
+  # spelling of an RFC host itself.
+  parsed <- !null_row
+  source_scheme <- .spelling_to_record(
+    row$written_scheme, raw_scheme, parsed & !row$scheme_inferred
+  )
+  source_host <- .spelling_to_record(
+    row$host_token, model_host, parsed & !.is_whatwg(opts$url_standard)
+  )
+  source_userinfo <- .spelling_to_record(
+    row$userinfo,
+    .joined_userinfo(row$has_userinfo, row$user, row$password), parsed
+  )
+
   cols <- list(
     final_scheme = final_scheme,
     source_scheme = source_scheme,
     raw_scheme = raw_scheme,
     final_host = model_host,
-    escaped_host = escaped_host,
+    source_host = source_host,
     is_ip_host = is_ip_host,
     raw_path = row$path,
     raw_query = row$query,
     raw_fragment = row$fragment,
     raw_user = row$user,
     raw_password = row$password,
+    source_userinfo = source_userinfo,
     general_userinfo_split = row$userinfo_split,
     authority_userinfo = row$has_userinfo,
     parse_state = parse_state,
@@ -2432,6 +2438,7 @@ safe_parse_urls <- function(url,
     looks_like_protocol = row$looks_like_protocol,
     is_scheme_relative = row$is_scheme_relative,
     looks_like_host_port = row$looks_like_host_port,
+    scheme_inferred = row$scheme_inferred,
     scheme_less_userinfo = row$scheme_less_userinfo,
     # With `route`, the facts only the diagnostics read (#40).
     input_host = row$input_host,
@@ -2471,7 +2478,7 @@ safe_parse_urls <- function(url,
   a <- c(a, .rendered_parts_vec(a, facts, opts))
   columns <- .parsed_columns_vec(a, facts, opts)
   .check_host_cleaning(columns$host, a, facts, spelled$domain, web_ok, opts)
-  columns <- .with_escaped_host(columns, a, web_ok, opts)
+  columns <- .with_host_as_spelled(columns, a, web_ok, opts)
 
   # Phase 12: the three independent verdict layers (R/verdicts.R), then the
   # legacy parse_status as their projection pi. Use the parsed host even
@@ -2708,12 +2715,14 @@ safe_parse_urls <- function(url,
 # normalization, and only rfc-syntax permits keeping the host as spelled. There
 # the `host` column shows the source's escapes; the clean URL and the explicit
 # renderings do not. Only a reg-name admits triplets, even if decoding gives a
-# dotted quad (section 3.2.2), so such a host is no IP address.
-.with_escaped_host <- function(columns, a, web_ok, opts) {
+# dotted quad (section 3.2.2), so such a host is no IP address. The general
+# parser's hosts are as spelled already.
+.with_host_as_spelled <- function(columns, a, web_ok, opts) {
   if (identical(opts$url_standard, "rfc3986") &&
         opts$case_handling == "keep" && opts$host_encoding == "keep") {
-    escaped <- web_ok & !is.na(a$escaped_host)
-    columns$host[escaped] <- a$escaped_host[escaped]
+    spelled <- .as_spelled(a$source_host, a$final_host)
+    escaped <- web_ok & .is(a$route, "web") & .detects(spelled, "%")
+    columns$host[escaped] <- spelled[escaped]
     columns$is_ip_host[escaped] <- FALSE
   }
   columns

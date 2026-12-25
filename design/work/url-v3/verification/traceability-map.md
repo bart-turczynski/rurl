@@ -513,6 +513,7 @@ covers the section.
 | TR-CS-s1-refusal | SETTLED | state-slice | PENDING | `design/work/url-v3/contracts/canonical-state-contract.md:141` |
 | TR-CS-s1-is-scheme-relative | SETTLED | state-slice | PENDING | `design/work/url-v3/contracts/canonical-state-contract.md:142` |
 | TR-CS-s1-looks-like-host-port | SETTLED | state-slice | PENDING | `design/work/url-v3/contracts/canonical-state-contract.md:143` |
+| TR-CS-s1-scheme-inferred | SETTLED | state-slice | PENDING | `design/work/url-v3/contracts/canonical-state-contract.md:144` |
 | TR-CM-s1-identity | SETTLED | mutation-slice | PENDING | `design/work/url-v3/contracts/cleaning-mutation-contracts.md:93` |
 | TR-CM-s1-fragment-credentials | SETTLED | mutation-slice | PENDING | `design/work/url-v3/contracts/cleaning-mutation-contracts.md:94` |
 | TR-CM-s1-byte-compat-scope | SETTLED | mutation-slice | PENDING | `design/work/url-v3/contracts/cleaning-mutation-contracts.md:95` |
@@ -1020,20 +1021,20 @@ other, and this one summarizes the very thing the record exists to establish.
 | owning_slice | coverage | claims | SETTLED | OPEN |
 |---|---|---|---|---|
 | cache-slice | MAPPED | 20 | 20 | 0 |
-| state-slice | PENDING | 80 | 79 | 1 |
+| state-slice | PENDING | 81 | 80 | 1 |
 | full-string-slice | PENDING | 51 | 49 | 2 |
 | mutation-slice | PENDING | 72 | 58 | 14 |
 | join-slice | PENDING | 77 | 77 | 0 |
 | migration-slice | PENDING | 42 | 38 | 4 |
 | host-slice | PENDING | 49 | 43 | 6 |
 | UNASSIGNED | UNASSIGNED | 146 | 116 | 30 |
-| **total** | — | 537 | 480 | 57 |
+| **total** | — | 538 | 481 | 57 |
 
 ### By contract
 
 | contract | path | claims | SETTLED | OPEN | sections |
 |---|---|---|---|---|---|
-| CS | `design/work/url-v3/contracts/canonical-state-contract.md` | 43 | 42 | 1 | 1 |
+| CS | `design/work/url-v3/contracts/canonical-state-contract.md` | 44 | 43 | 1 | 1 |
 | CM | `design/work/url-v3/contracts/cleaning-mutation-contracts.md` | 59 | 45 | 14 | 8 |
 | HA | `design/work/url-v3/contracts/host-annotation-contracts.md` | 41 | 35 | 6 | 10 |
 | KJ | `design/work/url-v3/contracts/key-join-contracts.md` | 95 | 95 | 0 | 8 |

@@ -132,20 +132,19 @@ test_that("the WHATWG file parser cuts host and path at the same bytes", {
   ))
 })
 
-test_that("the raw path is cut from the prepared row at the same bytes", {
-  prepared <- off_u(c(
-    "http://h/p/q?x#y", "http://\u00e9\u4f8b/p\u00e9?q", "http://\ufeffh/p",
+test_that("the path as written is cut from the row at the same bytes", {
+  url <- off_u(c(
+    "http://h/p/q?x#y", "http://\u00e9\u4f8b/p\u00e9?q",
     "http://\u200bh/p", "http:///p", "http://h", "http://h?q/x",
-    "http://h/p#f?x", "h/p", "http://h/p\n", "http://h/\u2028/x",
-    off_inv(c(charToRaw("http://h/caf"), 0xe9, charToRaw("?q"))),
-    "http://h/\ufeffp", NA
+    "http://h/p#f?x", "http://h/a/../\u2028/x", "http://h/\ufeffp",
+    "http://\ufeffh/p", "http://h/p\n", NA
   ))
-  engine <- c(rep("/E", 13), NA)
-  # The undecodable row keeps its octets: the escape the frozen NULL profile
-  # ran here went with it (ADR 0020).
-  expect_same_bytes(rurl:::.extract_raw_path_vec(prepared, engine, "reject"), c(
-    "/p/q", "/p\u00e9", "/p", "/p", "/E", "/E", "/E", "/p", "/p", "/p\n",
-    "/\u2028/x", off_inv(c(charToRaw("/caf"), 0xe9)), "/\ufeffp", NA
+  # A line separator ends no path (WHATWG URL, path state), and behind three
+  # slashes the first segment is the host.
+  got <- rurl:::.read_components(url, rurl:::.parse_options())
+  expect_same_bytes(got$path, c(
+    "/p/q", "/p\u00e9", "/p", "/", "/", "/", "/p", "/a/../\u2028/x",
+    "/\ufeffp", "/p", "/p", NA
   ))
 })
 
@@ -379,17 +378,4 @@ test_that("a U+FEFF-led file: row stays off the WHATWG file parser", {
   # stringi read past the mark and parsed these rows.
   expect_identical(rurl:::.parse_whatwg_file_urls_vec(url)$ok,
                    rep(FALSE, 3))
-})
-
-test_that("the raw path of a U+FEFF-led prepared row is cut where located", {
-  # Unreachable from the public API: Phase 1 prefixes "http://" to every row
-  # led by U+FEFF, so no prepared row starts with the mark. Under stringi the
-  # locate counted the mark and the cut read past it, landing one character
-  # late; in bytes the locate and the cut both count it, so the path starts
-  # at the located "/". The byte value is the consistent one.
-  prepared <- off_u(c("\ufeffhttp://h/p/q?x", "\ufeffhttp://\u00e9/p#f"))
-  expect_same_bytes(
-    rurl:::.extract_raw_path_vec(prepared, c("/E", "/E"), "reject"),
-    c("//h/p/q", "//\u00e9/p")
-  )
 })

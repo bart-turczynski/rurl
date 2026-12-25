@@ -143,28 +143,21 @@
   do.call(.parse_options, args)
 }
 
-# Scheme SOURCE state, framed independently of the effective scheme (`:80`).
-# Read lexically off the source rather than from a parse column, because no
-# Stage-A flag answers this question alone: `looks_like_protocol` is TRUE for a
-# bare `h.com:80` and for a `//host` row whose scheme a setting supplies.
+# Scheme SOURCE state, framed independently of the effective scheme (`:80`), from
+# what the router recorded about a parsed row (`.route_scheme()`, R/route.R).
 #
-# Order matters. `//host` is scheme-relative, an unresolved-reference kind that
-# ratification Q4 pins as DISTINCT from "missing" and therefore never collapsed
-# by `http_https_missing`.
+# `//host` is scheme-relative, an unresolved-reference kind that ratification Q4
+# pins as DISTINCT from "missing" and therefore never collapsed by
+# `http_https_missing`.
 #
-# `looks_like_host_port` is REQUIRED, not an optimization. The lexical regex
-# below cannot tell a scheme from a host:port: `h.com` satisfies RFC 3986's
-# `scheme` production, so `h.com:80/` matches `^[A-Za-z][A-Za-z0-9+.-]*:` and
-# reads as an explicit scheme. Under `whatwg` the key's inference reads that row
-# as host `h.com`, port 80, and the truth table calls it "missing scheme `:80`"
-# (row 9), so the Stage-A flag that exists for exactly this shape
-# (RURL-aldwnots) overrides the regex.
-#
-# Under `rfc3986` the regex is right and the flag is not consulted: inference
-# does not reach the shape, which parses as the written scheme `h.com` and the
-# path `80/` (RFC 3986 section 3.1; RUL-014, RUL-038). Calling that scheme
-# inferred also split `tel:1` from `tel:1#f`, although a fragment is no part of
-# the key: the flag did not see the second spelling then (#60).
+# `scheme_inferred` is the router's reading, not the shape of the text, which
+# cannot tell a scheme from a host:port: `h.com` satisfies RFC 3986's `scheme`
+# production. Under `whatwg` the key's inference reads `h.com:80/` as host
+# `h.com`, port 80, and the truth table calls it "missing scheme `:80`" (row 9).
+# Under `rfc3986` inference does not reach the shape, which parses as the written
+# scheme `h.com` and the path `80/` (RFC 3986 section 3.1; RUL-014, RUL-038).
+# Calling that scheme inferred also split `tel:1` from `tel:1#f`, although a
+# fragment is no part of the key (#60).
 #
 # Getting this wrong was NOT harmless. Misreading presence as `explicit` also
 # makes `.url_key_port()` eligible to normalize the row's `:80` away under the
@@ -173,30 +166,10 @@
 # masking the wrong port -- and a relaxed mode that collapses presence removes
 # the compensation, making `h.com:80/` == `h.com/`. Verified by measurement, and
 # pinned by tests over both modes.
-# `looks_like_host_port` has NO default on purpose: the compensation described
-# above is re-introducible by any caller that omits it, so omitting it is made
-# impossible rather than merely discouraged.
-#
-# The trim and both tests run in bytes (R/strings-base.R, ADR 0019): every
-# pattern is ASCII, so on valid UTF-8 they answer as stringi did, and byte
-# mode counts a leading U+FEFF, as the stringi regex calls here already did
-# (`\ufeff//h/p` is not scheme-relative; RURL-dquaxcaz). A latin1 element is
-# spelled in UTF-8 first, as stringi read it.
-.url_key_scheme_presence <- function(url, url_standard, looks_like_host_port) {
-  u <- ifelse(is.na(url), "", .latin1_input_to_utf8(as.character(url)))
-  if (.is_whatwg(url_standard)) {
-    u <- .strip_whatwg_control_chars_vec(u, url_standard)$url
-    u <- .bytes_replace(u, "^[\\x00-\\x20]+", "")
-  }
-  out <- rep("inferred", length(u))
-  rel <- .bytes_detect(u, "^//")
-  out[!is.na(rel) & rel] <- "scheme-relative"
-  explicit <- .bytes_detect(u, "^[A-Za-z][A-Za-z0-9+.\\-]*:")
-  out[!is.na(explicit) & explicit] <- "explicit"
-  if (.is_whatwg(url_standard)) {
-    hp <- !is.na(looks_like_host_port) & looks_like_host_port
-    out[hp & out == "explicit"] <- "inferred"
-  }
+.url_key_scheme_presence <- function(scheme_relative, scheme_inferred) {
+  out <- rep("explicit", length(scheme_relative))
+  out[scheme_inferred] <- "inferred"
+  out[scheme_relative] <- "scheme-relative"
   out
 }
 
@@ -317,20 +290,12 @@
 # `foo:/p?%E2%80%8Bq` both frame `%E2%80%8Bq` (RURL-pjrqnqvb, RURL-ommuyaqi).
 # Under `rfc3986` that step returns the record as written.
 .url_key_state_vec <- function(url, policy, engine = NULL) {
-  # The state reads `url` three times below, two of them outside the record,
-  # so it owns the input boundary for the key (RURL-cwzickqy).
-  url <- .prepare_url_input(url)$url
   opts <- .url_key_parse_options(policy, engine)
   rec <- .fsss_encode_record_vec(
     .fsss_record_vec(url, policy$standard, engine, opts = opts),
     policy$standard
   )
-  # The flag comes off the record, so it cannot come from a posture the record
-  # did not see.
-  presence <- .url_key_scheme_presence(
-    url, opts$url_standard,
-    looks_like_host_port = rec$looks_like_host_port
-  )
+  presence <- .url_key_scheme_presence(rec$scheme_relative, rec$scheme_inferred)
   # Order is load-bearing, see `.url_key_scheme_collapse()`: the port rule reads
   # the row's OWN scheme off the record, and only then is the framed scheme
   # field collapsed. `rec$scheme` is never overwritten, so no later reader can

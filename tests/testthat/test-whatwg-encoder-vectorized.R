@@ -183,7 +183,9 @@ test_that("the vector callers render mixed-mark rows like single rows", {
       "?plain", "?%zz%41%")
   )
   expect_identical(
-    rurl:::.whatwg_fragment_suffix_vec(mixed_marks, kinds),
+    rurl:::.delimited_part(
+      "#", rurl:::.whatwg_fragment_percent_encode(mixed_marks), kinds
+    ),
     c("#caf%E9%20x", "#c%FF", "#%C3%A9%20", "#%E2%80%8B'", "", "#",
       "#plain", "#%zz%41%")
   )
@@ -201,12 +203,11 @@ test_that("the vector callers render mixed-mark rows like single rows", {
 })
 
 test_that("the full serializer encodes userinfo, path and fragment per row", {
-  got <- rurl:::.serialize_whatwg_full_vec(
+  rec <- list(
     scheme = c("http", "foo", "foo", "http"),
     userinfo = c(marked("u\xe9:p w", "latin1"), NA, NA, "a@b:"),
     host = c("h", NA, NA, "h"),
     host_kind = c("present", "absent", "absent", "present"),
-    authority_delimiter_present = c(TRUE, FALSE, FALSE, TRUE),
     path = c(
       marked(octets(0x2f, 0xc3, 0xa9, 0x20), "UTF-8"), "op aque ",
       "//x y", "/\ufeff"
@@ -217,6 +218,9 @@ test_that("the full serializer encodes userinfo, path and fragment per row", {
     fragment = c(NA, "f`", NA, octets(0xff)),
     fragment_kind = c("absent", "present", "absent", "present"),
     port = c("8080", NA, NA, NA)
+  )
+  got <- rurl:::.serialize_whatwg_full_vec(
+    rurl:::.fsss_encode_record_vec(rec, "whatwg")
   )
   expect_identical(got, c(
     "http://u%E9:p%20w@h:8080/%C3%A9%20?q%27",

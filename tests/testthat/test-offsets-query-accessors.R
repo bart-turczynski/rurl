@@ -241,7 +241,7 @@ for (loc in names(ctypes)) {
     })
   })
 
-  # .source_scheme_spelling_vec(): the scheme as the input spells it.
+  # The recorded `source_scheme`: the scheme as the input spells it.
   test_that(paste("serialize_url(form = 'source') keeps the scheme's",
                   "spelling under", loc), {
     in_ctype(loc, ctypes[[loc]], {
@@ -267,20 +267,6 @@ for (loc in names(ctypes)) {
           "mailto:a@b.c", "mailto:a@b.c", NA, NA, NA, NA, NA,
           "http://xn--bcher-kva.co.uk/")
       )
-      f <- rurl:::.source_scheme_spelling_vec
-      bad <- u8("HT\xe9TP://x")
-      expect_identical(
-        f(c("HTTP://x", paste0(zwsp, "HTTP://x"), NA, "Ab:", "1a:", "HTTP:",
-            "Ftp://x", ":x", bad),
-          c("http", "http", "http", "ab", "1a", NA, "http", "http", "http")),
-        c("HTTP", "http", "http", "Ab", "1a", NA, "http", "http", "http")
-      )
-      # A leading U+FEFF is data that no scheme starts with: stringi read past
-      # it and spelled `HTTP` here. No public surface reaches this row (the
-      # parse settles no scheme for it, above), so nothing visible moves.
-      expect_identical(f(paste0(bom, "HTTP://x"), "http"), "http")
-      expect_identical(f(c("HTTP://x", "x"), c("http", "x")), c("HTTP", "x"))
-      expect_identical(f(character(0), character(0)), character(0))
     })
   })
 

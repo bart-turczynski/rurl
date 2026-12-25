@@ -256,7 +256,8 @@ test_that("every parser fills the same columns, each for its own rows", {
   expect_identical(got$has_userinfo, c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE))
   expect_identical(got$host, c("h.com", "h.com", "h", NA, NA, NA))
   expect_identical(got$port, c(80L, NA, 80L, NA, NA, NA))
-  expect_identical(got$port_token, c(NA, NA, "080", NA, NA, NA))
+  expect_identical(got$port_token, c("80", NA, "080", NA, NA, NA))
+  expect_identical(got$userinfo, c("U:P", NA, "u:p:x", NA, NA, NA))
   expect_identical(got$path, c("/a/../b", "/p", "/p", "a@b.c", NA, NA))
   # An empty part and an absent one differ in the kind alone.
   expect_identical(got$query, c(NA, "q", NA, NA, NA, NA))

@@ -63,8 +63,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   helpers `.classify_input_host_vec()` … `.assemble_parse_result_vec()`, including
   the host model (`.apply_host_standard_model_vec()`), the WHATWG pre-parse
   transforms (`.rewrite_whatwg_backslashes_vec()`,
-  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`)
-  and the two full-string serializers. The libcurl **compensation layer** that used to sit
+  `.strip_whatwg_control_chars_vec()`, `.map_whatwg_domain_separators_vec()`).
+  The libcurl **compensation layer** that used to sit
   in that family is **gone** (RURL-ezhzpkhg; ADR 0013 supersedes ADR 0009). Each
   of its five members decided a *parsing* question in front of the parser, and
   each is now a column of `.WEB_READING_RULES` (R/parse-web.R), which holds one
@@ -82,6 +82,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   error) or the nine components libcurl returned, so every downstream
   `.if_null(x, NA_character_)` keeps working. The selected standard governs
   component spelling. `$url` is the prepared input verbatim, unused by rurl.
+  Beside them stand the parts as written that the nine lose: the port
+  (`port_token`), the undivided credentials (`userinfo`) and the path before
+  its dot segments are resolved (`raw_path`).
   The file header carries the original comparison with libcurl. How each
   standard reads a web URL is one table, `.WEB_READING_RULES`: one complete row
   per standard, one column per question. `.read_web_rows()` (R/route.R) hands the
@@ -243,16 +246,16 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
 - **R/serialize.R** — output surface **(b)**, the full-string standard
   serializer: `serialize_url()` and `.fsss_record_vec()`, the *lossless*
   serializer-input record the two spec-exact serializers
-  (`.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`, in
-  `parse-phases.R`) consume. The record is deliberately not the 18-field public
+  (`.serialize_whatwg_full_vec()` / `.serialize_rfc_full_vec()`) take as their
+  one argument. The record is deliberately not the 18-field public
   projection, which `.blank_to_na()` has already collapsed. It is built from
-  Stage A's cached rows (`._stage_a_rows_cached()`) and never parses a URL whose
-  row is cached. A general-routed row's kinds come from `parse_state`.
-  `.fsss_source_lex()` reads the source for what no field records (the
-  userinfo, and the host and port as spelled) and for every row's query and
-  fragment kinds. The other rows' path kinds and `//` stay the record's own
-  readings, because the URL key frames them and the recorded ones differ
-  (WHATWG `file:\p` records no authority, and its key frames one).
+  Stage A's cached rows (`._stage_a_rows_cached()`): it never parses a URL whose
+  row is cached, and never reads the URL's text (`test-one-reader.R`). The query
+  and fragment kinds, the port's spelling and a general-routed row's other kinds
+  come from `parse_state`, the other spellings from the `source_*` columns.
+  `.fsss_encode_record_vec()` then percent-encodes the path and the query, once,
+  for the serializer and the URL key alike. The key frames an authority for a
+  WHATWG `file:\p`, which the parser records as having none.
 - **R/format.R** — output surface **(d)**, safe human display: `format_url()`
   and its escape engine. The escaped code-point set is enumerated as static
   range matrices (`.FORMAT_IMMUTABLE_BLOCKS` / `.FORMAT_HAZARD_BLOCKS` /
@@ -366,9 +369,14 @@ and `resolve_url()` is built on it. The pipeline is split into two stages
   One field, `parse_state`, records what the parser that owned the row knew
   and the other columns cannot say: the route, empty against absent query and
   fragment, the path and host kinds, whether a `//` introduces the authority,
-  and a general port's spelling (a web row's is not recorded). `.pack_parse_state()` writes it for every route and
+  and the port's spelling. `.pack_parse_state()` writes it for every route and
   `.unpack_parse_state()` is its only reader; it is `NA` for a null row, whose
   route or refusal has a field of its own.
+  Three more fields keep how the source spelled a part, only where the parse
+  folded it: `source_scheme`, `source_host` (under `rfc3986`) and
+  `source_userinfo`. `NA` there means "as the parsed column says";
+  `.as_spelled()` puts the two together. `scheme_inferred` tells an `http`
+  that inference supplied from a written one, which the URL key frames.
   `._stage_a_rows_cached()` is the one door to the cached rows. The parse
   surface, the serializer record (`serialize_url()`, `format_url()`,
   `get_url_key()`) and the diagnostics all use it, so each one warms the cache

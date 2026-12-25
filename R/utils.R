@@ -359,11 +359,12 @@
   # protocol_handling = "keep", where it equals `raw_scheme`. Cached because
   # the Stage-A key already carries `protocol_handling`.
   list(name = "final_scheme", default = NA_character_, template = character(1)),
-  # The scheme as the source SPELLED it (RURL-gkmwqpos, RUL-007): `raw_scheme`
-  # is the ASCII-lowercased classification token every route produces, and RFC
-  # 3986 sec 6.2.2.1 makes that fold a normalization the `source` serializer
-  # form must not apply. Equal to `raw_scheme` wherever the prepared input's
-  # scheme token is not the one the parse settled on. Cached: a parse fact.
+  # The `source_*` fields hold how the source SPELLED a part, where that is not
+  # what the parsed column beside it says, and NA everywhere else (#44): `HTTP`
+  # for `http`, `%68.com` for `h.com`, `u:` for the user `u`. Read them through
+  # `.as_spelled()` only. RFC 3986 sec 6.2.2 makes these folds normalizations,
+  # which the `source` serializer form must not apply (RUL-007). A port's
+  # spelling is in `parse_state`.
   list(
     name = "source_scheme", default = NA_character_, template = character(1)
   ),
@@ -376,13 +377,16 @@
   # Cached: a parse fact.
   list(name = "raw_scheme", default = NA_character_, template = character(1)),
   list(name = "final_host", default = NA_character_, template = character(1)),
-  list(name = "escaped_host", default = NA_character_, template = character(1)),
+  list(name = "source_host", default = NA_character_, template = character(1)),
   list(name = "is_ip_host", default = NA, template = logical(1)),
   list(name = "raw_path", default = NA_character_, template = character(1)),
   list(name = "raw_query", default = NA_character_, template = character(1)),
   list(name = "raw_fragment", default = NA_character_, template = character(1)),
   list(name = "raw_user", default = NA_character_, template = character(1)),
   list(name = "raw_password", default = NA_character_, template = character(1)),
+  list(
+    name = "source_userinfo", default = NA_character_, template = character(1)
+  ),
   list(name = "raw_port", default = NA_integer_, template = integer(1)),
   list(name = "domain_ascii", default = NA_character_, template = character(1)),
   list(
@@ -400,8 +404,11 @@
   list(name = "refusal", default = NA_character_, template = character(1)),
   list(name = "is_scheme_relative", default = FALSE, template = logical(1)),
   # host:port input (RURL-aldwnots): matches the scheme regex but reads as a
-  # bare host and port under scheme inference. `whatwg` keys and joins ask.
+  # bare host and port under scheme inference. The host diagnostics ask.
   list(name = "looks_like_host_port", default = FALSE, template = logical(1)),
+  # The parser read the row behind an `http://` that inference supplied. Keys
+  # and joins frame it (`.url_key_scheme_presence()`).
+  list(name = "scheme_inferred", default = FALSE, template = logical(1)),
   # Scheme-less input carrying userinfo (D5): drives the warning-userinfo status
   # and the NA clean_url in Stage B. Cached with the rest of Stage A.
   list(name = "scheme_less_userinfo", default = FALSE, template = logical(1)),
@@ -418,8 +425,8 @@
   # Stage B keys off, so it must survive a cache hit like the other facts.
   list(name = "authority_userinfo", default = FALSE, template = logical(1)),
   # What the parser that owned the row knew and the columns above cannot say:
-  # the route, empty against absent, the path and host kinds, the `//`, and a
-  # general port's spelling. Packed in one string by `.pack_parse_state()` and
+  # the route, empty against absent, the path and host kinds, the `//`, and the
+  # port's spelling. Packed in one string by `.pack_parse_state()` and
   # read only through `.unpack_parse_state()` (R/parse-state.R). NA for a null
   # row.
   list(name = "parse_state", default = NA_character_, template = character(1)),

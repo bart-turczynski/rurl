@@ -443,7 +443,7 @@
 # dot-segment section 5.2.4 removes again on the next parse, and the guard the
 # WHATWG URL serializer emits for the same four conditions (host null, path a
 # list, size > 1, first segment empty) -- which `serialize_url()` already
-# implements (`.serialize_whatwg_full_vec`, R/parse-phases.R) and was LOSING
+# implements (`.serialize_whatwg_full_vec()`, R/serialize.R) and was LOSING
 # here because it was handed the unguarded string.
 #
 # It applies under both standards: it is RFC 3986's own section 3.3

@@ -235,19 +235,18 @@ test_that("the shared step leaves rfc3986 and the non-shared fields alone", {
   moved <- names(raw)[!vapply(names(raw), function(f) {
     identical(raw[[f]], enc[[f]])
   }, logical(1))]
-  expect_identical(moved, c("path", "query"))
+  expect_setequal(moved, c("path", "query"))
   expect_identical(enc$path, c("/p%7B", "a%20", "/p"))
   expect_identical(enc$query, c("q%27", "q", NA))
   expect_identical(enc$userinfo, raw$userinfo)
   expect_identical(enc$fragment, raw$fragment)
-  # Idempotent: the serializer's own encoders change no byte of it.
+  # Idempotent, as the parser of an opaque path encodes it too.
   expect_identical(.fsss_encode_record_vec(enc, "whatwg"), enc)
 })
 
 test_that("serialize_url() and the key both read the shared step", {
-  # The serializer's own encoders (R/parse-phases.R) still run over the step's
-  # output and change no byte of it, so skipping the step in serialize_url()
-  # would not move its output. The wiring is asserted directly instead.
+  # The one place that encodes the path and the query. Were the step skipped
+  # for either surface, the key and the serialization would part.
   calls <- new.env()
   calls$seen <- character(0)
   real <- .fsss_encode_record_vec

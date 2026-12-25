@@ -12,8 +12,7 @@
 #
 # No `url_standard = NULL` output can move here: `url_key_policy()` rejects
 # `standard = NULL` (pinned below), so the key and the joins built on it have
-# only the `whatwg` and `rfc3986` arms. `.url_key_scheme_presence()` takes a
-# `url_standard`, so its guard is also asserted with `NULL` passed directly.
+# only the `whatwg` and `rfc3986` arms.
 
 bom <- "\ufeff"
 zwsp <- "\u200b"
@@ -59,10 +58,6 @@ fill <- function(template, mark) {
 expect_unkeyable <- function(k, label) {
   expect_identical(as.character(k), NA_character_, label = label)
   expect_identical(attr(k, "keyability"), "invalid-parse", label = label)
-}
-
-arm_label <- function(std) {
-  if (is.null(std)) "NULL" else std
 }
 
 # --- Pins: behavior the fix must not move -------------------------------------
@@ -159,22 +154,7 @@ test_that("the fragment and userinfo stay invisible with a mark in them", {
   )
 })
 
-test_that("scheme presence: the U+200B twin and the unmarked rows", {
-  # Passed every url_standard directly; the key itself reaches the helper
-  # only under `whatwg` and `rfc3986`.
-  u <- c("//h/p", paste0(zwsp, "//h/p"), "http://h/", "h.com/", "/p")
-  for (std in list(NULL, "rfc3986", "whatwg")) {
-    expect_identical(
-      .url_key_scheme_presence(u, std, rep(FALSE, length(u))),
-      c("scheme-relative", "inferred", "explicit", "inferred", "inferred"),
-      label = arm_label(std)
-    )
-  }
-})
-
 test_that("a mark-led scheme-relative row is not keyable under either policy", {
-  # The key is NA, typed as an invalid parse, before and after the guard, so
-  # the presence it reads cannot reach a key byte.
   u <- c(paste0(bom, "//h/p"), paste0(zwsp, "//h/p"))
   for (std in c("whatwg", "rfc3986")) {
     k <- get_url_key(u, url_key_policy(std))
@@ -246,16 +226,4 @@ test_that("a mark-led field no longer collides with its unmarked twin", {
   u <- c(paste0(bom, "h.example.com/p"), "h.example.com/p")
   expect_identical(duplicated(get_url_key(u, url_key_policy("rfc3986"))),
                    c(FALSE, FALSE))
-})
-
-test_that("scheme presence reads a mark-led `//` as written", {
-  # Latent: stri_startswith_fixed() read past the mark, so `\ufeff//h/p` read
-  # as scheme-relative where its twin reads inferred. The row fails the parse
-  # (pinned above), so no key moves.
-  for (std in list(NULL, "rfc3986", "whatwg")) {
-    expect_identical(
-      .url_key_scheme_presence(paste0(bom, "//h/p"), std, FALSE),
-      "inferred", label = arm_label(std)
-    )
-  }
 })

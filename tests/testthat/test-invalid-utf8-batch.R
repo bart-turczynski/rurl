@@ -5,7 +5,7 @@
 # octet sequence that is not valid UTF-8 in its path, query or fragment made
 # the whole `safe_parse_urls()` call throw `invalid UTF-8 byte sequence
 # detected`, in every locale, so every good row in the same vector was lost.
-# The throw came from `stringi::stri_length()` in `.extract_raw_path_vec()`,
+# The throw came from `stringi::stri_length()` in the raw path cut of the time,
 # reached from `._parse_stage_a_vec()`. It is the same broken promise
 # RURL-kmpnbvdl fixed for the rfc3986 AUTHORITY (test-locale-invariance.R,
 # section 4b), at a different site.
@@ -384,15 +384,3 @@ for (loc in names(ctypes)) {
     })
   })
 }
-
-test_that(".extract_raw_path_vec() cuts an undecodable path without throwing", {
-  # ... and keeps its octets as they are: no selector hands it one now (the
-  # escape of the retired NULL profile, RURL-yarkccco, went with it).
-  bad <- utf8_marked(bad_rows[["end"]])
-  out <- rurl:::.extract_raw_path_vec(
-    c("http://example.com/a", "http://example.com/b?q", bad),
-    c("/a", "/b", "/x"), "reject"
-  )
-  expect_identical(out[1:2], c("/a", "/b"))
-  expect_identical(charToRaw(out[3L]), c(charToRaw("/caf"), as.raw(0xE9)))
-})

@@ -1584,8 +1584,8 @@
 #      `whatwg` or an `rfc_path_form` under `rfc3986`, and the other is NA.
 #   5  host_kind: place in `.HOST_KIND`
 #   6  authority_delimiter_present: 1 where a `//` introduced the authority
-#   7- the general parser's port where it is not the plain decimal `raw_port`
-#      holds: `:` and its digits (`:080`, or `:` alone for an empty port)
+#   7- the port as spelled where it is not the plain decimal `raw_port` holds:
+#      `:` and its digits (`:080`, or `:` alone for an empty port)
 #
 # NA marks a row that did not parse: it has no state to record.
 .PATH_STATE <- c(.PATH_KIND, .RFC_PATH_FORM)
@@ -1611,10 +1611,7 @@
 
 # The facts back as columns, one element per element of `state`. A row that
 # did not parse is not general-routed and its other facts are NA. `port` is the
-# general parser's port string (NA where absent), and NA on every other row,
-# whose port is `raw_port`: the web route does not record how it was spelled,
-# so a reader that needs `:`, `:80` and `:080` apart there takes the port from
-# the source.
+# port as spelled (`080`, or "" behind a bare ":"), NA where the URL has none.
 .unpack_parse_state <- function(state, raw_port) {
   states <- unique(state)
   at <- match(state, states)
@@ -1628,7 +1625,7 @@
   path_state <- kind(.PATH_STATE, 100L)
   is_kind <- path_state %in% .PATH_KIND
   port <- rep(NA_character_, length(state))
-  plain <- general_routed & !is.na(raw_port)
+  plain <- !is.na(state) & !is.na(raw_port)
   port[plain] <- sprintf("%d", raw_port[plain])
   spelled <- (!is.na(states) & nchar(states, type = "bytes") > 6L)[at]
   port[spelled] <- substring(state[spelled], 8L, .Machine$integer.max)
@@ -1642,6 +1639,14 @@
     authority_delimiter_present = (digit(1L) == 1L)[at],
     port = port
   )
+}
+
+# The recorded kind (`.PRESENCE_KIND`) of one part, "query" or "fragment", for
+# a reader that needs nothing else of the state. NA for a row that did not
+# parse.
+.recorded_presence <- function(state, part) {
+  at <- match(part, c("query", "fragment")) + 1L
+  .PRESENCE_KIND[as.integer(substr(state, at, at))]
 }
 
 # --- Row facts (#39) ---------------------------------------------------------
