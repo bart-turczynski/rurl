@@ -373,12 +373,10 @@ test_that("the path cut is linear past an inner line terminator", {
   # A cut that stopped at a line retried every "/" before the terminator, each
   # time scanning to it: quadratic, and 1e5 segments did not finish.
   x <- paste0("http://a.com/", strrep("x/", 1e5), "\nq")
-  elapsed <- system.time(
-    cls <- rurl:::.classify_input_host_vec(x)
-  )[["elapsed"]]
+  seconds <- cpu_seconds(cls <- rurl:::.classify_input_host_vec(x))
   # The first "/" ends the authority, whatever stands behind it (#68).
   expect_identical(cls$host_token, "a.com")
-  expect_lt(elapsed, 5)
+  expect_lt(seconds, 5)
 })
 
 test_that("each constant the helpers run unchecked passes the byte check", {

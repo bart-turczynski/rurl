@@ -47,9 +47,9 @@ test_that(".last_byte_index() is linear in the number of matches", {
   skip_on_cran()
   skip_on_covr()
   s <- strrep("@", 1000000L)
-  elapsed <- system.time(out <- .last_byte_index(s, "@"))[["elapsed"]]
+  seconds <- cpu_seconds(out <- .last_byte_index(s, "@"))
   expect_identical(out, 1000000L)
-  expect_lt(elapsed, 3)
+  expect_lt(seconds, 3)
 })
 
 locate_last <- function(x, pattern) {
@@ -88,9 +88,9 @@ test_that(".bytes_locate(fixed, last) is linear in the number of matches", {
   skip_on_cran()
   skip_on_covr()
   s <- strrep("@", 1000000L)
-  elapsed <- system.time(out <- locate_last(s, "@"))[["elapsed"]]
+  seconds <- cpu_seconds(out <- locate_last(s, "@"))
   expect_identical(unname(out[1L, ]), c(1000000L, 1000000L))
-  expect_lt(elapsed, 3)
+  expect_lt(seconds, 3)
 })
 
 test_that("the WHATWG IPv6 serializer folds a quad after the last \":\"", {

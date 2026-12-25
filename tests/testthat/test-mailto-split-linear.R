@@ -145,16 +145,15 @@ test_that("a 2e5-character local part or domain is split in linear time", {
   for (u in c(paste0("mailto:", long, "@example.com"),
               paste0("mailto:x@", long, ".com"))) {
     # Stop a regression well before the quadratic lexer would finish.
-    setTimeLimit(elapsed = 20, transient = TRUE)
-    on.exit(setTimeLimit(elapsed = Inf), add = TRUE)
-    elapsed <- system.time(
+    setTimeLimit(cpu = 20, transient = TRUE)
+    on.exit(setTimeLimit(cpu = Inf), add = TRUE)
+    seconds <- cpu_seconds(
       r <- get_mailto_recipients(u, scheme_acceptance = "general")
-    )[["elapsed"]]
-    setTimeLimit(elapsed = Inf)
-    # The linear split takes about 0.4-0.6 s here on an idle host, but a
-    # loaded gate stretched it past 2 s (RURL-oeaeitwb). 10 s keeps the
-    # bound far below the quadratic minutes and leaves headroom for load.
-    expect_lt(elapsed, 10, label = substr(u, 1, 12))
+    )
+    setTimeLimit(cpu = Inf)
+    # The linear split takes about 0.4-0.6 s of processor time, the quadratic
+    # one minutes.
+    expect_lt(seconds, 10, label = substr(u, 1, 12))
     expect_identical(nrow(r), 1L)
   }
 })

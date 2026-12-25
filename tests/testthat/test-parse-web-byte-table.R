@@ -49,9 +49,10 @@ test_that("a long inner whitespace run parses without a per-byte loop", {
   rurl_clear_caches()
   # The per-byte loops took about 6 s here and the byte table about 1 s. The
   # cap only catches a return to a per-byte loop on a much longer row's
-  # scale; it is no benchmark, so a busy machine does not fail it.
-  setTimeLimit(elapsed = 60, transient = TRUE)
-  on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)
+  # scale; it is no benchmark. It counts processor time, so a busy machine
+  # does not fail it.
+  setTimeLimit(cpu = 60, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
   p <- safe_parse_url(u, url_standard = "whatwg")
   # `expect_true(identical())`: a failure must not print the row.
   expect_true(identical(
