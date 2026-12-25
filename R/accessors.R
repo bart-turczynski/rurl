@@ -1011,9 +1011,9 @@ get_password <- function(url, protocol_handling = "keep",
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
-#' @return A character vector: `user`, or `user:password`. `NA` for a URL that
-#'   has no user name, even if it has a password: use [get_password()] for that
-#'   one. `NA` too for a URL that can't be read.
+#' @return A character vector: `user`, `user:password`, or `:password` for a URL
+#'   with a password and no user name. `NA` for a URL with neither, or one that
+#'   can't be read.
 #' @seealso [get_user()], [get_password()]
 #' @export
 #' @examples
@@ -1029,17 +1029,19 @@ get_userinfo <- function(url, protocol_handling = "keep",
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard,
     transform = function(cols) {
-      # Vectorized user[:password]: NA when there is no user (covers null rows,
-      # whose user column is NA), user alone when the password is absent/empty,
-      # and user:password otherwise -- matching the old scalar branch row-wise.
+      # What the WHATWG serializer writes in front of the "@" (URL Standard
+      # section 4.5): the user name, and ":" with the password where that is not
+      # empty, a user name or not (#85). NA where both are empty or absent, null
+      # rows included.
       user <- cols$user
       password <- cols$password
-      has_user <- !is.na(user) & nzchar(user)
+      user[is.na(user)] <- ""
       has_password <- !is.na(password) & nzchar(password)
-      out <- rep(NA_character_, length(user))
-      out[has_user] <- user[has_user]
-      combine <- has_user & has_password
-      out[combine] <- paste0(user[combine], ":", password[combine])
+      out <- user
+      out[has_password] <- paste0(
+        user[has_password], ":", password[has_password]
+      )
+      out[!nzchar(out)] <- NA_character_
       out
     },
     protocol_handling = protocol_handling

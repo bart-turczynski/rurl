@@ -1335,6 +1335,22 @@ test_that("get_*() accessors error if passed a parsed object, not a string", {
 # the WHATWG spelling.
 # ---------------------------------------------------------------------------
 
+test_that("get_userinfo() keeps a password without a user name (#85)", {
+  # RFC 3986 section 3.2.1: the userinfo is what stands before the "@".
+  url <- c(
+    "http://:p@h.test/", "foo://:p@h.test/", "ftp://:p@h.test/",
+    "http://u:p@h.test/", "http://u:@h.test/", "http://u@h.test/",
+    "http://@h.test/", "http://:@h.test/", "http://h.test/", "http://[/", NA
+  )
+  for (standard in c("whatwg", "rfc3986")) {
+    expect_identical(
+      get_userinfo(url, url_standard = standard),
+      c(":p", ":p", ":p", "u:p", "u", "u", NA, NA, NA, NA, NA),
+      info = standard
+    )
+  }
+})
+
 test_that("get_password() reaches the WHATWG userinfo spelling", {
   u <- "http://u:p:q@example.com/"
   # A ":" inside the password is percent-encoded by the userinfo encode set.
