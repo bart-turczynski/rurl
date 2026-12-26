@@ -37,10 +37,16 @@ test_that("check_hosts scores the acceptance-criteria host examples", {
     c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
   )
 
-  # registrable == host_type "domain" (a PSL registrable domain).
+  # registrable == host_type "domain" (a PSL registrable domain). pslr decides
+  # that, and pslr 1.3.0 is to find a domain for names that break the hostname
+  # rules too (pslr#42), so pslr is asked about those three.
+  odd <- !is.na(pslr::registrable_domain(
+    c("_dmarc.example.com", "-example.com", "example-.com"),
+    unknown = "na"
+  ))
   expect_identical(
     df$registrable,
-    c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
+    c(TRUE, odd[1], FALSE, odd[2:3], FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
   )
 
   # seo host: web AND registrable AND no footgun.
@@ -217,9 +223,12 @@ test_that("reasons combines host-shape diagnostics with policy tokens", {
     "http://2130706433",
     "http://example.com"
   ))
-  expect_true(all(
-    c("underscore-label", "not-registrable") %in% df$reasons[[1]]
-  ))
+  expect_true("underscore-label" %in% df$reasons[[1]])
+  # Up to pslr 1.2.2 this host has no registrable domain (pslr#42).
+  expect_identical(
+    "not-registrable" %in% df$reasons[[1]],
+    is.na(pslr::registrable_domain("_dmarc.example.com", unknown = "na"))
+  )
   expect_true("domain-std3-violation" %in% df$reasons[[1]])
   expect_identical(df$reasons[[2]], "ip-literal")
   expect_true(all(c("ip-literal", "ipv4-number-form") %in% df$reasons[[3]]))

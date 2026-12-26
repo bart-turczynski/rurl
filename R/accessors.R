@@ -77,9 +77,8 @@
 #'   * `"ok"`; `"ok-ftp"` for ftp and ftps; `"ok-scheme-relative"` for `//host`
 #'     under RFC 3986.
 #'   * `"warning-no-tld"`: the host has no public suffix, such as `localhost`.
-#'     `"warning-invalid-tld"`: its ending is not on the list, or a part of the
-#'     name breaks the rules for host names, such as the `_` in
-#'     `my_shop.example.com`.
+#'     `"warning-invalid-tld"`: its ending is not on the list, or pslr doesn't
+#'     accept the name, as pslr 1.2.2 with the `_` of `my_shop.example.com`.
 #'     `"warning-public-suffix"`: the host is itself a suffix, such as `co.uk`.
 #'     The URL is read in all three cases.
 #'   * `"warning-userinfo"`: a string such as `user@example.com`, read with
@@ -337,9 +336,9 @@ get_clean_url <- function(url,
 #'   `"private"` (those of companies, such as `github.io`).
 #' @param source The old name of `tld_source`.
 #' @return A character vector. `NA` for an IP address, a host with an unknown
-#'   suffix, a name that breaks the rules for host names, such as
-#'   `my_shop.example.com`, and a URL that can't be read. Under WHATWG also for
-#'   schemes that browsers have no rules for, such as ftps.
+#'   suffix, a name that pslr doesn't accept, and a URL that can't be read.
+#'   pslr 1.2.2 doesn't accept `my_shop.example.com`, because of its `_`. Under
+#'   WHATWG also `NA` for schemes that browsers have no rules for, such as ftps.
 #' @seealso [get_host()], [get_subdomain()], [get_tld()]
 #' @export
 #' @examples

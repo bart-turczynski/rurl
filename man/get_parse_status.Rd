@@ -73,9 +73,8 @@ A character vector:
 \item \code{"ok"}; \code{"ok-ftp"} for ftp and ftps; \code{"ok-scheme-relative"} for \verb{//host}
 under RFC 3986.
 \item \code{"warning-no-tld"}: the host has no public suffix, such as \code{localhost}.
-\code{"warning-invalid-tld"}: its ending is not on the list, or a part of the
-name breaks the rules for host names, such as the \verb{_} in
-\code{my_shop.example.com}.
+\code{"warning-invalid-tld"}: its ending is not on the list, or pslr doesn't
+accept the name, as pslr 1.2.2 with the \verb{_} of \code{my_shop.example.com}.
 \code{"warning-public-suffix"}: the host is itself a suffix, such as \code{co.uk}.
 The URL is read in all three cases.
 \item \code{"warning-userinfo"}: a string such as \code{user@example.com}, read with

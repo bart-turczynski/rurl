@@ -199,8 +199,8 @@ get_domain("https://user.github.io/")
 get_domain("https://user.github.io/", source = "icann")
 ```
 
-A name that breaks the rules for host names, such as `my_shop.example.com` with its
-`_`, has no domain here: the result is `NA`.
+The package pslr decides which names have a domain. Version 1.2.2 gives `NA` for
+`my_shop.example.com`, because of its `_`.
 
 # The whole address
 

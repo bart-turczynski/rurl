@@ -186,8 +186,8 @@ apart. Under WHATWG with the standard's escapes, under RFC 3986 as
 written.}
 \item{\code{user}, \code{password}}{Never decoded. \code{NA} where absent or empty.}
 \item{\code{domain}}{The registered domain, such as \code{"example.co.uk"}. \code{NA}
-for an IP address, an unknown suffix or a name that breaks the rules
-for host names. See \code{\link[=get_domain]{get_domain()}}.}
+for an IP address, an unknown suffix or a name that pslr doesn't
+accept. See \code{\link[=get_domain]{get_domain()}}.}
 \item{\code{tld}}{The public suffix, such as \code{"co.uk"}.}
 \item{\code{domain_ascii}, \code{domain_unicode}, \code{tld_ascii}, \code{tld_unicode}}{The
 same two in both spellings, whatever \code{host_encoding} says.}

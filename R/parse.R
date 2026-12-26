@@ -144,8 +144,8 @@
 #'       written.}
 #'     \item{`user`, `password`}{Never decoded. `NA` where absent or empty.}
 #'     \item{`domain`}{The registered domain, such as `"example.co.uk"`. `NA`
-#'       for an IP address, an unknown suffix or a name that breaks the rules
-#'       for host names. See [get_domain()].}
+#'       for an IP address, an unknown suffix or a name that pslr doesn't
+#'       accept. See [get_domain()].}
 #'     \item{`tld`}{The public suffix, such as `"co.uk"`.}
 #'     \item{`domain_ascii`, `domain_unicode`, `tld_ascii`, `tld_unicode`}{The
 #'       same two in both spellings, whatever `host_encoding` says.}

@@ -80,9 +80,9 @@ those too is an error, and it wins over a profile.}
 }
 \value{
 A character vector. \code{NA} for an IP address, a host with an unknown
-suffix, a name that breaks the rules for host names, such as
-\code{my_shop.example.com}, and a URL that can't be read. Under WHATWG also for
-schemes that browsers have no rules for, such as ftps.
+suffix, a name that pslr doesn't accept, and a URL that can't be read.
+pslr 1.2.2 doesn't accept \code{my_shop.example.com}, because of its \verb{_}. Under
+WHATWG also \code{NA} for schemes that browsers have no rules for, such as ftps.
 }
 \description{
 The part of the host that somebody registered: \code{example.co.uk} for
