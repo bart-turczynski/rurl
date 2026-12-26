@@ -473,11 +473,6 @@
 # D-H(2): this same path builds the zero-row result, so an empty join carries
 # the complete typed schema by construction -- there is no separate "empty
 # template" that could drift from the populated one.
-#
-# A column of `y` goes in by its name, so that a class with a say in its
-# columns, such as sf, takes note of it. A name that is missing or empty can't
-# do that (#124): then the column goes in by position and its name as an
-# attribute, since the `names<-` of data.table makes "V3" of a missing name.
 .url_join_assemble <- function(x, y, x_i, y_i, plan, key_vals) {
   out <- x[x_i, , drop = FALSE]
   names(out) <- plan$x_out
@@ -487,18 +482,26 @@
     .url_join_check_wide(y, plan$y_in)
   }
   for (j in seq_along(plan$y_in)) {
-    name <- plan$y_out[[j]]
-    column <- .url_join_rows(y[[j]], y_i)
-    if (is.na(name) || !nzchar(name)) {
-      at <- length(out) + 1L
-      out[[at]] <- column
-      attr(out, "names")[[at]] <- name
-    } else {
-      out[[name]] <- column
-    }
+    out <- .url_join_add(out, plan$y_out[[j]], .url_join_rows(y[[j]], y_i))
   }
   if (!is.null(plan$key_name)) {
-    out[[plan$key_name]] <- key_vals
+    out <- .url_join_add(out, plan$key_name, key_vals)
+  }
+  out
+}
+
+# `out` with one more column. It goes in by its name, so that a class with a say
+# in its columns, such as sf, takes note of it. Three names can't do that
+# (#124): `[[<-` takes a missing name and the text "NA" for the same column, and
+# makes "V3" of an empty one. Such a column goes in by position and its name as
+# an attribute, since the `names<-` of data.table changes a missing name too.
+.url_join_add <- function(out, name, column) {
+  if (name %in% c(NA, "") || (name == "NA" && anyNA(names(out)))) {
+    at <- length(out) + 1L
+    out[[at]] <- column
+    attr(out, "names")[[at]] <- name
+  } else {
+    out[[name]] <- column
   }
   out
 }

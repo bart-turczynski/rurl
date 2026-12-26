@@ -87,6 +87,28 @@ test_that("a column of y without a name stays, in its place", {
   }
 })
 
+test_that("a missing name and the text \"NA\" are two columns", {
+  named <- function(names, ...) {
+    out <- data.frame(url = sprintf("http://h.test/%d", 1:2), ...)
+    names(out)[-1L] <- names
+    out
+  }
+  join <- function(...) unclass(url_left_join(..., by = "url"))
+  text <- join(named(NA, a = 1:2), named("NA", b = 3:4))
+  expect_named(text, c("url.x", NA, "url.y", "NA"))
+  expect_identical(unname(text[c(2L, 4L)]), list(1:2, 3:4))
+  missing <- join(named("NA", a = 1:2), named(NA, b = 3:4))
+  expect_named(missing, c("url.x", "NA", "url.y", NA))
+  expect_identical(unname(missing[c(2L, 4L)]), list(1:2, 3:4))
+  both <- join(named("a", a = 1:2), named(c(NA, "NA"), b = 3:4, c = 5:6))
+  expect_named(both, c("url.x", "a", "url.y", NA, "NA"))
+  expect_identical(unname(both[-c(1L, 3L)]), list(1:2, 3:4, 5:6))
+  key <- join(named(NA, a = 1:2), named("b", b = 3:4), key_name = "NA")
+  expect_named(key, c("url.x", NA, "url.y", "b", "NA"))
+  expect_identical(key[[2L]], 1:2)
+  expect_s3_class(key[[5L]], "rurl_url_key")
+})
+
 # A table class with a say in its names, as data.table has (it makes up "V3" for
 # a missing one) and sf (it keeps note of which column holds the geometry).
 local({
