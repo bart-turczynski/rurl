@@ -473,20 +473,30 @@
 # D-H(2): this same path builds the zero-row result, so an empty join carries
 # the complete typed schema by construction -- there is no separate "empty
 # template" that could drift from the populated one.
+#
+# `y`'s columns go in by position, since a name can be empty or missing (#124).
+# Their names go in as an attribute: the `names<-` of data.table gives a missing
+# name the text "V3" and takes the names inside a nested data frame away.
 .url_join_assemble <- function(x, y, x_i, y_i, plan, key_vals) {
   out <- x[x_i, , drop = FALSE]
   names(out) <- plan$x_out
   rownames(out) <- NULL
 
-  if (length(plan$y_in) > 0L) {
-    for (j in seq_along(plan$y_in)) {
-      out[[plan$y_out[[j]]]] <- y[[plan$y_in[[j]]]][y_i]
-    }
+  n <- length(plan$x_out)
+  for (j in seq_along(plan$y_in)) {
+    out[[n + j]] <- .url_join_rows(y[[j]], y_i)
   }
+  attr(out, "names") <- c(plan$x_out, plan$y_out)
   if (!is.null(plan$key_name)) {
     out[[plan$key_name]] <- key_vals
   }
   out
+}
+
+# The rows `i` of one column, as `[.data.frame` takes them: a column can itself
+# be a data frame or a matrix, where `column[i]` is columns or single cells.
+.url_join_rows <- function(column, i) {
+  if (length(dim(column)) == 2L) column[i, , drop = FALSE] else column[i]
 }
 
 # The exposed comparison key (KJ-O7 / P3.2 D-G), coalesced across sides so an
