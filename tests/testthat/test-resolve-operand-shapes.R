@@ -33,6 +33,26 @@ test_that("resolve_url() pairs links and bases only where the lengths fit", {
   }
 })
 
+# A list with a class can keep one element in several parts, as the records of
+# the vctrs package do: two parts, "host" and "path", with one string each.
+local({
+  registerS3method("length", "rurl_test_record",
+                   function(x) length(unclass(x)[[1L]]), envir = baseenv())
+  registerS3method("[[", "rurl_test_record", function(x, i) {
+    structure(lapply(unclass(x), `[[`, i), class = "rurl_test_record")
+  }, envir = baseenv())
+})
+
+test_that("the parts of a record are no links", {
+  record <- structure(list(host = c("a", "b", "c"), path = c("d", "e", "f")),
+                      class = "rurl_test_record")
+  expect_length(record, 3L)
+  missing <- rep(NA_character_, 3L)
+  expect_identical(resolve_url(record, "http://h.example/"), missing)
+  expect_identical(resolve_url("a", record), missing)
+  expect_identical(resolve_url(c("a", "b", "c"), record), missing)
+})
+
 test_that("an element that isn't one string gives NA", {
   page <- "http://h.example/d/"
   odd <- list("a", NULL, NA, character(0), c("b", "c"), 5, quote(b), list("b"))

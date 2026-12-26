@@ -7,14 +7,18 @@
 # A vector or list as the strings it holds, one for each element, without
 # attributes: a factor's labels, and NA for an element that isn't one string,
 # such as NULL or a number. `as.character()` would make the text "NULL" of the
-# first, which reads as a URL (#125). A `POSIXlt` date is a list of its parts,
-# and one of them is a string, the time zone.
+# first, which reads as a URL (#125). A list with a class can keep its elements
+# in several parts, such as a `POSIXlt` date with its time zone, so its own
+# `length()` and `[[` say what an element is.
 .url_strings <- function(url) {
   if (is.factor(url)) {
     url <- as.character(url)
   }
   if (inherits(url, "POSIXlt") || !(is.character(url) || is.list(url))) {
     return(rep(NA_character_, length(url)))
+  }
+  if (is.list(url) && is.object(url)) {
+    url <- lapply(seq_along(url), function(i) url[[i]])
   }
   attributes(url) <- NULL
   if (is.character(url)) {
