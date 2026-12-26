@@ -178,6 +178,7 @@
 - Under `"rfc3986"`, an IP address in brackets is written in lower case under every scheme, with its zeros: `[0ABC::1]` is `[0abc::1]`; 3.1.0 gave `[abc::1]` (RFC 3986 §3.2.2) (#88).
 - `www_handling` and `profile = "seo"` leave a `www.` that is part of the registered domain or the whole host: `www.de` became `de`, and `file://www./a` became `file:///a`, in 3.1.0 too (#90).
 - `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).
+- `index_page_handling = "strip"`, `tidy_url()` and `profile = "seo"` remove only the index pages that `?rurl_options` lists: `index.xml`, `index.js` and `default.png` stay; 3.1.0 removed them (#126).
 - `profile = "seo"` drops every port, so `example.com:8080`, which can be another site, becomes `example.com`; keep it with `port_handling = "strip_default"`, and http stays http beside it (#107).
 - New argument `missing_scheme`: `"https"` or `"http"` reads `example.com/a` and `//example.com/a` alike, in `safe_parse_urls()`, `serialize_url()` and most `get_*()` and `check_*()` functions, but not in `get_clean_url()` or `get_url_key()` (#105).
 - `www_handling` and `trailing_slash_handling` take `"add"`, a new name for `"keep"`: it adds a `www.` or a slash where one is missing. `"keep"` still works (#105).

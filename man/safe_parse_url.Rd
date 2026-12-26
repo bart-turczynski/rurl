@@ -65,7 +65,7 @@ path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
 as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}
-becomes \verb{/a/}. \code{"keep"} is the default.}
+becomes \verb{/a/}. \link{rurl_options} lists the names. \code{"keep"} is the default.}
 
 \item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
 repeated slashes in the path as one. Otherwise leave it out: the steps \code{.}

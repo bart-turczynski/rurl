@@ -130,9 +130,13 @@ and subdomains stay.
 \item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"add"},
 which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
 \verb{https://example.com}.}
-\item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
-\code{index.html}, \code{index.php} or \code{default.aspx}, and leaves the slash in
-front of it to \code{trailing_slash_handling}.}
+\item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
+the path, and leaves the slash in front of it to
+\code{trailing_slash_handling}. An index page is \code{index} or \code{default} with
+one of these endings, in any letter case: \code{html}, \code{htm}, \code{xhtml},
+\code{shtml}, \code{php}, \code{php3} to \code{php8}, \code{phtml}, \code{asp}, \code{aspx}, \code{jsp}, \code{jsf},
+\code{do}, \code{cfm}, \code{cgi}, \code{pl} or \code{py}. Files such as \code{index.xml} and
+\code{index.js} stay.}
 \item{\code{path_normalization}, \code{path_normalisation}}{\code{"both"} writes \verb{//} in
 the path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
 \code{"dot_segments"} resolves \code{.} and \code{..}, \code{"collapse_slashes"} treats

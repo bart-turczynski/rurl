@@ -259,6 +259,17 @@
   )
 }
 
+# A pattern with each ASCII letter outside a class as the class of its two
+# cases: "do" gives "[Dd][Oo]". For a constant pattern: `(?i)` asks the
+# session's locale, where Turkish folds "I" in its own way.
+.either_case <- function(pattern) {
+  piece <- strsplit(pattern, "", fixed = TRUE)[[1L]]
+  at <- match(piece, letters)
+  letter <- !is.na(at)
+  piece[letter] <- paste0("[", LETTERS[at], letters[at], "]")[letter]
+  paste(piece, collapse = "")
+}
+
 # The fallback above, for a vector `chartr()` rejected. `chartr()` throws for
 # the whole vector, so EVERY element lands here, not only the one it refused,
 # and each element's value must come back exactly as `chartr()` would have

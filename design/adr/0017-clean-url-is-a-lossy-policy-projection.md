@@ -114,7 +114,7 @@ this ADR, not a bundle edit.
 | 3 | http becomes https, unless the clean URL shows a port, which happens only if the caller keeps it; caller-pickable (amended 2026-12-25, RUL-045) | `protocol_handling = "https"` |
 | 4 | `www.` comes off the host | `www_handling = "strip"` |
 | 5 | a trailing slash comes off | `trailing_slash_handling = "strip"` |
-| 6 | a terminal index page comes off | `index_page_handling = "strip"` |
+| 6 | a terminal index page comes off: `index` or `default` with an ending that servers use for one, from the closed list in `?rurl_options`, so `index.xml` and `index.js` stay (made exact 2026-12-26, #126) | `index_page_handling = "strip"` |
 | 7 | the host renders in Unicode regardless of the input spelling | `host_encoding = "unicode"` |
 | 8 | **the whole query is dropped** | `query_handling = "drop"` |
 | 9 | **every port is dropped** (amended 2026-12-25, RUL-045). Where a caller keeps ports with `"strip_default"`, default-ness is judged on the parsed scheme, never on the `https` row 3 renders (RUL-016 (b)) | `port_handling = "exclude"` |

@@ -155,9 +155,13 @@ NULL
 #'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"add"`,
 #'     which adds a missing slash. `"strip"` turns `https://example.com/` into
 #'     `https://example.com`.}
-#'   \item{`index_page_handling`}{`"strip"` removes a last path segment such as
-#'     `index.html`, `index.php` or `default.aspx`, and leaves the slash in
-#'     front of it to `trailing_slash_handling`.}
+#'   \item{`index_page_handling`}{`"strip"` removes an index page at the end of
+#'     the path, and leaves the slash in front of it to
+#'     `trailing_slash_handling`. An index page is `index` or `default` with
+#'     one of these endings, in any letter case: `html`, `htm`, `xhtml`,
+#'     `shtml`, `php`, `php3` to `php8`, `phtml`, `asp`, `aspx`, `jsp`, `jsf`,
+#'     `do`, `cfm`, `cgi`, `pl` or `py`. Files such as `index.xml` and
+#'     `index.js` stay.}
 #'   \item{`path_normalization`, `path_normalisation`}{`"both"` writes `//` in
 #'     the path as `/`. The other values are for `profile = "rfc-syntax"`:
 #'     `"dot_segments"` resolves `.` and `..`, `"collapse_slashes"` treats

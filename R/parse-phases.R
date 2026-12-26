@@ -135,14 +135,17 @@
   "(?:^|\\.)(?!(?:0[xX][0-9a-fA-F]*+|[0-9]++)(?:\\.|", .ICU_END, "))"
 )
 
-# A last path segment `index.*` or `default.*`, any ASCII case, with an
-# optional trailing "/": the rows `index_page_handling = "strip"` hands to
-# `._strip_index_page()`. Was the ICU `(?i)/(index|default)\.[^/]+/?$`; ICU
-# folds no non-ASCII code point to these letters, so the classes lose no
-# match. A raw line separator in the path is data (#68), so the end is `\z`.
-.INDEX_PAGE_TAIL <- paste0(
-  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?\\z"
-)
+# A last path segment that is an index page, with an optional trailing "/": the
+# rows `index_page_handling = "strip"` hands to `._strip_index_page()`. That is
+# `index` or `default` with an ending that servers use for one, and nothing
+# behind it: `index.xml` is a feed and `index.html.bak` a copy (#126). The help
+# of the option lists the endings. The letters are classes of both ASCII cases,
+# since `(?i)` asks the session's locale. A raw line separator in the path is
+# data (#68), so the end is `\z`.
+.INDEX_PAGE_TAIL <- paste0("/", .either_case(paste0(
+  "(?:index|default)[.]",
+  "(?:html?|xhtml|shtml|php[3-8]?|phtml|aspx?|jsp|jsf|do|cfm|cgi|pl|py)"
+)), "/?\\z")
 
 # A host bracketed end to end: the ICU `^\[.*\]$`, with ICU's `.` and `$`
 # (`.serialize_whatwg_ipv6_host()`). ICU's `.*` holds no terminator, so a
