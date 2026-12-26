@@ -101,19 +101,17 @@ test_that("host percent output is pinned under url_standard = 'rfc3986'", {
   rows <- .hpl_long_rows()
   # The cap only stops a regression from running for minutes; the bound the
   # test asserts is the `expect_lt()` below.
-  setTimeLimit(elapsed = 120, transient = TRUE)
-  on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)
-  elapsed <- system.time(
-    host <- get_host(rows, url_standard = url_standard)
-  )[["elapsed"]]
-  list(host = host, elapsed = elapsed)
+  setTimeLimit(cpu = 120, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+  seconds <- cpu_seconds(host <- get_host(rows, url_standard = url_standard))
+  list(host = host, seconds = seconds)
 }
 
 test_that("a `%` in a 1.5e6-character host parses in seconds under whatwg", {
   skip_on_cran() # a few seconds and tens of MB; the defect is not R-bound
   res <- .hpl_timed_host("whatwg")
   expect_identical(res$host, .hpl_long_hosts)
-  expect_lt(res$elapsed, 30)
+  expect_lt(res$seconds, 30)
 })
 
 test_that("a `%` in a 1.5e6-character host parses in seconds under rfc3986", {
@@ -121,5 +119,5 @@ test_that("a `%` in a 1.5e6-character host parses in seconds under rfc3986", {
   # `%41` and `%61` are unreserved, so RFC 3986 S6.2.2.2 decodes them too.
   res <- .hpl_timed_host("rfc3986")
   expect_identical(res$host, .hpl_long_hosts)
-  expect_lt(res$elapsed, 30)
+  expect_lt(res$seconds, 30)
 })

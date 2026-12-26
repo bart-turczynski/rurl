@@ -124,13 +124,20 @@ test_that("scheme-relative is its own kind, not 'missing'", {
   expect_false(same("//h.com/", "h.com/"))
 })
 
-test_that("ftp, ws, wss and custom default ports stay literal in v1", {
-  # Ratification Q8: comparison-port equivalence is HTTP/S only in key-policy
-  # v1, even though WHATWG's own parser elides all five special defaults.
-  expect_false(same("ftp://h.com:21/", "ftp://h.com/"))
-  expect_false(same("ws://h.com:80/", "ws://h.com/"))
-  expect_false(same("wss://h.com:443/", "wss://h.com/"))
-  expect_false(same("cust://h.com:123/", "cust://h.com/"))
+test_that("the default ports of ftp, ws and wss normalize against absent", {
+  # RUL-044 (#89): WHATWG URL section 4.2, RFC 3986 section 6.2.3. Neither
+  # standard gives ftps or a custom scheme a default port in rurl.
+  for (std in rurl:::.URL_KEY_STANDARDS) {
+    p <- policy(standard = std)
+    expect_true(same("ftp://h.com:21/", "ftp://h.com/", p))
+    expect_true(same("ws://h.com:80/", "ws://h.com/", p))
+    expect_true(same("wss://h.com:443/", "wss://h.com/", p))
+    expect_false(same("ws://h.com:443/", "ws://h.com/", p))
+    expect_false(same("wss://h.com:80/", "wss://h.com/", p))
+    expect_false(same("ftp://h.com:80/", "ftp://h.com/", p))
+    expect_false(same("ftps://h.com:990/", "ftps://h.com/", p))
+    expect_false(same("cust://h.com:123/", "cust://h.com/", p))
+  }
 })
 
 # --- key-policy rows (:78-95) ------------------------------------------------
@@ -239,7 +246,7 @@ test_that("distinct component tuples do not collide across a large sample", {
     "http://h.com/", "http://h.com/a", "http://h.com/a/", "http://h.com/a?",
     "http://h.com/a?q", "http://h.com/a?q=1",
     "https://h.com/", "https://h.com/a", "//h.com/", "//h.com/a",
-    "h.com/", "h.com/a", "ftp://h.com/", "ftp://h.com:21/",
+    "h.com/", "h.com/a", "ftp://h.com/", "ftp://h.com:80/",
     "http://h.com:1/", "http://h.com:2/", "http://other.com/",
     "http://h.com./", "http://www.h.com/", "mailto:a@b.com", "urn:x:y"
   )
@@ -510,10 +517,11 @@ test_that("both standards agree on the whole http_https column", {
     expect_false(same("h.com/", "http://h.com/", p))
     expect_false(same("h.com:80/", "http://h.com/", p))
     expect_false(same("h.com:443/", "https://h.com/", p))
-    # rows 12-14: the relaxed mode widens NO other scheme family
-    expect_false(same("ftp://h.com:21/", "ftp://h.com/", p))
-    expect_false(same("ws://h.com:80/", "ws://h.com/", p))
-    expect_false(same("wss://h.com:443/", "wss://h.com/", p))
+    # rows 12-14: a default port goes in every mode (RUL-044), and the relaxed
+    # mode widens NO other scheme family
+    expect_true(same("ftp://h.com:21/", "ftp://h.com/", p))
+    expect_true(same("ws://h.com:80/", "ws://h.com/", p))
+    expect_true(same("wss://h.com:443/", "wss://h.com/", p))
     expect_false(same("custom://h.com:123/", "custom://h.com/", p))
   }
 })
@@ -562,8 +570,10 @@ test_that("ports are normalized under the row's own scheme, then collapsed", {
       "https://h.com:80/", "http://h.com:443/", "ftp://h.com:21/"),
     hh()
   )
-  # the two eligible defaults are gone; the two cross-scheme defaults survive
-  expect_identical(f$port, c(NA_character_, NA_character_, "80", "443", "21"))
+  # the schemes' own defaults are gone; the two cross-scheme defaults survive
+  expect_identical(
+    f$port, c(NA_character_, NA_character_, "80", "443", NA_character_)
+  )
   # and the collapse still happened on the same rows
   expect_identical(
     f$scheme,

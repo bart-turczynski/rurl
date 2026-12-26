@@ -84,9 +84,9 @@ test_that("path_normalization = 'none' still means none for visible dots", {
                     index_page_handling = "strip")$clean_url
   }
   expect_identical(rs("http://example.com/a/./b/index.html"),
-                   "http://example.com/a/./b")
+                   "http://example.com/a/./b/")
   expect_identical(rs("http://example.com/a/../b/index.html"),
-                   "http://example.com/a/../b")
+                   "http://example.com/a/../b/")
 })
 
 test_that("index_page_handling = 'keep' output is untouched", {
@@ -115,13 +115,13 @@ test_that("selector arms are unreachable by this branch and stay conformant", {
     safe_parse_urls(inputs,
       url_standard = "whatwg", index_page_handling = "strip"
     )$clean_url,
-    c("http://example.com/a", "http://example.com/", "http://example.com/")
+    c("http://example.com/a/", "http://example.com/", "http://example.com/")
   )
   expect_identical(
     safe_parse_urls(inputs,
       url_standard = "rfc3986", index_page_handling = "strip"
     )$clean_url,
-    c("http://example.com/a", "http://example.com/", "http://example.com/")
+    c("http://example.com/a/", "http://example.com/", "http://example.com/")
   )
 })
 
@@ -175,6 +175,7 @@ test_that("._strip_index_page is total on bases that are pure dot segments", {
   expect_identical(._strip_index_page("/a/../index.html"), "/")
   expect_identical(._strip_index_page("/a/./b/../index.html"), "/a/")
   expect_identical(._strip_index_page("a/../index.html"), "/")
-  expect_identical(._strip_index_page("/a/b/index.html"), "/a/b")
+  expect_identical(._strip_index_page("/a/b/index.html"), "/a/b/")
+  expect_identical(._strip_index_page("/a/b/index.html", FALSE), "/a/b")
   expect_identical(._strip_index_page("/index.html"), "/")
 })

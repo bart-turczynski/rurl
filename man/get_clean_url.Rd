@@ -46,12 +46,15 @@ that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, s
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
 \code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
-domain such as \code{example.com} only.}
+domain such as \code{example.com} only. A \code{www.} that belongs to the registered
+domain, as in \code{www.de}, always stays.}
 
 \item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
-It matters here only for \code{subdomain_levels_to_keep}.}
+It matters here only for a host without a domain under it, from which
+\code{subdomain_levels_to_keep} removes nothing and to which
+\code{www_handling = "if_no_subdomain"} adds no \code{www.}.}
 
 \item{case_handling}{\strong{Cleaning.} The letter case of the clean URL.
 \code{"lower_host"} (default) writes the scheme and host in lower case and
@@ -63,8 +66,8 @@ path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
 \verb{https://example.com/}, and \code{"keep"} \emph{adds} a missing one.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
-as \code{index.html} or \code{default.aspx} from the end of the path. \code{"keep"} is
-the default.}
+as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}
+becomes \verb{/a/}. \code{"keep"} is the default.}
 
 \item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
 repeated slashes in the path as one. Otherwise leave it out: the steps \code{.}
@@ -117,8 +120,10 @@ their order makes no difference. Default \code{FALSE}.}
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
-\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the query as a space,
-as search pages write it. Default \code{FALSE}.}
+\item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the value of a
+parameter as a space, as search pages write it, and the clean URL has \verb{\%20}
+there. \code{FALSE} (default) leaves the \code{+}. A value with a \verb{\%} that starts no
+escape, as in \verb{100\%+x}, stays as written.}
 
 \item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
 (default) and \code{"strip_all"} remove every port, so that

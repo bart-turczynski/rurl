@@ -82,7 +82,7 @@
     .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
-    query = .clean_query_vec(a, semantic),
+    query = .clean_query_vec(a, semantic, opts),
     port = a$raw_port, port_handling = opts$port_handling,
     url_standard = opts$url_standard, port_scheme = a$raw_scheme,
     strip_root = semantic, no_authority = facts$rfc_file_local
@@ -117,12 +117,25 @@
 }
 
 # Query options are semantic transforms: under `general` acceptance they apply
-# to HTTP(S) rows only (ADR 0012 D2), and any other row keeps its query as
-# written. Under `web` acceptance they apply to every row.
-.clean_query_vec <- function(a, semantic) {
+# to HTTP(S) rows only (ADR 0012 D2), and any other row keeps its whole query.
+# Under `web` acceptance the options apply to every row.
+#
+# Under `whatwg` the query state percent-encodes what is left (URL Standard
+# section 4.4). Stage A's column has a `file:` or `ftp:` query as typed, where a
+# space at the end would be gone when the clean URL is parsed again, and the
+# options write a token with a stray "%" as it stands (#86). A web row without a
+# scheme reads as `http`. An `rfc3986` query that parsed holds nothing to
+# encode.
+.clean_query_vec <- function(a, semantic, opts) {
   query <- a$raw_query
   query[is.na(query)] <- ""
   query[semantic] <- a$filtered_query[semantic]
+  if (.is_whatwg(opts$url_standard)) {
+    at <- which(nzchar(query))
+    scheme <- a$raw_scheme[at]
+    scheme[is.na(scheme)] <- "http"
+    query[at] <- .whatwg_query_percent_encode(query[at], scheme)
+  }
   query
 }
 
@@ -230,8 +243,16 @@
   removed <- semantic & !nzchar(query) &
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
+  # An IP literal is written as the `host` column has it, in the clean URL's
+  # letter case (#88). A name stays as parsed: the host options can write
+  # another one, as `case_handling = "upper"` does with U+017F (#110).
+  host <- a$final_host
+  literal <- which(startsWith(host, "["))
+  host[literal] <- .clean_rendered_host_vec(
+    a, facts, .clean_case_handling(opts), opts
+  )[literal]
   .serialize_rfc_generic_vec(
-    scheme = scheme, host = a$final_host, host_kind = state$host_kind,
+    scheme = scheme, host = host, host_kind = state$host_kind,
     authority_delimiter_present = state$authority_delimiter_present,
     path = .clean_rfc_path_vec(a$raw_path, facts, opts),
     rfc_path_form = state$rfc_path_form, query = query,
@@ -286,6 +307,26 @@
     opts$www_handling, opts$subdomain_levels_to_keep, opts$tld_source,
     opts$engine, opts$url_standard
   )
+  # The host `localhost` of a `file:` URL is this machine (WHATWG URL section
+  # 4.4, file host state; RFC 8089 section 2), so another host never becomes it,
+  # nor it another host.
+  changed <- which(
+    host != a$final_host & .is(.ascii_tolower(a$raw_scheme), "file")
+  )
+  is_local <- function(x) {
+    .is(.ascii_tolower(.unreserved_host_vec(x[changed])), "localhost")
+  }
+  undo <- changed[is_local(host) | is_local(a$final_host)]
+  host[undo] <- a$final_host[undo]
+  host
+}
+
+# The host with its unreserved triplets decoded, to compare it with a name: the
+# host of an `rfc3986` `file:` URL holds them as written, and `%64e` is `de`
+# (RFC 3986 section 6.2.2.2).
+.unreserved_host_vec <- function(host) {
+  at <- which(.bytes_detect(host, "%", fixed = TRUE))
+  host[at] <- vapply(host[at], .web_host_pct_unreserved, "", USE.NAMES = FALSE)
   host
 }
 
@@ -313,8 +354,9 @@
 # as ASCII letter classes (ADR 0019); ICU folds no other code point to "w".
 # ICU's `.*` stops at the first line terminator, so the capture is cut there.
 # Both steps are single scans, linear in the host.
+.WWW_PREFIX <- "^[Ww][Ww][Ww][0-9]*\\."
 .www_bare_host <- function(x) {
-  pre_end <- .bytes_locate(x, "^[Ww][Ww][Ww][0-9]*\\.")[, "end"]
+  pre_end <- .bytes_locate(x, .WWW_PREFIX)[, "end"]
   rest <- .bytes_cut(x, pre_end + 1L, .Machine$integer.max)
   stop <- .bytes_locate(rest, .ICU_TERMINATOR)[, "start"]
   cut <- !is.na(stop)
@@ -322,14 +364,36 @@
   rest
 }
 
+# Whether the "www." or "www2." that starts a host is the first label of its
+# registered domain (`www.de`, `www2.com`, `www.github.io`), and so no prefix:
+# without it the host is a public suffix or somebody else's name (#90). The
+# whole suffix list decides, whatever `tld_source` says. Nor is it one where the
+# rest is no name: nothing at all, which makes `file://www./a` the local
+# `file:///a`, or an IPv4 address.
+.www_is_registered_vec <- function(host, elig, engine) {
+  own <- rep(FALSE, length(host))
+  at <- which(elig & .bytes_detect(host, .WWW_PREFIX))
+  if (length(at) > 0L) {
+    rest <- .www_bare_host(.unreserved_host_vec(host[at]))
+    decomp <- .psl_suffix_extract(
+      .psl_annotation_host_vec(host[at]), "all", engine
+    )
+    own[at] <- .bytes_detect(rest, .NO_NAME_LEFT) |
+      (!is.na(decomp$registrable_domain) &
+         nzchar(decomp$registrable_domain) & .is(decomp$subdomain, ""))
+  }
+  own
+}
+.NO_NAME_LEFT <- "^(?:\\.*|[0-9]+(?:\\.[0-9]+){3}\\.?)\\z"
+
 # Both engines apply www first. Trimming tests for a registrable domain
-# on that intermediate host, which may have lost or gained one (www.com).
+# on that intermediate host, which may have gained one (`www.` before `com`).
 # Keep that lookup local to the projection and off the default path.
 .clean_host_vec <- function(host, domain, is_ip_host, www_handling,
                             subdomain_levels_to_keep, tld_source, engine,
                             url_standard) {
   clean <- .apply_www_policy_vec(
-    host, www_handling, is_ip_host, engine, url_standard
+    host, www_handling, is_ip_host, engine, url_standard, tld_source
   )
   if (!is.null(subdomain_levels_to_keep) && www_handling != "none") {
     changed <- which(clean != host)
@@ -338,15 +402,18 @@
     )$domain
   }
   .apply_subdomain_policy_vec(
-    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard
+    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard,
+    tld_source
   )
 }
 
-# Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts.
+# Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts. A host whose
+# registered domain starts with the prefix stays (`.www_is_registered_vec()`).
 # Under `whatwg` every policy but "none" reads the UTS-46-mapped host
 # (`.policy_host_vec()`, RURL-fobwctml).
 .apply_www_policy_vec <- function(raw_host, www_handling, is_ip_host,
-                                  engine = NULL, url_standard = "whatwg") {
+                                  engine = NULL, url_standard = "whatwg",
+                                  tld_source = "all") {
   final_host <- raw_host
   elig <- !is_ip_host & !is.na(raw_host) & raw_host != ""
   if (!any(elig) || www_handling == "none") {
@@ -354,14 +421,13 @@
   }
   raw_host <- .policy_host_vec(raw_host, elig, url_standard)
   final_host <- raw_host
+  elig <- elig & !.www_is_registered_vec(raw_host, elig, engine)
 
   if (www_handling == "strip") {
     # Was the ICU caseless `^(www[0-9]*\.)(.*)` -> `$2`, which drops the
     # prefix and keeps the rest whatever ICU's `.` stopped at. Byte mode
     # spells the case (ADR 0019); ICU folds no non-ASCII code point to "w".
-    final_host[elig] <- .bytes_replace(
-      raw_host[elig], "^[Ww][Ww][Ww][0-9]*\\.", ""
-    )
+    final_host[elig] <- .bytes_replace(raw_host[elig], .WWW_PREFIX, "")
   } else if (www_handling == "keep") {
     lower <- .ascii_tolower(raw_host)
     has_www <- .bytes_detect(lower, "^www[0-9]*\\.")
@@ -375,19 +441,23 @@
       final_host[no_www] <- paste0("www.", raw_host[no_www])
     }
   } else if (www_handling == "if_no_subdomain") {
-    final_host[elig] <- .apply_www_if_no_subdomain_vec(raw_host[elig], engine)
+    final_host[elig] <- .apply_www_if_no_subdomain_vec(
+      raw_host[elig], engine, tld_source
+    )
   }
   final_host
 }
 
 # Phase 6 (www_handling = "if_no_subdomain", vector): add a leading "www." only
-# when the host is itself an apex (registrable domain with no subdomain labels).
+# when the host is itself an apex (registrable domain with no subdomain labels)
+# by the suffixes that `tld_source` counts (#93).
 # The STRUCTURAL decision uses pslr's canonical decomposition (batched over the
 # eligible hosts) so an A-label host and its Unicode equivalent take the same
 # branch; the emitted host keeps the input spelling (candidate_host). Under
 # `whatwg` that input is already the UTS-46-mapped host (`.policy_host_vec()`,
 # applied by the caller, RURL-fobwctml), so this helper takes no selector.
-.apply_www_if_no_subdomain_vec <- function(raw_host, engine = NULL) {
+.apply_www_if_no_subdomain_vec <- function(raw_host, engine = NULL,
+                                           tld_source = "all") {
   lower <- .ascii_tolower(raw_host)
 
   candidate_host <- raw_host
@@ -412,7 +482,7 @@
     host_for_domain_check[cw] <- .www_bare_host(candidate_host[cw])
   }
 
-  decomp <- .psl_suffix_extract(host_for_domain_check, "all", engine)
+  decomp <- .psl_suffix_extract(host_for_domain_check, tld_source, engine)
   derived_domain <- decomp$registrable_domain
   derived_subdomain <- decomp$subdomain
 
@@ -428,14 +498,16 @@
   result
 }
 
-# Phase 8 (vector): keep only the requested number of subdomain levels. Only
+# Phase 8 (vector): keep only the requested number of subdomain levels, counted
+# from the domain that `tld_source` gives, as in `domain` (#93). Only
 # runs when subdomain_levels_to_keep is non-NULL. The STRUCTURAL decomposition
 # is batched over the eligible hosts; the (variable-length) label reconstruction
 # runs via vapply on the affected hosts only.
 .apply_subdomain_policy_vec <- function(final_host, domain,
                                         subdomain_levels_to_keep, is_ip_host,
                                         engine = NULL,
-                                        url_standard = "whatwg") {
+                                        url_standard = "whatwg",
+                                        tld_source = "all") {
   if (is.null(subdomain_levels_to_keep)) {
     return(final_host)
   }
@@ -475,7 +547,7 @@
     )
   }
 
-  decomp <- .psl_suffix_extract(host_part, "all", engine)
+  decomp <- .psl_suffix_extract(host_part, tld_source, engine)
   derived_subdomain <- decomp$subdomain
   has_subdomain <- !is.na(derived_subdomain) & nzchar(derived_subdomain)
 
@@ -510,6 +582,11 @@
       reconstructed <- paste(
         c(kept_sub_labels, registrable_labels), collapse = "."
       )
+      # The split drops the empty label of a root dot. `h.com.` and `h.com` are
+      # two hosts, so the dot stays (#92).
+      if (endsWith(host_part[j], ".")) {
+        reconstructed <- paste0(reconstructed, ".")
+      }
       if (has_www_prefix[j]) {
         paste0("www.", reconstructed)
       } else {
@@ -558,6 +635,7 @@
     sort_params = opts$sort_params,
     empty_param_handling = opts$empty_param_handling,
     decode_plus = opts$decode_plus,
+    url_standard = opts$url_standard,
     USE.NAMES = FALSE
   )
   out

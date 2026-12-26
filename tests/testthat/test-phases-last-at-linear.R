@@ -182,12 +182,12 @@ test_that("the trailing trims are linear in an inner run", {
   # Below the limit the same retries were quadratic: an inner run of 2e4
   # spaces took about 2 s in the strip and 14 s in the browser fixer.
   # The bound sits far from both: the old retries take over 10 s on this
-  # run, linear trims well under 1 s, so a loaded machine does not flake it.
+  # run, linear trims well under 1 s.
   skip_on_cran()
   skip_on_covr()
   x <- paste0("http://a/", strrep(" ", 50000L), "b")
-  expect_lt(system.time(strip_trim(x))[["elapsed"]], 3)
-  expect_lt(system.time(fixup_trim(x))[["elapsed"]], 3)
+  expect_lt(cpu_seconds(strip_trim(x)), 3)
+  expect_lt(cpu_seconds(fixup_trim(x)), 3)
 })
 
 map_sep <- function(x) .map_whatwg_domain_separators_vec(x, "whatwg")$url
@@ -224,9 +224,9 @@ test_that("the userinfo repair finds its last \"@\" in linear time", {
   skip_on_cran()
   skip_on_covr()
   url <- paste0("http://\x01", strrep("@", 800000L), "h/")
-  elapsed <- system.time(
+  seconds <- cpu_seconds(
     out <- .encode_userinfo_charset_vec(url, "whatwg")$url
-  )[["elapsed"]]
+  )
   expect_true(identical(out, paste0("http://%01", strrep("@", 800000L), "h/")))
-  expect_lt(elapsed, 4)
+  expect_lt(seconds, 4)
 })

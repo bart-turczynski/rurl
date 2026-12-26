@@ -121,7 +121,8 @@ NULL
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
 #'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
-#'     addresses stay as they are.}
+#'     addresses stay as they are, and so do hosts such as `www.de`, where
+#'     `www.` belongs to the registered domain.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registered domain. It works after
 #'     `www_handling`, and a `www.` that is still there stays.}
@@ -146,7 +147,8 @@ NULL
 #'     which adds a missing slash. `"strip"` turns `https://example.com/` into
 #'     `https://example.com`.}
 #'   \item{`index_page_handling`}{`"strip"` removes a last path segment such as
-#'     `index.html`, `index.php` or `default.aspx`.}
+#'     `index.html`, `index.php` or `default.aspx`, and leaves the slash in
+#'     front of it to `trailing_slash_handling`.}
 #'   \item{`path_normalization`, `path_normalisation`}{`"both"` writes `//` in
 #'     the path as `/`. The other values are for `profile = "rfc-syntax"`:
 #'     `"dot_segments"` resolves `.` and `..`, `"collapse_slashes"` treats
@@ -169,12 +171,12 @@ NULL
 #'   \item{`sort_params`}{`TRUE` sorts by name. Parameters with the same name
 #'     keep their order.}
 #'   \item{`decode_plus`}{`TRUE` reads `+` as a space, as search pages write it:
-#'     `?q=red+shoes` becomes `?q=red%20shoes`.}
+#'     `?q=red+shoes` becomes `?q=red%20shoes`. Default `FALSE`: the `+` stays.}
 #' }
 #'
 #' Unless it is dropped, the query is written in one spelling, with a space as
 #' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
-#' such as `mailto:`, keep their query as it is.
+#' such as `mailto:` and `ftp:`, keep their whole query.
 #'
 #' @section Display:
 #' \describe{

@@ -61,11 +61,12 @@ test_that("each accessor checks only the component it returns", {
     expect_identical(get_domain(c(www, blog), www_handling = "strip",
                                 subdomain_levels_to_keep = 0,
                                 url_standard = std), rep("example.com", 2))
-    expect_error(get_domain("https://www.com/", www_handling = "strip",
-                            url_standard = std), "get_clean_url")
-    expect_error(get_domain("https://www.com/", www_handling = "strip",
-                            subdomain_levels_to_keep = 0, url_standard = std),
-                 "get_clean_url")
+    # `www.com` is a registered domain, so nothing is removed (#90).
+    expect_identical(get_domain("https://www.com/", www_handling = "strip",
+                                url_standard = std), "www.com")
+    expect_identical(get_domain("https://www.com/", www_handling = "strip",
+                                subdomain_levels_to_keep = 0,
+                                url_standard = std), "www.com")
     expect_error(get_domain("https://com/", www_handling = "keep",
                             url_standard = std), "get_clean_url")
     expect_identical(get_subdomain(www, www_handling = "strip",

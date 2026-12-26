@@ -241,7 +241,7 @@ test_that("internal path helpers cover edge cases", {
   expect_equal(rurl:::._remove_dot_segments(".."), "")
 
   expect_equal(rurl:::._strip_index_page(NA_character_), NA_character_)
-  expect_equal(rurl:::._strip_index_page("foo/index.html"), "/foo")
+  expect_equal(rurl:::._strip_index_page("foo/index.html"), "/foo/")
 
   expect_equal(
     rurl:::.rfc3986_path_percent_encode(NA_character_), NA_character_
@@ -322,13 +322,13 @@ test_that("query parser groups repeated keys in first-seen order (linear)", {
 })
 
 test_that("query parser preserves '=' split and empty-value semantics", {
-  # Value re-joins the tail with "=" (strsplit fixed=TRUE trailing-empty drop).
+  # The value is everything after the first "=" (#114).
   expect_equal(rurl:::._parse_query_string("a=b=c"), list(a = "b=c"))
   expect_equal(rurl:::._parse_query_string("a==b"), list(a = "=b"))
-  # A bare flag and a trailing "=" both yield an empty value.
+  # A bare flag and a single "=" both yield an empty value.
   expect_equal(rurl:::._parse_query_string("flag"), list(flag = ""))
   expect_equal(rurl:::._parse_query_string("x="), list(x = ""))
-  expect_equal(rurl:::._parse_query_string("x=="), list(x = ""))
+  expect_equal(rurl:::._parse_query_string("x=="), list(x = "="))
   expect_equal(rurl:::._parse_query_string(""), list())
 })
 

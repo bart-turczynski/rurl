@@ -167,7 +167,9 @@ get_parse_status <- function(url,
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#'   It matters here only for `subdomain_levels_to_keep`.
+#'   It matters here only for a host without a domain under it, from which
+#'   `subdomain_levels_to_keep` removes nothing and to which
+#'   `www_handling = "if_no_subdomain"` adds no `www.`.
 #' @return A character vector with one clean URL per element of `url`, in the
 #'   same order. `NA` for a URL that can't be read or is not let in. For a list
 #'   of pages without repeats, use `unique()` on it.
@@ -416,7 +418,8 @@ get_scheme <- function(url, protocol_handling = "keep",
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
 #' @param case_handling Leave it out. The standard decides the letter case:
-#'   lower case for http, https, ftp, ws, wss and file. `"lower"` (default) and
+#'   lower case for http, https, ftp, ws, wss and file, and for an IP address in
+#'   brackets under any scheme. `"lower"` (default) and
 #'   `"lower_host"` are the same, and the other values are an error. For the
 #'   host as written, use `safe_parse_urls(url, profile = "rfc-syntax")`.
 #' @return A character vector. `NA` for a URL without a host, such as
@@ -580,10 +583,12 @@ get_path <- function(
 #' removed unless you ask. They work on the query of any scheme.
 #'
 #' @section Before you print or store it:
-#' The list form decodes everything except `%00`, line breaks included. The
-#' string form can hold unusual Unicode line breaks. Both come from whoever
-#' wrote the URL, so escape them before you put them in a log, a page, a shell
-#' command or a database query.
+#' The list form decodes everything except `%00`, line breaks included. Bytes
+#' that are not UTF-8, such as `%E9` for the `é` of an old Latin-1 site, become
+#' the replacement character U+FFFD under WHATWG and stay escaped under RFC
+#' 3986. The string form can hold unusual Unicode line breaks. Both come from
+#' whoever wrote the URL, so escape them before you put them in a log, a page, a
+#' shell command or a database query.
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
@@ -592,8 +597,8 @@ get_path <- function(
 #' @param query_handling `"keep"` (default) gives the whole query. `"filter"`
 #'   drops known trackers, such as `utm_source` and `gclid`, `"allow"` keeps
 #'   only the parameters named in `params_keep`, and `"drop"` removes all.
-#' @param decode_plus `TRUE` reads a `+` as a space, as search pages write it.
-#'   Default `FALSE`.
+#' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
+#'   as search pages write it. Default `FALSE`.
 #' @param decode `TRUE` (default) makes the query readable, as the details say.
 #'   `FALSE` gives it as it stands in the URL, or, if you filter or sort it, in
 #'   one standard spelling.
@@ -693,7 +698,10 @@ get_query <- function(url,
     url_standard = url_standard
   )
   .map_distinct_queries(raw, function(distinct) {
-    lapply(distinct, ._parse_query_string, decode = decode)
+    lapply(
+      distinct, ._parse_query_string, decode = decode,
+      url_standard = url_standard
+    )
   })
 }
 
@@ -775,30 +783,32 @@ get_query <- function(url,
   if (identical(format, "string")) {
     return(.get_query_engine_string(
       raw, decode, query_handling, params_keep, params_drop,
-      params_case_sensitive, sort_params, empty_param_handling, decode_plus
+      params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+      url_standard
     ))
   }
 
   .get_query_engine_list(
     raw, decode, query_handling, params_keep, params_drop,
-    params_case_sensitive, sort_params, empty_param_handling, decode_plus
+    params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+    url_standard
   )
 }
 
 .query_surviving_pairs <- function(query, query_handling, params_keep,
                                    params_drop, params_case_sensitive,
                                    sort_params, empty_param_handling,
-                                   decode_plus) {
+                                   decode_plus, url_standard) {
   ._query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus, "builtin"
+    sort_params, empty_param_handling, decode_plus, "builtin", url_standard
   )
 }
 
 .get_query_engine_string <- function(raw, decode, query_handling, params_keep,
                                      params_drop, params_case_sensitive,
                                      sort_params, empty_param_handling,
-                                     decode_plus) {
+                                     decode_plus, url_standard) {
   .map_distinct_queries(raw, function(distinct) {
     vapply(distinct, function(query) {
       if (is.na(query)) {
@@ -806,7 +816,8 @@ get_query <- function(url,
       }
       .get_query_engine_string_one(
         query, decode, query_handling, params_keep, params_drop,
-        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+        url_standard
       )
     }, character(1), USE.NAMES = FALSE)
   })
@@ -815,7 +826,8 @@ get_query <- function(url,
 .get_query_engine_string_one <- function(query, decode, query_handling,
                                          params_keep, params_drop,
                                          params_case_sensitive, sort_params,
-                                         empty_param_handling, decode_plus) {
+                                         empty_param_handling, decode_plus,
+                                         url_standard) {
   if (!decode) {
     return(._filter_query_params(
       query,
@@ -825,7 +837,8 @@ get_query <- function(url,
       params_case_sensitive = params_case_sensitive,
       sort_params = sort_params,
       empty_param_handling = empty_param_handling,
-      decode_plus = decode_plus
+      decode_plus = decode_plus,
+      url_standard = url_standard
     ))
   }
   if (identical(query_handling, "drop")) {
@@ -833,7 +846,7 @@ get_query <- function(url,
   }
   sp <- .query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus
+    sort_params, empty_param_handling, decode_plus, url_standard
   )
   if (is.null(sp)) {
     return("")
@@ -859,7 +872,7 @@ get_query <- function(url,
 .get_query_engine_list <- function(raw, decode, query_handling, params_keep,
                                    params_drop, params_case_sensitive,
                                    sort_params, empty_param_handling,
-                                   decode_plus) {
+                                   decode_plus, url_standard) {
   .map_distinct_queries(raw, function(distinct) {
     lapply(distinct, function(query) {
       if (is.na(query) || identical(query_handling, "drop")) {
@@ -867,7 +880,8 @@ get_query <- function(url,
       }
       .get_query_engine_list_one(
         query, decode, query_handling, params_keep, params_drop,
-        params_case_sensitive, sort_params, empty_param_handling, decode_plus
+        params_case_sensitive, sort_params, empty_param_handling, decode_plus,
+        url_standard
       )
     })
   })
@@ -876,10 +890,11 @@ get_query <- function(url,
 .get_query_engine_list_one <- function(query, decode, query_handling,
                                        params_keep, params_drop,
                                        params_case_sensitive, sort_params,
-                                       empty_param_handling, decode_plus) {
+                                       empty_param_handling, decode_plus,
+                                       url_standard) {
   sp <- .query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus
+    sort_params, empty_param_handling, decode_plus, url_standard
   )
   if (is.null(sp)) {
     return(list())
@@ -1011,9 +1026,9 @@ get_password <- function(url, protocol_handling = "keep",
 #'
 #' @param url A character vector of URLs.
 #' @inheritParams safe_parse_url
-#' @return A character vector: `user`, or `user:password`. `NA` for a URL that
-#'   has no user name, even if it has a password: use [get_password()] for that
-#'   one. `NA` too for a URL that can't be read.
+#' @return A character vector: `user`, `user:password`, or `:password` for a URL
+#'   with a password and no user name. `NA` for a URL with neither, or one that
+#'   can't be read.
 #' @seealso [get_user()], [get_password()]
 #' @export
 #' @examples
@@ -1029,17 +1044,19 @@ get_userinfo <- function(url, protocol_handling = "keep",
     scheme_acceptance = scheme_acceptance,
     url_standard = url_standard,
     transform = function(cols) {
-      # Vectorized user[:password]: NA when there is no user (covers null rows,
-      # whose user column is NA), user alone when the password is absent/empty,
-      # and user:password otherwise -- matching the old scalar branch row-wise.
+      # What the WHATWG serializer writes in front of the "@" (URL Standard
+      # section 4.5): the user name, and ":" with the password where that is not
+      # empty, a user name or not (#85). NA where both are empty or absent, null
+      # rows included.
       user <- cols$user
       password <- cols$password
-      has_user <- !is.na(user) & nzchar(user)
+      user[is.na(user)] <- ""
       has_password <- !is.na(password) & nzchar(password)
-      out <- rep(NA_character_, length(user))
-      out[has_user] <- user[has_user]
-      combine <- has_user & has_password
-      out[combine] <- paste0(user[combine], ":", password[combine])
+      out <- user
+      out[has_password] <- paste0(
+        user[has_password], ":", password[has_password]
+      )
+      out[!nzchar(out)] <- NA_character_
       out
     },
     protocol_handling = protocol_handling
@@ -1385,7 +1402,8 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       judged on its own, so criterion 9 applies as though the label were
 #'       the whole name: a label that is valid alone but fails the Bidi rule
 #'       only because another label makes the name a Bidi domain name does not
-#'       fire it. The host still
+#'       fire it. A label longer than 16,384 octets, which no DNS name can
+#'       hold, fires it without being decoded. The host still
 #'       parses: under \code{"whatwg"} the domain parser keeps an ASCII host
 #'       whose ToASCII fails, lowercased. Unlike the rest of this vocabulary,
 #'       this token is \strong{complete}: it fires on every host meeting the
@@ -1577,6 +1595,8 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #' @param urls A character vector of URLs.
 #' @param level `"param"` (default) for one row per parameter name, or `"value"`
 #'   for one row per name and value.
+#' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
+#'   as search pages write it. Default `FALSE`.
 #' @inheritParams safe_parse_url
 #' @return A data frame.
 #'   * `level = "param"`: `param`, `n` (how often it occurs), `n_urls` (how many

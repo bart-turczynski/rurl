@@ -522,7 +522,10 @@
 #     pin all of this; `?get_url_diagnostics` states the completeness
 #     guarantee consumers rely on. Genuine A-labels also reach the baseline
 #     decoded, for the same reason.
-#   * `domain-empty-label` is a direct strsplit check, not a probe call: it is
+#   * `domain-empty-label` is asked of the mapped host: UTS #46 section 4 maps
+#     before it breaks the name into labels, so a label of ignored code points
+#     alone (U+200B) is an empty one (#100, `.empty_ignored_labels_vec()`). It
+#     is a direct strsplit check, not a probe call: it is
 #     cheaper than a scoped `validate_domain()` call and does not compete with
 #     `host_normalize()`'s ambiguity at all (it never inspects other rules).
 #   * Length subtyping (label-too-long vs. name-too-long, independent and
@@ -578,7 +581,7 @@
     return(out)
   }
 
-  h <- host[probe_idx]
+  h <- .empty_ignored_labels_vec(host[probe_idx])
 
   # domain-empty-label: direct structural detector, no host_normalize() call.
   # strsplit(..., fixed = TRUE) drops a trailing "" for a trailing dot
@@ -602,20 +605,7 @@
   # baseline and the isolated calls below judge the same Unicode label UTS #46
   # section 4 step 4 validates, and punycoder's own decoder is never on the
   # path. Invalid ACE labels stay as written and fail the baseline as before.
-  if (length(ace_table$decoded) > 0L) {
-    has_ace <- which(vapply(
-      labels_list, function(labels) any(labels %in% names(ace_table$decoded)),
-      logical(1)
-    ))
-    h[has_ace] <- vapply(has_ace, function(j) {
-      labels <- labels_list[[j]]
-      hit <- labels %in% names(ace_table$decoded)
-      labels[hit] <- ace_table$decoded[labels[hit]]
-      # strsplit() dropped one trailing "" for a trailing dot; restore it.
-      trail <- if (endsWith(h[[j]], ".")) "." else ""
-      paste0(paste(labels, collapse = "."), trail)
-    }, character(1))
-  }
+  h <- .decode_valid_ace_vec(h, decoded = ace_table$decoded)
 
   # Accepted design (T5): all-relaxed baseline, then one flag enabled at a
   # time. Only rows where the baseline succeeds feed the 3 isolated calls.
@@ -667,35 +657,79 @@
 # a result outside Unicode scalar values fails. The code point starts at 128
 # and only grows, so none inserted is a basic one. Arithmetic is in doubles,
 # exact below 2^53.
+#
+# The reference decoder inserts each code point as it reads it, which copies
+# the text every time: quadratic in the length (#97). What it reads next
+# depends only on how long the text is, never on what it says, so here every
+# insertion is read first and then put in place at once.
 .rfc3492_decode <- function(payload) {
   cp <- utf8ToInt(payload)
   if (!isTRUE(all(cp < 128L))) {
     return(NA_character_) # not ASCII, or not UTF-8 (NA)
   }
   b <- max(which(cp == 45L), 1L) - 1L
-  out <- cp[seq_len(b)]
-  pos <- if (b > 0L) b + 2L else 1L
-  digits <- .RFC3492_DIGITS[cp + 1L]
+  basic <- cp[seq_len(b)]
+  at <- seq.int(
+    if (b > 0L) b + 2L else 1L, length.out = length(cp) - b - (b > 0L)
+  )
+  digits <- .RFC3492_DIGITS[cp[at] + 1L]
+  read <- .rfc3492_read_insertions(digits, b)
+  if (is.null(read)) {
+    return(NA_character_)
+  }
+  intToUtf8(.rfc3492_insert(basic, read$at, read$cp))
+}
+
+# Section 6.2's main loop over the digits behind the basic string of `b` code
+# points: for each insertion the 1-based position it takes and its code point,
+# or NULL on any failure.
+.rfc3492_read_insertions <- function(digits, b) {
+  # An insertion takes at least one digit.
+  at <- integer(length(digits))
+  cp <- integer(length(digits))
+  count <- 0L
+  pos <- 1L
   n <- 128
   i <- 0
   bias <- 72
-  while (pos <= length(cp)) {
+  while (pos <= length(digits)) {
     read <- .rfc3492_read_integer(digits, pos, i, bias)
     if (is.null(read)) {
-      return(NA_character_)
+      return(NULL)
     }
-    npts <- length(out) + 1
+    count <- count + 1L
+    npts <- b + count
     bias <- .rfc3492_adapt(read$i - i, npts, i == 0)
     n <- n + read$i %/% npts
-    i <- read$i %% npts
     if (n > 1114111 || (n >= 55296 && n <= 57343)) {
-      return(NA_character_)
+      return(NULL)
     }
-    out <- append(out, as.integer(n), after = i)
-    i <- i + 1
+    i <- read$i %% npts + 1
+    at[count] <- as.integer(i)
+    cp[count] <- as.integer(n)
     pos <- read$pos
   }
-  intToUtf8(out)
+  list(at = at[seq_len(count)], cp = cp[seq_len(count)])
+}
+
+# The text that inserting `cp[k]` at position `at[k]`, for each k in turn, makes
+# of `basic`. The insertions of one code point stand together and move to the
+# right, so none of them shifts another, and they are placed as one step. The
+# last code point's positions are final; taking the code points from the last
+# to the first, each one's positions count the places still free.
+.rfc3492_insert <- function(basic, at, cp) {
+  free <- seq_len(length(basic) + length(cp))
+  out <- integer(length(free))
+  runs <- rle(cp)
+  last <- cumsum(runs$lengths)
+  first <- last - runs$lengths + 1L
+  for (k in rev(seq_along(last))) {
+    here <- at[first[k]:last[k]]
+    out[free[here]] <- runs$values[k]
+    free <- free[-here]
+  }
+  out[free] <- basic
+  out
 }
 
 # The digit each ASCII code point stands for, by code point + 1 (section 5):
@@ -761,6 +795,9 @@
 # ignored code point, or one not in NFC, would otherwise be repaired rather
 # than rejected. The round trip goes through rurl's own decode, so punycoder's
 # decoder is never consulted.
+#
+# A label past punycoder's ceiling (`.ACE_LABEL_MAX_OCTETS`) is invalid without
+# being decoded (#97): nothing could read its decoded form back.
 .ace_label_table <- function(labels_list) {
   all_labels <- unlist(labels_list, use.names = FALSE)
   ace <- unique(grep("^[Xx][Nn]--", all_labels, value = TRUE))
@@ -773,10 +810,10 @@
       .rfc3492_decode(substring(x, 5L, .Machine$integer.max))
     }, character(1), USE.NAMES = FALSE)
   }
-  folded <- chartr(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", ace
-  )
-  decoded <- decode(folded)
+  folded <- .ascii_tolower(ace)
+  decoded <- rep(NA_character_, length(folded))
+  readable <- .byte_length(folded) <= .ACE_LABEL_MAX_OCTETS
+  decoded[readable] <- decode(folded[readable])
   all_ascii <- nchar(decoded, type = "bytes") == nchar(decoded, type = "chars")
   bad <- is.na(decoded) | all_ascii | startsWith(decoded, "xn--")
   check <- which(!bad)
@@ -792,6 +829,88 @@
   good <- decoded[!bad]
   names(good) <- ace[!bad]
   list(invalid = ace[bad], decoded = good)
+}
+
+# Each host with its valid `xn--` labels written out in Unicode, for the calls
+# that must not depend on punycoder's own decoder, which refuses a label such as
+# `xn--a_-wia`. Every other label stays as written, an invalid one included, so
+# that the call still fails on it.
+.decode_valid_ace_vec <- function(host, parts = .split_host_labels(host),
+                                  decoded = .ace_label_table(parts)$decoded) {
+  if (length(host) == 0L || length(decoded) == 0L) {
+    return(host)
+  }
+  label <- unlist(parts, use.names = FALSE)
+  row <- rep(seq_along(parts), lengths(parts))
+  at <- match(label, names(decoded))
+  label[!is.na(at)] <- decoded[at[!is.na(at)]]
+  changed <- which(seq_along(parts) %in% row[!is.na(at)])
+  of <- row %in% changed
+  host[changed] <- vapply(
+    split(label[of], row[of]), paste, "", collapse = ".", USE.NAMES = FALSE
+  )
+  host
+}
+
+# The same for a host as typed, whose `xn--` labels can be spelled with code
+# points that UTS #46 maps first: fullwidth letters, a soft hyphen, another full
+# stop. A host with an invalid `xn--` label comes back as it is.
+.decode_mapped_ace_vec <- function(host) {
+  if (length(host) == 0L) {
+    return(host)
+  }
+  parts <- .split_host_labels(.bytes_replace(
+    host, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  ))
+  label <- unlist(parts, use.names = FALSE)
+  mapped <- .ascii_mapped_label_vec(label)
+  ace <- which(startsWith(mapped, "xn--"))
+  label[ace] <- mapped[ace]
+  parts <- utils::relist(label, parts)
+  table <- .ace_label_table(parts)
+  fine <- !.invalid_ace_label_any(parts, table$invalid)
+  host[fine] <- .decode_valid_ace_vec(host[fine], parts[fine], table$decoded)
+  host
+}
+
+# Each host with every label that UTS #46 maps to nothing written as the empty
+# label it is.
+.empty_ignored_labels_vec <- function(host) {
+  asked <- which(.bytes_detect(host, .NON_ASCII_BYTE))
+  if (length(asked) == 0L) {
+    return(host)
+  }
+  parts <- .split_host_labels(host[asked])
+  label <- unlist(parts, use.names = FALSE)
+  ignored <- .is(.ascii_mapped_label_vec(label), "")
+  if (any(ignored)) {
+    label[ignored] <- ""
+    host[asked] <- vapply(
+      utils::relist(label, parts), paste, "", collapse = ".", USE.NAMES = FALSE
+    )
+  }
+  host
+}
+
+# What UTS #46 maps a label to, for a label that is not ASCII as written but is
+# once mapped: "xn--a" for a label with a fullwidth "x", "" for one that holds
+# nothing but ignored code points such as U+200B. NA for every other label, and
+# for one with a disallowed code point.
+#
+# punycoder has no call that only maps, and it refuses an empty label (up to
+# 1.3.0) and an `xn--` label it can't decode. An "a" in front hides both from
+# it and maps to itself; a mark that would compose with it gives a label that is
+# not ASCII, whose answer is NA here anyway.
+.ascii_mapped_label_vec <- function(label) {
+  out <- rep(NA_character_, length(label))
+  asked <- which(.bytes_detect(label, .NON_ASCII_BYTE))
+  if (length(asked) == 0L) {
+    return(out)
+  }
+  mapped <- .normalize_without_dns_length(paste0("a", label[asked]))
+  mapped[startsWith(mapped, "xn--")] <- NA_character_
+  out[asked] <- substring(mapped, 2L, .Machine$integer.max)
+  out
 }
 
 # For each host's label vector, TRUE when any label is in `invalid`.
@@ -813,9 +932,7 @@
 # has neither.
 #
 # Empty labels are left out: without VerifyDnsLength they are no error (section
-# 4.2 step 4), and punycoder up to 1.3.0 refuses them. An `xn--` label past
-# punycoder's ceiling counts as an error, since nothing could read its decoded
-# form back; it is not decoded, which takes time quadratic in its length.
+# 4.2 step 4), and punycoder up to 1.3.0 refuses them.
 .uts46_error_vec <- function(host) {
   error <- rep(FALSE, length(host))
   asked <- which(
@@ -831,10 +948,8 @@
   label <- unlist(parts, use.names = FALSE)
   row <- rep(seq_along(parts), lengths(parts))
 
-  too_long <- .byte_length(label) > .ACE_LABEL_MAX_OCTETS &
-    .bytes_detect(label, "^[Xx][Nn]--")
-  table <- .ace_label_table(label[!too_long])
-  failed <- seq_along(parts) %in% row[too_long | label %in% table$invalid]
+  table <- .ace_label_table(label)
+  failed <- seq_along(parts) %in% row[label %in% table$invalid]
 
   at <- match(label, names(table$decoded))
   label[!is.na(at)] <- table$decoded[at[!is.na(at)]]

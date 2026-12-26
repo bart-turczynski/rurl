@@ -701,13 +701,12 @@
   out
 }
 
-# IPv6 literal: validate, then reproduce libcurl's spelling. This is NOT
-# `.serialize_whatwg_ipv6_host()` -- that one ALWAYS rewrites, folds a
-# dotted-quad tail into two hextets and lowercases, per the WHATWG serializer.
-# libcurl instead normalizes through inet_ntop and then keeps the result only
-# if it came out SHORTER than the source text; otherwise the source stands
-# verbatim, case and dotted quad intact. Returns NULL when the literal is
-# invalid.
+# Whether `inner`, the text between the brackets, is an IPv6 address. Its
+# spelling is not this function's business: `whatwg` writes the address anew
+# (`.serialize_whatwg_ipv6_host()`), and RFC 3986 has no rule that drops a zero
+# or folds a dotted quad, only one for the letter case (section 3.2.2), which is
+# `case_handling`. rurl used to take over libcurl's spelling where that was
+# shorter, so that `[0ABC::1]` changed and `[ABCD::1]` did not (#88).
 #
 # An embedded dotted-quad tail. Byte mode (ADR 0019); `inner` is ASCII by the
 # guard below, so bytes are characters. This was ICU's `\\A(.*:)quad\\z`. A
@@ -722,44 +721,17 @@
   "\\A", .WEB_IPV6_OCTET, "\\.", .WEB_IPV6_OCTET,
   "\\.", .WEB_IPV6_OCTET, "\\.", .WEB_IPV6_OCTET, "\\z"
 )
-.web_ipv6_serialize <- function(inner) {
-  # ASCII guard: an IPv6 literal is ASCII by construction. It also keeps the
-  # byte-mode capture and cuts below on text where a byte is a character.
+.web_ipv6_valid <- function(inner) {
+  # An IPv6 address is ASCII by construction, which also keeps the byte-mode
+  # cuts below on text where a byte is a character. A "%" makes it invalid
+  # (RURL-ezhzpkhg): neither standard has a zone in an address (WHATWG URL
+  # section 3.5; RFC 9844 restored RFC 3986's `IP-literal` without one).
   b <- .web_bytes(inner)
-  if (any(b >= 0x80L)) {
-    return(NULL)
-  }
-  # A "%" anywhere inside the brackets REJECTS (RURL-ezhzpkhg). This seam used
-  # to strip a "%zone" suffix and carry on, which silently ACCEPTED literals
-  # every other part of rurl refuses: `ftp://[::1%]/x` parsed here with host
-  # `[::1]` though libcurl rejected it outright. Rejecting agrees with both
-  # host models rurl actually ships -- WHATWG forbids "%" in an IPv6 address,
-  # and `.RFC3986_IPV6_RE` has no zone production either (RFC 9844 restored
-  # RFC 3986's zone-less `IP-literal`) -- and it agrees with the downstream
-  # host gate, which was already rejecting every one of these rows. That gate
-  # is what made the widening invisible; a seam whose acceptance is wider than
-  # every gate behind it is one refactor away from becoming user-visible.
-  if (any(b == 0x25L)) {
-    return(NULL)
+  if (any(b >= 0x80L | b == 0x25L)) {
+    return(FALSE)
   }
   cut <- .web_ipv6_cut_quad(inner)
-  words <- .web_ipv6_words(cut$hextets, cut$quad)
-  if (is.null(words)) {
-    return(NULL)
-  }
-  norm <- .web_ipv6_ntop(words)
-  # THE decisive clause, and the reason libcurl's IPv6 output looks
-  # value-dependent when it is not: libcurl adopts the normalized spelling only
-  # when it is STRICTLY SHORTER than what was written --
-  #   `if(Curl_inet_ntop(...) && (strlen(norm) < hlen)) strcpy(hostname, norm);`
-  # -- otherwise the source text stands, case and all. So `[::0001:0002]`
-  # becomes `[::0.1.0.2]` (11 chars -> 9) while the SAME ADDRESS written
-  # `[::1:2]` is left alone (5 chars; the dotted form would be longer), and
-  # `[AB::CD]` keeps its uppercase because `ab::cd` is exactly as long.
-  if (nchar(norm) < nchar(inner)) {
-    return(paste0("[", norm, "]"))
-  }
-  paste0("[", inner, "]")
+  !is.null(.web_ipv6_words(cut$hextets, cut$quad))
 }
 
 # `inner` cut into its hextets and its dotted-quad tail; `quad` is NA, and
@@ -880,29 +852,6 @@
   )
 }
 
-# libcurl's inet_ntop. LOWERCASE, and with a dotted-quad rule NARROWER than
-# the BSD/glibc original it derives from: only
-# `best.base == 0 &&
-#  (best.len == 6 || (best.len == 5 && words[5] == 0xffff))`.
-# The `best.len == 7` clause is absent, which is why `[::0:2]` comes back
-# `[::2]` and not `[::0.0.0.2]`.
-.web_ipv6_ntop <- function(words) {
-  run <- .ipv6_zero_run(words)
-  dotted <- run[1L] == 1L &&
-    (run[2L] == 6L || (run[2L] == 5L && words[6L] == 0xffffL))
-  if (!dotted) {
-    return(.ipv6_text(words, run))
-  }
-  quad <- paste(
-    c(
-      words[7L] %/% 256L, words[7L] %% 256L,
-      words[8L] %/% 256L, words[8L] %% 256L
-    ),
-    collapse = "."
-  )
-  paste0("::", if (run[2L] == 5L) "ffff:", quad)
-}
-
 # Host parse: bracketed IPv6 literal, or a percent-decoded registered name /
 # IPv4 address. Returns NULL on rejection.
 #
@@ -930,13 +879,14 @@
   if (hb[length(hb)] != 0x5DL) {
     return(NULL)
   }
-  # An IPvFuture literal is stored as written (`ip_future`). No IPv6 address
-  # starts with "v", so the two productions cannot both match.
-  if (identical(rules$ip_future, "accept") &&
-        .state_bytes_test(.web_chr(hb), .RFC3986_BRACKET_IPVFUTURE_RE)) {
-    return(.web_chr(hb))
+  # Either literal is stored as written. No IPv6 address starts with "v", so the
+  # two productions cannot both match.
+  host <- .web_chr(hb)
+  future <- identical(rules$ip_future, "accept") &&
+    .state_bytes_test(host, .RFC3986_BRACKET_IPVFUTURE_RE)
+  if (future || .web_ipv6_valid(.web_chr(hb[-c(1L, length(hb))]))) {
+    host
   }
-  .web_ipv6_serialize(.web_chr(hb[-c(1L, length(hb))]))
 }
 
 # Any other host: a registered name or an IPv4 address. `hb` is its bytes.

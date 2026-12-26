@@ -426,14 +426,16 @@ test_that("the Unicode pin rurl inherits from punycoder is the recorded one", {
     expect_gte(revision, 5L)
     expect_true(unicode >= "17.0.0", info = info$unicode_version)
   } else {
-    expected <- if (kept_witness) {
+    # punycoder 1.2.1 (`-v1`), the oldest that rurl allows, keeps the `-v4`
+    # witness too, so its version is checked first.
+    expected <- if (version < "1.2.1.9000") {
+      1L
+    } else if (kept_witness) {
       4L
     } else if (keeps) {
       3L
-    } else if (version >= "1.2.1.9000") {
-      2L
     } else {
-      1L
+      2L
     }
     expect_identical(revision, expected)
     expect_identical(
@@ -518,20 +520,17 @@ test_that("punycoder's non-LDH basic code point decode varies by version", {
   # letter-digit-hyphen basic code points, so host_normalize(), which always
   # uses it, returns NA. puny_decode() tries libidn2 first where punycoder was
   # built with it (CRAN's Debian checks, not its Windows ones), and libidn2
-  # still decodes the label; without libidn2 it returns NA too. That move is
-  # why rurl decodes ACE payloads itself (RURL-mfmgauos); these expectations
-  # describe punycoder, and rurl depends on none of these answers.
+  # still decodes the label; without libidn2 it returns NA too. The version
+  # after 1.3.0 accepts the label in host_normalize() again, and there too
+  # puny_decode() returns NA without libidn2 (#101). That move is why rurl
+  # decodes ACE payloads itself (RURL-mfmgauos); these expectations describe
+  # punycoder, and rurl depends on none of these answers.
   relaxed <- punycoder::host_normalize(
     "xn--a_-wia",
     check_hyphens = FALSE, use_std3 = FALSE, verify_dns_length = FALSE
   )
   lenient <- punycoder::puny_decode("xn--a_-wia", strict = FALSE)
   expect_true(identical(relaxed, "xn--a_-wia") || is.na(relaxed))
-  # No punycoder version or backend accepts the label in host_normalize()
-  # while rejecting it in the raw decoder.
-  if (!is.na(relaxed)) {
-    expect_false(is.na(lenient))
-  }
   if (!is.na(lenient)) {
     expect_identical(charToRaw(lenient), charToRaw("a_ä"))
   }
@@ -590,6 +589,53 @@ test_that("rurl's own RFC 3492 decode is independent of punycoder", {
       expect_true(is.na(rurl:::.rfc3492_decode(bad)), info = bad)
     }
   })
+})
+
+test_that("placing all insertions at once decodes as RFC 3492 does", {
+  # Section 6.2's reference decoder, which inserts each code point as it reads
+  # it. rurl's reads every insertion first (#97).
+  reference <- function(payload) {
+    cp <- utf8ToInt(payload)
+    b <- max(which(cp == 45L), 1L) - 1L
+    out <- cp[seq_len(b)]
+    digits <- rurl:::.RFC3492_DIGITS[cp + 1L]
+    pos <- if (b > 0L) b + 2L else 1L
+    n <- 128
+    i <- 0
+    bias <- 72
+    while (pos <= length(cp)) {
+      read <- rurl:::.rfc3492_read_integer(digits, pos, i, bias)
+      if (is.null(read)) {
+        return(NA_character_)
+      }
+      size <- length(out) + 1
+      bias <- rurl:::.rfc3492_adapt(read$i - i, size, i == 0)
+      n <- n + read$i %/% size
+      if (n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) {
+        return(NA_character_)
+      }
+      i <- read$i %% size
+      out <- append(out, as.integer(n), after = i)
+      i <- i + 1
+      pos <- read$pos
+    }
+    intToUtf8(out)
+  }
+  # Every payload of one and two characters, then random ones: most of them
+  # fail, and the short ones that don't insert one code point several times.
+  chars <- c(letters, 0:9, "-", "_", "Z")
+  set.seed(97)
+  payloads <- c(
+    "", chars, paste0(rep(chars, each = length(chars)), chars),
+    vapply(rep(3:30, 60), function(k) {
+      paste(sample(chars, k, TRUE, c(rep(4, 5), rep(1, 34))), collapse = "")
+    }, "")
+  )
+  want <- vapply(payloads, reference, "", USE.NAMES = FALSE)
+  got <- vapply(payloads, rurl:::.rfc3492_decode, "", USE.NAMES = FALSE)
+  expect_identical(got, want)
+  expect_gt(sum(!is.na(want)), 500L)
+  expect_gt(sum(is.na(want)), 500L)
 })
 
 test_that("cross-label Bidi fails the whole host but not each label alone", {

@@ -37,9 +37,9 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
-A character vector: \code{user}, or \code{user:password}. \code{NA} for a URL that
-has no user name, even if it has a password: use \code{\link[=get_password]{get_password()}} for that
-one. \code{NA} too for a URL that can't be read.
+A character vector: \code{user}, \code{user:password}, or \verb{:password} for a URL
+with a password and no user name. \code{NA} for a URL with neither, or one that
+can't be read.
 }
 \description{
 Get the user name and password together

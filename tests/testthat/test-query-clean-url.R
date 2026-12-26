@@ -99,10 +99,14 @@ test_that("sort_params / empty_param_handling / decode_plus thread through", {
     )$clean_url,
     "https://ex.com/p?q=a%20b"
   )
-  # decode_plus = FALSE (default) keeps '+' literal (re-encoded to %2B).
+  # decode_plus = FALSE (default) keeps '+' as written, and %2B apart from it.
   expect_equal(
     safe_parse_url("https://ex.com/p?q=a+b", query_handling = "keep")$clean_url,
-    "https://ex.com/p?q=a%2Bb"
+    "https://ex.com/p?q=a+b"
+  )
+  expect_equal(
+    get_clean_url("https://ex.com/p?q=a+b%2bc", query_handling = "keep"),
+    "https://ex.com/p?q=a+b%2Bc"
   )
 })
 

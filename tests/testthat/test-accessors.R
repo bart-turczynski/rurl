@@ -494,7 +494,7 @@ test_that("get_query decode_plus converts '+' to space in values only", {
     "q=a+b"
   )
   # Canonical form (engine active): '+' -> %20 under decode_plus, else the
-  # literal '+' re-encoded to %2B. decode_plus = TRUE alone activates the
+  # '+' as written. decode_plus = TRUE alone activates the
   # engine; the decode_plus = FALSE case needs another opt-in (sort_params) to
   # leave the raw-passthrough fast path.
   expect_equal(
@@ -508,7 +508,7 @@ test_that("get_query decode_plus converts '+' to space in values only", {
       "http://e.com/?q=a+b", decode = FALSE, decode_plus = FALSE,
       sort_params = TRUE
     )),
-    "q=a%2Bb"
+    "q=a+b"
   )
   # The default keep path with decode = FALSE returns the raw query verbatim.
   expect_equal(
@@ -1334,6 +1334,22 @@ test_that("get_*() accessors error if passed a parsed object, not a string", {
 # (and NULL) is "whatwg" since ADR 0020, so a call with no url_standard gets
 # the WHATWG spelling.
 # ---------------------------------------------------------------------------
+
+test_that("get_userinfo() keeps a password without a user name (#85)", {
+  # RFC 3986 section 3.2.1: the userinfo is what stands before the "@".
+  url <- c(
+    "http://:p@h.test/", "foo://:p@h.test/", "ftp://:p@h.test/",
+    "http://u:p@h.test/", "http://u:@h.test/", "http://u@h.test/",
+    "http://@h.test/", "http://:@h.test/", "http://h.test/", "http://[/", NA
+  )
+  for (standard in c("whatwg", "rfc3986")) {
+    expect_identical(
+      get_userinfo(url, url_standard = standard),
+      c(":p", ":p", ":p", "u:p", "u", "u", NA, NA, NA, NA, NA),
+      info = standard
+    )
+  }
+})
 
 test_that("get_password() reaches the WHATWG userinfo spelling", {
   u <- "http://u:p:q@example.com/"

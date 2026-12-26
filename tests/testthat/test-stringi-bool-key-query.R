@@ -85,15 +85,15 @@ for (loc in names(ctypes)) {
       expect_identical(s("/a/b/../index.html"), "/a/")
       expect_identical(s("/a/./index.html"), "/a/")
       expect_identical(s("/../index.html"), "/")
-      expect_identical(s("/a/b./index.html"), "/a/b.")
-      expect_identical(s("/a/.../index.html"), "/a/...")
-      expect_identical(s("/a/b/index.html"), "/a/b")
+      expect_identical(s("/a/b./index.html"), "/a/b./")
+      expect_identical(s("/a/.../index.html"), "/a/.../")
+      expect_identical(s("/a/b/index.html"), "/a/b/")
       # A line terminator is data (#68), so such a segment is no dot segment.
-      expect_identical(s("/a/..\n/index.html"), "/a/..\n")
-      expect_identical(s(u8("/a/..\u2028/index.html")), u8("/a/..\u2028"))
+      expect_identical(s("/a/..\n/index.html"), "/a/..\n/")
+      expect_identical(s(u8("/a/..\u2028/index.html")), u8("/a/..\u2028/"))
       # The mark is data before a dot segment, as its twin is.
-      expect_identical(s(u8("/\ufeff../index.html")), u8("/\ufeff.."))
-      expect_identical(s(u8("/\u200b../index.html")), u8("/\u200b.."))
+      expect_identical(s(u8("/\ufeff../index.html")), u8("/\ufeff../"))
+      expect_identical(s(u8("/\u200b../index.html")), u8("/\u200b../"))
     })
   })
 

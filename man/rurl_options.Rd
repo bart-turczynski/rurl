@@ -93,7 +93,8 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
-addresses stay as they are.}
+addresses stay as they are, and so do hosts such as \code{www.de}, where
+\code{www.} belongs to the registered domain.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registered domain. It works after
 \code{www_handling}, and a \code{www.} that is still there stays.}
@@ -120,7 +121,8 @@ and subdomains stay.
 which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
 \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
-\code{index.html}, \code{index.php} or \code{default.aspx}.}
+\code{index.html}, \code{index.php} or \code{default.aspx}, and leaves the slash in
+front of it to \code{trailing_slash_handling}.}
 \item{\code{path_normalization}, \code{path_normalisation}}{\code{"both"} writes \verb{//} in
 the path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
 \code{"dot_segments"} resolves \code{.} and \code{..}, \code{"collapse_slashes"} treats
@@ -145,12 +147,12 @@ lists. Default \code{FALSE}.}
 \item{\code{sort_params}}{\code{TRUE} sorts by name. Parameters with the same name
 keep their order.}
 \item{\code{decode_plus}}{\code{TRUE} reads \code{+} as a space, as search pages write it:
-\code{?q=red+shoes} becomes \verb{?q=red\%20shoes}.}
+\code{?q=red+shoes} becomes \verb{?q=red\%20shoes}. Default \code{FALSE}: the \code{+} stays.}
 }
 
 Unless it is dropped, the query is written in one spelling, with a space as
 \verb{\%20}, and \code{?flag} becomes \verb{?flag=}. Schemes that these options don't cover,
-such as \verb{mailto:}, keep their query as it is.
+such as \verb{mailto:} and \verb{ftp:}, keep their whole query.
 }
 
 \section{Display}{

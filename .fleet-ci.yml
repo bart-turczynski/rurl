@@ -84,18 +84,26 @@ gate_locale_tests:
   - tests/testthat/test-invalid-utf8-batch.R
   - tests/testthat/test-query-invalid-utf8.R
   - tests/testthat/test-path-invalid-utf8-yarkccco.R
+  - tests/testthat/test-ace-prefix-once.R
   - tests/testthat/test-assumed-scheme-slashes.R
+  - tests/testthat/test-clean-url-kept-query.R
   - tests/testthat/test-cleaning-options-keep-columns.R
+  - tests/testthat/test-decode-makes-no-triplet.R
   - tests/testthat/test-diagnostics-cache.R
+  - tests/testthat/test-diagnostics-ignored-label.R
   - tests/testthat/test-file-drive-letter-root.R
   - tests/testthat/test-host-depends-on-parser.R
   - tests/testthat/test-host-to-unicode.R
   - tests/testthat/test-inferred-scheme-backslash.R
+  - tests/testthat/test-one-bad-element.R
   - tests/testthat/test-one-reader.R
+  - tests/testthat/test-query-list-valid-utf8.R
+  - tests/testthat/test-query-stray-percent.R
   - tests/testthat/test-raw-line-separators.R
   - tests/testthat/test-route.R
   - tests/testthat/test-row-facts.R
   - tests/testthat/test-url-standard-empty-label.R
+  - tests/testthat/test-whatwg-ace-label-mixed-host.R
 
 # test-strings-base.R and test-invalid-utf8-batch.R switch LC_CTYPE to
 # en_US.UTF-8, and test-scheme-policy.R to tr_TR.UTF-8 and az_AZ.UTF-8 (the

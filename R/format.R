@@ -78,24 +78,45 @@
   c(0x100000L, 0x10FFFDL) # Private_Use, plane 16
 )
 
-# E2b -- the hazard list, a closed enumeration rurl owns. It includes the bidi
-# FORMATTING characters U+202A-U+202E (LRE, RLE, PDF, LRO, RLO) and
-# U+2066-U+2069 (LRI, RLI, FSI, PDI), the bidi MARKS U+200E/U+200F and U+061C,
-# the zero-width joiners U+200B-U+200D, the soft hyphen and the byte-order mark.
+# E2b -- the hazard list, a closed enumeration rurl owns: what a reader cannot
+# see, or what moves the text. WHATWG URL section 4.8.3 shows a percent-encoded
+# sequence as characters "unless that renders those sequences invisible". Four
+# groups (#108):
 #
-# U+2065 is DELIBERATELY absent from the U+2060-U+206F sweep: it is unassigned,
-# and E2c says an unassigned code point is not escaped for being unassigned. The
-# gap is the enumeration's proof that no category lookup happens here.
+#   * the characters that turn the reading direction: U+061C, U+200E, U+200F,
+#     U+202A-U+202E and U+2066-U+2069;
+#   * the two line breaks, U+2028 and U+2029;
+#   * every `Default_Ignorable_Code_Point` of Unicode 18, and the interlinear
+#     annotation anchors U+FFF9-U+FFFB;
+#   * the blanks other than U+0020: U+00A0, U+2000-U+200A, U+202F, U+205F and
+#     U+3000, and the empty Braille cell U+2800. An encoded U+0020 shows as a
+#     space (E5), and U+1680 as itself, since it is drawn as a line.
+#
+# U+2065, U+FFF0-U+FFF8 and most of U+E0000-U+E0FFF are unassigned, and E2c says
+# a code point is not escaped for being unassigned. They are listed because
+# Unicode reserves them as ignorable, so a later version cannot make them
+# visible.
 .FORMAT_HAZARD_BLOCKS <- rbind(
+  c(0x00A0L, 0x00A0L),   # NO-BREAK SPACE
   c(0x00ADL, 0x00ADL),   # SOFT HYPHEN
+  c(0x034FL, 0x034FL),   # COMBINING GRAPHEME JOINER
   c(0x061CL, 0x061CL),   # ARABIC LETTER MARK
-  c(0x180EL, 0x180EL),   # MONGOLIAN VOWEL SEPARATOR
-  c(0x200BL, 0x200FL),   # ZWSP, ZWNJ, ZWJ, LRM, RLM
-  c(0x202AL, 0x202EL),   # LRE, RLE, PDF, LRO, RLO
-  c(0x2060L, 0x2064L),   # WORD JOINER .. INVISIBLE PLUS
-  c(0x2066L, 0x206FL),   # LRI, RLI, FSI, PDI, and the deprecated overrides
+  c(0x115FL, 0x1160L),   # HANGUL CHOSEONG FILLER, JUNGSEONG FILLER
+  c(0x17B4L, 0x17B5L),   # KHMER INHERENT VOWELS
+  c(0x180BL, 0x180FL),   # Mongolian variation selectors, VOWEL SEPARATOR
+  c(0x2000L, 0x200FL),   # EN QUAD .. HAIR SPACE, ZWSP, ZWNJ, ZWJ, LRM, RLM
+  c(0x2028L, 0x202FL),   # LINE and PARAGRAPH SEPARATOR, LRE .. RLO, NNBSP
+  c(0x205FL, 0x206FL),   # MATH SPACE, WORD JOINER .. NOMINAL DIGIT SHAPES
+  c(0x2800L, 0x2800L),   # BRAILLE PATTERN BLANK
+  c(0x3000L, 0x3000L),   # IDEOGRAPHIC SPACE
+  c(0x3164L, 0x3164L),   # HANGUL FILLER
+  c(0xFE00L, 0xFE0FL),   # VARIATION SELECTORS 1 to 16
   c(0xFEFFL, 0xFEFFL),   # ZERO WIDTH NO-BREAK SPACE / BOM
-  c(0xFFF9L, 0xFFFBL)    # interlinear annotation anchors
+  c(0xFFA0L, 0xFFA0L),   # HALFWIDTH HANGUL FILLER
+  c(0xFFF0L, 0xFFFBL),   # reserved, interlinear annotation anchors
+  c(0x1BCA0L, 0x1BCA3L), # SHORTHAND FORMAT controls
+  c(0x1D173L, 0x1D17AL), # MUSICAL SYMBOL BEGIN BEAM .. END PHRASE
+  c(0xE0000L, 0xE0FFFL)  # tag characters, VARIATION SELECTORS 17 to 256
 )
 
 .FORMAT_ESCAPE_BLOCKS <- rbind(
@@ -276,13 +297,23 @@
   .format_render(vals, from_pct, delims)
 }
 
-# Where a `%XX` triplet starts in `vals`. Two never overlap: a hex digit is no
-# `%`.
+# Where a `%XX` triplet to decode starts in `vals`. Two never overlap: a hex
+# digit is no `%`. The triplet of a hex digit right behind a `%` that begins
+# none, or behind such a `%` and one hex digit, is left out and shows as
+# written: decoded, it could finish a triplet that the URL does not have
+# (`%2%46` would show as `%2F`; #95).
 .format_triplets <- function(vals) {
   at <- which(vals == 0x25L)
   at <- at[at + 2L <= length(vals)]
-  at[!is.na(.FORMAT_HEX[vals[at + 1L] + 1L]) &
-       !is.na(.FORMAT_HEX[vals[at + 2L] + 1L])]
+  high <- .FORMAT_HEX[vals[at + 1L] + 1L]
+  low <- .FORMAT_HEX[vals[at + 2L] + 1L]
+  whole <- !is.na(high) & !is.na(low)
+  at <- at[whole]
+  digit <- !is.na(.FORMAT_HEX[(16L * high + low)[whole] + 1L])
+  before <- c(0L, 0L, vals) # `before[at + 1L]` is the byte in front of `at`
+  cut_off <- before[at + 1L] == 0x25L |
+    (before[at] == 0x25L & !is.na(.FORMAT_HEX[before[at + 1L] + 1L]))
+  at[!(digit & cut_off)]
 }
 
 .format_escape <- function(x, delims = .FORMAT_DELIMITERS, decode = TRUE) {
@@ -351,8 +382,9 @@
 #' What it changes:
 #'
 #' * The user name and password are hidden.
-#' * Invisible characters and those that turn the reading direction show as
-#'   codes such as `<U+202E>`.
+#' * Characters that nobody can see show as codes such as `<U+202E>`: invisible
+#'   ones, line breaks, unusual blanks such as the no-break space, and those
+#'   that turn the reading direction. Some emoji end in one, `<U+FE0F>`.
 #' * Letters are decoded, so `caf%C3%A9` reads `café`. Escapes that would change
 #'   what the URL says, such as `%2F`, stay.
 #' * An international host is shown in both of its spellings. One without a

@@ -27,7 +27,8 @@ that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, s
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
 \code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
-domain such as \code{example.com} only.}
+domain such as \code{example.com} only. A \code{www.} that belongs to the registered
+domain, as in \code{www.de}, always stays.}
 
 \item{subdomain_levels_to_keep}{\strong{Cleaning.} How many subdomains the clean
 URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,

@@ -84,7 +84,7 @@ selected standard's normalized identity, not source-byte equality.
 | scheme source | preserve original presence separately from parsed effective scheme | explicit, inferred, missing, scheme-relative, relative, malformed remain distinguishable; inference never exists only to erase missing | P3.1@3b89b94 (D-B) | SETTLED |
 | scheme equality | `exact` | `http_https`, `http_https_missing` are opt-in; relaxed modes collapse only named web-scheme states; every other valid scheme remains exact | P3.1@3b89b94 (D-B; ratification Q1/B5) | SETTLED |
 | scheme case | normalized case-insensitive scheme identity | retain raw spelling only for source reproduction, never key equality | P3.1@3b89b94 (D-B) | SETTLED |
-| port | normalize absent vs explicit default for HTTP `80` and HTTPS `443` under each row's own explicit scheme | non-default, another scheme's default, empty/invalid, and missing-scheme ports remain significant; ftp/ws/wss/custom stay literal in key-policy v1 | P3.1@3b89b94 (D-B; ratification Q3/Q4/Q8) | SETTLED |
+| port | normalize absent vs explicit default under each row's own explicit scheme: `http` `80`, `https` `443`, `ftp` `21`, `ws` `80`, `wss` `443` | non-default, another scheme's default, empty/invalid, and missing-scheme ports remain significant; `ftps` and custom schemes have no default | P3.1@3b89b94 (D-B; ratification Q3/Q4); RUL-044, which replaces Q8 for `ftp`, `ws` and `wss` | SETTLED |
 | authority | frame `authority_kind` independently from `host_kind`; never collapse absent and empty accidentally | the exact vocabulary is consumed from artifact 3 and therefore inherits its authority-state OPEN cell | P3.1@3b89b94 (D-B); contract-canonical-state Open cells | SETTLED |
 | host kind | include domain/opaque/IPv4/IPv6/empty/absent kind; normalize according to kind | DNS/IDNA only for eligible domain hosts; canonical IP identity for IP kinds; opaque hosts use scheme/standard-appropriate identity | P3.1@3b89b94 (D-B) | SETTLED |
 | domain spelling | internal normalized domain identity, never Unicode/Punycode display; a trailing DNS root dot is key-significant, so `example.com.` and `example.com` are **distinct** | any root-dot collapse is a future explicit, versioned DNS-oriented comparison policy carrying a key-version bump, never a silent default; coordinated with G3.H, which records the root dot as retained normalized-domain identity | P3.1@3b89b94 (D-B); P3.2@bb3346e (D-B; closes KJ-O2) | SETTLED |
@@ -124,8 +124,8 @@ both.
 | missing scheme `:80` | HTTP/no port | distinct | distinct | distinct | P3.1@3b89b94 (D-B; ratification Q4) | SETTLED |
 | missing scheme `:443` | HTTPS/no port | distinct | distinct | distinct | P3.1@3b89b94 (D-B; ratification Q4) | SETTLED |
 | scheme-relative/no port | missing host-shaped/no port | distinct | distinct | distinct | P3.1@3b89b94 (D-B; ratification Q4) | SETTLED |
-| FTP `:21` | FTP/no port | distinct | — | — | P3.1@3b89b94 (D-B; ratification Q8) | SETTLED |
-| WS `:80` / WSS `:443` | same scheme absent port | distinct | — | — | P3.1@3b89b94 (D-B; ratification Q8) | SETTLED |
+| FTP `:21` | FTP/no port | equal | equal | — | RUL-044 | SETTLED |
+| WS `:80` / WSS `:443` | same scheme absent port | equal | equal | — | RUL-044 | SETTLED |
 | custom `:123` | same custom scheme/no port | distinct | — | — | P3.1@3b89b94 (D-B; ratification Q8) | SETTLED |
 
 ### Note on row 6 (amended by P3.3)
@@ -457,13 +457,13 @@ apart two URLs whose serializations are equal, but only on one of these grounds:
 
 - **Component presence.** `scheme_presence` (explicit, inferred,
   scheme-relative) and `authority_delimiter_present` are framed as independent
-  identity (`scheme source` row; P1.2 D-A), so `file:/p` and `file:///p` key
-  apart though WHATWG serializes both as `file:///p`. Query presence stays
-  three-valued (`query presence` row), as it is in the record.
-- **Default ports.** The key reads the port as written and normalizes only
-  `http` `:80` and `https` `:443` under the row's own explicit scheme (`port`
-  row; ratification Q4/Q8), where WHATWG's parser elides all five special
-  defaults, so `ftp://h:21/` and `ftp://h/` key apart.
+  identity (`scheme source` row; P1.2 D-A). Under `whatwg` a `file:` row always
+  frames an authority, and an empty host where it has none, as the file state
+  gives it, so `file:/p` and `file:p` key as `file:///p` (RUL-044). Query
+  presence stays three-valued (`query presence` row), as it is in the record.
+- **An inferred scheme's port.** The key reads the port as written and drops a
+  default only under the row's own explicit scheme (`port` row; ratification
+  Q4), so `h.com:80/` and `h.com/` key apart.
 - **The scheme collapse.** `http_https` collapses the framed scheme field
   only, after the port rule (truth table); the shared step and the serializer
   always see the row's own scheme.

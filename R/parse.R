@@ -31,7 +31,8 @@
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
-#'   domain such as `example.com` only.
+#'   domain such as `example.com` only. A `www.` that belongs to the registered
+#'   domain, as in `www.de`, always stays.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count. `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
@@ -43,8 +44,8 @@
 #'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
 #'   `https://example.com/`, and `"keep"` *adds* a missing one.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
-#'   as `index.html` or `default.aspx` from the end of the path. `"keep"` is
-#'   the default.
+#'   as `index.html` or `default.aspx` from the end of the path: `/a/index.html`
+#'   becomes `/a/`. `"keep"` is the default.
 #' @param path_normalization,path_normalisation **Cleaning.** `"both"` writes
 #'   repeated slashes in the path as one. Otherwise leave it out: the steps `.`
 #'   and `..` are resolved anyway, so `"dot_segments"` changes nothing, and
@@ -85,8 +86,10 @@
 #' @param params_case_sensitive **Cleaning.** `TRUE` makes the case of parameter
 #'   names count in `params_keep`, `params_drop` and the list of trackers.
 #'   Default `FALSE`.
-#' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the query as a space,
-#'   as search pages write it. Default `FALSE`.
+#' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the value of a
+#'   parameter as a space, as search pages write it, and the clean URL has `%20`
+#'   there. `FALSE` (default) leaves the `+`. A value with a `%` that starts no
+#'   escape, as in `100%+x`, stays as written.
 #' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although

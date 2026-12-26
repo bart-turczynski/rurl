@@ -154,6 +154,24 @@
 - `host_encoding = "unicode"` and `profile = "seo"` keep a host in ASCII when its decoded form is invalid: `xn--evil-.test` no longer becomes `evil.test` (WHATWG URL §3.3) (#83).
 - `format_url()` shows a host in ASCII when its decoded form is invalid (`http://xn--evil-.test/`) or its scheme is not special (`foo://xn--bcher-kva.test/`) (WHATWG URL §3.3, §3.5) (#96).
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
+- An `xn--` label over 16,384 octets gets `domain-invalid-ace-label` without being decoded, and long `xn--` labels take far less time, in the parse too (#97).
+- Under `"whatwg"`, a Unicode label beside a valid `xn--` label with a `_` parses: `http://bücher.xn--a_-wia/` failed with some punycoder builds, in 3.1.0 too (WHATWG URL §3.3) (#99).
+- `get_url_diagnostics()` and `check_hosts()` give `domain-empty-label` for a label of invisible characters alone, such as U+200B, if the installed punycoder accepts the host; 3.1.0 did not (UTS #46 §4) (#100).
+- `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
+- `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
+- A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
+- `get_query(format = "list")` keeps a value whole: `?k=YQ==` gives `YQ==`. Without a query option it gave `YQ=`, one `=` short, in 3.1.0 too (WHATWG URL §5.1) (#114).
+- Under `"rfc3986"`, one raw U+FFFE or U+FFFF in an `xn--` label no longer stops `check_hosts()`, `is_valid_host()`, `get_host_type()` and `get_url_diagnostics()` with an error, as in 3.1.0 (#116).
+- `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).
+- `get_query(format = "list")` with a query option, and `query_param_summary()`, decode a token with a stray `%`: `caf%C3%A9%` is `café%`, in 3.1.0 it was not (WHATWG URL §1.3) (#94).
+- `get_path(path_encoding = "decode")`, `get_clean_url()`, `get_query()` and `format_url()` no longer build a new triplet: `/%2%65` stays, and does not become `/%2e`, a dot; 3.1.0 did (WHATWG URL §1.3) (#95).
+- Under `"rfc3986"`, an IP address in brackets is written in lower case under every scheme, with its zeros: `[0ABC::1]` is `[0abc::1]`; 3.1.0 gave `[abc::1]` (RFC 3986 §3.2.2) (#88).
+- `www_handling` and `profile = "seo"` leave a `www.` that is part of the registered domain or the whole host: `www.de` became `de`, and `file://www./a` became `file:///a`, in 3.1.0 too (#90).
+- `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).
+- `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
+- `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
+- URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
+- `format_url()` shows every invisible character, line break and unusual blank as a code, such as `<U+2028>`; most, such as hidden tag characters, were raw, in 3.1.0 too (WHATWG URL §4.8.3) (#108).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 
 ### Breaking changes

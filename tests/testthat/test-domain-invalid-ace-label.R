@@ -259,3 +259,19 @@ test_that("cross-label Bidi is out of the token's scope", {
     diag_has_ace("http://xn--1-0fa.xn--4dbrk0ce/", "whatwg")
   )
 })
+
+# --- a very long label (#97) -------------------------------------------------
+
+test_that("a label past punycoder's ceiling is invalid without a decode", {
+  # U+00E9 in a run of "a"s. 16384 octets with the prefix is the longest label
+  # punycoder reads or writes, and the longest one rurl decodes.
+  label <- paste0("xn--", strrep("a", 16374:16375), c("-9t71l", "-9x71l"))
+  expect_identical(nchar(label), 16384:16385)
+  expect_false(is.na(rurl:::.rfc3492_decode(sub("^xn--", "", label)[2L])))
+  table <- rurl:::.ace_label_table(as.list(label))
+  expect_true(label[2L] %in% table$invalid)
+  expect_true(diag_has_ace(paste0("http://", label[2L], ".test/"), "whatwg"))
+  if ("cap_label_length" %in% names(formals(punycoder::host_normalize))) {
+    expect_true(label[1L] %in% names(table$decoded))
+  }
+})

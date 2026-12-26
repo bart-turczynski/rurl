@@ -77,12 +77,9 @@
 #                   read by `form = "source"` alone (RUL-035)
 #   syntactic_port  the parsed port, before the WHATWG elision. Surface (b) must
 #                   not use it: nulling a special scheme's default port is a
-#                   WHATWG PARSE fact. Surface (e) must: key-policy v1
-#                   normalizes ONLY http:80 and https:443, so `ftp://h:21/` and
-#                   `ws://h:80/` stay DISTINCT from their portless spellings
-#                   (`contracts/key-join-contracts.md:116-117`, P3.1
-#                   ratification Q8) even though WHATWG's parser elides all five
-#                   defaults.
+#                   WHATWG PARSE fact. Surface (e) must: it drops a default port
+#                   only under a scheme that the URL itself has, so `h.com:80/`
+#                   stays distinct from `h.com/` (P3.1 ratification Q4).
 .fsss_record_vec <- function(url, standard, engine = NULL, opts = NULL) {
   # The record owns the input boundary for serialize_url(), format_url() and the
   # key (RURL-cwzickqy): a bytes-marked element is a row that does not parse,
@@ -162,12 +159,7 @@
     path_kind = path_kind,
     host_kind = host_kind,
     rfc_path_form = rfc_path_form,
-    # A key rule kept on purpose: for a WHATWG `file:` URL whose slashes hold a
-    # `\`, or whose path does behind one (`file:\p`, `file:/p\q`), the parser
-    # records no authority and the key frames one. The WHATWG serializer does
-    # not read the flag.
-    authority_delimiter_present = state$authority_delimiter_present |
-      (.is(a$route, "whatwg_file") & a$backslash_rewritten)
+    authority_delimiter_present = state$authority_delimiter_present
   )
 }
 

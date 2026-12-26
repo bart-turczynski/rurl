@@ -697,27 +697,18 @@ test_that("the IPv4 answer does not depend on the rest of the URL", {
   expect_identical(p("ftp://0x.0x.0/p")$host, "0.0.0.0")
 })
 
-test_that("an IPv6 literal is normalized only when that comes out shorter", {
-  # THE rule: libcurl adopts inet_ntop's spelling only if it is strictly
-  # shorter than the source; otherwise the source stands, case and all.
-  # Shorter -> rewritten (and inet_ntop lowercases).
-  expect_identical(p("http://[0:0:0:0:0:0:0:1]/")$host, "[::1]")
-  expect_identical(p("http://[0001:0002::]/")$host, "[1:2::]")
-  expect_identical(p("http://[0ABC::0DEF]/")$host, "[abc::def]")
-  expect_identical(p("http://[ABCD:0::EF]/")$host, "[abcd::ef]")
-  expect_identical(p("http://[1:2:3:4:5:6:0:0]/")$host, "[1:2:3:4:5:6::]")
-  expect_identical(p("http://[1:0:0:0:2:0:0:3]/")$host, "[1::2:0:0:3]")
-  expect_identical(p("http://[::0.0.0.0]/")$host, "[::]")
-  # Not shorter -> verbatim, INCLUDING uppercase and leading zeros.
-  expect_identical(p("http://[AB::CD]/")$host, "[AB::CD]")
-  expect_identical(p("http://[ABCD::EF]/")$host, "[ABCD::EF]")
-  expect_identical(p("http://[::ffff:0:0]/")$host, "[::ffff:0:0]")
-  expect_identical(p("http://[::1:000]/")$host, "[::1:000]")
-  expect_identical(p("http://[::0fff:0001]/")$host, "[::0fff:0001]")
-  # The same ADDRESS, two spellings, two answers -- this is the pair that
-  # makes the rule look value-dependent when it is purely about length.
-  expect_identical(p("http://[::1:2]/")$host, "[::1:2]")
-  expect_identical(p("http://[::0001:0002]/")$host, "[::0.1.0.2]")
+test_that("an IPv6 literal is stored as written", {
+  # The parser only judges it (#88). `whatwg` writes the address anew in the
+  # host model, and RFC 3986 has no other rule than the letter case, which is
+  # `case_handling`.
+  literal <- c(
+    "[0:0:0:0:0:0:0:1]", "[0001:0002::]", "[0ABC::0DEF]", "[1:2:3:4:5:6:0:0]",
+    "[::0.0.0.0]", "[AB::CD]", "[::ffff:0:0]", "[::1:000]", "[::0001:0002]"
+  )
+  for (host in literal) {
+    expect_identical(p(paste0("http://", host, "/"))$host, host)
+    expect_identical(r3(paste0("http://", host, "/"))$host, host)
+  }
   # A "%" anywhere inside the brackets is a parse error (RURL-ezhzpkhg). This
   # is a DELIBERATE departure from libcurl, which dropped a "%zone" suffix and
   # kept the address; the seam previously copied that and so accepted
@@ -770,19 +761,6 @@ test_that("ip_future = 'accept' stores an RFC 3986 IPvFuture as written", {
   # "reject" is the WHATWG answer.
   expect_null(p("http://[v1.x]/"))
   expect_null(p("http://[v1.fe80::1]/"))
-})
-
-test_that("inet_ntop's dotted-quad rule is libcurl's narrowed one", {
-  # Dotted only when the leading zero run is 6, or is 5 and word[5] is ffff.
-  expect_identical(p("http://[::0808:0808]/")$host, "[::8.8.8.8]")
-  expect_identical(p("http://[::ffff:0808:0808]/")$host, "[::ffff:8.8.8.8]")
-  expect_identical(
-    p("http://[0:0:0:0:0:ffff:1.2.3.4]/")$host, "[::ffff:1.2.3.4]"
-  )
-  # A run of 7 does NOT go dotted -- the BSD/glibc clause libcurl omits. Were
-  # it present, `[::0:2]` would come back "[::0.0.0.2]".
-  expect_identical(p("http://[::0:2]/")$host, "[::2]")
-  expect_identical(p("http://[::0:1]/")$host, "[::1]")
 })
 
 test_that("the path defaults to '/' and resolves dot segments", {

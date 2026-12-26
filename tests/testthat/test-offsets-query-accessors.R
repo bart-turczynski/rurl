@@ -150,10 +150,10 @@ for (loc in names(ctypes)) {
         "http://e.com/\u00fc\u00fc/b/Default.aspx", NA,
         "http://e.com/a/../index.html", "http://e.com/a/%C3%BC/index.html"
       )
-      want <- c("/a", "/\u00fc", paste0("/", bom, "/a"),
-                paste0("/", zwsp, "/a"), "/a", "/a", "/a/index.html/x", "/",
-                "/a", "/a/indexhtml", "/\u00fc\u00fc/b", NA, "/",
-                "/a/%C3%BC")
+      want <- c("/a/", "/\u00fc/", paste0("/", bom, "/a/"),
+                paste0("/", zwsp, "/a/"), "/a/", "/a/", "/a/index.html/x", "/",
+                "/a/", "/a/indexhtml", "/\u00fc\u00fc/b/", NA, "/",
+                "/a/%C3%BC/")
       # Rows 2, 3, 4, 9 and 11 write a raw non-ASCII code point (U+00FC,
       # U+FEFF, U+200B): parse errors under rfc3986, so their path is NA
       # there (RFC 3986 sections 2, 2.5; RUL-030, RURL-pntbujzc). The byte
@@ -184,7 +184,7 @@ for (loc in names(ctypes)) {
 
   test_that(paste("._strip_index_page() reads a terminator as data,", loc), {
     in_ctype(loc, ctypes[[loc]], {
-      s <- rurl:::._strip_index_page
+      s <- function(path) rurl:::._strip_index_page(path, slash = FALSE)
       # A line terminator is data in a path (#68), in the directory, in the page
       # and behind it.
       expect_identical(s("/a\nb/index.html"), "/a\nb")

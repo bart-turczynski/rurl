@@ -64,7 +64,7 @@ test_that("the U+200B twins already keep the code point in every arm", {
   # Under whatwg the file state roots the path first, so the code point is not
   # the first character any helper sees. Under rfc3986 the row is an error.
   # `._strip_index_page()` roots the directory it keeps
-  # (`foo/index.html` gives `/foo`, pinned in test-rurl-coverage.R); the
+  # (`foo/index.html` gives `/foo/`, pinned in test-rurl-coverage.R); the
   # encoder and the trailing-slash strip keep a rootless path rootless.
   rooted <- list(whatwg = TRUE, rfc3986 = FALSE)
   for (an in names(arms)) {
@@ -73,12 +73,12 @@ test_that("the U+200B twins already keep the code point in every arm", {
     expect_identical(
       arm_path(paste0("file:", zwsp, "/index.html"), arm,
                index_page_handling = "strip"),
-      rfc_null(an, paste0("/", zwsp)), label = an
+      rfc_null(an, paste0("/", zwsp, "/")), label = an
     )
     expect_identical(
       arm_path(paste0("file:", zwsp, "/a/index.html"), arm,
                index_page_handling = "strip"),
-      rfc_null(an, paste0("/", zwsp, "/a")), label = an
+      rfc_null(an, paste0("/", zwsp, "/a/")), label = an
     )
     expect_identical(
       arm_path(paste0("file:", zwsp, "/a"), arm, path_encoding = "encode"),
@@ -103,7 +103,7 @@ test_that("negative controls: paths with no mark, or a mark not first", {
     )
     expect_identical(
       arm_path("file:/a/index.html", arm, index_page_handling = "strip"),
-      "/a", label = an
+      "/a/", label = an
     )
     expect_identical(
       arm_path("file:/a", arm, path_encoding = "encode"), "/a", label = an
@@ -115,7 +115,7 @@ test_that("negative controls: paths with no mark, or a mark not first", {
     expect_identical(
       arm_path("file:/\ufeff/a/index.html", arm,
                index_page_handling = "strip"),
-      rfc_null(an, paste0("/", bom, "/a")), label = an
+      rfc_null(an, paste0("/", bom, "/a/")), label = an
     )
     expect_identical(
       arm_path("file:/\ufeff/a", arm, path_encoding = "encode"),
@@ -145,12 +145,12 @@ test_that("whatwg: a mark-led file: path is rooted before the dials see it", {
   expect_identical(
     arm_path(paste0("file:", bom, "/index.html"), "whatwg",
              index_page_handling = "strip"),
-    paste0("/", bom)
+    paste0("/", bom, "/")
   )
   expect_identical(
     arm_path(paste0("file:", bom, "/a/index.html"), "whatwg",
              index_page_handling = "strip"),
-    paste0("/", bom, "/a")
+    paste0("/", bom, "/a/")
   )
   expect_identical(
     arm_path(paste0("file:", bom, "/a"), "whatwg", path_encoding = "encode"),
@@ -245,16 +245,16 @@ test_that("whatwg step 1: a U+FEFF is neither stripped nor a strip fact", {
 test_that("index-page strip keeps a mark that starts the kept directory", {
   # The directory kept from `\ufeff/a/index.html` lost the mark: the stringi
   # match read past it. The helper roots what it keeps, as its U+200B twin
-  # shows, so the mark-led directory comes back as `/\ufeff/a`.
-  expect_identical(._strip_index_page("\ufeff/index.html"), "/\ufeff")
-  expect_identical(._strip_index_page("\ufeff/a/index.html"), "/\ufeff/a")
-  expect_identical(._strip_index_page("\ufeff/a/default.htm/"), "/\ufeff/a")
+  # shows, so the mark-led directory comes back as `/\ufeff/a/`.
+  expect_identical(._strip_index_page("\ufeff/index.html"), "/\ufeff/")
+  expect_identical(._strip_index_page("\ufeff/a/index.html"), "/\ufeff/a/")
+  expect_identical(._strip_index_page("\ufeff/a/default.htm/"), "/\ufeff/a/")
   expect_identical(._strip_index_page("\ufeff/../index.html"), "/")
-  expect_identical(._strip_index_page("\u200b/a/index.html"), "/\u200b/a")
+  expect_identical(._strip_index_page("\u200b/a/index.html"), "/\u200b/a/")
   expect_identical(._strip_index_page("\ufeffindex.html"), "\ufeffindex.html")
-  expect_identical(._strip_index_page("/a/INDEX.PHP"), "/a")
+  expect_identical(._strip_index_page("/a/INDEX.PHP"), "/a/")
   expect_identical(._strip_index_page("index.html"), "index.html")
-  expect_identical(._strip_index_page("a/index.html"), "/a")
+  expect_identical(._strip_index_page("a/index.html"), "/a/")
   for (an in "rfc3986") {
     arm <- arms[[an]]
     expect_identical(

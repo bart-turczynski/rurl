@@ -449,7 +449,15 @@ def main(argv):
                 % (", ".join(quick), code))
             return code
     gate = os.path.join(HERE, "gate")
-    code = subprocess.run([gate, "pre-push"] + argv, input=lines, check=False).returncode
+    proc = subprocess.Popen([gate, "pre-push"] + argv, stdin=subprocess.PIPE)
+    try:
+        proc.communicate(lines)
+    except KeyboardInterrupt:
+        # The terminal sent the gate the same Ctrl-C. It cancels its step on
+        # the server first, which run() would cut short.
+        proc.wait()
+        raise
+    code = proc.returncode
     if code != 0:
         say("the gate refused the push (exit %d)" % code)
         return code

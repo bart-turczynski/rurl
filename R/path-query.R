@@ -89,11 +89,16 @@
   out
 }
 
-# Split one path that is not plain UTF-8 by its own encoding mark.
+# Split one path that is not plain UTF-8 by its own encoding mark. Before
+# R 4.3.0, strsplit() drops the mark "bytes". No input carries it this far:
+# `.prepare_url_input()` turns such an element into NA.
 .split_marked_path <- function(x) {
   segs <- strsplit(paste0(x, "/"), "/", fixed = TRUE)[[1L]]
   if (anyNA(segs)) {
     stop("invalid multibyte string in a path", call. = FALSE)
+  }
+  if (Encoding(x) == "bytes") {
+    Encoding(segs) <- "bytes"
   }
   segs
 }
@@ -214,12 +219,15 @@
 # classes (ICU folds no non-ASCII code point to them) and the true end. Its
 # `[^/]+/?` admits no "/" but one just before the end, so at most one "/" in
 # a path can start a match, and the unanchored search finds it in linear time
-# with no `.*` to give bytes back. The kept directory is everything before that
-# "/", cut in bytes. A leading U+FEFF is data, so no splice is needed, and so is
+# with no `.*` to give bytes back. The kept directory is everything up to that
+# "/", cut in bytes: `/a/index.html` is a page of `/a/`, and `/a` is another
+# path (RFC 3986 section 6.2.3; #91). `slash` is FALSE where the trailing slash
+# goes too, so that `/a//index.html` gives `/a` there, as it always did.
+# A leading U+FEFF is data, so no splice is needed, and so is
 # a raw line separator (#68). The pattern is a constant held to
 # `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
 # call runs base R directly.
-._strip_index_page <- function(path) {
+._strip_index_page <- function(path, slash = TRUE) {
   if (is.na(path) || !nzchar(path)) {
     return(path)
   }
@@ -250,12 +258,11 @@
   # constant that test-stringi-bool-key-query.R holds to .bytes_check_pattern().
   # `base` is a byte cut declared UTF-8, never latin1 or bytes.
   if (grepl(.DOT_SEGMENT_TAIL_RE, base, perl = TRUE, useBytes = TRUE)) {
+    # What is left ends in "/" already.
     base <- ._remove_dot_segments(base)
-    if (!nzchar(base)) {
-      return("/")
-    }
+    return(if (nzchar(base)) base else "/")
   }
-  base
+  if (slash) paste0(base, "/") else base
 }
 
 # WHATWG percent-encode sets, as octet values beyond the C0-control set that
@@ -402,42 +409,19 @@
 # each side with a single vectorized .pct_unescape(), and groups by key with
 # split(), preserving first-seen key order and per-key value order.
 #
-# Byte-for-byte compatible with the old parser: the "=" split keeps
-# strsplit(fixed = TRUE) semantics (trailing empties dropped, so "x=" and "x=="
-# both yield an empty value; "a=b=c" and "a==b" re-join the tail with "="), and
-# empty inter-"&" segments are skipped.
-#
-# Both splits run in bytes (`.bytes_split_fixed()`, ADR 0019) with ADR 0005's
-# strsplit() reading (`keep_trailing_empty = FALSE`). A character-mode
-# strsplit() returned NA for a query that is not valid UTF-8, after a warning,
-# and the caller's next `if ()` stopped the whole vectorized call
-# (RURL-kzbqvxpk). "&" and "=" are ASCII, so on valid UTF-8 the byte split is
-# the character split.
-._parse_query_string <- function(query, decode = TRUE) {
-  if (is.na(query) || !nzchar(query)) {
+# The pairs come from ._parse_query_pairs(), as in get_query()'s filtered list
+# form, so both cut a pair at its first "=" (WHATWG URL section 5.1). A split
+# at every "=" lost one at the end of a value, as in "k=YQ==" (#114).
+._parse_query_string <- function(query, decode = TRUE,
+                                 url_standard = "whatwg") {
+  pairs <- ._parse_query_pairs(query)
+  if (length(pairs$key) == 0L) {
     return(list())
   }
-  parts <- .bytes_split_fixed(query, "&", keep_trailing_empty = FALSE)[[1L]]
-  parts <- parts[nzchar(parts)]
-  if (length(parts) == 0L) {
-    return(list())
-  }
-
-  kv <- .bytes_split_fixed(parts, "=", keep_trailing_empty = FALSE)
-  keys <- vapply(kv, function(p) p[1L], character(1), USE.NAMES = FALSE)
-  values <- vapply(
-    kv,
-    function(p) if (length(p) > 1L) paste(p[-1L], collapse = "=") else "",
-    character(1),
-    USE.NAMES = FALSE
-  )
-
   if (decode) {
-    keys <- .query_unescape(keys)
-    values <- .query_unescape(values)
+    pairs <- lapply(pairs, .query_text_vec, url_standard)
   }
-
-  .group_query_pairs(keys, values)
+  .group_query_pairs(pairs$key, pairs$value)
 }
 
 # Group parallel key/value vectors into a named list, one entry per distinct
@@ -458,6 +442,33 @@
   tryCatch(.pct_unescape(x), error = function(e) x)
 }
 
+# The text of query tokens: decoded, and always valid UTF-8 (#87). Octets that
+# are not are U+FFFD under `whatwg` (URL Standard section 5.1: the "UTF-8 decode
+# without BOM" of the percent-decoded name or value). RFC 3986 has no such rule,
+# so under it they keep their triplets, as in the string form of get_query().
+.query_text_vec <- function(x, url_standard) {
+  out <- .query_unescape(x)
+  bad <- which(!validUTF8(out))
+  if (length(bad) > 0L) {
+    out[bad] <- if (.is_whatwg(url_standard)) {
+      .utf8_decode_replacing(out[bad])
+    } else {
+      vapply(out[bad], .escape_ill_formed_octets, "", USE.NAMES = FALSE)
+    }
+  }
+  out
+}
+
+# `s` with each octet that is in no well-formed UTF-8 sequence as its triplet.
+.escape_ill_formed_octets <- function(s) {
+  b <- .web_bytes(s)
+  at <- gregexpr(.web_utf8_token_regex, s, perl = TRUE, useBytes = TRUE)[[1L]]
+  alone <- at[attr(at, "match.length") == 1L]
+  .mark_host_utf8(.web_escaped_string(
+    b, seq_along(b) %in% alone & b >= 0x80L
+  ))
+}
+
 # --- Query-filter engine (query_handling) -----------------------------------
 # Ordered (key, value) substrate + the filter/canonicalization engine feeding
 # clean_url and get_query(). Unlike ._parse_query_string() (grouped and
@@ -474,9 +485,8 @@
 #
 # The split, the "=" search and the cuts run in bytes (R/strings-base.R), so a
 # query that is not valid UTF-8 gives its own pairs rather than NA, which
-# stopped the whole vectorized call (RURL-kzbqvxpk; see
-# ._parse_query_string()). The delimiters are ASCII, so a byte offset never
-# falls inside a multibyte character.
+# stopped the whole vectorized call (RURL-kzbqvxpk). The delimiters are ASCII,
+# so a byte offset never falls inside a multibyte character.
 ._parse_query_pairs <- function(query) {
   empty <- list(key = character(0), value = character(0))
   if (is.na(query) || !nzchar(query)) {
@@ -500,8 +510,10 @@
 }
 
 # TRUE where a token is malformed-opaque: it contains a '%' NOT followed by two
-# hex digits. Opaque tokens are used as-is for matching and emitted byte-for-
-# byte on output (their '%' is never turned into '%25'). Vectorized.
+# hex digits. Opaque tokens are emitted byte-for-byte on output (their '%' is
+# never turned into '%25'). They are decoded like any other for matching,
+# sorting and the list form: WHATWG's percent-decode keeps such a '%' and
+# decodes every triplet beside it (URL Standard section 1.3; #94). Vectorized.
 # Byte mode (ADR 0019): the pattern is ASCII, so the answer on valid UTF-8 is
 # the one stringi gave, and a token that is not valid UTF-8 gets its own answer
 # where stringi gave NA (RURL-kzbqvxpk).
@@ -510,9 +522,9 @@
 # runs twice per query row on the filter path (RURL-oahhlnvf review).
 .TOKEN_OPAQUE_RE <- "%(?![0-9A-Fa-f]{2})"
 
-# A token holding `%00` is opaque too (RURL-fpujlvoq): an R string cannot
-# hold the NUL it decodes to, so the token is matched and emitted as written,
-# and `%00` stays apart from a decoded `%2500`.
+# A token holding `%00` is opaque too (RURL-fpujlvoq): an R string cannot hold
+# the NUL it decodes to, so its text keeps the triplet, and writing that text
+# back would give `%2500`.
 .token_is_opaque <- function(x) {
   out <- grepl(.TOKEN_OPAQUE_RE, x, perl = TRUE, useBytes = TRUE) |
     grepl("%00", x, fixed = TRUE, useBytes = TRUE)
@@ -520,21 +532,16 @@
   out
 }
 
-# Decode non-opaque tokens (opaque ones pass through unchanged). decode_plus
-# applies to VALUES only: '+' -> space before percent-decoding. The '+'
-# rewrite runs in bytes, so a token that is not valid UTF-8 does not stop the
-# call (RURL-kzbqvxpk).
-.decode_query_tokens <- function(tokens, opaque, is_value, decode_plus) {
-  out <- tokens
-  live <- !opaque
-  if (any(live)) {
-    x <- tokens[live]
-    if (is_value && decode_plus) {
-      x <- .bytes_replace(x, "+", " ", all = TRUE, fixed = TRUE)
-    }
-    out[live] <- .query_unescape(x)
+# Decode tokens to the text to match, sort and show. decode_plus applies to
+# VALUES only: '+' -> space before percent-decoding. The '+' rewrite runs in
+# bytes, so a token that is not valid UTF-8 does not stop the call
+# (RURL-kzbqvxpk). The canonical query is written from the raw tokens, so that
+# `%E9` stays `%E9`.
+.decode_query_tokens <- function(tokens, is_value, decode_plus, url_standard) {
+  if (is_value && decode_plus) {
+    tokens <- .bytes_replace(tokens, "+", " ", all = TRUE, fixed = TRUE)
   }
-  out
+  .query_text_vec(tokens, url_standard)
 }
 
 # Compile a set of glob patterns into a single case-aware matcher, or NULL when
@@ -646,19 +653,19 @@
                                 params_case_sensitive,
                                 empty_param_handling,
                                 decode_plus,
-                                denylist_source = "builtin") {
+                                denylist_source = "builtin",
+                                url_standard = "whatwg") {
   pairs <- ._parse_query_pairs(query)
   if (length(pairs$key) == 0L) {
     return(NULL)
   }
-  key_opaque <- .token_is_opaque(pairs$key)
-  val_opaque <- .token_is_opaque(pairs$value)
-  dec_key <- .decode_query_tokens(pairs$key, key_opaque, FALSE, decode_plus)
-  dec_val <- .decode_query_tokens(pairs$value, val_opaque, TRUE, decode_plus)
+  dec_key <- .decode_query_tokens(pairs$key, FALSE, decode_plus, url_standard)
+  dec_val <- .decode_query_tokens(pairs$value, TRUE, decode_plus, url_standard)
   list(
     raw_key = pairs$key, raw_value = pairs$value,
     dec_key = dec_key, dec_value = dec_val,
-    key_opaque = key_opaque, val_opaque = val_opaque,
+    key_opaque = .token_is_opaque(pairs$key),
+    val_opaque = .token_is_opaque(pairs$value),
     survives = ._select_params(
       dec_key, dec_val, query_handling, params_keep, params_drop,
       params_case_sensitive, empty_param_handling, denylist_source
@@ -680,10 +687,11 @@
                                     sort_params,
                                     empty_param_handling,
                                     decode_plus,
-                                    denylist_source) {
+                                    denylist_source,
+                                    url_standard) {
   occurrences <- ._query_occurrences(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    empty_param_handling, decode_plus, denylist_source
+    empty_param_handling, decode_plus, denylist_source, url_standard
   )
   if (is.null(occurrences)) {
     return(NULL)
@@ -694,8 +702,10 @@
   }
   if (sort_params) {
     # Stable sort by decoded key (radix is stable, so repeated keys keep their
-    # original relative order).
-    idx <- idx[order(occurrences$dec_key[idx], method = "radix")]
+    # original relative order). By its bytes, not its text: names that are not
+    # UTF-8 all read as U+FFFD and would keep the order of the input.
+    by <- .query_unescape(occurrences$raw_key[idx])
+    idx <- idx[order(by, method = "radix")]
   }
   occurrences$survives <- NULL
   lapply(occurrences, `[`, idx)
@@ -706,8 +716,9 @@
 # nothing survives. Scalar (one query in, one query out); the vector engine
 # maps it over the queries of the unique URLs. The canonical form always
 # re-encodes (uppercase hex, %20 for space, %26/%3D for embedded delimiters,
-# empty value -> "key="); opaque tokens pass through byte-for-byte. This is NOT
-# the faithful original -- that lives untouched on the `query` result field.
+# "+" as written, empty value -> "key="); opaque tokens pass through
+# byte-for-byte. This is NOT the faithful original -- that lives untouched on
+# the `query` result field.
 ._filter_query_params <- function(query,
                                   query_handling = "keep",
                                   params_keep = NULL,
@@ -716,23 +727,43 @@
                                   sort_params = FALSE,
                                   empty_param_handling = "keep",
                                   decode_plus = FALSE,
-                                  denylist_source = "builtin") {
+                                  denylist_source = "builtin",
+                                  url_standard = "whatwg") {
   if (identical(query_handling, "drop")) {
     return("")
   }
   sp <- ._query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus, denylist_source
+    sort_params, empty_param_handling, decode_plus, denylist_source,
+    url_standard
   )
   if (is.null(sp)) {
     return("")
   }
 
-  # Re-encode key and value separately. Opaque tokens emit their raw bytes; the
-  # .pct_escape() of an opaque token is computed but discarded by ifelse().
-  enc_key <- ifelse(sp$key_opaque, sp$raw_key, .pct_escape(sp$dec_key))
-  enc_val <- ifelse(
-    sp$val_opaque, sp$raw_value, .pct_escape(sp$dec_value)
+  # `decode_plus` reads a value's "+" as a space, never a key's.
+  key <- .write_query_tokens(sp$raw_key, sp$key_opaque, FALSE)
+  value <- .write_query_tokens(sp$raw_value, sp$val_opaque, decode_plus)
+  paste(paste0(key, "=", value), collapse = "&")
+}
+
+# The canonical spelling of keys or of values, from their raw one. An opaque
+# token is written byte for byte. A "+" and its triplet `%2B` are two things to
+# a form, a space and a plus sign, so each stays what it is (#82), as it does in
+# the WHATWG query state: no query percent-encode set holds "+". `plus_is_space`
+# writes a "+" as `%20`.
+.write_query_tokens <- function(tokens, opaque, plus_is_space) {
+  recode <- function(x) .pct_escape(.query_unescape(x))
+  x <- tokens[!opaque]
+  if (plus_is_space) {
+    x <- .bytes_replace(x, "+", "%20", all = TRUE, fixed = TRUE)
+  }
+  plus <- .bytes_detect(x, "+", fixed = TRUE)
+  parts <- .bytes_split_fixed(x[plus], "+", keep_trailing_empty = TRUE)
+  x[plus] <- vapply(
+    parts, function(part) paste(recode(part), collapse = "+"), character(1)
   )
-  paste(paste0(enc_key, "=", enc_val), collapse = "&")
+  x[!plus] <- recode(x[!plus])
+  tokens[!opaque] <- x
+  tokens
 }

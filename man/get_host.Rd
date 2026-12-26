@@ -30,7 +30,8 @@ that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, s
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
 \code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
-domain such as \code{example.com} only.}
+domain such as \code{example.com} only. A \code{www.} that belongs to the registered
+domain, as in \code{www.de}, always stays.}
 
 \item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
@@ -42,7 +43,8 @@ URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
 front is not counted; \code{www_handling} decides about it.}
 
 \item{case_handling}{Leave it out. The standard decides the letter case:
-lower case for http, https, ftp, ws, wss and file. \code{"lower"} (default) and
+lower case for http, https, ftp, ws, wss and file, and for an IP address in
+brackets under any scheme. \code{"lower"} (default) and
 \code{"lower_host"} are the same, and the other values are an error. For the
 host as written, use \code{safe_parse_urls(url, profile = "rfc-syntax")}.}
 

@@ -167,22 +167,38 @@
   out
 }
 
-# The key's port rule (key-policy v1, `:83`). Normalize absent vs explicit
-# default for HTTP 80 and HTTPS 443 ONLY, and only under the row's OWN EXPLICIT
-# recognized scheme. Everything else stays literal:
+# The key's port rule (`port` row). The default port of the row's OWN EXPLICIT
+# scheme is no port, for the five schemes that have one: `http`, `https`, `ftp`,
+# `ws` and `wss` (WHATWG URL section 4.2; RFC 3986 section 6.2.3). Until RUL-044
+# that was `http` and `https` alone (ratification Q8). Everything else stays:
 #
-#   * ftp/ws/wss keep their defaults, so `ftp://h:21/` != `ftp://h/`
-#     (ratification Q8) -- which is why this reads `syntactic_port` and not the
-#     record's `port`, whose WHATWG elision already collapsed all five.
 #   * an INFERRED scheme normalizes nothing, so `h.com:80/x` != `http://h.com/x`
-#     (ratification Q4: no effective-scheme guessing).
+#     (ratification Q4: no effective-scheme guessing). That is why this reads
+#     `syntactic_port` and not the record's `port`, whose WHATWG elision does
+#     not ask who supplied the scheme.
 #   * another scheme's default stays significant, so `https://h:80/` keeps `80`.
 .url_key_port <- function(scheme, syntactic_port, presence) {
   out <- syntactic_port
-  eligible <- !is.na(scheme) & !is.na(out) & presence == "explicit"
-  default <- (scheme == "http" & out == "80") |
-    (scheme == "https" & out == "443")
-  out[eligible & default] <- NA_character_
+  at <- which(
+    presence == "explicit" & out == .scheme_default_port_vec(scheme)
+  )
+  out[at] <- NA_character_
+  out
+}
+
+# The authority fields of the record, for the key. WHATWG's file state gives
+# `file:/x` and `file:x` the empty host of `file:///x` (URL Standard section
+# 4.4), and its serializer writes the three alike, so they frame alike
+# (RUL-044). RFC 3986 tells a missing authority from an empty one.
+.url_key_authority <- function(rec, standard) {
+  out <- rec[c("authority_delimiter_present", "host_kind", "host")]
+  if (.is_whatwg(standard)) {
+    file <- which(.is(rec$scheme, "file"))
+    out$authority_delimiter_present[file] <- TRUE
+    hostless <- file[is.na(rec$host[file])]
+    out$host_kind[hostless] <- "empty"
+    out$host[hostless] <- ""
+  }
   out
 }
 
@@ -296,6 +312,7 @@
   # pick up the token by accident.
   port <- .url_key_port(rec$scheme, rec$syntactic_port, presence)
   scheme <- .url_key_scheme_collapse(rec$scheme, policy$scheme_equality)
+  authority <- .url_key_authority(rec, policy$standard)
 
   list(
     ok = rec$ok,
@@ -309,10 +326,10 @@
       scheme_presence = presence,
       scheme = scheme,
       authority_delimiter_present = ifelse(
-        rec$authority_delimiter_present, "T", "F"
+        authority$authority_delimiter_present, "T", "F"
       ),
-      host_kind = rec$host_kind,
-      host = rec$host,
+      host_kind = authority$host_kind,
+      host = authority$host,
       port = port,
       path_kind = rec$path_kind,
       rfc_path_form = rec$rfc_path_form,
@@ -484,10 +501,13 @@ as.character.rurl_url_key <- function(x, ...) {
 #' * The user name, password and fragment don't.
 #' * Escapes count as written: `/%7Ea` and `/~a` are two URLs, and so are
 #'   `/%c3%a9` and `/%C3%A9`.
-#' * The letter case of the host doesn't count for http, https, ftp, ws, wss and
-#'   file. Under WHATWG it does for other schemes, such as ftps.
-#' * `:80` under http and `:443` under https are the same as no port. No other
-#'   port is ignored, not even `:21` under ftp.
+#' * Under WHATWG, the letter case of the host doesn't count for http, https,
+#'   ftp, ws, wss and file. It does for other schemes, such as ftps, and always
+#'   under RFC 3986.
+#' * The scheme's own port is the same as no port: `:80` under http and ws,
+#'   `:443` under https and wss, `:21` under ftp. No other port is ignored.
+#' * `file:/a`, `file:a` and `file:///a` are the same under WHATWG. Under
+#'   RFC 3986 they are three URLs.
 #' * A host without a scheme, such as `example.com`, gets a key too. It equals
 #'   neither the key of `http://example.com` nor that of `https://example.com`.
 #'
@@ -543,11 +563,12 @@ url_key_policy <- function(standard = c("whatwg", "rfc3986"),
 #'
 #' For two tables use [url_left_join()] and its siblings, which do this for you.
 #'
-#' These make no difference: letter case in the scheme and host, `:80` on http,
-#' `:443` on https, `.` and `..` steps, the user name, the password and the
-#' `#fragment`. These do: `http` or `https`, `/a` or `/a/`, and an escape such
-#' as `/%7Ea` for `/~a`. [url_key_policy()] lists what counts, and can treat
-#' `http` and `https` as one.
+#' By default these make no difference: letter case in the scheme and host, the
+#' scheme's own port (`:80` on http, `:443` on https, `:21` on ftp), `.` and
+#' `..` steps, the user name, the password and the `#fragment`. These do: `http`
+#' or `https`, `/a` or `/a/`, and an escape such as `/%7Ea` for `/~a`.
+#' [url_key_policy()] lists what counts, and can treat `http` and `https` as
+#' one.
 #'
 #' @section URLs that can't be read:
 #' Their key is `NA`, and `attr(key, "keyability")` says why: `"missing-input"`,

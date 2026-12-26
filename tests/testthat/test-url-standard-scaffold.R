@@ -160,7 +160,7 @@ test_that("whatwg's clean_url-only collapse precedes index and slash rules", {
     get_clean_url("http://example.com/a/index.html//",
       path_normalization = "both", index_page_handling = "strip"
     ),
-    "http://example.com/a"
+    "http://example.com/a/"
   )
   # Dot segments resolve first (the WHATWG path state), then the collapse.
   expect_identical(

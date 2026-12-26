@@ -904,8 +904,18 @@
 # says, and returns "", so the empty result is folded into NA here and every
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
+#
+# A host that fails is asked about once more with its valid `xn--` labels
+# decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
+# character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
+# host with an invalid label is not: some versions take a label that decodes to
+# another `xn--` label. Nor is one that is no UTF-8.
 .whatwg_domain_to_ascii <- function(host) {
   out <- .normalize_without_dns_length(host)
+  failed <- which(is.na(out) & !is.na(host) & validUTF8(host))
+  decoded <- .decode_mapped_ace_vec(host[failed])
+  again <- decoded != host[failed]
+  out[failed[again]] <- .normalize_without_dns_length(decoded[again])
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }
@@ -989,14 +999,13 @@
 # host model behind it reads any bracketed hex-and-colon run as an IP literal
 # and only reserializes it, so `[1:]`, `[1::2::3]`, `[:::]` and `[12345::]`
 # parsed as written. The check is the one the `http:` route runs,
-# `.web_ipv6_serialize()` (NULL on an invalid literal). A failure returns the
-# "\u0001" marker the normalizer's other failures use, which the host model
-# rejects. A valid host goes on as written, not in the libcurl spelling that
-# function returns, and the host model's WHATWG IPv6 serializer writes it.
+# `.web_ipv6_valid()`. A failure returns the "\u0001" marker the normalizer's
+# other failures use, which the host model rejects. A valid host goes on as
+# written, and the host model's WHATWG IPv6 serializer writes it.
 .whatwg_file_ipv6_host <- function(host) {
   hb <- .web_bytes(host)
   if (hb[length(hb)] != 0x5DL ||
-      is.null(.web_ipv6_serialize(.web_chr(hb[-c(1L, length(hb))])))) {
+      !.web_ipv6_valid(.web_chr(hb[-c(1L, length(hb))]))) {
     return("\u0001")
   }
   host
@@ -1361,7 +1370,9 @@
     path <- .path_collapse_slashes(path)
   }
   if (index_page_handling == "strip") {
-    path <- .path_strip_index(path, index_slash_eligible)
+    path <- .path_strip_index(
+      path, index_slash_eligible, slash = trailing_slash_handling != "strip"
+    )
   }
   if (trailing_slash_handling != "none") {
     path <- .path_trailing_slash(
@@ -1440,10 +1451,11 @@
 }
 
 # Index/default page stripping (only where such a trailing segment appears).
-.path_strip_index <- function(path, eligible) {
+# `slash`: whether the slash of the directory stays.
+.path_strip_index <- function(path, eligible, slash) {
   mask <- eligible & !is.na(path) & nzchar(path) &
     .bytes_detect(path, .INDEX_PAGE_TAIL)
-  .path_map(path, mask, ._strip_index_page)
+  .path_map(path, mask, function(p) ._strip_index_page(p, slash))
 }
 
 # Trailing-slash policy (after normalization/index handling). Base R, and the
@@ -1505,8 +1517,12 @@
 # triplet stays as written (hex case included); the non-ASCII octets decode
 # where they form well-formed UTF-8 (`.web_utf8_token_regex`, RFC 3629) and
 # are kept as uppercase triplets where they do not (RURL-yarkccco). A `%`
-# that does not begin a triplet is left alone. Built from raw bytes, so the
-# result is the same in every locale.
+# that does not begin a triplet is left alone. A hex digit's triplet right
+# behind such a `%`, or behind it and one hex digit, stays as written: decoded,
+# it could finish a triplet that the input does not have (`%2%65` would be
+# `%2e`, a dot; #95). Every later octet of a run stands behind that whole
+# triplet or behind a character that is no part of one. Built from raw bytes,
+# so the result is the same in every locale.
 .path_decode_readable_one <- function(s) {
   raw_in <- charToRaw(s)
   m <- gregexpr("(?:%[0-9A-Fa-f]{2})+", s, perl = TRUE, useBytes = TRUE)[[1]]
@@ -1526,7 +1542,12 @@
       chunks[[k]] <- raw_in[pos:(st - 1L)]
     }
     k <- k + 1L
-    chunks[[k]] <- .path_decode_triplet_run(raw_in[st:(st + lens[j] - 1L)])
+    chunks[[k]] <- .path_decode_triplet_run(
+      raw_in[st:(st + lens[j] - 1L)],
+      behind_stray = .ends_in_cut_off_triplet(
+        raw_in[seq_len(min(st - 1L, 2L)) + max(st - 3L, 0L)]
+      )
+    )
     pos <- st + lens[j]
   }
   if (pos <= length(raw_in)) {
@@ -1543,14 +1564,31 @@
   0x30:0x39, 0x41:0x5A, 0x61:0x7A, 0x2D, 0x2E, 0x5F, 0x7E
 )
 
+# 0-9, A-F and a-f, as octets.
+.HEX_DIGIT_OCTETS <- c(0x30:0x39, 0x41:0x46, 0x61:0x66)
+
+# Whether the (at most two) raw bytes in front of a run of triplets end in a "%"
+# that begins none, alone or with one hex digit behind it.
+.ends_in_cut_off_triplet <- function(before) {
+  last <- as.integer(before)
+  n <- length(last)
+  n > 0L && (last[n] == 0x25L ||
+               (n == 2L && last[1L] == 0x25L &&
+                  last[2L] %in% .HEX_DIGIT_OCTETS))
+}
+
 # One run of triplets (raw bytes, "%XX%XX...") rendered per the rule above.
-.path_decode_triplet_run <- function(run) {
+.path_decode_triplet_run <- function(run, behind_stray = FALSE) {
   at <- seq.int(1L, length(run), by = 3L)
   txt <- rawToChar(run)
   oct <- strtoi(substring(txt, at + 1L, at + 2L), base = 16L)
   n <- length(oct)
   pieces <- vector("list", n)
   i <- 1L
+  if (behind_stray && oct[1L] %in% .HEX_DIGIT_OCTETS) {
+    pieces[[1L]] <- run[1:3]
+    i <- 2L
+  }
   while (i <= n) {
     if (oct[i] < 0x80) {
       pieces[[i]] <- if (oct[i] %in% .path_unreserved_octets) {

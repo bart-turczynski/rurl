@@ -268,7 +268,10 @@
 #   - host_transform_eligible: host presentation (host_encoding IDNA/unicode),
 #     and the host case fold. D2 rows "Host presentation
 #     (host_encoding)" + "DNS/PSL derivation": a WHATWG domain host or
-#     an RFC registered name under a built-in web scheme.
+#     an RFC registered name under a built-in web scheme. Under `rfc3986` also
+#     an IP literal, whatever its scheme: it is case-insensitive (RFC 3986
+#     section 3.2.2; #88), and no other host option reads an IP host. `whatwg`
+#     wrote its address in lower case already.
 #   - semantic_transform_eligible: automatic semantic transforms beyond the
 #     standard (query filter/sort and www/subdomain cleaning, which also
 #     requires an eligible host). D2 row "Automatic semantic transforms":
@@ -308,8 +311,9 @@
   # D2 "Automatic semantic transforms": HTTP(S) only.
   semantic_transform_eligible <- .query_transform_eligible(scheme_lc)
   # RFC FTPS has a DNS host, whereas WHATWG treats it as opaque.
-  host_transform_eligible <- scheme_lc %in% dns_schemes &
-    host_kind == "present" & !ip
+  name_eligible <- scheme_lc %in% dns_schemes & !ip
+  host_transform_eligible <- host_kind == "present" &
+    (name_eligible | (ip & !.is_whatwg(url_standard)))
 
   list(
     path_eligible = path_eligible,

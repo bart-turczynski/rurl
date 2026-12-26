@@ -32,16 +32,24 @@ What one run does, in order:
   - full tier: deletes .fleet-ci.yml's exclude_tests from the export (never
     from the repository), and runs its host_gates (they need history) in a
     detached worktree of the pushed commit;
+  - with a runner set (FLEET_GATE_RUNNER, or ~/.config/fleet-ci/gate-runner),
+    has the container steps below run on a server; without a whole answer
+    that belongs to this run it says NO VERDICT and exits 2, and never falls
+    back to this machine (README.md, "The gate on a server");
   - resolves the dependencies in the container and looks up the pass stamp,
-    keyed on tree, tier, CLASSIFIER_VERSION, image and the resolved lock;
+    keyed on tree, tier, CLASSIFIER_VERSION, image, architecture, the
+    resolved lock and, with base_gates, the merge base and those messages;
   - runs the tier in the container (bin/gate-run.R) from the image named in
     .fleet-ci/images, with NOT_CRAN=true, both incoming checks off and the
     pak download cache volume for that R version, architecture and variant,
     held under a lock until the dependencies are installed, so the checks of
     two gates can overlap;
-  - full tier: runs every docs and cheap gate, and R CMD check and the
-    locale legs only when they all passed (status.json's `skipped` says
-    when they did not);
+  - full tier: runs every docs and cheap gate, and the base gates, R CMD
+    check and the locale legs only when they all passed (status.json's
+    `skipped` says when they did not);
+  - full tier with .fleet-ci.yml's base_gates: gives those commands the merge
+    base's tree and the messages of the commits since; no merge base is a
+    setup error;
   - full tier with .fleet-ci.yml's gate_locale_tests: the C leg runs only
     the test files it names, against the main check's installed copy; each
     one must be there, run to its end in the C locale, pass at least one
@@ -63,24 +71,29 @@ Exit 0 on a pass or a stamp hit, 1 on a failure, 2 on a usage or setup error.
 """
 
 import fnmatch
+import glob
 import hashlib
 import importlib.machinery
 import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 # bin/classify is loaded as a module below; write no __pycache__ next to it
 # (in a package, that would be an untracked file in .fleet-ci/).
 sys.dont_write_bytecode = True
-GATE_VERSION = "6"
+GATE_VERSION = "7"
 FLEET_PROJECT = "bart-turczynski/fleet-ci"
 VARIANT_VARS = {"fleet-r": "FLEET_IMAGE_R_RELEASE", "fleet-r-idn2": "FLEET_IMAGE_IDN2_RELEASE"}
 SCRUB_EXACT = ("R_PROFILE_USER", "R_ENVIRON_USER")
@@ -447,9 +460,10 @@ def own_cache_cmd(image, volume, user):
             "--entrypoint", "sh", image, "-c", script, "sh", user]
 
 
-def docker_run_cmd(image, src, out, step, volume, readonly_src=False, user=None):
+def docker_run_cmd(image, src, out, step, volume, readonly_src=False, user=None, base_dir=None):
     """The one docker command a step runs; every check setting is here. VOLUME
-    is the pak cache, or None for the docs tier, which installs nothing."""
+    is the pak cache, or None for the docs tier, which installs nothing.
+    BASE_DIR: what base_gates compare with (export_base), or None."""
     cmd = [docker_bin(), "run", "--rm", "--init",
            "--user", user or host_user(),
            # The user has no passwd entry, so no home of its own.
@@ -459,6 +473,8 @@ def docker_run_cmd(image, src, out, step, volume, readonly_src=False, user=None)
            "-v", "%s:/fleet/gate-run.R:ro" % os.path.join(HERE, "gate-run.R"),
            # The image's apt layer is the whole system layer (as in its build).
            "-e", "PKG_SYSREQS=false"]
+    if base_dir is not None:
+        cmd += ["-v", "%s:/base:ro" % base_dir]
     if volume is not None:
         cmd += ["-v", "%s:/pak-cache" % volume, "-e", "R_PKG_CACHE_DIR=/pak-cache"]
     for k, v in sorted(CHECK_ENV.items()):
@@ -520,6 +536,30 @@ def export_tree(repo, sha, dest):
     if os.path.exists(os.path.join(dest, ".git")):
         raise GateError("the export holds a .git")
     return dest
+
+
+def export_base(repo, sha, base, dest):
+    """What `base_gates` compare the pushed tree with, into DEST: `tree`, the
+    merge base's files, and `messages`, the messages of the commits from there
+    to SHA. BASE defaults to the merge-base with origin's default branch.
+    Returns what the pass stamp needs to know of it. No merge base is a setup
+    error: a comparison that did not happen must not look like one that found
+    nothing."""
+    base = base or target_base(repo, sha, "origin")
+    if not base:
+        raise GateError("base_gates: no merge base of %s with origin/%s; run `git fetch origin`, or name one with --base"
+                        % (sha[:12], default_branch(repo, "origin")))
+    named, base = base, git(repo, "merge-base", base, sha, check=False)
+    if not base:
+        raise GateError("base_gates: %s and %s have no merge base" % (named[:40], sha[:12]))
+    export_tree(repo, base, os.path.join(dest, "tree"))
+    messages = subprocess.run(["git", "-C", repo, "log", "--format=%B", "%s..%s" % (base, sha)], capture_output=True, check=False)
+    if messages.returncode != 0:
+        raise GateError("git log failed: %s" % messages.stderr.decode(errors="replace").strip())
+    with open(os.path.join(dest, "messages"), "wb") as fh:
+        fh.write(messages.stdout)
+    say("base gates compare with the merge base, %s" % base[:12])
+    return "base %s %s" % (git(repo, "rev-parse", base + "^{tree}"), hashlib.sha256(messages.stdout).hexdigest())
 
 
 def apply_exclusions(src, exclude_tests):
@@ -684,12 +724,26 @@ def verify_locale_tests(rec, config):
     return problems
 
 
-def verify_legs(status, config):
+def uncounted(text, rec):
+    """What R's own count, the last `Status:` line of a 00check.log, has and REC,
+    rcmdcheck's parsed counts, lacks: rcmdcheck drops an ERROR, WARNING or NOTE
+    with no text under it (fleet-ci#4). [(what, R's count, the parsed count)]."""
+    lines = re.findall(r"^Status:.*$", text, re.M)
+    out = []
+    for what, key in (("ERROR", "errors"), ("WARNING", "warnings"), ("NOTE", "notes")):
+        m = re.search(r"(\d+) %s" % what, lines[-1]) if lines else None
+        if m and int(m.group(1)) > (rec.get(key) or 0):
+            out.append((what, int(m.group(1)), rec.get(key) or 0))
+    return out
+
+
+def verify_legs(status, config, out=None):
     """Each `locale_legs` entry has a complete, clean check, its own (as in
     t2-locale) or the main one in the same locale, and the locale assertions
     ran against it. With `gate_locale_tests` the C leg has the record of those
     test files instead of a check. Without `locale_legs`, the assertions
-    and gate_locale_tests need t2-locale's default leg, C. Returns problems."""
+    and gate_locale_tests need t2-locale's default leg, C. OUT: the output
+    directory, whose own 00check.log per leg is read again. Returns problems."""
     problems = []
     legs = status.get("legs") or {}
     short = config.get("gate_locale_tests")
@@ -714,6 +768,17 @@ def verify_legs(status, config):
             if rec.get("errors") or rec.get("warnings"):
                 problems.append("locale leg %s: %s ERROR(s), %s WARNING(s)"
                                 % (leg, rec.get("errors"), rec.get("warnings")))
+            # A reused leg is the main check, whose log verify_check() reads.
+            if out is not None and rec.get("complete") and not rec.get("reused"):
+                logs = glob.glob(os.path.join(glob.escape(os.path.join(out, "legs", leg)), "*.Rcheck", "00check.log"))
+                if len(logs) != 1:
+                    problems.append("locale leg %s: no single 00check.log to read" % leg)
+                for log in logs[:1]:
+                    with open(log, encoding="utf-8", errors="replace") as fh:
+                        for what, n, parsed in uncounted(fh.read(), rec):
+                            if what != "NOTE":
+                                problems.append("locale leg %s: 00check.log counts %d %s(s), the parsed result %d"
+                                                % (leg, n, what, parsed))
         if config.get("locale_assertions") and rec.get("assertions") != len(config["locale_assertions"]):
             problems.append("locale leg %s: %s of %d locale assertions ran"
                             % (leg, rec.get("assertions"), len(config["locale_assertions"])))
@@ -753,20 +818,25 @@ def verify_notes(check, config):
     return problems
 
 
-def verify_check(out, config, has_testthat=True):
-    """Problems with the container's full-tier result in OUT. HAS_TESTTHAT:
-    the export, after exclude_tests, still holds a tests/testthat/test*.R
-    (has_test_files), so a run with no passing test is an empty suite."""
+def verify_check(out, config, has_testthat=True, step="full"):
+    """Problems with the result of the container's STEP, the tier, in OUT.
+    HAS_TESTTHAT: the export, after exclude_tests, still holds a
+    tests/testthat/test*.R (has_test_files), so a run with no passing test is
+    an empty suite."""
     problems = []
     try:
         with open(os.path.join(out, "status.json"), encoding="utf-8") as fh:
             status = json.load(fh)
     except (OSError, ValueError):
         return ["no status.json: the container step did not finish"]
+    found = status.get("step") if isinstance(status, dict) else None
+    if found != step:
+        # Before anything is read from it: less was checked than this tier needs.
+        return ["status.json is of the step %r, not of %r" % (found, step)]
     for g in status.get("gates") or []:
         if g.get("exit") != 0:
             problems.append("%s gate failed (exit %s): %s" % (g.get("kind"), g.get("exit"), g.get("cmd")))
-    if status.get("step") != "full":
+    if step != "full":
         return problems
     skipped = status.get("skipped")
     if skipped:
@@ -779,7 +849,11 @@ def verify_check(out, config, has_testthat=True):
         if not failed:
             problems.append("status.json says R CMD check was skipped, but no docs or cheap gate failed")
         return problems
-    problems += verify_legs(status, config)
+    ran = [g.get("cmd") for g in status.get("gates") or [] if g.get("kind") == "base"]
+    want = config.get("base_gates") or []
+    if ran != want:
+        problems.append("base gates: %d ran, %d in .fleet-ci.yml" % (len(ran), len(want)))
+    problems += verify_legs(status, config, out)
     check = status.get("check") or {}
     if check.get("error"):
         problems.append("R CMD check: %s" % check["error"].strip().splitlines()[0])
@@ -800,6 +874,12 @@ def verify_check(out, config, has_testthat=True):
         problems.append("R CMD check exited with status %s" % check.get("exit"))
     if "error" not in check and (check.get("errors") or check.get("warnings")):
         problems.append("R CMD check: %s ERROR(s), %s WARNING(s)" % (check.get("errors"), check.get("warnings")))
+    if "error" not in check:
+        for what, n, parsed in uncounted(text, check):
+            # NOTEs count only for a package that lists the allowed ones: no entry can name one without text.
+            if what != "NOTE" or config.get("allowed_notes") is not None:
+                problems.append("00check.log counts %d %s(s), the parsed result %d: one has no text under it; "
+                                "read %s" % (n, what, parsed, os.path.basename(log)))
     problems += verify_notes(check, config)
     tests = os.path.join(rcheck, "tests")
     rout = None
@@ -855,8 +935,11 @@ def lock_digest(path):
     return hashlib.sha256(raw).hexdigest()
 
 
-def stamp_name(tree, tier, image_id, lock_hash):
-    key = "\n".join(["fleet-gate %s" % GATE_VERSION, tree, tier, classify.CLASSIFIER_VERSION, image_id, lock_hash])
+def stamp_name(tree, tier, image_id, arch, lock_hash, base=None):
+    """ARCH: one digest names the image of each processor, and a pass on one
+    says nothing about the other. BASE: export_base()'s, with base_gates."""
+    key = "\n".join(["fleet-gate %s" % GATE_VERSION, tree, tier, classify.CLASSIFIER_VERSION, image_id, arch, lock_hash]
+                    + ([base] if base else []))
     return "%s.%s.%s" % (tree, tier, hashlib.sha256(key.encode()).hexdigest()[:24]), key
 
 
@@ -911,7 +994,7 @@ def run_and_release(cmd, marker, lock):
             raise
 
 
-def docker_step(image, src, out, step, volume, readonly_src=False, lock=None):
+def docker_step(image, src, out, step, volume, readonly_src=False, lock=None, base_dir=None):
     """Run STEP in the container. With LOCK (the full tier's), the cache lock is
     released when gate-run.R writes /out/installed: nothing after its
     dependency install uses the cache."""
@@ -921,11 +1004,162 @@ def docker_step(image, src, out, step, volume, readonly_src=False, lock=None):
         own = own_cache_cmd(image, volume, user)
         if subprocess.run(own, stdin=subprocess.DEVNULL, capture_output=True, check=False).returncode != 0:
             raise GateError("could not hand the pak cache volume %s to %s" % (volume, user))
-    cmd = docker_run_cmd(image, src, out, step, volume, readonly_src, user)
+    cmd = docker_run_cmd(image, src, out, step, volume, readonly_src, user, base_dir)
     say("$ " + " ".join(shlex.quote(c) for c in cmd))
     if lock is not None:
         return run_and_release(cmd, os.path.join(out, "installed"), lock)
     return subprocess.run(cmd, stdin=subprocess.DEVNULL, check=False).returncode
+
+
+# --- the container steps on another machine ------------------------------------------------
+
+
+# What a runner speaks (README.md, "The gate on a server"): `RUNNER hello IMAGE` and `RUNNER run DIR`.
+RUNNER_PROTOCOL = 1
+RUNNER_FILE = os.path.join("~", ".config", "fleet-ci", "gate-runner")
+
+
+class NoVerdict(GateError):
+    """A runner gave no complete answer for this step: neither a pass nor a failure."""
+
+    def __init__(self, what):
+        super().__init__(
+            "NO VERDICT: %s. Nothing passed and nothing failed: no stamp was written. Run the gate again, or run "
+            "it on this machine: FLEET_GATE_RUNNER=local for one run (and for its push), or remove %s for all"
+            % (what, RUNNER_FILE))
+
+
+def gate_runner():
+    """The command that runs the container steps on a server, or None: this
+    machine's Docker. FLEET_GATE_RUNNER (`local`, or a command) goes before the
+    file RUNNER_FILE, the machine's setting."""
+    text = os.environ.get("FLEET_GATE_RUNNER", "").strip()
+    if not text:
+        try:
+            with open(os.path.expanduser(RUNNER_FILE), encoding="utf-8") as fh:
+                text = fh.read().strip()
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as err:
+            raise GateError("%s: %s" % (RUNNER_FILE, err))
+        if not text:
+            raise GateError("%s is empty; remove it to run gates on this machine" % RUNNER_FILE)
+    try:
+        return None if text == "local" else shlex.split(text)
+    except ValueError as err:
+        raise GateError("the runner's command cannot be read (%s): %s" % (err, text))
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def call_runner(runner, *args, **kw):
+    """Run RUNNER to its end. An interrupt goes on to it, and it gets the time to cancel the step."""
+    try:
+        proc = subprocess.Popen(runner + list(args), stdin=subprocess.DEVNULL, **kw)
+    except OSError as err:
+        raise NoVerdict("%s cannot be started (%s)" % (runner[0], err))
+    old = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        text = proc.communicate()[0]
+        return proc.returncode, text
+    except BaseException:
+        proc.terminate()
+        try:
+            proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, old)
+
+
+def runner_facts(runner, image):
+    """(image id, R version, architecture, where) of IMAGE on the runner's server."""
+    code, text = call_runner(runner, "hello", image, stdout=subprocess.PIPE)
+    if code != 0:
+        raise NoVerdict("the server is not ready to run a gate")
+    try:
+        facts = json.loads(text)
+        if facts["protocol"] != RUNNER_PROTOCOL:
+            raise NoVerdict("the runner speaks protocol %s, this gate %d" % (facts["protocol"], RUNNER_PROTOCOL))
+        got = [facts[k] for k in ("image_id", "r_version", "arch", "where")]
+        if not all(isinstance(v, str) and v for v in got):
+            raise ValueError
+        return got
+    except (ValueError, KeyError, TypeError):
+        raise NoVerdict("the runner's answer about the image cannot be read")
+
+
+def tar_tree(tree, dest):
+    """TREE as an uncompressed tar, without this machine's owners."""
+    def plain(info):
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        return info
+    with tarfile.open(dest, "w") as tar:
+        tar.add(tree, arcname=".", filter=plain)
+
+
+def remote_step(remote, src, out, step, volume, label, base_dir=None):
+    """docker_step() on the runner's server: STEP in REMOTE's image, on a copy
+    of SRC, BASE_DIR and OUT's config.json and pkg.lock. Fills OUT with what the step
+    wrote, as far as this gate reads it, and returns (the container's exit
+    status, the runner's record).
+
+    An answer counts only when it carries the checksum of exactly the
+    spec.json written here: the spec names every file by its checksum, the
+    image, the step and a random number of this one call. So an answer for
+    another commit, an old one or a second one is refused, as is one that is
+    not whole. Raises NoVerdict for all of that."""
+    clear_out(out)
+    with tempfile.TemporaryDirectory(prefix="fleet-gate-step-") as box:
+        tar_tree(src, os.path.join(box, "src.tar"))
+        if base_dir is not None:
+            tar_tree(base_dir, os.path.join(box, "base.tar"))
+        with open(os.path.join(box, "gate-run.R"), "wb") as fh:
+            fh.write(remote["gate_run"])
+        for name in ("config.json",) + (("pkg.lock",) if step == "full" else ()):
+            shutil.copyfile(os.path.join(out, name), os.path.join(box, name))
+        spec = {
+            "protocol": RUNNER_PROTOCOL, "nonce": secrets.token_hex(16), "label": label, "step": step,
+            "image": remote["digest"], "user": host_user(), "volume": volume,
+            "env": dict(CHECK_ENV, PKG_SYSREQS="false"),
+            "files": {name: sha256_file(os.path.join(box, name)) for name in sorted(os.listdir(box))},
+        }
+        raw = json.dumps(spec, sort_keys=True).encode()
+        with open(os.path.join(box, "spec.json"), "wb") as fh:
+            fh.write(raw)
+        code, _ = call_runner(remote["runner"], "run", box)
+        if code != 0:
+            raise NoVerdict("the %s step on %s ended without a result (exit %d)" % (step, remote["where"], code))
+        output = os.path.join(box, "result.tar.gz")
+        try:
+            with open(os.path.join(box, "result.json"), encoding="utf-8") as fh:
+                result = json.load(fh)
+            want = {"protocol": RUNNER_PROTOCOL, "spec_sha256": hashlib.sha256(raw).hexdigest(), "step": step,
+                    "image": remote["digest"], "image_id": remote["image_id"], "arch": remote["arch"],
+                    "output_sha256": sha256_file(output)}
+            odd = sorted(k for k, v in want.items() if result.get(k) != v)
+            status = result.get("exit")
+            if odd or not isinstance(status, int) or isinstance(status, bool):
+                raise NoVerdict("the answer for the %s step does not belong to it (%s)" % (step, ", ".join(odd) or "exit"))
+            with tarfile.open(output, "r:gz") as tar:
+                tar.extractall(out, filter="data")
+            if status == 0 and step == "resolve":
+                lock_digest(os.path.join(out, "pkg.lock"))
+            elif status == 0:
+                with open(os.path.join(out, "status.json"), encoding="utf-8") as fh:
+                    if json.load(fh).get("step") != step:
+                        raise ValueError("its status.json is of another step")
+        except (OSError, ValueError, TypeError, AttributeError, tarfile.TarError, EOFError, zlib.error) as err:
+            raise NoVerdict("the answer for the %s step cannot be read (%s)" % (step, err))
+    return status, result
 
 
 def container_timings(out):
@@ -936,7 +1170,7 @@ def container_timings(out):
     except (OSError, ValueError):
         return []
     parts = [("install", status.get("install_seconds"))]
-    for kind in ("docs", "cheap", "locale"):
+    for kind in ("docs", "cheap", "base", "locale"):
         secs = [g.get("seconds") for g in status.get("gates") or [] if g.get("kind") == kind]
         parts.append((kind, sum(s for s in secs if isinstance(s, (int, float))) if secs else None))
     parts.append(("check", (status.get("check") or {}).get("seconds")))
@@ -990,6 +1224,25 @@ def keep_output(out, keep, name):
         say("warning: could not keep the container's output in %s: %s" % (keep, err))
 
 
+def keep_artifacts(out, sha, tier):
+    """What the base_gates left in $FLEET_GATE_ARTIFACTS, such as a full list of
+    differences: a verdict that needs a decision needs more than the log's
+    first lines. Kept beside gates.jsonl for 14 days."""
+    found = os.path.join(out, "artifacts")
+    if not os.path.isdir(found) or not os.listdir(found):
+        return
+    root = os.path.join(os.path.expanduser("~"), ".local", "state", "fleet-ci", "artifacts")
+    name = "%s-%s" % (sha[:12], tier)
+    os.utime(found)
+    keep_output(found, root, name)
+    for old in glob.glob(os.path.join(glob.escape(root), "*")):
+        try:
+            if time.time() - os.lstat(old).st_mtime > 14 * 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            pass  # another gate removed it first
+
+
 def run_gate(repo, sha, base, tier, dev, override):
     """run_tier(), recorded: a run that ended in a verdict or a GateError, not
     one a pass stamp skipped."""
@@ -1040,10 +1293,35 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
             "This gate runs on a local image, not the digest the pinned fleet-ci names.",
             "A pass here is a development result only.",
         ])
-    image_id, rver, arch = image_facts(image, pull=not is_override)
+    runner = gate_runner()
+    if runner and is_override:
+        say("FLEET_CI_IMAGE_OVERRIDE names an image of this machine, so this gate runs here")
+        runner = None
+    if runner:
+        if not hasattr(tarfile, "data_filter"):
+            raise GateError("a gate on a server needs Python 3.12, or a 3.9, 3.10 or 3.11 of June 2023 or later, "
+                            "to unpack the answer; python3 here is %s" % sys.version.split()[0])
+        with open(os.path.join(HERE, "gate-run.R"), "rb") as fh:
+            gate_run = fh.read()  # once, and first: the checkout may change while the server answers
+        image_id, rver, arch, where = runner_facts(runner, image)
+        say("the container steps run on %s (%s)" % (where, arch))
+        remote = {"runner": runner, "digest": image.rpartition("@")[2], "image_id": image_id, "arch": arch,
+                  "where": where, "gate_run": gate_run}
+        entry.update(where=where, steps={})
+    else:
+        remote = None
+        image_id, rver, arch = image_facts(image, pull=not is_override)
+    entry["arch"] = arch
     if is_override:
         identity = "%s@%s" % (identity, image_id)
     volume = cache_volume(rver, arch, config["variant"])
+    label = "%s %s" % (os.path.basename(repo), sha[:12])
+
+    def run_remote(step, base_dir=None):
+        code, result = remote_step(remote, src, out, step, volume, label, base_dir)
+        entry["steps"][step] = {k: result.get(k) for k in ("id", "waited_seconds", "seconds", "cpu_seconds", "peak_memory_gb")}
+        return code
+
     problems = []
     with tempfile.TemporaryDirectory(prefix="fleet-gate-") as work:
         t0 = time.time()
@@ -1055,6 +1333,14 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
             json.dump(config, fh)
         lap("export", t0)
         lock_hash = "-"
+        base_dir = base_key = None
+        if tier == "full" and config["base_gates"]:
+            base_dir = os.path.join(work, "base")
+            base_key = export_base(repo, sha, base, base_dir)
+            for test in config["exclude_tests"]:  # from both trees, or the comparison sees a deleted file
+                there = os.path.join(base_dir, "tree", test["path"])
+                if os.path.isfile(there):
+                    os.remove(there)
         if tier == "full":
             problems += apply_exclusions(src, config["exclude_tests"])
             has_tests = has_test_files(src)
@@ -1063,24 +1349,33 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
             problems += run_host_gates(repo, sha, base, config["host_gates"], work)
             lap("host gates", t0)
             t0 = time.time()
-            with CacheLock(volume):
-                lap("lock wait", t0)
-                t0 = time.time()
-                if docker_step(image, src, out, "resolve", volume, readonly_src=True) != 0:
-                    raise GateError("the dependency resolution failed")
+            if remote:
+                code = run_remote("resolve")
+            else:
+                with CacheLock(volume):
+                    lap("lock wait", t0)
+                    t0 = time.time()
+                    code = docker_step(image, src, out, "resolve", volume, readonly_src=True)
+            if code != 0:
+                raise GateError("the dependency resolution failed")
             lock_hash = lock_digest(os.path.join(out, "pkg.lock"))
             lap("resolve", t0)
-        name, key = stamp_name(tree, tier, identity, lock_hash)
+        name, key = stamp_name(tree, tier, identity, arch, lock_hash, base_key)
         if not problems and has_stamp(repo, name):
             say("pass stamp %s: tree %s already passed the %s tier on this image and lock; skipped"
                 % (name, tree[:12], tier))
             return 0
         t0 = time.time()
-        if tier == "full":
+        if remote:
+            code = run_remote(tier, base_dir)
+            waited = entry["steps"][tier]["waited_seconds"]
+            if isinstance(waited, (int, float)):
+                timings.append(("queue", waited))
+        elif tier == "full":
             with CacheLock(volume) as lock:
                 lap("lock wait", t0)
                 t0 = time.time()
-                code = docker_step(image, src, out, tier, volume, lock=lock)
+                code = docker_step(image, src, out, tier, volume, lock=lock, base_dir=base_dir)
         else:
             code = docker_step(image, src, out, tier, None)
         lap("container %s" % tier, t0)
@@ -1088,7 +1383,8 @@ def run_tier(repo, sha, base, tier, dev, override, entry):
         ran = locale_tests_ran(out)
         if code != 0:
             problems.append("the container step exited %d" % code)
-        problems += verify_check(out, config, has_tests)
+        problems += verify_check(out, config, has_tests, tier)
+        keep_artifacts(out, sha, tier)
         keep = os.environ.get("FLEET_GATE_KEEP")
         if keep:
             keep_output(out, keep, "%s-%s" % (sha[:12], tier))
