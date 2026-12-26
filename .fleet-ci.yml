@@ -106,6 +106,7 @@ gate_locale_tests:
   - tests/testthat/test-raw-line-separators.R
   - tests/testthat/test-route.R
   - tests/testthat/test-row-facts.R
+  - tests/testthat/test-tidy-url.R
   - tests/testthat/test-url-standard-empty-label.R
   - tests/testthat/test-whatwg-ace-label-mixed-host.R
 

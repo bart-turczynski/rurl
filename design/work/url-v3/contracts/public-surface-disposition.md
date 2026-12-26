@@ -83,11 +83,11 @@ against it.
 
 | surface class | count | source of truth | status |
 |---|---|---|---|
-| exported functions | 42 | `NAMESPACE` `export(...)` (42 lines; all functions, zero data; `serialise_url` is an alias of `serialize_url`, counted because NAMESPACE exports it) | SETTLED (`NAMESPACE` is the source of truth; the validator checks this roster against it by name) |
+| exported functions | 43 | `NAMESPACE` `export(...)` (43 lines; all functions, zero data; `serialise_url` is an alias of `serialize_url`, counted because NAMESPACE exports it) | SETTLED (`NAMESPACE` is the source of truth; the validator checks this roster against it by name) |
 | public output fields | 18 | `.spu_result_fields` (`R/utils.R:215-241`) | SETTLED (unchanged; the sole public surface per P1.1@a7e0a59 B3) |
 | curl-dependency surfaces | 3 | DESCRIPTION/NAMESPACE + parse + escape/unescape | SETTLED (inventoried; removal downstream) |
 | migration-surface | 1 | the disposition row artifact 4 discharges | SETTLED (discharged here) |
-| **total** | **64** | | |
+| **total** | **65** | | |
 
 The counts above are documentation of the current state, **verified** by
 `validate-records.R` against `NAMESPACE` and `.spu_result_fields` — they are not a
@@ -135,6 +135,7 @@ matrix, per P1.1@a7e0a59 §1.4); named here as explicit non-omission.
 | `safe_parse_urls` | G3.3 (+ artifact 11) | row-local recovery SETTLED (P1.1@a7e0a59 §3); the S1-F3 scalar/vector cell matrix + vectorization budget → §6 artifact 11 / the S1 scalar/vector contract | OPEN (artifact 11 / S1 s/v) |
 | `serialise_url` | G3.7 | ALIAS of `serialize_url` (SEOR-qwomlgjd): the British-spelling name bound to the same function object, so its disposition is serialize_url's row verbatim — output surface (b), the full-string standard serializer (FSSS): the surface, its pair of spec-exact serializers, full-string/credential completeness and the C-04/C-05 surface split (P2.2@8292c7f §1b/§2/§3; ADR 0012 D2; ADR 0011); the public entry-point name, the RFC posture, the parse posture and the host spelling (P2.5, PROPOSED, §1-§4) | SETTLED |
 | `serialize_url` | G3.7 | output surface (b), the full-string standard serializer (FSSS): the surface, its pair of spec-exact serializers, full-string/credential completeness and the C-04/C-05 surface split (P2.2@8292c7f §1b/§2/§3; ADR 0012 D2; ADR 0011); the public entry-point name, the RFC posture, the parse posture and the host spelling (P2.5, PROPOSED, §1-§4) | SETTLED |
+| `tidy_url` | G3.8 (+ G3.7 surface c) | the `clean_url` of `profile = "seo"` under a short list of options (`keep`, `query`, `params_keep`, `params_drop`, `missing_scheme`, `url_standard`), the rare ones by name through `...`, and one message each about a dropped parameter that is no known tracker and a dropped port that can be another site. It adds no parsing rule and no cleaning rule (ADR 0017; OWNER 2026-12-25, #105) | SETTLED |
 | `url_anti_join` | G3.K | identity-keyed anti join; KJ-O4 closed RETAIN — non-keyable x is kept, because a row that cannot match anything is the anti-join predicate itself (P3.2@bb3346e D-D) | SETTLED |
 | `url_full_join` | G3.K | identity-keyed full join: the left result in x order, then the y rows it never consumed, in y order (P3.1@3b89b94 D-D; P3.2@bb3346e D-H) | SETTLED |
 | `url_inner_join` | G3.K | identity-keyed inner join: eligible matching pairs, x order with y match order within each x (P3.1@3b89b94 D-D; P3.2@bb3346e D-E..D-H) | SETTLED |

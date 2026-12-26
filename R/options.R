@@ -276,18 +276,21 @@
 # The finished options: every row of `.OPTIONS`, valid, with its default where
 # `...` does not give it, and what the selected standard sets.
 #
-# The last three are no options of a caller. `profile_authorized` is the named
+# The last four are no options of a caller. `profile_authorized` is the named
 # profile's exceptions to the standard (`.merge_profile_args()`, ADR 0012 D6):
 # it wins over the standard's values below. `clean_only` holds the values of
 # governed knobs that shape `clean_url` alone (`.apply_clean_only()`, ADR 0020
 # D4a); Stage B applies them after the record took the governed value. NULL
 # means clean_url is built from the record's own values. `http_with_port` is for
-# clean_url too (`.resolve_profile()`).
+# clean_url too (`.resolve_profile()`), and so is `denylist_source`, the list of
+# trackers that `query_handling = "filter"` drops (R/query-denylist.R): none
+# where `tidy_url()` drops only the parameters that the call names.
 #
 # Each option is evaluated when its row is checked, so the first bad one is the
 # error and nothing after it is evaluated.
 .parse_options <- function(..., profile_authorized = NULL, clean_only = NULL,
-                           http_with_port = FALSE) {
+                           http_with_port = FALSE,
+                           denylist_source = "builtin") {
   given <- ...names()
   stopifnot(all(given %in% names(.OPTIONS)))
   # `opts[name] <- list()` keeps an element whose value is NULL.
@@ -318,6 +321,7 @@
   opts[names(profile_authorized)] <- profile_authorized
   opts["clean_only"] <- list(clean_only)
   opts$http_with_port <- http_with_port
+  opts["denylist_source"] <- list(denylist_source)
   opts
 }
 

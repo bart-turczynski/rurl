@@ -60,9 +60,10 @@ null_is_whatwg_args <- function(fn_name, x) {
 
 # Call `fn_name` and return its value, or the error message (so an error on
 # one arm and a value on another, or two different errors, compare unequal).
+# `tidy_url()` has messages, about the corpus and not about the standard.
 null_is_whatwg_call <- function(fn_name, args) {
   tryCatch(
-    do.call(get(fn_name, asNamespace("rurl")), args),
+    suppressMessages(do.call(get(fn_name, asNamespace("rurl")), args)),
     error = function(e) structure(conditionMessage(e), class = "call_error")
   )
 }
@@ -73,7 +74,8 @@ test_that("the url_standard enumeration finds the parse surface", {
   expect_true(all(c(
     "safe_parse_url", "safe_parse_urls", "get_clean_url", "get_host",
     "get_parse_verdicts", "resolve_url", "get_host_type",
-    "get_url_diagnostics", "get_scheme_class", "get_mailto_recipients"
+    "get_url_diagnostics", "get_scheme_class", "get_mailto_recipients",
+    "tidy_url"
   ) %in% fns))
 })
 

@@ -133,6 +133,7 @@ test_that("the parse seams keep their output for every input representation", {
 # became the ASCII host the WHATWG host parser records (RUL-034,
 # RURL-ofortppo); `get_host ... 1` now equals its idna twin `... 2`, and no
 # rfc3986 digest, nor any key or serializer digest, moved.
+# The `tidy_url` digests came with the function (#105).
 ib_export_pins <- c(
   "safe_parse_urls NULL 1 url" = "878cd90d443143f06c4ffdcdbbcadf5e",
   "safe_parse_urls NULL 2 url" = "63f48a002ab3191a63a3c9a0ce135f74",
@@ -155,6 +156,12 @@ ib_export_pins <- c(
   "get_clean_url whatwg 2 url" = "c0a0e2803ec90101acc26466292eb96c",
   "get_clean_url rfc3986 1 url" = "0fd7665de5cd1bc123bae03872a8b329",
   "get_clean_url rfc3986 2 url" = "659e7c4507688db9d53b8d8072dd82b7",
+  "tidy_url NULL 1 url" = "bca665098d26c1de85ec8b78f7812445",
+  "tidy_url NULL 2 url" = "830a271bb926d3d0b9a2956281d031d3",
+  "tidy_url whatwg 1 url" = "bca665098d26c1de85ec8b78f7812445",
+  "tidy_url whatwg 2 url" = "830a271bb926d3d0b9a2956281d031d3",
+  "tidy_url rfc3986 1 url" = "6027852e302aa5ab7bfba4c5789e1542",
+  "tidy_url rfc3986 2 url" = "659e7c4507688db9d53b8d8072dd82b7",
   "get_scheme NULL 1 url" = "6845fecfad8dcf680ffb01b92b5e8ae9",
   "get_scheme whatwg 1 url" = "6845fecfad8dcf680ffb01b92b5e8ae9",
   "get_scheme rfc3986 1 url" = "d2a9930f45ea9755ab895384a76f69ff",

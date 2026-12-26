@@ -63,7 +63,7 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → strings-base.R → input-boundary.R →
 cache.R → utils.R → percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → route.R → clean-url.R → options.R → parse.R →
+parse-phases.R → route.R → clean-url.R → options.R → parse.R → tidy-url.R →
 verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 resolve.R → serialize.R → format.R → url-readings.R → url-key.R →
@@ -179,6 +179,10 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.standard_parse_options()` gives the serializer and the key the posture of
   their standard. A new option is a row of the table and an argument of the
   functions that offer it.
+- **R/tidy-url.R** — `tidy_url()` (#105): the `clean_url` of `profile = "seo"`
+  through `.parse_options()`, with its own short list of options. The rare ones
+  stand behind `...`, which `.checked_dots()` reads. After the parse it says
+  which parameters and ports the defaults dropped, once per call.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy

@@ -33,6 +33,7 @@ Collate:
     'clean-url.R'
     'options.R'
     'parse.R'
+    'tidy-url.R'
     'verdicts.R'
     'profiles.R'
     'diagnostics.R'

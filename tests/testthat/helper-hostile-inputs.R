@@ -336,7 +336,7 @@ hi_in_ctype <- function(locale, code) {
 
 hi_try <- function(expr) {
   tryCatch(
-    suppressWarnings(list(ok = TRUE, value = expr)),
+    suppressMessages(suppressWarnings(list(ok = TRUE, value = expr))),
     error = function(e) list(ok = FALSE, msg = conditionMessage(e))
   )
 }

@@ -143,7 +143,9 @@ ib_export_digests <- function() {
           next
         }
         for (op in e$operands) {
-          v <- suppressWarnings(ib_run_export(fn, e, std, o, op, rows))
+          v <- suppressMessages(suppressWarnings(
+            ib_run_export(fn, e, std, o, op, rows)
+          ))
           key <- paste(fn, std, oi, op)
           out[[key]] <- ib_md5(ib_canon(v))
         }

@@ -3,7 +3,7 @@
 #' @details
 #' Start with the function for your task:
 #'
-#' * One tidy URL per page: `get_clean_url(x, profile = "seo")`.
+#' * One tidy address per page: [tidy_url()].
 #' * One part of a URL: [get_host()], [get_domain()], [get_path()],
 #'   [get_query()] and others. All parts as a data frame: [safe_parse_urls()].
 #' * The whole URL as the standard writes it, also to compare rurl with another

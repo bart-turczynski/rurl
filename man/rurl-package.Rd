@@ -13,7 +13,7 @@ A lightweight toolkit for extracting structured information from URLs. Includes 
 \details{
 Start with the function for your task:
 \itemize{
-\item One tidy URL per page: \code{get_clean_url(x, profile = "seo")}.
+\item One tidy address per page: \code{\link[=tidy_url]{tidy_url()}}.
 \item One part of a URL: \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_domain()}}, \code{\link[=get_path]{get_path()}},
 \code{\link[=get_query]{get_query()}} and others. All parts as a data frame: \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
 \item The whole URL as the standard writes it, also to compare rurl with another

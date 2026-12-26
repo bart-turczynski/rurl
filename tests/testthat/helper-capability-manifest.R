@@ -81,6 +81,17 @@ capability_manifest <- list(
                                 path_encoding = "encode")),
     echoes = "path"
   ),
+  # The default call reads the query for its message, so its rows are crossed
+  # too; the other set keeps all that can be kept.
+  tidy_url = cap_entry(
+    cap_all3, "vector",
+    options = list(
+      list(),
+      list(query = "keep", params_drop = "utm_*",
+           keep = c("http", "www", "port", "trailing_slash", "index_page"))
+    ),
+    echoes = "path"
+  ),
   # --- Component accessors -------------------------------------------------
   get_scheme = cap_entry(cap_all3, "vector"),
   get_host = cap_entry(

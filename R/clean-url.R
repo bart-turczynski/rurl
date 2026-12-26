@@ -647,6 +647,7 @@
     sort_params = opts$sort_params,
     empty_param_handling = opts$empty_param_handling,
     decode_plus = opts$decode_plus,
+    denylist_source = opts$denylist_source,
     url_standard = opts$url_standard,
     USE.NAMES = FALSE
   )
