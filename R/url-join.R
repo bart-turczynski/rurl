@@ -474,23 +474,49 @@
 # the complete typed schema by construction -- there is no separate "empty
 # template" that could drift from the populated one.
 #
-# `y`'s columns go in by position, since a name can be empty or missing (#124).
-# Their names go in as an attribute: the `names<-` of data.table gives a missing
-# name the text "V3" and takes the names inside a nested data frame away.
+# A column of `y` goes in by its name, so that a class with a say in its
+# columns, such as sf, takes note of it. A name that is missing or empty can't
+# do that (#124): then the column goes in by position and its name as an
+# attribute, since the `names<-` of data.table makes "V3" of a missing name.
 .url_join_assemble <- function(x, y, x_i, y_i, plan, key_vals) {
   out <- x[x_i, , drop = FALSE]
   names(out) <- plan$x_out
   rownames(out) <- NULL
 
-  n <- length(plan$x_out)
-  for (j in seq_along(plan$y_in)) {
-    out[[n + j]] <- .url_join_rows(y[[j]], y_i)
+  if (inherits(x, "data.table")) {
+    .url_join_check_wide(y, plan$y_in)
   }
-  attr(out, "names") <- c(plan$x_out, plan$y_out)
+  for (j in seq_along(plan$y_in)) {
+    name <- plan$y_out[[j]]
+    column <- .url_join_rows(y[[j]], y_i)
+    if (is.na(name) || !nzchar(name)) {
+      at <- length(out) + 1L
+      out[[at]] <- column
+      attr(out, "names")[[at]] <- name
+    } else {
+      out[[name]] <- column
+    }
+  }
   if (!is.null(plan$key_name)) {
     out[[plan$key_name]] <- key_vals
   }
   out
+}
+
+# A data.table can't hold a data frame or a matrix as a column: it would be made
+# without an error and fail later, at the first `[`.
+.url_join_check_wide <- function(y, y_names) {
+  wide <- vapply(seq_along(y_names), function(j) length(dim(y[[j]])) == 2L, NA)
+  if (any(wide)) {
+    .url_join_abort(
+      paste0(
+        "`x` is a data.table, which can't hold a data frame or a matrix as a ",
+        "column, such as `", y_names[wide][[1L]], "` of `y`. ",
+        "Give `as.data.frame(x)` instead."
+      ),
+      "rurl_url_join_input_error"
+    )
+  }
 }
 
 # The rows `i` of one column, as `[.data.frame` takes them: a column can itself

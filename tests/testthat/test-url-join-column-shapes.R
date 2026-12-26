@@ -118,6 +118,48 @@ test_that("the class of x names the columns of x, and none of y", {
   }
 })
 
+# A class that keeps a note of every column's name, as sf does in its `agr`.
+local({
+  assign_noted <- function(x, i, value) {
+    out <- NextMethod()
+    attr(out, "noted") <- names(out)
+    out
+  }
+  registerS3method("[[<-", "rurl_noted_table", assign_noted, envir = baseenv())
+})
+
+test_that("the class of x sees the name of each column of y that has one", {
+  x <- structure(data.frame(url = sprintf("http://h.test/%d", 1:3), a = 1:3),
+                 class = c("rurl_noted_table", "data.frame"))
+  y <- data.frame(url = x$url, b = 4:6)
+  y$og <- data.frame(title = letters[1:3])
+  for (type in setdiff(join_types, c("semi", "anti"))) {
+    out <- get(sprintf("url_%s_join", type))(x, y, by = "url")
+    expect_identical(attr(out, "noted"), c("url.x", "a", "url.y", "b", "og"))
+    expect_named(out, attr(out, "noted"))
+  }
+})
+
+test_that("a data.table takes no data frame or matrix column of y", {
+  x <- structure(data.frame(url = "http://h.test/1", a = 1L),
+                 class = c("data.table", "data.frame"))
+  plain <- data.frame(url = x$url, b = 2L)
+  nested <- wide <- plain
+  nested$og <- data.frame(title = "t")
+  wide$og <- cbind(1, 2)
+  for (type in setdiff(join_types, c("semi", "anti"))) {
+    join <- get(sprintf("url_%s_join", type))
+    expect_error(join(x, nested, by = "url"), "can't hold.*`og` of `y`",
+                 class = "rurl_url_join_input_error")
+    expect_error(join(x, wide, by = "url"), "can't hold.*`og` of `y`",
+                 class = "rurl_url_join_input_error")
+    expect_identical(join(x, plain, by = "url")$b, 2L)
+  }
+  # These give back rows of `x` alone.
+  expect_identical(url_semi_join(x, nested, by = "url")$a, 1L)
+  expect_identical(url_anti_join(x, nested, by = "url")$a, integer())
+})
+
 test_that("a table that write.csv() wrote joins with itself", {
   x <- data.frame(url = sprintf("http://h.test/%d", 1:3), a = 1:3)
   file <- withr::local_tempfile()
