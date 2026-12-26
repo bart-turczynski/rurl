@@ -135,14 +135,17 @@
   "(?:^|\\.)(?!(?:0[xX][0-9a-fA-F]*+|[0-9]++)(?:\\.|", .ICU_END, "))"
 )
 
-# A last path segment `index.*` or `default.*`, any ASCII case, with an
-# optional trailing "/": the rows `index_page_handling = "strip"` hands to
-# `._strip_index_page()`. Was the ICU `(?i)/(index|default)\.[^/]+/?$`; ICU
-# folds no non-ASCII code point to these letters, so the classes lose no
-# match. A raw line separator in the path is data (#68), so the end is `\z`.
-.INDEX_PAGE_TAIL <- paste0(
-  "/(?:[Ii][Nn][Dd][Ee][Xx]|[Dd][Ee][Ff][Aa][Uu][Ll][Tt])\\.[^/]++/?\\z"
-)
+# A last path segment that is an index page, with an optional trailing "/": the
+# rows `index_page_handling = "strip"` hands to `._strip_index_page()`. That is
+# `index` or `default` with an ending that servers use for one, and nothing
+# behind it: `index.xml` is a feed and `index.html.bak` a copy (#126). The help
+# of the option lists the endings. The letters are classes of both ASCII cases,
+# since `(?i)` asks the session's locale. A raw line separator in the path is
+# data (#68), so the end is `\z`.
+.INDEX_PAGE_TAIL <- paste0("/", .either_case(paste0(
+  "(?:index|default)[.]",
+  "(?:html?|xhtml|shtml|php[3-8]?|phtml|aspx?|jsp|jsf|do|cfm|cgi|pl|py)"
+)), "/?\\z")
 
 # A host bracketed end to end: the ICU `^\[.*\]$`, with ICU's `.` and `$`
 # (`.serialize_whatwg_ipv6_host()`). ICU's `.*` holds no terminator, so a
@@ -905,17 +908,25 @@
 # caller keeps one failure test (RURL-tsmevksk). A non-empty result with empty
 # labels, such as ".", is not the empty string and passes through.
 #
+# A host that is not ASCII fails with an invalid `xn--` label too (#103):
+# punycoder accepts one that decodes to another `xn--` label, which UTS #46
+# section 4.1 forbids. An ASCII host keeps punycoder's answer, since the
+# standard lets its invalid label pass.
+#
 # A host that fails is asked about once more with its valid `xn--` labels
 # decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
 # character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
-# host with an invalid label is not: some versions take a label that decodes to
-# another `xn--` label. Nor is one that is no UTF-8.
+# host with an invalid label is not, nor one that is no UTF-8.
 .whatwg_domain_to_ascii <- function(host) {
   out <- .normalize_without_dns_length(host)
-  failed <- which(is.na(out) & !is.na(host) & validUTF8(host))
-  decoded <- .decode_mapped_ace_vec(host[failed])
-  again <- decoded != host[failed]
-  out[failed[again]] <- .normalize_without_dns_length(decoded[again])
+  mixed <- .bytes_detect(host, .NON_ASCII_BYTE)
+  asked <- which(!is.na(host) & (mixed | is.na(out)) & validUTF8(host))
+  if (length(asked) > 0L) {
+    read <- .decode_mapped_ace_vec(host[asked])
+    out[asked[read$invalid & mixed[asked]]] <- NA_character_
+    again <- is.na(out[asked]) & read$host != host[asked]
+    out[asked[again]] <- .normalize_without_dns_length(read$host[again])
+  }
   out[!is.na(out) & out == ""] <- NA_character_
   out
 }
@@ -975,8 +986,8 @@
   # The host parser asks for forbidden code points in the MAPPED host, step
   # "if asciiDomain contains a forbidden domain code point": the mapping turns
   # a fullwidth colon into ":", and the host model would then take `a:b` for
-  # an address (#72). The mapping drops no forbidden code point, so this one
-  # test covers the host as written too.
+  # an address (#72). A forbidden code point as written is still there after the
+  # mapping, but for "<" and ">" before U+0338 (#117).
   #
   # Byte mode, `perl = TRUE, useBytes = TRUE` (ADR 0019), base R rather than
   # `.bytes_detect()`: this runs once per `file:` host, inside a vapply, and
@@ -1960,6 +1971,13 @@
       use_mapped <- nonascii_all & !is.na(mapped)
       candidate[use_mapped] <- mapped[use_mapped]
     }
+    # The standard asks for forbidden code points in the mapped host. The
+    # mapping leaves each one in place but for "<" and ">" with a U+0338 behind
+    # it (`.web_joined_bytes()`, #117). So a host that holds one of the two goes
+    # on as mapped, and the test below reads that.
+    joined <- which(nonascii_all & !is.na(mapped) &
+                      .bytes_detect(host, "[<>]"))
+    host[joined] <- mapped[joined]
     att <- reg_like & .host_ends_in_number_vec(candidate)
     if (any(att)) {
       ipv4 <- .whatwg_ipv4_read(candidate[att])
@@ -2200,9 +2218,11 @@
 # host that still holds one comes back NA, for the caller to keep its source
 # spelling. So does a host whose decode gives a label with the ACE prefix and
 # a non-ASCII code point (`xn--zz%C3%BC`): that is no A-label, and IDNA would
-# prefix it a second time (`xn--xn--zz-8ya`). It used to decode every
-# triplet with `utils::URLdecode()`, so `a%2Fb` presented as `a/b` (host `a`,
-# path `/b/` on re-parse), `%25` as a lone `%` and `hello%00` as `hello`.
+# prefix it a second time (`xn--xn--zz-8ya`). So does one whose decode gives a
+# character that maps to a delimiter (`.UTS46_DELIMITER_LOOKALIKES`, #112). It
+# used to decode every triplet with `utils::URLdecode()`, so `a%2Fb` presented
+# as `a/b` (host `a`, path `/b/` on re-parse), `%25` as a lone `%` and
+# `hello%00` as `hello`.
 .rfc_host_decode_for_presentation <- function(host) {
   pct <- !is.na(host) & grepl("%[0-9A-Fa-f]{2}", host, perl = TRUE)
   if (!any(pct)) {
@@ -2212,10 +2232,37 @@
     USE.NAMES = FALSE
   )
   held <- grepl("%[0-9A-Fa-f]{2}", dec, perl = TRUE) |
-    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE)
+    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE) |
+    .holds_delimiter_lookalike(dec)
   dec[held] <- NA_character_
   host[pct] <- dec
   host
+}
+
+# The code points beyond ASCII that UTS #46 maps to a WHATWG forbidden domain
+# code point: a space, or one of # % / : < > ? @ [ \ ] ^ | (`U+FF0F`, the
+# fullwidth slash; `U+2100`, which maps to "a/c"). NFKC maps the same ones. A
+# tool that applies either to a URL before it splits it would read
+# `evil.com<U+FF0F>.good.test` as the host `evil.com` (#112).
+.UTS46_DELIMITER_LOOKALIKES <- c(
+  0x00A0L, 0x00A8L, 0x00AFL, 0x00B4L, 0x00B8L, 0x02D8L:0x02DDL, 0x037AL,
+  0x0384L, 0x0385L, 0x1FBDL, 0x1FBFL:0x1FC1L, 0x1FCDL:0x1FCFL,
+  0x1FDDL:0x1FDFL, 0x1FEDL, 0x1FEEL, 0x1FFDL, 0x1FFEL, 0x2000L:0x200AL,
+  0x2017L, 0x202FL, 0x203EL, 0x2047L:0x2049L, 0x205FL, 0x2100L, 0x2101L,
+  0x2105L, 0x2106L, 0x2A74L, 0x3000L, 0x309BL, 0x309CL, 0xFC5EL:0xFC63L,
+  0xFDFAL, 0xFDFBL, 0xFE13L, 0xFE16L, 0xFE47L:0xFE4CL, 0xFE55L, 0xFE56L,
+  0xFE5FL, 0xFE64L, 0xFE65L, 0xFE68L, 0xFE6AL, 0xFE6BL, 0xFE70L, 0xFE72L,
+  0xFE74L, 0xFE76L, 0xFE78L, 0xFE7AL, 0xFE7CL, 0xFE7EL, 0xFF03L, 0xFF05L,
+  0xFF0FL, 0xFF1AL, 0xFF1CL, 0xFF1EL:0xFF20L, 0xFF3BL:0xFF3EL, 0xFF5CL,
+  0xFFE3L
+)
+
+# Whether each string holds one of them. A decoded octet run that is not UTF-8
+# never gets here: the decode leaves it as triplets.
+.holds_delimiter_lookalike <- function(x) {
+  vapply(x, function(one) {
+    any(utf8ToInt(one) %in% .UTS46_DELIMITER_LOOKALIKES)
+  }, logical(1), USE.NAMES = FALSE)
 }
 
 # WHATWG host presentation (RUL-002, RUL-034). The WHATWG host parser runs
@@ -2275,6 +2322,33 @@
   out
 }
 
+# Hosts in capitals. A letter beyond ASCII takes its capital only where the
+# lower case of that capital is the letter again. U+00DF would become "SS" and
+# U+017F "S", and both name another host (#110): those stay as they are, and so
+# do U+0131, U+03C2 and the ligatures. The mapping goes by code point, so the
+# letters around one never decide its case.
+.host_upper_vec <- function(host) {
+  out <- .ascii_toupper(host)
+  asked <- which(.bytes_detect(host, .NON_ASCII_BYTE) & validUTF8(host))
+  if (length(asked) == 0L) {
+    return(out)
+  }
+  points <- lapply(out[asked], utf8ToInt)
+  distinct <- unique(unlist(points))
+  distinct <- distinct[distinct > 127L]
+  letter <- intToUtf8(distinct, multiple = TRUE)
+  capital <- .unicode_case_map_vec(letter, upper = TRUE)
+  same <- nchar(capital, type = "chars") == 1L &
+    .unicode_case_map_vec(capital, upper = FALSE) == letter
+  capital <- vapply(capital[same], utf8ToInt, 1L, USE.NAMES = FALSE)
+  out[asked] <- vapply(points, function(cp) {
+    at <- match(cp, distinct[same])
+    cp[!is.na(at)] <- capital[at[!is.na(at)]]
+    intToUtf8(cp)
+  }, "")
+  out
+}
+
 # Phase 10 (vector): apply the case policy to host, path, and scheme.
 .apply_case_policy_vec <- function(host_output, path_output, scheme_output,
                                    case_handling) {
@@ -2292,8 +2366,8 @@
   # uppercases a host. `case_handling = "upper"` is a user-facing presentation
   # transform rurl offers as a convenience, in the same category as the path
   # branch below -- so the "syntax => ASCII-only" rule does not reach it, and
-  # full Unicode case mapping is kept (pinned to the same non-tailoring locale
-  # as the path branch, so it is still session-invariant). ASCII-only
+  # letters beyond ASCII are mapped too, wherever the capital still stands for
+  # the same letter (`.host_upper_vec()`, #110). ASCII-only
   # uppercasing would mangle a non-ASCII host into mixed case
   # ("bücher.example" -> "BüCHER.EXAMPLE"), which serves nobody.
   h_mask <- !is.na(host_output) & host_output != ""
@@ -2306,9 +2380,7 @@
         .ascii_tolower(host_output[h_mask])
       )
     } else if (case_handling == "upper") {
-      host_output[h_mask] <- .unicode_case_map_vec(
-        host_output[h_mask], upper = TRUE
-      )
+      host_output[h_mask] <- .host_upper_vec(host_output[h_mask])
     }
   }
 

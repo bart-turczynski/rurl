@@ -185,12 +185,14 @@ test_that("every rfc3986 surface follows the parse error", {
   expect_identical(attr(key, "keyability"),
                    c(rep("invalid-parse", 3L), "ok"))
   expect_identical(
-    resolve_url(c(a_uml, "x"), "http://h.de/", url_standard = "rfc3986"),
+    resolve_url(c(a_uml, "x"), "http://h.de/", url_standard = "rfc3986",
+                output = "clean"),
     c(NA, "http://h.de/x")
   )
   # A refused base leaves a relative reference unresolved (RFC 3986 S5.1).
   expect_identical(
-    resolve_url("x", paste0("http://h.de/", a_uml), url_standard = "rfc3986"),
+    resolve_url("x", paste0("http://h.de/", a_uml), url_standard = "rfc3986",
+                output = "clean"),
     NA_character_
   )
   expect_identical(
@@ -299,7 +301,7 @@ test_that("rfc3986 resolve_url() refuses a reference outside the grammar", {
     want
   )
   expect_identical(
-    resolve_url(bad, base, url_standard = "rfc3986"),
+    resolve_url(bad, base, url_standard = "rfc3986", output = "clean"),
     rep(NA_character_, length(bad))
   )
   # whatwg, the default, does not check the reference.
@@ -308,6 +310,7 @@ test_that("rfc3986 resolve_url() refuses a reference outside the grammar", {
     c("https://h.de/a/b", "http://b.de/a/b", "https://h.de/a/b",
       "http://b.de/b", "foo:/a/b", "http://b.de/a/1a:b")
   )
-  expect_identical(resolve_url(bad, base),
-                   resolve_url(bad, base, url_standard = "whatwg"))
+  expect_identical(resolve_url(bad, base, output = "clean"),
+                   resolve_url(bad, base, url_standard = "whatwg",
+                               output = "clean"))
 })

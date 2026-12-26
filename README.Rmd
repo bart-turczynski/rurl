@@ -64,15 +64,14 @@ library(rurl)
 urls <- c(
   "HTTP://www.Example.com/shop/index.html?utm_source=news#top",
   "https://example.com/shop/",
-  "https://example.com:8080/shop/"
+  "https://example.com/shop/shoes"
 )
 get_clean_url(urls, profile = "seo")
 ```
 
 `profile = "seo"` is a ready-made set of options, and the only argument most
 people need: `https`, no `www.`, no trailing slash, no index page, no query, no
-`#fragment`. The third address stays apart, because another port is another
-site.
+port, no `#fragment`.
 
 ## What do you want to do?
 
@@ -88,7 +87,7 @@ site.
 | to compare rurl with another URL parser | `serialize_url()`; see `vignette("comparing-parsers")` |
 | to find the same address in two spellings | `get_url_key()` |
 | to join two tables by address | `url_left_join()` and its family |
-| to turn a relative link into a full address | `resolve_url(link, page, output = "serialized")` |
+| to turn a relative link into a full address | `resolve_url(link, page)` |
 | to check an address before you download it | `get_host()`, then download `serialize_url()` |
 | to show an address to a person, password hidden | `format_url()` |
 | to see where browsers and RFC 3986 disagree | `url_readings()` |
@@ -150,9 +149,17 @@ Use them only for a list of web addresses. Among links taken from a page,
 `page.php?id=1` would become `https://page.php`.
 
 `url_profile("seo")` lists what the profile sets. Without a profile,
-`get_clean_url()` changes less, but it drops the query of http and https addresses
-and every port, `:8080` included. If you set the options one by one, add
-`port_handling = "strip_default"` to keep such a port.
+`get_clean_url()` changes less, but it still drops every port and the query of
+http and https addresses.
+
+`example.com:8080` can be another site than `example.com`, and nothing warns you
+when both become one address. If your list holds such ports, keep them. An http
+address then stays http:
+
+```{r}
+u <- c("http://example.com/a", "http://example.com:8080/a")
+get_clean_url(u, profile = "seo", port_handling = "strip_default")
+```
 
 Not sure which parameters matter? Count them first. `would_drop` marks what
 `"filter"` removes:

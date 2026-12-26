@@ -190,7 +190,8 @@ test_that("the path normalizer masks find the same candidate rows", {
     np(c("/a/index.html", "/a/INDEX.PHP/", "/a/Default.aspx", "/a/index.",
          "/a/index.html/x", "/index.html\u2028", NA),
        "keep", "none", "strip", "none"),
-    c("/a/", "/a/", "/a/", "/a/index.", "/a/index.html/x", "/", NA)
+    c("/a/", "/a/", "/a/", "/a/index.", "/a/index.html/x",
+      "/index.html\u2028", NA)
   )
   expect_identical(
     np(c("/a/%2E/b", "/a/%2e%2E/b", "/a/./b", "/a/b"), "keep",
@@ -419,6 +420,6 @@ test_that("no other migrated pattern dropped a non-ASCII fold", {
   np <- function(x) {
     rurl:::.normalize_path_vec(x, "keep", "none", "strip", "none")
   }
-  expect_identical(np(c("/\u0130ndex.html", "/\u0131ndex.html", "/INDEX.x")),
+  expect_identical(np(c("/\u0130ndex.html", "/\u0131ndex.html", "/INDEX.PHP")),
                    c("/\u0130ndex.html", "/\u0131ndex.html", "/"))
 })

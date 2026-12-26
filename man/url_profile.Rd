@@ -21,15 +21,15 @@ A named list with the options and their values. The last element,
 \code{customized}, is \code{TRUE} if you gave options of your own.
 }
 \description{
-A profile is a name for a set of options. Give it to \code{\link[=get_clean_url]{get_clean_url()}},
-\code{\link[=safe_parse_urls]{safe_parse_urls()}} or \code{\link[=resolve_url]{resolve_url()}} as \verb{profile =}. This function lists
-the options that a profile sets. It doesn't read any URL.
+A profile is a name for a set of options. Give it to \code{\link[=get_clean_url]{get_clean_url()}} or
+\code{\link[=safe_parse_urls]{safe_parse_urls()}} as \verb{profile =}. This function lists the options that a
+profile sets. It doesn't read any URL.
 }
 \details{
 \itemize{
 \item \code{"seo"} cleans addresses for a report: https, no \code{www.}, trailing slash,
-index page or query, and no port if it is the scheme's own. The letter case
-of the path stays. It lets in http, https, ftp, ftps and file.
+index page, query or port. The letter case of the path stays. It lets in
+http, https, ftp, ftps and file.
 \code{"canonical"} is another name for it.
 \item \code{"browser"} reads what a person types into an address bar: it adds the
 missing \verb{http://}, and takes a string that starts with one \code{/} for a file
@@ -43,12 +43,20 @@ An option you give yourself wins over the profile.
 }
 \section{What the "seo" profile assumes}{
 
-Some of its steps don't change where a URL leads: lower case in the host,
-resolved \code{..} steps, no default port. The others are guesses about the site:
-that https works, that \code{www.} leads to the same place, and that the trailing
-slash, index page and query don't matter. Turn one off by setting that option
-yourself, for example \code{query_handling = "filter"}. To find out whether two
-URLs are the same without guesses, use \code{\link[=get_url_key]{get_url_key()}}.
+Some of its steps don't change where a URL leads: lower case in the host and
+resolved \code{..} steps. The others are guesses about the site: that https works,
+that \code{www.} leads to the same place, and that the trailing slash, index page,
+query and port don't matter. Turn one off by setting that option yourself,
+for example \code{query_handling = "filter"}. To find out whether two URLs are the
+same without guesses, use \code{\link[=get_url_key]{get_url_key()}}.
+
+The port is the guess to check first. \code{example.com:8080} can be another site
+than \code{example.com}, and this profile gives both the same address, without a
+warning. Add \code{port_handling = "strip_default"} to keep such a port. An http
+address that shows a port then stays http, because a port that answers http
+seldom answers https as well. That exception isn't in the list this function
+returns, which says \code{protocol_handling = "https"}. If you name
+\code{protocol_handling} yourself, your value holds for every address.
 }
 
 \examples{

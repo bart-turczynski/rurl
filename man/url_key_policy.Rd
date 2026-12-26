@@ -5,16 +5,19 @@
 \title{Set what counts as the same URL}
 \usage{
 url_key_policy(
-  standard = c("whatwg", "rfc3986"),
-  scheme_equality = c("exact", "http_https", "http_https_missing")
+  url_standard = "whatwg",
+  scheme_equality = c("exact", "http_https", "http_https_missing"),
+  standard = NULL
 )
 }
 \arguments{
-\item{standard}{\code{"whatwg"} (default) or \code{"rfc3986"}. \code{NULL} is an error.}
+\item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 
 \item{scheme_equality}{\code{"exact"} (default) tells \code{http} and \code{https} apart.
 \code{"http_https"} treats them as one. All other schemes stay apart, \code{ws} and
 \code{wss} included. \code{"http_https_missing"} is reserved and gives an error.}
+
+\item{standard}{The old name of \code{url_standard}.}
 }
 \value{
 An object of class \code{rurl_url_key_policy}.

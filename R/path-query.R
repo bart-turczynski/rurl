@@ -215,17 +215,15 @@
 # Byte mode (ADR 0019). This was the ICU capture
 # `(?i)^(.*)/(index|default)\.[^/]+/?$`, run behind a spliced "x" because
 # stringi reads past a U+FEFF that starts its input (RURL-zxnxczsw). The page
-# part is `.INDEX_PAGE_TAIL` (R/parse-phases.R): the letters as ASCII case
-# classes (ICU folds no non-ASCII code point to them) and the true end. Its
-# `[^/]+/?` admits no "/" but one just before the end, so at most one "/" in
-# a path can start a match, and the unanchored search finds it in linear time
-# with no `.*` to give bytes back. The kept directory is everything up to that
-# "/", cut in bytes: `/a/index.html` is a page of `/a/`, and `/a` is another
-# path (RFC 3986 section 6.2.3; #91). `slash` is FALSE where the trailing slash
-# goes too, so that `/a//index.html` gives `/a` there, as it always did.
-# A leading U+FEFF is data, so no splice is needed, and so is
-# a raw line separator (#68). The pattern is a constant held to
-# `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
+# part is `.INDEX_PAGE_TAIL` (R/parse-phases.R), which admits no "/" but one
+# just before the end, so at most one "/" in a path can start a match, and the
+# unanchored search finds it in linear time with no `.*` to give bytes back. The
+# kept directory is everything up to that "/", cut in bytes: `/a/index.html` is
+# a page of `/a/`, and `/a` is another path (RFC 3986 section 6.2.3; #91).
+# `slash` is FALSE where the trailing slash goes too, so that `/a//index.html`
+# gives `/a` there, as it always did. A leading U+FEFF is data, so no splice is
+# needed, and so is a raw line separator (#68). The pattern is a constant held
+# to `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
 # call runs base R directly.
 ._strip_index_page <- function(path, slash = TRUE) {
   if (is.na(path) || !nzchar(path)) {

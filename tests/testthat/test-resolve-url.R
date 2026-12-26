@@ -30,72 +30,85 @@ base <- "http://a/b/c/d;p?q"
 test_that("RFC 3986 §5.4.1 normal examples resolve their path/authority", {
   # query/fragment are dropped by clean_url canonicalization, so we assert the
   # scheme+host+path portion the merge is responsible for.
-  expect_identical(resolve_url("g", base), "http://a/b/c/g")
-  expect_identical(resolve_url("./g", base), "http://a/b/c/g")
-  expect_identical(resolve_url("g/", base), "http://a/b/c/g/")
-  expect_identical(resolve_url("/g", base), "http://a/g")
-  expect_identical(resolve_url("//g", base), "http://g/")
-  expect_identical(resolve_url("g?y", base), "http://a/b/c/g")
-  expect_identical(resolve_url("g#s", base), "http://a/b/c/g")
-  expect_identical(resolve_url(".", base), "http://a/b/c/")
-  expect_identical(resolve_url("./", base), "http://a/b/c/")
-  expect_identical(resolve_url("..", base), "http://a/b/")
-  expect_identical(resolve_url("../", base), "http://a/b/")
-  expect_identical(resolve_url("../g", base), "http://a/b/g")
-  expect_identical(resolve_url("../..", base), "http://a/")
-  expect_identical(resolve_url("../../g", base), "http://a/g")
+  expect_identical(resolve_url("g", base, output = "clean"), "http://a/b/c/g")
+  expect_identical(resolve_url("./g", base, output = "clean"), "http://a/b/c/g")
+  expect_identical(resolve_url("g/", base, output = "clean"), "http://a/b/c/g/")
+  expect_identical(resolve_url("/g", base, output = "clean"), "http://a/g")
+  expect_identical(resolve_url("//g", base, output = "clean"), "http://g/")
+  expect_identical(resolve_url("g?y", base, output = "clean"), "http://a/b/c/g")
+  expect_identical(resolve_url("g#s", base, output = "clean"), "http://a/b/c/g")
+  expect_identical(resolve_url(".", base, output = "clean"), "http://a/b/c/")
+  expect_identical(resolve_url("./", base, output = "clean"), "http://a/b/c/")
+  expect_identical(resolve_url("..", base, output = "clean"), "http://a/b/")
+  expect_identical(resolve_url("../", base, output = "clean"), "http://a/b/")
+  expect_identical(resolve_url("../g", base, output = "clean"), "http://a/b/g")
+  expect_identical(resolve_url("../..", base, output = "clean"), "http://a/")
+  expect_identical(resolve_url("../../g", base, output = "clean"), "http://a/g")
 })
 
 test_that("empty / fragment-only / query-only references resolve the base", {
   # Empty ref, fragment-only ref, and query-only ref all reduce to the base's
   # resource once the (dropped-by-default) fragment/query are set aside.
-  expect_identical(resolve_url("", base), "http://a/b/c/d;p")
-  expect_identical(resolve_url("#s", base), "http://a/b/c/d;p")
-  expect_identical(resolve_url("?y", base), "http://a/b/c/d;p")
+  expect_identical(resolve_url("", base, output = "clean"), "http://a/b/c/d;p")
+  expect_identical(resolve_url("#s", base,
+                               output = "clean"), "http://a/b/c/d;p")
+  expect_identical(resolve_url("?y", base,
+                               output = "clean"), "http://a/b/c/d;p")
 })
 
 test_that("RFC 3986 §5.4.2 abnormal examples clamp excess ..", {
-  expect_identical(resolve_url("../../../g", base), "http://a/g")
-  expect_identical(resolve_url("../../../../g", base), "http://a/g")
-  expect_identical(resolve_url("/./g", base), "http://a/g")
-  expect_identical(resolve_url("/../g", base), "http://a/g")
+  expect_identical(resolve_url("../../../g", base,
+                               output = "clean"), "http://a/g")
+  expect_identical(resolve_url("../../../../g", base,
+                               output = "clean"), "http://a/g")
+  expect_identical(resolve_url("/./g", base, output = "clean"), "http://a/g")
+  expect_identical(resolve_url("/../g", base, output = "clean"), "http://a/g")
   # A trailing dot segment resolves to the containing directory.
-  expect_identical(resolve_url("g.", base), "http://a/b/c/g.")
-  expect_identical(resolve_url(".g", base), "http://a/b/c/.g")
-  expect_identical(resolve_url("g..", base), "http://a/b/c/g..")
-  expect_identical(resolve_url("./../g", base), "http://a/b/g")
-  expect_identical(resolve_url("./g/.", base), "http://a/b/c/g/")
-  expect_identical(resolve_url("g/./h", base), "http://a/b/c/g/h")
-  expect_identical(resolve_url("g/../h", base), "http://a/b/c/h")
+  expect_identical(resolve_url("g.", base, output = "clean"), "http://a/b/c/g.")
+  expect_identical(resolve_url(".g", base, output = "clean"), "http://a/b/c/.g")
+  expect_identical(resolve_url("g..", base,
+                               output = "clean"), "http://a/b/c/g..")
+  expect_identical(resolve_url("./../g", base,
+                               output = "clean"), "http://a/b/g")
+  expect_identical(resolve_url("./g/.", base,
+                               output = "clean"), "http://a/b/c/g/")
+  expect_identical(resolve_url("g/./h", base,
+                               output = "clean"), "http://a/b/c/g/h")
+  expect_identical(resolve_url("g/../h", base,
+                               output = "clean"), "http://a/b/c/h")
 })
 
 # --- Absolute references ignore the base -------------------------------------
 
 test_that("an absolute reference ignores the base entirely", {
   expect_identical(
-    resolve_url("https://x.com/y/z", base), "https://x.com/y/z"
+    resolve_url("https://x.com/y/z", base,
+                output = "clean"), "https://x.com/y/z"
   )
   # Base may even be NA when the reference is absolute.
   expect_identical(
-    resolve_url("http://x.com/y", NA_character_), "http://x.com/y"
+    resolve_url("http://x.com/y", NA_character_,
+                output = "clean"), "http://x.com/y"
   )
   # Dot segments in an absolute reference are still resolved.
   expect_identical(
-    resolve_url("http://x.com/a/b/../c", "http://a/b"), "http://x.com/a/c"
+    resolve_url("http://x.com/a/b/../c", "http://a/b",
+                output = "clean"), "http://x.com/a/c"
   )
 })
 
 test_that("a non-special absolute reference keeps its scheme", {
-  expect_identical(resolve_url("g:h", base), "g:h")
-  expect_identical(resolve_url("g:h", base), get_clean_url("g:h"))
+  expect_identical(resolve_url("g:h", base, output = "clean"), "g:h")
+  expect_identical(resolve_url("g:h", base,
+                               output = "clean"), get_clean_url("g:h"))
 })
 
 # --- Base must be absolute for a relative reference --------------------------
 
 test_that("a relative reference needs an absolute base", {
-  expect_true(is.na(resolve_url("g", NA_character_)))
-  expect_true(is.na(resolve_url("g", "not-a-url/path")))
-  expect_true(is.na(resolve_url("../x", "//host/only")))
+  expect_true(is.na(resolve_url("g", NA_character_, output = "clean")))
+  expect_true(is.na(resolve_url("g", "not-a-url/path", output = "clean")))
+  expect_true(is.na(resolve_url("../x", "//host/only", output = "clean")))
 })
 
 # --- Query / fragment are canonicalized like clean_url elsewhere -------------
@@ -104,18 +117,22 @@ test_that("query follows query_handling; merge is genuinely computed", {
   # With query_handling = "keep" the resolved query becomes observable, proving
   # the query-only and query-bearing merges compute the right query.
   expect_identical(
-    resolve_url("?y", base, query_handling = "keep"), "http://a/b/c/d;p?y="
+    resolve_url("?y", base, query_handling = "keep",
+                output = "clean"), "http://a/b/c/d;p?y="
   )
   expect_identical(
-    resolve_url("g?y", base, query_handling = "keep"), "http://a/b/c/g?y="
+    resolve_url("g?y", base, query_handling = "keep",
+                output = "clean"), "http://a/b/c/g?y="
   )
   # An empty reference inherits the base query.
   expect_identical(
-    resolve_url("", base, query_handling = "keep"), "http://a/b/c/d;p?q="
+    resolve_url("", base, query_handling = "keep",
+                output = "clean"), "http://a/b/c/d;p?q="
   )
   # A reference with its own query does NOT inherit the base query.
   expect_identical(
-    resolve_url("g?a=1", "http://a/b/c?q", query_handling = "keep"),
+    resolve_url("g?a=1", "http://a/b/c?q", query_handling = "keep",
+                output = "clean"),
     "http://a/b/g?a=1"
   )
 })
@@ -125,22 +142,22 @@ test_that("query follows query_handling; merge is genuinely computed", {
 test_that("port rendering flows through safe_parse_urls", {
   expect_identical(
     resolve_url("/p", "http://a:80/b", port_handling = "strip_default",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "http://a/p"
   )
   expect_identical(
     resolve_url("/p", "http://a:80/b", port_handling = "keep",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "http://a:80/p"
   )
   expect_identical(
     resolve_url("/p", "http://a:80/b", port_handling = "keep",
-                url_standard = "rfc3986"),
+                url_standard = "rfc3986", output = "clean"),
     "http://a:80/p"
   )
   expect_identical(
     resolve_url("/p", "http://a:8080/b", port_handling = "keep",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "http://a:8080/p"
   )
 })
@@ -149,7 +166,8 @@ test_that("WHATWG backslash-as-slash flows from url_standard", {
   # Backslash recognition is applied by the downstream parser on the resolved
   # absolute URL, governed by url_standard exactly as in safe_parse_url.
   expect_identical(
-    resolve_url("g\\h", "http://a/b/c/", url_standard = "whatwg"),
+    resolve_url("g\\h", "http://a/b/c/", url_standard = "whatwg",
+                output = "clean"),
     "http://a/b/c/g/h"
   )
   # rfc3986 does NOT map "\" to "/" -- and, since RURL-qrfrvmkg, does not carry
@@ -157,10 +175,11 @@ test_that("WHATWG backslash-as-slash flows from url_standard", {
   # RFC 3986 production, so the downstream parse rejects it. The default is
   # "whatwg" (ADR 0020), so it maps the backslash.
   expect_true(is.na(
-    resolve_url("g\\h", "http://a/b/c/", url_standard = "rfc3986")
+    resolve_url("g\\h", "http://a/b/c/", url_standard = "rfc3986",
+                output = "clean")
   ))
   expect_identical(
-    resolve_url("g\\h", "http://a/b/c/"),
+    resolve_url("g\\h", "http://a/b/c/", output = "clean"),
     "http://a/b/c/g/h"
   )
 })
@@ -262,7 +281,8 @@ test_that("rfc3986 keeps the same-scheme reference ABSOLUTE", {
   )
   # The clean surface also agrees with a direct parse of the rootless path.
   expect_identical(
-    resolve_url("http:foo.com", wbase, url_standard = "rfc3986"),
+    resolve_url("http:foo.com", wbase, url_standard = "rfc3986",
+                output = "clean"),
     get_clean_url("http:foo.com", url_standard = "rfc3986")
   )
   # ... and the raw merge itself, one layer below the serializer.
@@ -286,21 +306,25 @@ test_that("the default and NULL read the base's own special scheme as whatwg", {
     "http://example.org/foo/foo.com"
   )
   expect_identical(
-    resolve_url("http:foo.com", wbase), "http://example.org/foo/foo.com"
+    resolve_url("http:foo.com", wbase,
+                output = "clean"), "http://example.org/foo/foo.com"
   )
   expect_identical(
-    resolve_url("http:foo.com", wbase, url_standard = NULL),
+    resolve_url("http:foo.com", wbase, url_standard = NULL, output = "clean"),
     "http://example.org/foo/foo.com"
   )
   expect_identical(
-    resolve_url("file:test", "file:///tmp/mock/path"), "file:///tmp/mock/test"
+    resolve_url("file:test", "file:///tmp/mock/path",
+                output = "clean"), "file:///tmp/mock/test"
   )
   expect_identical(
-    resolve_url("http:foo.com", wbase, url_standard = "whatwg"),
+    resolve_url("http:foo.com", wbase, url_standard = "whatwg",
+                output = "clean"),
     "http://example.org/foo/foo.com"
   )
   expect_identical(
-    resolve_url("file:test", "file:///tmp/mock/path", url_standard = "whatwg"),
+    resolve_url("file:test", "file:///tmp/mock/path", url_standard = "whatwg",
+                output = "clean"),
     "file:///tmp/mock/test"
   )
 })
@@ -432,10 +456,12 @@ test_that("rfc3986 is unaffected by BOTH new rules", {
     )
   }
   # The default (and NULL) is "whatwg" (ADR 0020), so both rules fire there.
-  expect_identical(resolve_url("  foo.com  ", wbase),
+  expect_identical(resolve_url("  foo.com  ", wbase, output = "clean"),
                    "http://example.org/foo/foo.com")
-  expect_identical(resolve_url("\\x", wbase), "http://example.org/x")
-  expect_identical(resolve_url("\\x", wbase, url_standard = NULL),
+  expect_identical(resolve_url("\\x", wbase,
+                               output = "clean"), "http://example.org/x")
+  expect_identical(resolve_url("\\x", wbase, url_standard = NULL,
+                               output = "clean"),
                    "http://example.org/x")
 })
 
@@ -577,7 +603,7 @@ test_that("resolved output equals a direct parse of the resolved URL", {
   # parsing the RFC-recomposed URL directly, for every governed axis.
   expect_identical(
     resolve_url("../g?x=1", base, query_handling = "keep",
-                url_standard = "rfc3986"),
+                url_standard = "rfc3986", output = "clean"),
     get_clean_url("http://a/b/g?x=1", query_handling = "keep",
                   url_standard = "rfc3986")
   )
@@ -587,23 +613,25 @@ test_that("resolved output equals a direct parse of the resolved URL", {
 
 test_that("a governed knob conflicting with url_standard errors", {
   expect_error(
-    resolve_url("g", base, url_standard = "whatwg", case_handling = "keep"),
+    resolve_url("g", base, url_standard = "whatwg", case_handling = "keep",
+                output = "clean"),
     "governs `case_handling`"
   )
   # D4a (ADR 0020): under whatwg "upper" shapes clean_url only.
   expect_identical(
-    resolve_url("g", base, url_standard = "whatwg", case_handling = "upper"),
+    resolve_url("g", base, url_standard = "whatwg", case_handling = "upper",
+                output = "clean"),
     "HTTP://A/B/C/G"
   )
   expect_error(
     resolve_url("g", base, url_standard = "rfc3986",
-                path_normalization = "collapse_slashes"),
+                path_normalization = "collapse_slashes", output = "clean"),
     "governs `path_normalization`"
   )
   # The value the profile would pick is accepted.
   expect_identical(
     resolve_url("g", base, url_standard = "rfc3986",
-                path_normalization = "dot_segments"),
+                path_normalization = "dot_segments", output = "clean"),
     "http://a/b/c/g"
   )
 })
@@ -612,22 +640,25 @@ test_that("a governed knob conflicting with url_standard errors", {
 
 test_that("resolve_url() is vectorized and recycles the base", {
   expect_identical(
-    resolve_url(c("g", "../h", "/i", "//j/k"), "http://a/b/c/"),
+    resolve_url(c("g", "../h", "/i", "//j/k"), "http://a/b/c/",
+                output = "clean"),
     c("http://a/b/c/g", "http://a/b/h", "http://a/i", "http://j/k")
   )
   # A vector of bases, recycled against a scalar reference.
   expect_identical(
-    resolve_url("g", c("http://a/b/", "http://x/y/")),
+    resolve_url("g", c("http://a/b/", "http://x/y/"), output = "clean"),
     c("http://a/b/g", "http://x/y/g")
   )
 })
 
 test_that("NA and empty inputs propagate to NA / empty output", {
   expect_identical(
-    resolve_url(c("g", NA_character_), "http://a/b/c/"),
+    resolve_url(c("g", NA_character_), "http://a/b/c/", output = "clean"),
     c("http://a/b/c/g", NA_character_)
   )
-  expect_identical(resolve_url(character(0), "http://a/b/"), character(0))
+  expect_identical(
+    resolve_url(character(0), "http://a/b/", output = "clean"), character(0)
+  )
 })
 
 # --- output = "serialized": the standards surface (P2.7 D-A) -----------------
@@ -636,7 +667,8 @@ test_that("NA and empty inputs propagate to NA / empty output", {
 # conformance claim; `serialize_url()` (surface b) is the standards surface.
 # `output = "serialized"` routes the RESOLVED ABSOLUTE STRING to the latter, so
 # RFC 3986 §5.4's own expectations are reproducible verbatim -- which they are
-# not on the clean surface, where the query and fragment are dropped.
+# not on the clean surface, where the query and fragment are dropped. It is the
+# default since rurl 4.0.0 (#105).
 
 test_that("RFC 3986 §5.4 query/fragment cases are exact under serialized", {
   # The three cases the clean surface cannot express. RFC 3986 §5.4.1 gives
@@ -684,18 +716,18 @@ test_that("a presentation dial cannot be silently discarded by serialized", {
   expect_error(
     resolve_url("g", base, url_standard = "whatwg", output = "serialized",
                 port_handling = "keep"),
-    "accepts no parse or presentation options"
+    "takes no option to clean it: `port_handling`"
   )
   expect_error(
     resolve_url("g", base, url_standard = "rfc3986", output = "serialized",
                 query_handling = "keep"),
-    "drop `query_handling`"
+    "takes no option to clean it: `query_handling`"
   )
   # The same dial is honored on the clean surface, which is what makes the
   # error above a refusal rather than a limitation.
   expect_identical(
     resolve_url("g?a=1", base, url_standard = "rfc3986",
-                query_handling = "keep"),
+                query_handling = "keep", output = "clean"),
     "http://a/b/c/g?a=1"
   )
 })
@@ -747,7 +779,7 @@ test_that("serialized keeps the fragment and credentials clean_url drops", {
     "http://u:pw@example.com/a?q=1#frag"
   )
   expect_identical(
-    resolve_url("#frag", cred_base),
+    resolve_url("#frag", cred_base, output = "clean"),
     "http://example.com/a"
   )
 })
@@ -783,18 +815,13 @@ test_that("serialized is vectorized, recycles, and propagates NA", {
   ))
 })
 
-test_that("the default output surface is unchanged by the new argument", {
+test_that("the clean output takes options, and `form` changes nothing there", {
   refs <- c("g", "./g", "g/", "/g", "//g", "g?y", "g#s", ".", "..", "../g", "")
-  expect_identical(
-    resolve_url(refs, base),
-    resolve_url(refs, base, output = "clean")
-  )
   # `form` is inert on the clean surface.
   expect_identical(
-    resolve_url(refs, base),
-    resolve_url(refs, base, form = "normalized")
+    resolve_url(refs, base, output = "clean"),
+    resolve_url(refs, base, form = "normalized", output = "clean")
   )
-  # And explicit "clean" changes nothing about the `...` seam or url_standard.
   expect_identical(
     resolve_url("/p", "http://a:80/b", port_handling = "keep",
                 url_standard = "whatwg", output = "clean"),
@@ -825,11 +852,13 @@ test_that("an invalid output value is rejected by match.arg", {
 test_that("host encoding and IDN handling flow through to the resolved host", {
   # host_encoding governs the resolved host spelling as in safe_parse_url.
   expect_identical(
-    resolve_url("/p", "http://münchen.de/x", host_encoding = "idna"),
+    resolve_url("/p", "http://münchen.de/x", host_encoding = "idna",
+                output = "clean"),
     get_clean_url("http://münchen.de/p", host_encoding = "idna")
   )
   expect_identical(
-    resolve_url("/p", "http://münchen.de/x", host_encoding = "unicode"),
+    resolve_url("/p", "http://münchen.de/x", host_encoding = "unicode",
+                output = "clean"),
     get_clean_url("http://münchen.de/p", host_encoding = "unicode")
   )
 })
@@ -973,7 +1002,7 @@ test_that("whatwg file: dot removal keeps a segment-leading U+FEFF", {
   # segments; a segment that starts with U+FEFF is an ordinary segment. The
   # `http:` and U+200B twins of each `file:` row sit beside it.
   whatwg <- function(ref, base) {
-    resolve_url(ref, base, url_standard = "whatwg")
+    resolve_url(ref, base, url_standard = "whatwg", output = "clean")
   }
   expect_identical(whatwg("/\ufeffa/./b", "file:///x"), "file:///\ufeffa/b")
   expect_identical(whatwg("/\ufeffa/./b", "http://h/x"), "http://h/\ufeffa/b")
@@ -1058,13 +1087,15 @@ test_that("rfc3986 rejects a segment-leading U+FEFF", {
   )
   for (case in frozen) {
     expect_identical(
-      resolve_url(case[[1L]], case[[2L]], url_standard = "rfc3986"),
+      resolve_url(case[[1L]], case[[2L]], url_standard = "rfc3986",
+                  output = "clean"),
       NA_character_,
       label = paste(case[[1L]], case[[2L]], "rfc3986")
     )
   }
   expect_identical(
-    resolve_url("/%EF%BB%BFa/./b", "file:///x", url_standard = "rfc3986"),
+    resolve_url("/%EF%BB%BFa/./b", "file:///x", url_standard = "rfc3986",
+                output = "clean"),
     "file:///%EF%BB%BFa/b"
   )
 })
@@ -1163,7 +1194,7 @@ test_that("whatwg resolves %2e and literal dots in one pass", {
             "http://b.test/x", "http://b.test/p/x", "http://b.test/p/q/")
   base <- "http://b.test/p/q/r"
   expect_identical(resolve_url(ref, base, output = "serialized"), want)
-  expect_identical(resolve_url(ref, base), want)
+  expect_identical(resolve_url(ref, base, output = "clean"), want)
   expect_identical(
     resolve_url(ref, "foo://b.test/p/q/r", output = "serialized")[1:4],
     sub("http", "foo", want[1:4], fixed = TRUE)

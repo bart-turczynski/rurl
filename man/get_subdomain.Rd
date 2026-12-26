@@ -8,14 +8,16 @@ get_subdomain(
   url,
   protocol_handling = "keep",
   www_handling = "none",
-  source = c("all", "private", "icann"),
+  tld_source = c("all", "private", "icann"),
   include_www = FALSE,
   format = c("string", "labels"),
   host_encoding = c("keep", "idna", "unicode"),
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
-  engine = NULL
+  engine = NULL,
+  missing_scheme = NULL,
+  source = NULL
 )
 }
 \arguments{
@@ -25,15 +27,15 @@ get_subdomain(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
-\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).}
 
@@ -68,6 +70,16 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \item{engine}{\strong{Domain list.} \code{NULL} (default) uses the current Public
 Suffix List of \pkg{pslr}. Pass a \code{pslr::psl_engine()} to use another list.
 An engine works only in the R process that made it.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
+
+\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 With \code{"string"} a character vector, \code{NA} where there is no subdomain.

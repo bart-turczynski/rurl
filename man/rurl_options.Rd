@@ -14,15 +14,16 @@ standard, and builds each result from that reading. The groups follow those
 steps.
 \itemize{
 \item Profile: \code{profile} sets several options at once.
-\item What to let in: \code{scheme_policy}, \code{scheme_relative_handling} and
-\code{scheme_acceptance} decide which strings are read at all.
+\item What to let in: \code{missing_scheme}, \code{scheme_policy},
+\code{scheme_relative_handling} and \code{scheme_acceptance} decide which strings are
+read at all.
 \item Standard: \code{url_standard} decides how a URL is read.
 \item Cleaning: three groups, for the scheme and host, the path and the query.
 They change only the clean URL.
 \item Display: \code{host_encoding} and \code{path_encoding} decide how names and paths are
 spelled.
-\item Domain list: \code{tld_source} or \code{source}, and \code{engine}, decide the domain, the
-suffix and the status.
+\item Domain list: \code{tld_source} and \code{engine} decide the domain, the suffix and
+the status.
 }
 }
 \section{Profile}{
@@ -45,12 +46,19 @@ result is still a clean URL. For the whole URL use \code{\link[=serialize_url]{s
 \section{What to let in}{
 
 \describe{
+\item{\code{missing_scheme}}{What to do with \code{example.com/a} and
+\verb{//example.com/a}. \code{"https"} and \code{"http"} read both as if that scheme
+stood in front of them. \code{NULL} (default) leaves the two to the next two
+options. It reads every string that looks like a host, \code{localhost},
+\code{example.com:8080} and also \code{tel:123}, so use it only for a list of web
+addresses. RFC 3986 still reads the last two as a scheme and a path.
+\code{\link[=get_clean_url]{get_clean_url()}} doesn't take it, and naming one of the next two options
+too is an error.}
 \item{\code{scheme_policy}}{What to do with \code{example.com/a}. \code{"require"}
 (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 path without a host. \code{"infer"} puts \verb{http://} in front of a string that
-looks like a host. That includes \code{example.com:8080} and also \code{tel:123},
-so use it only for a list of web addresses. With \code{profile = "seo"} the
-clean URL then has \code{https}.}
+looks like a host, as \code{missing_scheme} does. With \code{profile = "seo"} the
+clean URL then has \code{https}, unless it shows a port.}
 \item{\code{scheme_relative_handling}}{What to do with \verb{//example.com/a}.
 \code{"keep"} (default) supplies no scheme, so WHATWG refuses the string and
 RFC 3986 reads the host. \code{"http"} and \code{"https"} supply that scheme, and
@@ -67,8 +75,8 @@ opens a URL. Before another program does, check \code{\link[=get_scheme]{get_sch
 
 \code{url_standard = "whatwg"} (default) reads a URL as browsers do, and
 \code{"rfc3986"} by the older general grammar. \code{vignette("url-standard")} shows
-where they differ and helps you choose. \code{\link[=serialize_url]{serialize_url()}} and
-\code{\link[=url_key_policy]{url_key_policy()}} call this argument \code{standard}.
+where they differ and helps you choose. In \code{\link[=serialize_url]{serialize_url()}} and
+\code{\link[=url_key_policy]{url_key_policy()}} its old name \code{standard} also works.
 
 The standard also settles the letter case of the host and the \code{.} and \code{..}
 steps of the path. \code{case_handling} and \code{path_normalization} can therefore
@@ -91,7 +99,7 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \code{"strip"} (no scheme) or \code{"none"} (no scheme where
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
-removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
+removes it, \code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
 addresses stay as they are, and so do hosts such as \code{www.de}, where
 \code{www.} belongs to the registered domain.}
@@ -101,7 +109,9 @@ addresses stay as they are, and so do hosts such as \code{www.de}, where
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}
-keeps the port as written.}
+keeps the port as written. \code{example.com:8080} can be another site than
+\code{example.com}. With \code{profile = "seo"}, an http URL that shows a port
+stays http, unless you name \code{protocol_handling}.}
 \item{\code{credential_handling}}{\code{"strip"} (default) removes a user name and
 password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}
@@ -117,12 +127,16 @@ and subdomains stay.
 \section{Cleaning, path}{
 
 \describe{
-\item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"keep"},
+\item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"add"},
 which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
 \verb{https://example.com}.}
-\item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
-\code{index.html}, \code{index.php} or \code{default.aspx}, and leaves the slash in
-front of it to \code{trailing_slash_handling}.}
+\item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
+the path, and leaves the slash in front of it to
+\code{trailing_slash_handling}. An index page is \code{index} or \code{default} with
+one of these endings, in any letter case: \code{html}, \code{htm}, \code{xhtml},
+\code{shtml}, \code{php}, \code{php3} to \code{php8}, \code{phtml}, \code{asp}, \code{aspx}, \code{jsp}, \code{jsf},
+\code{do}, \code{cfm}, \code{cgi}, \code{pl} or \code{py}. Files such as \code{index.xml} and
+\code{index.js} stay.}
 \item{\code{path_normalization}, \code{path_normalisation}}{\code{"both"} writes \verb{//} in
 the path as \code{/}. The other values are for \code{profile = "rfc-syntax"}:
 \code{"dot_segments"} resolves \code{.} and \code{..}, \code{"collapse_slashes"} treats
@@ -179,12 +193,13 @@ to show, not a URL to read again.
 \section{Domain list}{
 
 \describe{
-\item{\code{tld_source}, \code{source}}{Which suffixes count: \code{"all"} (default),
+\item{\code{tld_source}}{Which suffixes count: \code{"all"} (default),
 \code{"icann"} or \code{"private"}. For \code{user.github.io} the domain is
 \code{user.github.io} with \code{"all"} and \code{github.io} with \code{"icann"}. It also
-decides whether the status is a warning. The argument is \code{tld_source} in
-\code{\link[=safe_parse_url]{safe_parse_url()}} and \code{\link[=safe_parse_urls]{safe_parse_urls()}}, and \code{source} in the \verb{get_*()}
-functions.}
+decides whether the status is a warning. In \code{\link[=get_clean_url]{get_clean_url()}} and
+\code{\link[=get_host]{get_host()}} the argument is \code{source}, which is also its old name in
+\code{\link[=get_domain]{get_domain()}}, \code{\link[=get_subdomain]{get_subdomain()}}, \code{\link[=get_tld]{get_tld()}} and
+\code{\link[=get_parse_status]{get_parse_status()}}.}
 \item{\code{engine}}{Another Public Suffix List, from \code{pslr::psl_engine()}.
 Create it in the R process that uses it: it can't be saved or sent to a
 parallel worker.}

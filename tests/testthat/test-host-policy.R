@@ -37,10 +37,16 @@ test_that("check_hosts scores the acceptance-criteria host examples", {
     c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
   )
 
-  # registrable == host_type "domain" (a PSL registrable domain).
+  # registrable == host_type "domain" (a PSL registrable domain). pslr decides
+  # that, and pslr 1.3.0 is to find a domain for names that break the hostname
+  # rules too (pslr#42), so pslr is asked about those three.
+  odd <- !is.na(pslr::registrable_domain(
+    c("_dmarc.example.com", "-example.com", "example-.com"),
+    unknown = "na"
+  ))
   expect_identical(
     df$registrable,
-    c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
+    c(TRUE, odd[1], FALSE, odd[2:3], FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
   )
 
   # seo host: web AND registrable AND no footgun.
@@ -108,6 +114,35 @@ test_that("IDN hosts are judged on their A-label (ASCII) form", {
 test_that("a trailing root dot (FQDN) does not fail the hostname rules", {
   expect_true(is_valid_host("http://example.com.", rule = "web"))
   expect_true(is_valid_host("http://example.com.", rule = "registrable"))
+})
+
+test_that("only one dot at the end stands for the root (#115)", {
+  # RFC 1035 section 2.3.4: a label has 1 to 63 octets; only the root is empty.
+  for (name in c("a.com", "localhost", "xn--mller-kva.de", "a_b.com")) {
+    for (standard in c("whatwg", "rfc3986")) {
+      urls <- paste0("http://", name, c("", ".", "..", "..."), "/")
+      expected <- c(TRUE, TRUE, FALSE, FALSE)
+      info <- paste(name, standard)
+      told <- check_hosts(urls, url_standard = standard)
+      expect_identical(told$dns, expected, info = info)
+      expect_identical(
+        told$web, expected & name != "a_b.com", info = info
+      )
+      expect_identical(
+        is_valid_host(urls, rule = "web", url_standard = standard), told$web,
+        info = info
+      )
+      expect_identical(
+        vapply(told$reasons, function(r) "domain-empty-label" %in% r, NA,
+               USE.NAMES = FALSE),
+        !expected, info = info
+      )
+    }
+  }
+  expect_identical(
+    is_valid_host(c("http://a..com/", "http://a.com../", "http://a.com.../")),
+    c(FALSE, FALSE, FALSE)
+  )
 })
 
 # --- host_type is (host, standard)-dependent; so is the verdict --------------
@@ -188,9 +223,12 @@ test_that("reasons combines host-shape diagnostics with policy tokens", {
     "http://2130706433",
     "http://example.com"
   ))
-  expect_true(all(
-    c("underscore-label", "not-registrable") %in% df$reasons[[1]]
-  ))
+  expect_true("underscore-label" %in% df$reasons[[1]])
+  # Up to pslr 1.2.2 this host has no registrable domain (pslr#42).
+  expect_identical(
+    "not-registrable" %in% df$reasons[[1]],
+    is.na(pslr::registrable_domain("_dmarc.example.com", unknown = "na"))
+  )
   expect_true("domain-std3-violation" %in% df$reasons[[1]])
   expect_identical(df$reasons[[2]], "ip-literal")
   expect_true(all(c("ip-literal", "ipv4-number-form") %in% df$reasons[[3]]))

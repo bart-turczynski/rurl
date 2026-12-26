@@ -7,10 +7,10 @@
 safe_parse_urls(
   url,
   protocol_handling = c("keep", "none", "strip", "http", "https"),
-  www_handling = c("none", "strip", "keep", "if_no_subdomain"),
+  www_handling = c("none", "strip", "add", "if_no_subdomain"),
   tld_source = c("all", "private", "icann"),
   case_handling = c("lower_host", "keep", "lower", "upper"),
-  trailing_slash_handling = c("none", "keep", "strip"),
+  trailing_slash_handling = c("none", "add", "strip"),
   index_page_handling = c("keep", "strip"),
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   scheme_relative_handling = c("keep", "http", "https", "error"),
@@ -31,7 +31,8 @@ safe_parse_urls(
   engine = NULL,
   profile = NULL,
   credential_handling = c("strip", "reject"),
-  path_normalisation = NULL
+  path_normalisation = NULL,
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -41,11 +42,11 @@ safe_parse_urls(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
@@ -60,11 +61,11 @@ query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
 \item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
 path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
-\verb{https://example.com/}, and \code{"keep"} \emph{adds} a missing one.}
+\verb{https://example.com/}, and \code{"add"} adds a missing one.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
 as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}
-becomes \verb{/a/}. \code{"keep"} is the default.}
+becomes \verb{/a/}. \link{rurl_options} lists the names. \code{"keep"} is the default.}
 
 \item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
 repeated slashes in the path as one. Otherwise leave it out: the steps \code{.}
@@ -127,7 +128,8 @@ escape, as in \verb{100\%+x}, stays as written.}
 \verb{https://example.com:8080/} and \verb{https://example.com/} become one although
 they are two sites. \code{"strip_default"} removes only a port that the scheme
 implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
-\code{profile = "seo"} uses \code{"strip_default"}.}
+With \code{profile = "seo"}, an http URL that shows a port stays http, unless
+you name \code{protocol_handling} too.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -150,15 +152,22 @@ An engine works only in the R process that made it.}
 
 \item{profile}{\strong{Start here.} A named set of options. \code{"seo"} (or
 \code{"canonical"}) gives one tidy URL per page: https, no \code{www.}, no trailing
-slash, no index page, no query, and a port only where it names another
-site. \code{"browser"} also reads what people type into an address bar,
-\code{"whatwg"} is the default reading, and \code{"rfc-syntax"} reads by RFC 3986 and
-changes nothing. An option you name wins over the profile. \code{\link[=url_profile]{url_profile()}}
-lists what a profile sets.}
+slash, no index page, no query and no port. \code{"browser"} also reads what
+people type into an address bar, \code{"whatwg"} is the default reading, and
+\code{"rfc-syntax"} reads by RFC 3986 and changes nothing. An option you name
+wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a profile sets.}
 
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
 (\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
 (default) removes it. \code{"reject"} gives \code{NA} for such a URL.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
 }
 \value{
 A data frame with one row per URL and the columns \code{original_url},

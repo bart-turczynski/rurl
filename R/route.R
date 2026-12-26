@@ -51,7 +51,7 @@
 #   - looks_like_host_port: the row reads as a bare `host:port` under scheme
 #     inference, whatever its route: `rfc3986` routing reads the same text as
 #     a scheme and a path. The host diagnostics ask.
-#   - scheme_inferred: `input` carries an `http://` the source does not. Keys
+#   - scheme_inferred: `input` carries a scheme the source does not. Keys
 #     and joins ask.
 #   - scheme_less_userinfo: a bare `user@host` row (D5).
 #   - authority_delimiter_present: a `//` introduced the authority, in the
@@ -326,8 +326,8 @@
 # The string each row's parser reads. Nothing after this rewrites it, and the
 # RFC 3986 grammar gate judges the same one, so a repair cannot pass a string
 # the source did not spell. The two things a setting may add are in it: the
-# scheme `scheme_relative_handling` assumes, and the `http://` inference reads
-# a bare host behind.
+# scheme `scheme_relative_handling` assumes, and the scheme inference reads a
+# bare host behind.
 #
 # The last rewrite of a web row writes the userinfo bytes WHATWG stores
 # percent-encoded, which the parser refuses as written (RURL-micalqvh). It does
@@ -339,7 +339,7 @@
     text$web[web], scheme$relative[web], opts
   )
   bare <- web[scheme$bare[web]]
-  input[bare] <- paste0("http://", input[bare])
+  input[bare] <- paste0(opts$inferred_scheme, "://", input[bare])
   input[web] <- .encode_userinfo_charset_vec(input[web], opts$url_standard)$url
 
   other <- which(route != "web")

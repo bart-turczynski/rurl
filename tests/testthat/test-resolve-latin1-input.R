@@ -54,6 +54,7 @@ ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 cold_resolve <- function(ref, base, args) {
   rurl_clear_caches()
   on.exit(rurl_clear_caches(), add = TRUE)
+  args <- utils::modifyList(list(output = "clean"), args, keep.null = TRUE)
   do.call(resolve_url, c(list(ref, base), args))
 }
 

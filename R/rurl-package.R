@@ -3,15 +3,14 @@
 #' @details
 #' Start with the function for your task:
 #'
-#' * One tidy URL per page: `get_clean_url(x, profile = "seo")`.
+#' * One tidy address per page: [tidy_url()].
 #' * One part of a URL: [get_host()], [get_domain()], [get_path()],
 #'   [get_query()] and others. All parts as a data frame: [safe_parse_urls()].
 #' * The whole URL as the standard writes it, also to compare rurl with another
 #'   parser: [serialize_url()].
 #' * The same URL in two spellings: [get_url_key()]. Join tables on it:
 #'   [url_left_join()] and its family.
-#' * A relative link to a full URL:
-#'   `resolve_url(link, page, output = "serialized")`. See [resolve_url()].
+#' * A relative link to a full URL: [resolve_url()].
 #' * Which URLs can't be read: [get_parse_status()].
 #' * A URL to show to a person: [format_url()].
 #' * Where the two URL standards disagree: [url_readings()].
@@ -51,15 +50,16 @@ NULL
 #' steps.
 #'
 #' * Profile: `profile` sets several options at once.
-#' * What to let in: `scheme_policy`, `scheme_relative_handling` and
-#'   `scheme_acceptance` decide which strings are read at all.
+#' * What to let in: `missing_scheme`, `scheme_policy`,
+#'   `scheme_relative_handling` and `scheme_acceptance` decide which strings are
+#'   read at all.
 #' * Standard: `url_standard` decides how a URL is read.
 #' * Cleaning: three groups, for the scheme and host, the path and the query.
 #'   They change only the clean URL.
 #' * Display: `host_encoding` and `path_encoding` decide how names and paths are
 #'   spelled.
-#' * Domain list: `tld_source` or `source`, and `engine`, decide the domain, the
-#'   suffix and the status.
+#' * Domain list: `tld_source` and `engine` decide the domain, the suffix and
+#'   the status.
 #'
 #' @section Profile:
 #' A profile is a named set of options. An option you name yourself wins over
@@ -77,12 +77,19 @@ NULL
 #'
 #' @section What to let in:
 #' \describe{
+#'   \item{`missing_scheme`}{What to do with `example.com/a` and
+#'     `//example.com/a`. `"https"` and `"http"` read both as if that scheme
+#'     stood in front of them. `NULL` (default) leaves the two to the next two
+#'     options. It reads every string that looks like a host, `localhost`,
+#'     `example.com:8080` and also `tel:123`, so use it only for a list of web
+#'     addresses. RFC 3986 still reads the last two as a scheme and a path.
+#'     [get_clean_url()] doesn't take it, and naming one of the next two options
+#'     too is an error.}
 #'   \item{`scheme_policy`}{What to do with `example.com/a`. `"require"`
 #'     (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 #'     path without a host. `"infer"` puts `http://` in front of a string that
-#'     looks like a host. That includes `example.com:8080` and also `tel:123`,
-#'     so use it only for a list of web addresses. With `profile = "seo"` the
-#'     clean URL then has `https`.}
+#'     looks like a host, as `missing_scheme` does. With `profile = "seo"` the
+#'     clean URL then has `https`, unless it shows a port.}
 #'   \item{`scheme_relative_handling`}{What to do with `//example.com/a`.
 #'     `"keep"` (default) supplies no scheme, so WHATWG refuses the string and
 #'     RFC 3986 reads the host. `"http"` and `"https"` supply that scheme, and
@@ -97,8 +104,8 @@ NULL
 #' @section Standard:
 #' `url_standard = "whatwg"` (default) reads a URL as browsers do, and
 #' `"rfc3986"` by the older general grammar. `vignette("url-standard")` shows
-#' where they differ and helps you choose. [serialize_url()] and
-#' [url_key_policy()] call this argument `standard`.
+#' where they differ and helps you choose. In [serialize_url()] and
+#' [url_key_policy()] its old name `standard` also works.
 #'
 #' The standard also settles the letter case of the host and the `.` and `..`
 #' steps of the path. `case_handling` and `path_normalization` can therefore
@@ -119,7 +126,7 @@ NULL
 #'     `"strip"` (no scheme) or `"none"` (no scheme where
 #'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
-#'     removes it, `"keep"` adds it to every host, and `"if_no_subdomain"` adds
+#'     removes it, `"add"` adds it to every host, and `"if_no_subdomain"` adds
 #'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
 #'     addresses stay as they are, and so do hosts such as `www.de`, where
 #'     `www.` belongs to the registered domain.}
@@ -129,7 +136,9 @@ NULL
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
-#'     keeps the port as written.}
+#'     keeps the port as written. `example.com:8080` can be another site than
+#'     `example.com`. With `profile = "seo"`, an http URL that shows a port
+#'     stays http, unless you name `protocol_handling`.}
 #'   \item{`credential_handling`}{`"strip"` (default) removes a user name and
 #'     password. `"reject"` gives `NA` for a URL that has them, because
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
@@ -143,12 +152,16 @@ NULL
 #'
 #' @section Cleaning, path:
 #' \describe{
-#'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"keep"`,
+#'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"add"`,
 #'     which adds a missing slash. `"strip"` turns `https://example.com/` into
 #'     `https://example.com`.}
-#'   \item{`index_page_handling`}{`"strip"` removes a last path segment such as
-#'     `index.html`, `index.php` or `default.aspx`, and leaves the slash in
-#'     front of it to `trailing_slash_handling`.}
+#'   \item{`index_page_handling`}{`"strip"` removes an index page at the end of
+#'     the path, and leaves the slash in front of it to
+#'     `trailing_slash_handling`. An index page is `index` or `default` with
+#'     one of these endings, in any letter case: `html`, `htm`, `xhtml`,
+#'     `shtml`, `php`, `php3` to `php8`, `phtml`, `asp`, `aspx`, `jsp`, `jsf`,
+#'     `do`, `cfm`, `cgi`, `pl` or `py`. Files such as `index.xml` and
+#'     `index.js` stay.}
 #'   \item{`path_normalization`, `path_normalisation`}{`"both"` writes `//` in
 #'     the path as `/`. The other values are for `profile = "rfc-syntax"`:
 #'     `"dot_segments"` resolves `.` and `..`, `"collapse_slashes"` treats
@@ -199,12 +212,13 @@ NULL
 #'
 #' @section Domain list:
 #' \describe{
-#'   \item{`tld_source`, `source`}{Which suffixes count: `"all"` (default),
+#'   \item{`tld_source`}{Which suffixes count: `"all"` (default),
 #'     `"icann"` or `"private"`. For `user.github.io` the domain is
 #'     `user.github.io` with `"all"` and `github.io` with `"icann"`. It also
-#'     decides whether the status is a warning. The argument is `tld_source` in
-#'     [safe_parse_url()] and [safe_parse_urls()], and `source` in the `get_*()`
-#'     functions.}
+#'     decides whether the status is a warning. In [get_clean_url()] and
+#'     [get_host()] the argument is `source`, which is also its old name in
+#'     [get_domain()], [get_subdomain()], [get_tld()] and
+#'     [get_parse_status()].}
 #'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
 #'     Create it in the R process that uses it: it can't be saved or sent to a
 #'     parallel worker.}

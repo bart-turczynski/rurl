@@ -13,15 +13,14 @@ A lightweight toolkit for extracting structured information from URLs. Includes 
 \details{
 Start with the function for your task:
 \itemize{
-\item One tidy URL per page: \code{get_clean_url(x, profile = "seo")}.
+\item One tidy address per page: \code{\link[=tidy_url]{tidy_url()}}.
 \item One part of a URL: \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_domain()}}, \code{\link[=get_path]{get_path()}},
 \code{\link[=get_query]{get_query()}} and others. All parts as a data frame: \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
 \item The whole URL as the standard writes it, also to compare rurl with another
 parser: \code{\link[=serialize_url]{serialize_url()}}.
 \item The same URL in two spellings: \code{\link[=get_url_key]{get_url_key()}}. Join tables on it:
 \code{\link[=url_left_join]{url_left_join()}} and its family.
-\item A relative link to a full URL:
-\code{resolve_url(link, page, output = "serialized")}. See \code{\link[=resolve_url]{resolve_url()}}.
+\item A relative link to a full URL: \code{\link[=resolve_url]{resolve_url()}}.
 \item Which URLs can't be read: \code{\link[=get_parse_status]{get_parse_status()}}.
 \item A URL to show to a person: \code{\link[=format_url]{format_url()}}.
 \item Where the two URL standards disagree: \code{\link[=url_readings]{url_readings()}}.

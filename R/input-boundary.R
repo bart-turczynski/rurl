@@ -4,6 +4,33 @@
 # the caller's string carries. Loaded early because the cache key and most
 # readers call them.
 
+# A vector or list as the strings it holds, one for each element, without
+# attributes: a factor's labels, and NA for an element that isn't one string,
+# such as NULL or a number. `as.character()` would make the text "NULL" of the
+# first, which reads as a URL (#125). A list with a class can keep its elements
+# in several parts, such as a `POSIXlt` date with its time zone, so its own
+# `length()` and `[[` say what an element is.
+.url_strings <- function(url) {
+  if (is.factor(url)) {
+    url <- as.character(url)
+  }
+  if (inherits(url, "POSIXlt") || !(is.character(url) || is.list(url))) {
+    return(rep(NA_character_, length(url)))
+  }
+  if (is.list(url) && is.object(url)) {
+    url <- lapply(seq_along(url), function(i) url[[i]])
+  }
+  attributes(url) <- NULL
+  if (is.character(url)) {
+    return(url)
+  }
+  vapply(
+    url,
+    function(u) if (is.character(u) && length(u) == 1L) u else NA_character_,
+    character(1)
+  )
+}
+
 # Neutralize bytes-marked input to NA before it can reach any string operation.
 #
 # `Encoding(x) <- "bytes"` is R's declaration that a value is NOT text, and

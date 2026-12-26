@@ -31,7 +31,7 @@ variables:
   FLEET_SANITIZERS: "false"
   # The declared floor, `Depends: R (>= 4.1.0)`: 4.1 is the oldest minor with
   # an arm64 rocker/r-ver image, which the runner needs. The snapshot must
-  # serve the DESCRIPTION floors of punycoder (1.2.1), pslr (1.2.2, on CRAN
+  # serve the DESCRIPTION floors of punycoder (1.3.0), pslr (1.2.2, on CRAN
   # 2026-10-24) and raddr (0.1.2), so it is fleet-ci's own p3m date. Its
   # Ubuntu 20.04 binary path spares source builds on rocker/r-ver:4.1.3,
   # whose image has no libcurl headers. Unproven until the first T2 run:

@@ -76,9 +76,7 @@
   fold <- .clean_case_handling(opts)
   semantic <- facts$semantic_transform_eligible
   out <- .build_clean_url_vec(
-    .apply_case_policy_vec(
-      NA_character_, NA_character_, a$final_scheme, fold
-    )$scheme,
+    .clean_scheme_vec(a, fold, opts),
     .clean_rendered_host_vec(a, facts, fold, opts),
     .clean_web_path_vec(a, facts, fold, opts),
     opts$trailing_slash_handling,
@@ -92,6 +90,22 @@
   empty <- which(!semantic & !is.na(out) & facts$state$query_kind == "empty")
   out[empty] <- paste0(out[empty], "?")
   out
+}
+
+# The scheme a row is written with: the one `protocol_handling` asks for, but
+# http where the URL was http and shows a port, if https is only what the
+# profile says (`http_with_port`, #107).
+.clean_scheme_vec <- function(a, case_handling, opts) {
+  scheme <- a$final_scheme
+  if (opts$http_with_port) {
+    port <- .build_port_part_vec(
+      a$raw_scheme, a$raw_port, opts$port_handling, opts$url_standard
+    )
+    scheme[nzchar(port) & .is(.ascii_tolower(a$raw_scheme), "http")] <- "http"
+  }
+  .apply_case_policy_vec(
+    NA_character_, NA_character_, scheme, case_handling
+  )$scheme
 }
 
 # The host a web row is written with: the shared rendering, folded again where
@@ -183,9 +197,7 @@
 # take an absent one there, so they get the parsed scheme, and it comes off
 # again afterwards (RURL-uxkksgtu).
 .clean_url_general_vec <- function(a, facts, opts) {
-  scheme <- .apply_case_policy_vec(
-    NA_character_, NA_character_, a$final_scheme, .clean_case_handling(opts)
-  )$scheme
+  scheme <- .clean_scheme_vec(a, .clean_case_handling(opts), opts)
   stripped <- is.na(scheme) & !is.na(a$raw_scheme)
   scheme[stripped] <- a$raw_scheme[stripped]
   # Stage A's column is NA for an empty query too.
@@ -244,8 +256,7 @@
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
   # An IP literal is written as the `host` column has it, in the clean URL's
-  # letter case (#88). A name stays as parsed: the host options can write
-  # another one, as `case_handling = "upper"` does with U+017F (#110).
+  # letter case (#88). A name stays as parsed, percent-encoding included.
   host <- a$final_host
   literal <- which(startsWith(host, "["))
   host[literal] <- .clean_rendered_host_vec(
@@ -453,7 +464,8 @@
 # by the suffixes that `tld_source` counts (#93).
 # The STRUCTURAL decision uses pslr's canonical decomposition (batched over the
 # eligible hosts) so an A-label host and its Unicode equivalent take the same
-# branch; the emitted host keeps the input spelling (candidate_host). Under
+# branch, and so does a percent-encoded one, which is decoded for the question
+# (#109); the emitted host keeps the input spelling (candidate_host). Under
 # `whatwg` that input is already the UTS-46-mapped host (`.policy_host_vec()`,
 # applied by the caller, RURL-fobwctml), so this helper takes no selector.
 .apply_www_if_no_subdomain_vec <- function(raw_host, engine = NULL,
@@ -482,7 +494,9 @@
     host_for_domain_check[cw] <- .www_bare_host(candidate_host[cw])
   }
 
-  decomp <- .psl_suffix_extract(host_for_domain_check, tld_source, engine)
+  decomp <- .psl_suffix_extract(
+    .psl_annotation_host_vec(host_for_domain_check), tld_source, engine
+  )
   derived_domain <- decomp$registrable_domain
   derived_subdomain <- decomp$subdomain
 
@@ -501,8 +515,9 @@
 # Phase 8 (vector): keep only the requested number of subdomain levels, counted
 # from the domain that `tld_source` gives, as in `domain` (#93). Only
 # runs when subdomain_levels_to_keep is non-NULL. The STRUCTURAL decomposition
-# is batched over the eligible hosts; the (variable-length) label reconstruction
-# runs via vapply on the affected hosts only.
+# is batched over the eligible hosts, percent-encoded ones decoded for it
+# (#109); the (variable-length) label reconstruction (`.trim_subdomain()`) runs
+# via vapply on the affected hosts only.
 .apply_subdomain_policy_vec <- function(final_host, domain,
                                         subdomain_levels_to_keep, is_ip_host,
                                         engine = NULL,
@@ -547,57 +562,54 @@
     )
   }
 
-  decomp <- .psl_suffix_extract(host_part, tld_source, engine)
-  derived_subdomain <- decomp$subdomain
-  has_subdomain <- !is.na(derived_subdomain) & nzchar(derived_subdomain)
-
+  subdomain <- .psl_suffix_extract(
+    .psl_annotation_host_vec(host_part), tld_source, engine
+  )$subdomain
   # base strsplit keeps the documented trailing-empty behavior (see ADR 0005).
-  sub_split <- strsplit(derived_subdomain, ".", fixed = TRUE)
-  raw_split <- strsplit(host_part, ".", fixed = TRUE)
-  num_sub_labels <- lengths(sub_split)
-  num_raw_labels <- lengths(raw_split)
-
-  act <- has_subdomain & (num_raw_labels > num_sub_labels) &
-    !(bom_www & subdomain_levels_to_keep >= num_sub_labels)
-  act_pos <- which(act)
-  if (length(act_pos) > 0L) {
-    slk <- subdomain_levels_to_keep
-    recon <- vapply(act_pos, function(j) {
-      raw_labels <- raw_split[[j]]
-      ns <- num_sub_labels[j]
-      # The registrable-domain portion is lowercased (matching the historical
-      # reconstruction); the kept subdomain labels preserve the input spelling.
-      registrable_labels <- .ascii_tolower(
-        utils::tail(raw_labels, length(raw_labels) - ns)
-      )
-      sub_labels <- utils::head(raw_labels, ns)
-
-      kept_sub_labels <- character(0)
-      if (slk > 0) {
-        num_keep <- min(length(sub_labels), slk)
-        if (num_keep > 0) {
-          kept_sub_labels <- utils::tail(sub_labels, num_keep)
-        }
-      }
-      reconstructed <- paste(
-        c(kept_sub_labels, registrable_labels), collapse = "."
-      )
-      # The split drops the empty label of a root dot. `h.com.` and `h.com` are
-      # two hosts, so the dot stays (#92).
-      if (endsWith(host_part[j], ".")) {
-        reconstructed <- paste0(reconstructed, ".")
-      }
-      if (has_www_prefix[j]) {
-        paste0("www.", reconstructed)
-      } else {
-        reconstructed
-      }
-    }, character(1), USE.NAMES = FALSE)
-    fh[act_pos] <- recon
+  levels <- lengths(strsplit(subdomain, ".", fixed = TRUE))
+  act <- which(!is.na(subdomain) & nzchar(subdomain) &
+                 !(bom_www & subdomain_levels_to_keep >= levels))
+  if (length(act) > 0L) {
+    trimmed <- vapply(act, function(j) {
+      .trim_subdomain(host_part[j], levels[j], subdomain_levels_to_keep)
+    }, "", USE.NAMES = FALSE)
+    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed)
   }
 
   final_host[idx] <- fh
   final_host
+}
+
+# A host with only the last `keep` of the `levels` labels in front of its
+# registrable domain. Those levels are counted in the decoded host, where a
+# label as written can hold several: `a%E3%80%82b` is the two labels "a" and "b"
+# (#109). A label as written goes only where all it holds goes, so one that
+# reaches into the registrable domain stays whole. The labels of that domain
+# are lowercased; the kept ones before it keep their spelling.
+.trim_subdomain <- function(host, levels, keep) {
+  labels <- strsplit(host, ".", fixed = TRUE)[[1L]]
+  ends <- .label_ends(labels)
+  in_front <- sum(ends <= levels)
+  if (in_front == length(labels)) {
+    return(host)
+  }
+  registrable <- seq_along(labels) > in_front
+  labels[registrable] <- .pct_hex_upper(.ascii_tolower(labels[registrable]))
+  kept <- labels[ends > levels - min(levels, keep)]
+  # The split drops the empty label of a root dot. `h.com.` and `h.com` are two
+  # hosts, so the dot stays (#92).
+  paste0(paste(kept, collapse = "."), if (endsWith(host, ".")) ".")
+}
+
+# Where each label as written ends in the decoded host, counted in its labels.
+.label_ends <- function(labels) {
+  if (!any(.bytes_detect(labels, "%", fixed = TRUE))) {
+    return(seq_along(labels))
+  }
+  decoded <- .bytes_replace(
+    .psl_annotation_host_vec(labels), .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  )
+  cumsum(lengths(.split_host_labels(decoded)))
 }
 
 # --- Query filter -------------------------------------------------------------
@@ -635,6 +647,7 @@
     sort_params = opts$sort_params,
     empty_param_handling = opts$empty_param_handling,
     decode_plus = opts$decode_plus,
+    denylist_source = opts$denylist_source,
     url_standard = opts$url_standard,
     USE.NAMES = FALSE
   )

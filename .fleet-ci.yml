@@ -59,7 +59,7 @@ cheap_gates:
 # schemas, and the independent verifier against bad adapters. No R runs here;
 # tools/spec-gate.R, a manifest gate, runs the same cases through rurl.
 # Then, from the git history: a test file the push adds that holds or builds
-# non-ASCII text must be on gate_locale_tests, below.
+# non-ASCII text, or asks for the locale, must be on gate_locale_tests, below.
 host_gates:
   - python3 -B spec/runner/verify.py --self-test
   - sh tools/check-new-locale-tests.sh
@@ -92,8 +92,12 @@ gate_locale_tests:
   - tests/testthat/test-diagnostics-cache.R
   - tests/testthat/test-diagnostics-ignored-label.R
   - tests/testthat/test-file-drive-letter-root.R
+  - tests/testthat/test-host-cleaning-encoded-suffix.R
+  - tests/testthat/test-host-delimiter-lookalikes.R
   - tests/testthat/test-host-depends-on-parser.R
+  - tests/testthat/test-host-joined-by-nfc.R
   - tests/testthat/test-host-to-unicode.R
+  - tests/testthat/test-host-upper-reversible.R
   - tests/testthat/test-inferred-scheme-backslash.R
   - tests/testthat/test-one-bad-element.R
   - tests/testthat/test-one-reader.R
@@ -102,6 +106,7 @@ gate_locale_tests:
   - tests/testthat/test-raw-line-separators.R
   - tests/testthat/test-route.R
   - tests/testthat/test-row-facts.R
+  - tests/testthat/test-tidy-url.R
   - tests/testthat/test-url-standard-empty-label.R
   - tests/testthat/test-whatwg-ace-label-mixed-host.R
 
@@ -115,6 +120,7 @@ locales:
   - en_US.UTF-8
   - tr_TR.UTF-8
   - az_AZ.UTF-8
+  - ja_JP.EUC-JP
 
 # The gate runs R CMD check with NOT_CRAN=true, so skip_on_cran() no longer
 # keeps these out of it. T2 runs both, as osv-audit and security-audit.

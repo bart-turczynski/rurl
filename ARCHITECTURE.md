@@ -63,7 +63,7 @@ The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 ```
 rurl-package.R → status-constants.R → strings-base.R → input-boundary.R →
 cache.R → utils.R → percent-coding.R → parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
-parse-phases.R → route.R → clean-url.R → options.R → parse.R →
+parse-phases.R → route.R → clean-url.R → options.R → parse.R → tidy-url.R →
 verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 resolve.R → serialize.R → format.R → url-readings.R → url-key.R →
@@ -179,6 +179,10 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   `.standard_parse_options()` gives the serializer and the key the posture of
   their standard. A new option is a row of the table and an argument of the
   functions that offer it.
+- **R/tidy-url.R** — `tidy_url()` (#105): the `clean_url` of `profile = "seo"`
+  through `.parse_options()`, with its own short list of options. The rare ones
+  stand behind `...`, which `.checked_dots()` reads. After the parse it says
+  which parameters and ports the defaults dropped, once per call.
 - **R/verdicts.R** — the layered validation verdicts: the L1 syntax / L2 policy
   / L3 annotation vocabularies, their derivation
   (`.derive_verdict_layers_vec()`), the projection back to the legacy
@@ -288,8 +292,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   whose docs call its order unspecified.
 - **R/resolve.R** — `resolve_url()`, reference resolution composed over
   `safe_parse_urls()` (ADR 0007); the merge is standard-*aware* (see Invariants).
-  `output = "serialized"` routes the resolved absolute string to
-  `serialize_url()` rather than to the cleaner.
+  It gives the resolved absolute string to `serialize_url()`, or with
+  `output = "clean"` to the cleaner.
 - **R/serialize.R** — output surface **(b)**, the full-string standard
   serializer: `serialize_url()` and `.fsss_record_vec()`, the *lossless*
   serializer-input record the two spec-exact serializers
@@ -482,14 +486,12 @@ only under `port_handling != "exclude"`.
 - **Diagnostics are companion-only** (ADR 0006): host/scheme/validation
   metadata is exposed through `get_host_type()` / `get_scheme_class()` /
   `get_url_diagnostics()`, never as new parse columns/fields.
-- **`clean_url` is the contract**: callers merge on it and `resolve_url()`
-  returns it **by default** (`output = "clean"`), so any change to `clean_url`
-  assembly changes which rows they match. The
+- **`clean_url` is the contract**: callers merge on it and `tidy_url()` returns
+  it, so any change to `clean_url` assembly changes which rows they match. The
   `url_*_join()` family keys on `get_url_key()` instead.
-  `resolve_url(..., output = "serialized")` is the opt-in escape hatch added by
-  P2.7 D-A: it returns `serialize_url()`'s full standard string (surface (b) —
-  fragment and credentials preserved) under `url_standard`, `"whatwg"` by
-  default.
+  `resolve_url()` returns `serialize_url()`'s full standard string (surface (b)
+  — fragment and credentials preserved) under `url_standard`, `"whatwg"` by
+  default. `output = "clean"` gives `clean_url`, its result up to 3.1.0.
   Surface (b) is the conformance substrate; surface (c) is a lossy SEO product
   and never carries a standards claim (P2.2 §1, P5.3 CLAIM-1).
 - **No output surface substitutes for another** (P2.2 §5.1). The full-string
@@ -618,7 +620,7 @@ only under `port_handling != "exclude"`.
   kept around the remaining `stringi` calls, U+FEFF as data with its U+200B
   twin, and the explicit-`last` `substring()` rule are in
   [ADR 0005](design/adr/0005-intentional-base-r-string-exceptions.md).
-- `punycoder` (>= 1.2.1) — Punycode encoding/decoding.
+- `punycoder` (>= 1.3.0) — Punycode encoding/decoding.
 - `pslr` (>= 1.2.2) — Public Suffix List matching.
 - `raddr` (>= 0.1.2) — IP address facts: the `ipv6-embedded-ipv4` diagnostic
   projects `addr_embedded_kind()`, and under `url_standard = "whatwg"`

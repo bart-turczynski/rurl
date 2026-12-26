@@ -162,7 +162,8 @@ test_that("whatwg: slash collapsing does not reach a general clean_url", {
 test_that("whatwg: resolve_url()'s clean output follows the reference", {
   expect_identical(
     resolve_url(c("foo:/a/../b", "foo://h/a/./b", "foo:a/../b"), "http://h/y",
-                url_standard = "whatwg", scheme_acceptance = "general"),
+                url_standard = "whatwg", scheme_acceptance = "general",
+                output = "clean"),
     c("foo:/b", "foo://h/a/b", "foo:a/../b")
   )
 })

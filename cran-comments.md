@@ -1,4 +1,17 @@
-## Submission
+## The release this version comes from
+
+<!-- submission-span: from=3.1.0 to=3.1.1 -->
+<!-- Checked by tools/cran-comments-gate.R. `to` must equal DESCRIPTION's
+     Version, and both versions must appear in the prose below, so this pin and
+     the sentences a reviewer reads cannot drift apart. `--online` additionally
+     checks `from` against what CRAN publishes. -->
+
+CRAN serves `rurl` 3.1.0 (published 2026-10-02). The patch release 3.1.1 is
+prepared on the branch `release/3.1.1`, and its submission note is the
+`cran-comments.md` of that branch. What follows is the note of 3.1.0. The note
+of the next release from `main` replaces all of it.
+
+## Submission of 3.1.0
 
 This is an update. CRAN serves `rurl` 3.0.1 (published 2026-09-09); this is
 3.1.0.
@@ -60,12 +73,6 @@ gitlab.com tracker; the project and its tracker are public at
 
 ## Changes in this version
 
-<!-- submission-span: from=3.0.1 to=3.1.0 -->
-<!-- Checked by tools/cran-comments-gate.R. `to` must equal DESCRIPTION's
-     Version, and both versions must appear in the prose below, so this pin and
-     the sentences a reviewer reads cannot drift apart. `--online` additionally
-     checks `from` against what CRAN publishes. -->
-
 3.1.0 follows 3.0.1 with fixes that a downstream security package (`ssrfr`,
 not yet on CRAN) reported, plus small additive features. `NEWS.md` has the
 full list.
@@ -94,8 +101,8 @@ The default `url_standard = NULL` profile is unchanged.
 ## Dependencies
 
 `rurl` depends on R (>= 4.1.0). It imports `utils`, `stringi`,
-`punycoder (>= 1.2.1)` and `pslr (>= 1.2.2)`, both floors already on CRAN.
-There is no `Remotes:` field.
+`punycoder (>= 1.3.0)` and `pslr (>= 1.2.2)`, both floors already on CRAN
+(3.1.0 named 1.2.1 for `punycoder`). There is no `Remotes:` field.
 
 ## Downstream dependencies
 

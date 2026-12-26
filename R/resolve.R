@@ -408,7 +408,7 @@
   if (length(distinct) == 0L) {
     return(refused)
   }
-  failing <- distinct[is.na(serialize_url(distinct, standard = url_standard))]
+  failing <- distinct[is.na(serialize_url(distinct, url_standard))]
   !is.na(base) & base %in% failing
 }
 
@@ -422,7 +422,7 @@
   if (length(distinct) == 0L) {
     return(out)
   }
-  parsed <- serialize_url(distinct, standard = "whatwg")
+  parsed <- serialize_url(distinct, "whatwg")
   out[present] <- parsed[match(base[present], distinct)]
   out
 }
@@ -592,9 +592,11 @@
 #' Reads a link such as `../about` or `?page=2` the way a browser does on the
 #' page where it was found.
 #'
-#' By default the result is a clean URL, like that of [get_clean_url()]: no
-#' query and no fragment. Set `output = "serialized"` to get the full address,
-#' as [serialize_url()] writes it. That is what you need to open or download it.
+#' The result is the whole address, as [serialize_url()] writes it. That is what
+#' you need to open or download it. It has the query, the port and the `#` part,
+#' and also a user name and a password if the link or the page has them. To show
+#' it to somebody, use [format_url()], which hides the password. For a tidy
+#' address, give the result to [tidy_url()].
 #'
 #' @section The base:
 #' `base_url` is the address of the page, with its scheme. A base that can't be
@@ -626,32 +628,34 @@
 #' @param relative_or_absolute A character vector of links: `"../b"`, `"?q=1"`,
 #'   `"#top"`, `"//host/p"` or a full URL.
 #' @param base_url The page the links are on: one URL for all, or one for each.
+#'   Any other number of URLs is an error, except beside a single link.
 #' @param url_standard **Standard.** `"whatwg"` (default) or `"rfc3986"`.
-#' @param output `"clean"` (default) or `"serialized"`, the full address.
-#' @param form For `output = "serialized"` under RFC 3986: `"source"` (default)
-#'   or `"normalized"`. See [serialize_url()].
-#' @param ... For `output = "clean"`: `profile` and any option of
+#' @param output `"serialized"` (default), the whole address, or `"clean"`, a
+#'   cleaned one without the query, the port, the user name, the password and
+#'   the `#` part.
+#' @param form For the whole address under RFC 3986: `"source"` (default) or
+#'   `"normalized"`. See [serialize_url()].
+#' @param ... For `output = "clean"` only: `profile` and any option of
 #'   [safe_parse_urls()], such as `query_handling`. [rurl_options] explains
-#'   them. With `output = "serialized"` they are an error.
-#' @return A character vector without names. `NA` where there is no full URL to
-#'   give.
-#' @seealso [serialize_url()], [get_clean_url()]. For the parts of the result,
-#'   give it to [safe_parse_urls()].
+#'   them.
+#' @return A character vector without names, as long as the longer argument.
+#'   `NA` where there is no full URL to give, also for an element that isn't one
+#'   string, such as `NULL` or a number. If either argument is empty, so is the
+#'   result.
+#' @seealso [serialize_url()], [tidy_url()], [format_url()]. For the parts of
+#'   the result, give it to [safe_parse_urls()].
 #' @export
 #' @examples
 #' page <- "https://example.com/shop/shoes?sort=price"
 #' links <- c("../about", "boots", "?page=2", "#top", "//example.org/x", "/")
 #'
-#' # Full addresses.
-#' resolve_url(links, page, output = "serialized")
-#'
-#' # Clean ones.
 #' resolve_url(links, page)
-#' resolve_url("/a/?id=1&utm_source=x", page, profile = "seo",
-#'   query_handling = "filter")
+#'
+#' # One tidy address per page.
+#' tidy_url(resolve_url(links, page), params_keep = "page")
 resolve_url <- function(relative_or_absolute, base_url,
                         url_standard = "whatwg",
-                        output = c("clean", "serialized"),
+                        output = c("serialized", "clean"),
                         form = c("source", "normalized"),
                         ...) {
   url_standard_supplied <- !missing(url_standard)
@@ -661,7 +665,7 @@ resolve_url <- function(relative_or_absolute, base_url,
   dots <- list(...)
 
   if (identical(output, "serialized")) {
-    .refuse_serialized_options(dots)
+    .refuse_cleaning_options(dots)
   }
   resolution_standard <- .resolution_standard(
     dots, url_standard, url_standard_supplied
@@ -679,7 +683,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     # OMITS it rather than passing NULL through (RURL-owrdsivt house rule).
     # serialize_url() is length-preserving and returns NA for an NA element, so
     # the unresolvable rows stay NA exactly as under output = "clean".
-    return(serialize_url(resolved_raw, standard = url_standard, form = form))
+    return(serialize_url(resolved_raw, url_standard, form = form))
   }
 
   # Delegate ALL normalization/rendering/diagnostics to the shared parser so
@@ -695,26 +699,20 @@ resolve_url <- function(relative_or_absolute, base_url,
   )$clean_url
 }
 
-# serialize_url() takes no presentation arguments, so a `...` dial
-# provably cannot apply: an error rather than a silent choice (P2.7 D-A).
-# A NULL `url_standard` is read as "whatwg" (ADR 0020 D4), so there is
-# always a standard to serialize to.
-.refuse_serialized_options <- function(dots) {
+# The whole address has nothing for an option in `...` to change, so one is an
+# error rather than a silent choice (P2.7 D-A). Up to 3.1.0 a clean URL was the
+# default and these options shaped it, so the error says how to get one (#105).
+.refuse_cleaning_options <- function(dots) {
   if (length(dots) == 0L) {
     return(invisible())
   }
   nm <- .dot_names(dots)
   nm[!nzchar(nm)] <- "<unnamed>"
   stop(
-    sprintf(
-      paste0(
-        "output = \"serialized\" accepts no parse or presentation ",
-        "options; drop `%s` or use output = \"clean\". The standard ",
-        "serialization is an identity, so serialize_url() takes no such ",
-        "arguments and one passed here could not be honored."
-      ),
-      paste(nm, collapse = "`, `")
-    ),
+    "resolve_url() returns the whole address and takes no option to clean it: ",
+    "`", paste(nm, collapse = "`, `"), "`. Clean the result instead, with ",
+    "tidy_url(resolve_url(link, page)) or get_clean_url(), or use ",
+    "`output = \"clean\"`.",
     call. = FALSE
   )
 }
@@ -769,8 +767,8 @@ resolve_url <- function(relative_or_absolute, base_url,
   # unmarked one holding invalid UTF-8 as an error there (the whole call
   # threw) and as single bytes in the C locale (the row resolved). A
   # bytes-marked base resolved too, although the parser refuses it.
-  ref_in <- .prepare_url_input(as.character(relative_or_absolute))
-  base_in <- .prepare_url_input(as.character(base_url))
+  ref_in <- .prepare_url_input(.url_strings(relative_or_absolute))
+  base_in <- .prepare_url_input(.url_strings(base_url))
   ref <- ref_in$url
   base <- base_in$url
 
@@ -778,7 +776,16 @@ resolve_url <- function(relative_or_absolute, base_url,
   if (length(ref) == 0L || length(base) == 0L) {
     return(list(ref = character(0)))
   }
-  # Recycle both inputs to the common length (base_url is commonly scalar).
+  # One base for all links, one for each, or one link on many pages. Any other
+  # pair of lengths comes from two tables that don't belong together, and
+  # recycling would put links on the wrong site (#125).
+  if (length(ref) != length(base) && min(length(ref), length(base)) > 1L) {
+    stop(
+      "resolve_url() got ", length(ref), " links and ", length(base),
+      " base URLs. Give one base URL for all links, or one for each.",
+      call. = FALSE
+    )
+  }
   n <- max(length(ref), length(base))
   # WHATWG basic URL parser step 1 on the BASE (RURL-mvjgpthk): the API URL
   # parser runs the basic URL parser on the base too. The reference gets the
@@ -876,7 +883,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     )
     first <- resolved_raw[respelled]
     results <- unique(c(first, alt))
-    serialized <- serialize_url(results, standard = "whatwg")
+    serialized <- serialize_url(results, "whatwg")
     first_ser <- serialized[match(first, results)]
     alt_ser <- serialized[match(alt, results)]
     differs <- is.na(first_ser) != is.na(alt_ser) |

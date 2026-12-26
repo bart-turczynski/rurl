@@ -31,10 +31,12 @@ wpt_rel_rows <- function() {
 
 test_that("pin: url_standard follows the named standard on the two rows", {
   expect_identical(
-    resolve_url("g", frag_bad, url_standard = "rfc3986"), NA_character_
+    resolve_url("g", frag_bad, url_standard = "rfc3986",
+                output = "clean"), NA_character_
   )
   expect_identical(
-    resolve_url("https://z.com/q", ws_bad, url_standard = "whatwg"),
+    resolve_url("https://z.com/q", ws_bad, url_standard = "whatwg",
+                output = "clean"),
     NA_character_
   )
 })
@@ -43,23 +45,24 @@ test_that("pin: an explicit url_standard wins over the profile's", {
   # Same value as the bundle: the explicit argument carries the standard.
   expect_identical(
     resolve_url("g", frag_bad, url_standard = "rfc3986",
-                profile = "rfc-syntax"),
+                profile = "rfc-syntax", output = "clean"),
     NA_character_
   )
   expect_identical(
     resolve_url("https://z.com/q", ws_bad, url_standard = "whatwg",
-                profile = "whatwg"),
+                profile = "whatwg", output = "clean"),
     NA_character_
   )
   # A conflicting value: the explicit one is the standard (iron rule), as in
   # safe_parse_url(). WHATWG keeps `##link` as a fragment, so it is a base.
   expect_identical(
-    resolve_url("g", frag_bad, url_standard = "rfc3986", profile = "whatwg"),
+    resolve_url("g", frag_bad, url_standard = "rfc3986", profile = "whatwg",
+                output = "clean"),
     NA_character_
   )
   expect_identical(
     resolve_url("g", frag_bad, url_standard = "whatwg",
-                profile = "rfc-syntax"),
+                profile = "rfc-syntax", output = "clean"),
     "https://example.org/g"
   )
 })
@@ -72,7 +75,9 @@ test_that("pin: WPT base-relative rows resolve under the WHATWG recipe", {
   # host no longer differs: host_encoding = "keep" is the ASCII host the
   # host parser records (RUL-034), so `xn--6qqa088eba` agrees.
   w <- wpt_rel_rows()
-  got <- do.call(resolve_url, c(list(w$input, w$base), whatwg_knobs))
+  got <- do.call(
+    resolve_url, c(list(w$input, w$base, output = "clean"), whatwg_knobs)
+  )
   want <- do.call(safe_parse_urls, c(list(w$href), whatwg_knobs))$clean_url
   differs <- !mapply(identical, got, want, USE.NAMES = FALSE)
   expect_setequal(
@@ -84,7 +89,8 @@ test_that("pin: WPT base-relative rows resolve under the WHATWG recipe", {
   )
   # url_standard plus the bundle that carries it is the same call.
   expect_identical(
-    resolve_url(w$input, w$base, url_standard = "whatwg", profile = "whatwg"),
+    resolve_url(w$input, w$base, url_standard = "whatwg", profile = "whatwg",
+                output = "clean"),
     got
   )
 })
@@ -98,11 +104,13 @@ test_that("profile = 'rfc-syntax' refuses an RFC 3986 base with a second #", {
   # RFC 3986 section 3.5: `fragment = *( pchar / "/" / "?" )`, so `##link`
   # is no URI, and section 5.1 requires the base to be one.
   expect_identical(
-    resolve_url("g", frag_bad, profile = "rfc-syntax"), NA_character_
+    resolve_url("g", frag_bad, profile = "rfc-syntax",
+                output = "clean"), NA_character_
   )
   # An absolute reference does not read the base (section 5.2.2).
   expect_identical(
-    resolve_url("https://z.com/q", frag_bad, profile = "rfc-syntax"),
+    resolve_url("https://z.com/q", frag_bad, profile = "rfc-syntax",
+                output = "clean"),
     "https://z.com/q"
   )
 })
@@ -112,13 +120,15 @@ test_that("a whatwg-bundling profile fails every row on a failing base", {
   # failure when that fails, before it reads the input.
   for (p in c("whatwg", "browser", "seo", "canonical")) {
     expect_identical(
-      resolve_url("https://z.com/q", ws_bad, profile = p), NA_character_,
+      resolve_url("https://z.com/q", ws_bad, profile = p,
+                  output = "clean"), NA_character_,
       label = p
     )
   }
   # WHATWG keeps `##link` as a fragment, so under it that base is a base.
   expect_identical(
-    resolve_url("g", frag_bad, profile = "whatwg"), "https://example.org/g"
+    resolve_url("g", frag_bad, profile = "whatwg",
+                output = "clean"), "https://example.org/g"
   )
 })
 
@@ -127,7 +137,7 @@ test_that("a profile reaches the WHATWG reference-parsing rules", {
   # consumed, so the reference is relative (P2.7 D-B).
   expect_identical(
     resolve_url("http:foo.com", "http://example.org/foo/bar",
-                profile = "whatwg"),
+                profile = "whatwg", output = "clean"),
     "http://example.org/foo/foo.com"
   )
 })
@@ -140,23 +150,26 @@ test_that("profile and url_standard + profile agree on WPT base-relative", {
   )
   for (p in names(std)) {
     expect_identical(
-      resolve_url(w$input, w$base, profile = p),
-      resolve_url(w$input, w$base, url_standard = std[[p]], profile = p),
+      resolve_url(w$input, w$base, profile = p, output = "clean"),
+      resolve_url(w$input, w$base, url_standard = std[[p]], profile = p,
+                  output = "clean"),
       label = p
     )
   }
   # ...and `profile = "whatwg"` is the posture card's recipe.
   expect_identical(
-    resolve_url(w$input, w$base, profile = "whatwg"),
-    do.call(resolve_url, c(list(w$input, w$base), whatwg_knobs))
+    resolve_url(w$input, w$base, profile = "whatwg", output = "clean"),
+    do.call(resolve_url, c(list(w$input, w$base, output = "clean"),
+                           whatwg_knobs))
   )
 })
 
 test_that("no profile and an invalid profile behave as before", {
   # No profile: the default whatwg accepts a second `#` in the fragment.
-  expect_identical(resolve_url("g", frag_bad), "https://example.org/g")
+  expect_identical(resolve_url("g", frag_bad,
+                               output = "clean"), "https://example.org/g")
   expect_error(
-    resolve_url("g", "http://a/b", profile = "nope"),
+    resolve_url("g", "http://a/b", profile = "nope", output = "clean"),
     "profile must be NULL or one of"
   )
 })
@@ -164,7 +177,8 @@ test_that("no profile and an invalid profile behave as before", {
 test_that("an abbreviated profile argument selects the standard too", {
   # safe_parse_urls() matches `prof =` to `profile`, so the resolution must.
   expect_identical(
-    resolve_url("g", "https://example.org/##link", prof = "rfc-syntax"),
+    resolve_url("g", "https://example.org/##link", prof = "rfc-syntax",
+                output = "clean"),
     NA_character_
   )
 })
@@ -175,16 +189,18 @@ test_that("a whatwg-bundling profile refuses a scheme-less base", {
   # own parse fixing the base up does not make it a base.
   for (p in c("browser", "seo", "canonical", "whatwg")) {
     expect_identical(
-      resolve_url("https://x.com/y", "example.com/a/b", profile = p),
+      resolve_url("https://x.com/y", "example.com/a/b", profile = p,
+                  output = "clean"),
       NA_character_, label = p
     )
   }
   # So does the default, which is "whatwg" (ADR 0020); rfc3986 reads only the
   # absolute reference.
-  expect_identical(resolve_url("https://x.com/y", "example.com/a/b"),
+  expect_identical(resolve_url("https://x.com/y", "example.com/a/b",
+                               output = "clean"),
                    NA_character_)
   expect_identical(resolve_url("https://x.com/y", "example.com/a/b",
-                               url_standard = "rfc3986"),
+                               url_standard = "rfc3986", output = "clean"),
                    "https://x.com/y")
 })
 
@@ -194,7 +210,7 @@ test_that("pin: without a profile a governed knob still conflicts", {
   for (std in c("rfc3986", "whatwg")) {
     expect_error(
       resolve_url("b", "https://example.org/a/", url_standard = std,
-                  path_normalization = "none"),
+                  path_normalization = "none", output = "clean"),
       "governs `path_normalization`", info = std
     )
   }
@@ -208,7 +224,8 @@ test_that("a profile plus a governed knob resolves as safe_parse_url() does", {
   for (cs in cases) {
     expect_identical(
       resolve_url("b//c", "https://example.org/a/", url_standard = cs$std,
-                  profile = cs$profile, path_normalization = cs$path),
+                  profile = cs$profile, path_normalization = cs$path,
+                  output = "clean"),
       safe_parse_url("https://example.org/a/b//c", url_standard = cs$std,
                      profile = cs$profile,
                      path_normalization = cs$path)$clean_url,
@@ -217,7 +234,8 @@ test_that("a profile plus a governed knob resolves as safe_parse_url() does", {
   }
   expect_identical(
     resolve_url("b", "https://example.org/a/", url_standard = "rfc3986",
-                prof = "rfc-syntax", path_normalization = "none"),
+                prof = "rfc-syntax", path_normalization = "none",
+                output = "clean"),
     "https://example.org/a/b"
   )
 })
@@ -232,7 +250,7 @@ test_that("with a profile an explicit governed knob overrides the profile's", {
                       list(case_handling = "lower"))) {
       got <- do.call(resolve_url, c(
         list("a//B", "https://e.org/", url_standard = cs$std,
-             profile = cs$profile),
+             profile = cs$profile, output = "clean"),
         knob
       ))
       want <- do.call(safe_parse_url, c(
@@ -244,7 +262,7 @@ test_that("with a profile an explicit governed knob overrides the profile's", {
       expect_false(
         identical(got, resolve_url("a//B", "https://e.org/",
                                    url_standard = cs$std,
-                                   profile = cs$profile)),
+                                   profile = cs$profile, output = "clean")),
         info = paste(cs$profile, names(knob))
       )
     }

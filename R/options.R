@@ -4,8 +4,9 @@
 #
 # To add an option, give it a row in `.OPTIONS` and an argument in the public
 # functions that offer it. `safe_parse_url()`, `safe_parse_urls()` and
-# `get_clean_url()` offer every row but `fixup_posture`, and need no other
-# change: `.caller_args()` reads their arguments by the names in the table.
+# `get_clean_url()` offer every row but `fixup_posture`, the last one without
+# `missing_scheme` either, and need no other change: `.caller_args()` reads
+# their arguments by the names in the table.
 
 # --- url_standard selector (RURL-eqzkkohm) ------------------------------------
 #
@@ -127,6 +128,95 @@
   x
 }
 
+# Validate `missing_scheme`: NULL, or the scheme to supply.
+.validate_missing_scheme <- function(x) {
+  can <- c("http", "https")
+  if (is.null(x)) {
+    return(NULL)
+  }
+  if (!(is.character(x) && length(x) == 1L && x %in% can)) {
+    stop("missing_scheme must be NULL, \"http\" or \"https\".", call. = FALSE)
+  }
+  # The plain word: a name or a class on `x` would go on to `identical()`.
+  can[[match(x, can)]]
+}
+
+# The options that `missing_scheme` replaces: each decides about one of the two
+# strings without a scheme, `example.com/a` and `//example.com/a`.
+.MISSING_SCHEME_REPLACES <- c("scheme_policy", "scheme_relative_handling")
+
+# The valid `missing_scheme` of the public function whose frame `frame` is, or
+# an error if the call names an option it replaces beside it (#105): two answers
+# to one question. Ask before `match.arg()` writes to one of those, since
+# `missing()` then says that the caller gave it.
+.missing_scheme <- function(frame = parent.frame()) {
+  value <- .validate_missing_scheme(get("missing_scheme", envir = frame))
+  if (is.null(value)) {
+    return(NULL)
+  }
+  has <- vapply(
+    .MISSING_SCHEME_REPLACES, exists, NA, envir = frame, inherits = FALSE
+  )
+  named <- Filter(
+    function(name) !eval(call("missing", as.name(name)), frame),
+    .MISSING_SCHEME_REPLACES[has]
+  )
+  if (length(named) > 0L) {
+    stop(
+      "Use `missing_scheme` without `", named[[1L]], "`: it decides about ",
+      "`example.com/a` and `//example.com/a` alike.",
+      call. = FALSE
+    )
+  }
+  value
+}
+
+# The value of an option that has a new name, `new`, and still takes its old
+# one, `old`: both are arguments of the public function whose frame `frame` is,
+# and a call names one of them (#105).
+.renamed <- function(new, old, frame = parent.frame()) {
+  given <- function(name) !eval(call("missing", as.name(name)), frame)
+  # NULL, the default of an old name, is as good as left out beside the new one.
+  if (!given(old) || (given(new) && is.null(get(old, envir = frame)))) {
+    return(get(new, envir = frame))
+  }
+  if (given(new)) {
+    stop(
+      "`", old, "` is the old name of `", new, "`. Use `", new, "` alone.",
+      call. = FALSE
+    )
+  }
+  get(old, envir = frame)
+}
+
+# The standard that a call of serialize_url() or url_key_policy() names. NULL
+# means "whatwg" under `url_standard`, as everywhere (ADR 0020 D4). Under the
+# old name alone, `standard`, it stays an error: `match.arg()` would read it as
+# the first choice, and a string or a key is written in the standard it names
+# (RURL-ouorolhb). Both standards, the older default that a wrapper may pass on,
+# and a shortened name work as they did with `match.arg()`.
+.named_standard <- function(frame = parent.frame()) {
+  value <- .renamed("url_standard", "standard", frame)
+  if (is.null(value) && eval(quote(missing(url_standard)), frame) &&
+        !eval(quote(missing(standard)), frame)) {
+    stop(
+      "`standard` must be named; NULL is not accepted. ",
+      "Pass url_standard = \"whatwg\" or \"rfc3986\".",
+      call. = FALSE
+    )
+  }
+  if (identical(value, c("whatwg", "rfc3986"))) {
+    return("whatwg")
+  }
+  if (is.character(value) && length(value) == 1L) {
+    short <- pmatch(value, .url_standard_choices)
+    if (!is.na(short)) {
+      return(.url_standard_choices[[short]])
+    }
+  }
+  .validate_url_standard(value)
+}
+
 # --- the options --------------------------------------------------------------
 
 # An option that is no choice from a list: its default, and the function that
@@ -140,11 +230,11 @@
 # the allowed values, the default first; it is matched as `match.arg()` does.
 .OPTIONS <- list(
   protocol_handling = c("keep", "none", "strip", "http", "https"),
-  www_handling = c("none", "strip", "keep", "if_no_subdomain"),
-  # The PSL section; get_clean_url() and the accessors call it `source`.
+  www_handling = c("none", "strip", "add", "if_no_subdomain"),
+  # The PSL section; get_clean_url() and get_host() call it `source`.
   tld_source = c("all", "private", "icann"),
   case_handling = c("lower_host", "keep", "lower", "upper"),
-  trailing_slash_handling = c("none", "keep", "strip"),
+  trailing_slash_handling = c("none", "add", "strip"),
   index_page_handling = c("keep", "strip"),
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   scheme_relative_handling = c("keep", "http", "https", "error"),
@@ -161,6 +251,12 @@
   # Inference is an explicit input repair. With no repair the selected standard
   # decides whether the input can be a reference (ADR 0010).
   scheme_policy = c("require", "infer"),
+  # One answer for the two strings without a scheme, `example.com/a` and
+  # `//example.com/a` (#105). It wins over the two options above that decide
+  # about one each, whoever set them; see `.with_missing_scheme()`.
+  missing_scheme = .checked_option(
+    NULL, function(x, arg_name) .validate_missing_scheme(x)
+  ),
   # Scheme admission (ADR 0012, 4.0 amendment) is independent of presentation
   # and interpretation. Only explicit "web" or the SEO profile limits schemes.
   scheme_acceptance = c("general", "web"),
@@ -193,8 +289,15 @@
   engine = .checked_option(NULL, function(x, arg_name) .validate_engine(x))
 )
 
+# The options with a value that was called "keep" until "add" said better what
+# it does: it adds what is missing (#105). The old word still works, without a
+# warning, and is no part of the help or of an error.
+.ADDING_OPTIONS <- c("www_handling", "trailing_slash_handling")
+
 # A valid value of the option `name`, or an error. `arg` is what the caller
-# calls it: a `match.arg()` error shows the argument in its call.
+# calls it: a `match.arg()` error shows the argument in its call. An option with
+# two words for a value gives back the one the caller used; `.parse_options()`
+# makes them one.
 .option_value <- function(name, value, arg = name) {
   option <- .OPTIONS[[name]]
   if (!is.character(option)) {
@@ -202,6 +305,13 @@
   }
   if (is.character(value) && length(value) == 1L && value %in% option) {
     return(option[[match(value, option)]])
+  }
+  if (name %in% .ADDING_OPTIONS && is.character(value)) {
+    if (length(value) == 1L && !is.na(pmatch(value, "keep"))) {
+      return("keep")
+    }
+    # The older argument list, which a wrapper may pass on as its own default.
+    value[value == "keep"] <- "add"
   }
   tryCatch(match.arg(value, option), error = function(e) {
     e$call <- call("match.arg", as.name(arg))
@@ -212,16 +322,21 @@
 # The finished options: every row of `.OPTIONS`, valid, with its default where
 # `...` does not give it, and what the selected standard sets.
 #
-# `profile_authorized` and `clean_only` are no options of a caller. The first is
-# the named profile's exceptions to the standard (`.merge_profile_args()`, ADR
-# 0012 D6): it wins over the standard's values below. The second holds the
-# values of governed knobs that shape `clean_url` alone (`.apply_clean_only()`,
-# ADR 0020 D4a); Stage B applies them after the record took the governed value.
-# NULL means clean_url is built from the record's own values.
+# The last four are no options of a caller. `profile_authorized` is the named
+# profile's exceptions to the standard (`.merge_profile_args()`, ADR 0012 D6):
+# it wins over the standard's values below. `clean_only` holds the values of
+# governed knobs that shape `clean_url` alone (`.apply_clean_only()`, ADR 0020
+# D4a); Stage B applies them after the record took the governed value. NULL
+# means clean_url is built from the record's own values. `http_with_port` is for
+# clean_url too (`.resolve_profile()`), and so is `denylist_source`, the list of
+# trackers that `query_handling = "filter"` drops (R/query-denylist.R): none
+# where `tidy_url()` drops only the parameters that the call names.
 #
 # Each option is evaluated when its row is checked, so the first bad one is the
 # error and nothing after it is evaluated.
-.parse_options <- function(..., profile_authorized = NULL, clean_only = NULL) {
+.parse_options <- function(..., profile_authorized = NULL, clean_only = NULL,
+                           http_with_port = FALSE,
+                           denylist_source = "builtin") {
   given <- ...names()
   stopifnot(all(given %in% names(.OPTIONS)))
   # `opts[name] <- list()` keeps an element whose value is NULL.
@@ -235,6 +350,10 @@
       }
     )
   }
+  for (name in .ADDING_OPTIONS) {
+    opts[[name]] <- sub("^add$", "keep", opts[[name]])
+  }
+  opts <- .with_missing_scheme(opts)
   opts$scheme_relative_handling <- .resolve_scheme_relative(
     opts$scheme_relative_handling, opts$url_standard
   )
@@ -247,6 +366,19 @@
   opts$path_normalization <- standard$path_normalization
   opts[names(profile_authorized)] <- profile_authorized
   opts["clean_only"] <- list(clean_only)
+  opts$http_with_port <- http_with_port
+  opts["denylist_source"] <- list(denylist_source)
+  opts
+}
+
+# `inferred_scheme` is what inference writes in front of a bare host
+# (`.route_input()`): http, unless `missing_scheme` says https.
+.with_missing_scheme <- function(opts) {
+  opts$inferred_scheme <- .if_null(opts$missing_scheme, "http")
+  if (!is.null(opts$missing_scheme)) {
+    opts$scheme_policy <- "infer"
+    opts$scheme_relative_handling <- opts$missing_scheme
+  }
   opts
 }
 
@@ -260,7 +392,8 @@
 # What `.parse_options()` takes, from the arguments of the public function whose
 # frame `frame` is: the British alias, which options the caller supplied, the
 # profile and the conflict checks. The frame has an argument for every row of
-# `.OPTIONS` but `fixup_posture`, and `path_normalisation` and `profile`.
+# `.OPTIONS` but `fixup_posture`, and `path_normalisation` and `profile`. Only
+# the parse functions have `missing_scheme`, which wins over a profile.
 #
 # Only the frame can tell a supplied argument from its default, so `missing()`
 # is asked there; the answer is right for an argument a wrapper passed on, too.
@@ -286,6 +419,9 @@
     supplied <- union(supplied, "path_normalization")
   }
   force(ready)
+  if ("missing_scheme" %in% formal) {
+    args["missing_scheme"] <- list(.missing_scheme(frame))
+  }
   for (name in first) {
     args[[name]] <- .option_value(name, value(name), .arg_name(name, frame))
   }
@@ -319,7 +455,7 @@
 }
 
 # The argument that holds an option: get_clean_url() calls the PSL section
-# `source`, as the accessors do.
+# `source`.
 .arg_name <- function(name, frame) {
   source <- name == "tld_source" &&
     exists("source", envir = frame, inherits = FALSE)
@@ -328,7 +464,7 @@
 
 # Resolve the British-spelling alias `path_normalisation` (SEOR-oytkybis).
 # Every public function that takes `path_normalization` also takes
-# `path_normalisation = NULL` as its LAST formal, so no positional call shifts,
+# `path_normalisation = NULL` behind the others, so no positional call shifts,
 # and calls this only when the alias is non-NULL, assigning the result to its
 # own `path_normalization`. `path_normalization_supplied` is the caller's
 # !missing(path_normalization) (or, across a `...` seam, whether the US name is
@@ -429,14 +565,11 @@
     # leaving it here made `profile = "seo"` LESS clean on parameters than
     # passing no profile at all -- the surface's own default is "drop".
     query_handling = "drop",
-    # RUL-016 (ADR 0017 D2 row 9, amended): drop the DEFAULT port, keep a
-    # non-default one. RFC 3986 sec 6.2.3 and the WHATWG port state make the
-    # default port equivalent to no port; nothing sanctions dropping a
-    # non-default port, which names a different origin (RFC 6454 sec 4).
-    # Inheriting the surface default "exclude" folded `http://host:8080/a`
-    # into `https://host/a`. Pinned here, not changed globally: the surface
-    # default stays "exclude", byte-identical.
-    port_handling = "strip_default",
+    # RUL-045 (ADR 0017 D2 row 9, amended for #107): every port goes, as the
+    # query does. That is editorial, since `:8080` can be another site (RFC 6454
+    # sec 4). A caller who keeps ports keeps http with them: see
+    # `http_with_port` in `.resolve_profile()`.
+    port_handling = "exclude",
     # ADR 0017 row 12 / RUL-001: every bundle keeps the surface default. The
     # dial is caller-pickable (iron rule) and never a bundle's opinion.
     credential_handling = "strip"
@@ -493,6 +626,12 @@
 # of knobs the caller EXPLICITLY supplied (already resolved to canonical
 # spellings); for each such knob that the bundle also sets, the caller's value
 # OVERRIDES the profile (iron rule) and the resolution is marked `customized`.
+#
+# `http_with_port`: whether an http URL that shows a port stays http, although
+# the bundle says https (RUL-045, #107). A port that served http seldom serves
+# https too, so `https://example.com:8080/a` would be an address nobody gave.
+# The https has to be the bundle's own: a `protocol_handling` that the caller
+# names holds for every URL.
 # Alias names (canonical) are resolved first. Single source of truth shared by
 # the parse wrappers and the url_profile() inspector so they cannot diverge.
 .resolve_profile <- function(profile, supplied = list()) {
@@ -545,6 +684,8 @@
     profile = name,
     opts = bundle,
     confined = confined,
+    http_with_port = identical(bundle$protocol_handling, "https") &&
+      is.null(supplied$protocol_handling),
     customized = length(overrides) > 0L
   )
 }
@@ -563,6 +704,7 @@
   if (!is.null(res$opts$fixup_posture)) {
     args$fixup_posture <- res$opts$fixup_posture
   }
+  args$http_with_port <- res$http_with_port
   # Governed knobs that passed the standard's check: what they may still change
   # is clean_url. Even an empty list means no path exception can bypass the
   # standard's expansion.

@@ -96,7 +96,7 @@ Two further facts belong in the record:
 
 **D1 — the definition is a CONTRACT, and it is restated to be one.** A clean URL
 is a **lossy policy projection of a WHATWG-parsed URL**, not a visually adjusted
-one: forcing https, dropping the query and stripping `www`
+one: forcing https, dropping the query, dropping the port and stripping `www`
 can each change the addressed resource, and calling them "visual tweaks"
 understates them. The surface makes **no claim of resource equivalence, no
 security claim, and no HTML-canonical claim**. "Safe to show a person" means
@@ -111,13 +111,13 @@ this ADR, not a bundle edit.
 |---|---|---|
 | 1 | WHATWG parse underneath (which also resolves `.`/`..` segments) | `url_standard = "whatwg"` |
 | 2 | HTTP(S)-family input; other admitted schemes serialize but receive no SEO transforms | `scheme_acceptance = "web"` |
-| 3 | the protocol is forced to https, and remains caller-pickable | `protocol_handling = "https"` |
+| 3 | http becomes https, unless the clean URL shows a port, which happens only if the caller keeps it; caller-pickable (amended 2026-12-25, RUL-045) | `protocol_handling = "https"` |
 | 4 | `www.` comes off the host | `www_handling = "strip"` |
 | 5 | a trailing slash comes off | `trailing_slash_handling = "strip"` |
-| 6 | a terminal index page comes off | `index_page_handling = "strip"` |
+| 6 | a terminal index page comes off: `index` or `default` with an ending that servers use for one, from the closed list in `?rurl_options`, so `index.xml` and `index.js` stay (made exact 2026-12-26, #126) | `index_page_handling = "strip"` |
 | 7 | the host renders in Unicode regardless of the input spelling | `host_encoding = "unicode"` |
 | 8 | **the whole query is dropped** | `query_handling = "drop"` |
-| 9 | the **default** port is dropped and a non-default one kept; default-ness is judged on the parsed scheme, never on the `https` row 3 renders (amended 2026-09-04, RUL-016) | `port_handling = "strip_default"` |
+| 9 | **every port is dropped** (amended 2026-12-25, RUL-045). Where a caller keeps ports with `"strip_default"`, default-ness is judged on the parsed scheme, never on the `https` row 3 renders (RUL-016 (b)) | `port_handling = "exclude"` |
 | 10 | the host case folds | `case_handling = "lower_host"` (surface default) |
 | 11 | no fragment is ever carried | structural — `clean_url` has no fragment |
 | 12 | no userinfo (credentials) is carried | structural today — `clean_url` has no userinfo; RUL-001 adds `credential_handling = c("strip", "reject")`, default `"strip"`, so a caller may ask for `NA` instead of a silently collapsed URL |
@@ -126,6 +126,8 @@ this ADR, not a bundle edit.
 
 **Amendment 2026-09-04 (RUL-005, `design/work/url-v3/registers/rulings.md`).** Row 5 does not apply when stripping the trailing slash would leave an authority that is only dots: `http://./` cleans to `https://./`, never `https://.`, and likewise for `..`, `...` and any run of dots. The exception is derived from D1 — `https://.` is structurally valid and fails "display-oriented" — and it is scoped to the cleaning surface: the parse is untouched, root-dot FQDNs (`example.com.` → `example.com.`) still strip, and a dots-only host with a non-empty path (`http://./x/` → `https://./x`) still strips. It moves the `url_standard = NULL` arm together with the named arms, which ADR 0016 permits because the cause is this contract, not a standard's rule.
 **Amendment 2026-09-04 (RUL-016, `design/work/url-v3/registers/rulings.md`).** Row 9 was inherited from the surface default `port_handling = "exclude"` rather than decided, and it folded non-default origins: measured on `main` that day, `http://example.com:8080/a` under `profile = "seo"` cleaned to `https://example.com/a`. RFC 3986 §6.2.3 and the WHATWG URL Standard's port state sanction dropping a *default* port (it is equivalent to no port); nothing sanctions dropping a non-default one, which names a different origin (RFC 6454 §4). The bundle now pins `port_handling = "strip_default"`, and — the same ruling's second half — default-ness is judged on the scheme the input was parsed with, not on the `https` row 3 renders, so `http://example.com:443/a` keeps `:443` and `http://example.com:80/a` drops `:80`. The surface default stays `"exclude"`, byte-identical. D1's example list of resource-changing transforms drops "dropping the port" from this date: a default port cannot change the resource, and a non-default one is now kept. RUL-017 (2026-09-04, owner) confirms the editorial rows stay in the bundle and are documented as such rather than split out.
+
+**Amendment 2026-12-25 (RUL-045, #107, `design/work/url-v3/registers/rulings.md`).** The bundle drops every port, as it drops the query. Together, rows 3 and 9 used to give an address that seldom opens: `http://example.com:8080/a` became `https://example.com:8080/a`, and a port that answers http mostly doesn't answer https. A clean URL is a lossy projection for display (D1). Dropping the port can name another site, just as dropping the query can name another page, so "dropping the port" is back on D1's list. The help pages say so plainly; `get_clean_url()` doesn't warn, and `tidy_url()` (#105) says so when it may matter. A caller who keeps ports, with `port_handling = "strip_default"` or `"keep"`, keeps http beside one: `http://example.com:8080/a` stays as it is, unless the call names `protocol_handling` too. https never becomes http. Whoever needs the exact address or a key uses `serialize_url()` or `get_url_key()`. This withdraws part (a) of RUL-016; part (b) stands and now matters only where the caller keeps ports. The 2026-09-04 amendment above describes the state before this one.
 
 Rows 4, 5 and 6 are the three the eight items omitted; recording them here is
 what closes Q1. **Item 8 of the owner's list — "users can define what a clean URL

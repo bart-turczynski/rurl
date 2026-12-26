@@ -97,7 +97,7 @@ url_readings <- function(url) {
 # scheme has no address, and `//h/p` may still have a host, which would then
 # belong to no address: it is dropped.
 .one_reading <- function(url, standard) {
-  address <- serialize_url(url, standard = standard)
+  address <- serialize_url(url, url_standard = standard)
   host <- get_host(url, url_standard = standard)
   host[is.na(address)] <- NA_character_
   list(url = address, host = host)

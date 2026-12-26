@@ -58,9 +58,9 @@ articles:
 reference:
   - title: "Clean URLs"
     desc: >
-      One tidy form for each URL. Start with
-      get_clean_url(x, profile = "seo").
+      One tidy address for each page. Start with tidy_url().
     contents:
+      - tidy_url
       - get_clean_url
       - rurl_options
       - url_profile

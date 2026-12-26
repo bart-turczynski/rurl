@@ -50,11 +50,14 @@ opt_values <- function(name) {
   c(own, list("zzz", NULL))
 }
 
-opt_public <- setdiff(names(rurl:::.OPTIONS), "fixup_posture")
+# `missing_scheme` is the parse functions' alone (test-missing-scheme.R).
+opt_public <- setdiff(
+  names(rurl:::.OPTIONS), c("fixup_posture", "missing_scheme")
+)
 
 test_that("the three functions offer every option, with one default", {
   for (f in list(safe_parse_url, safe_parse_urls, get_clean_url)) {
-    args <- names(formals(f))
+    args <- setdiff(names(formals(f)), "missing_scheme")
     expect_setequal(sub("^source$", "tld_source", args),
                     c("url", opt_public, "profile", "path_normalisation"))
     for (name in opt_public) {

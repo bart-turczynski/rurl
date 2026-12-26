@@ -41,11 +41,11 @@ get_clean_url(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
@@ -63,11 +63,11 @@ query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
 \item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
 path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
-\verb{https://example.com/}, and \code{"keep"} \emph{adds} a missing one.}
+\verb{https://example.com/}, and \code{"add"} adds a missing one.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
 as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}
-becomes \verb{/a/}. \code{"keep"} is the default.}
+becomes \verb{/a/}. \link{rurl_options} lists the names. \code{"keep"} is the default.}
 
 \item{path_normalization, path_normalisation}{\strong{Cleaning.} \code{"both"} writes
 repeated slashes in the path as one. Otherwise leave it out: the steps \code{.}
@@ -130,7 +130,8 @@ escape, as in \verb{100\%+x}, stays as written.}
 \verb{https://example.com:8080/} and \verb{https://example.com/} become one although
 they are two sites. \code{"strip_default"} removes only a port that the scheme
 implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
-\code{profile = "seo"} uses \code{"strip_default"}.}
+With \code{profile = "seo"}, an http URL that shows a port stays http, unless
+you name \code{protocol_handling} too.}
 
 \item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
 which has no scheme. \code{"require"} (default) reads it as the standard does:
@@ -153,11 +154,10 @@ An engine works only in the R process that made it.}
 
 \item{profile}{\strong{Start here.} A named set of options. \code{"seo"} (or
 \code{"canonical"}) gives one tidy URL per page: https, no \code{www.}, no trailing
-slash, no index page, no query, and a port only where it names another
-site. \code{"browser"} also reads what people type into an address bar,
-\code{"whatwg"} is the default reading, and \code{"rfc-syntax"} reads by RFC 3986 and
-changes nothing. An option you name wins over the profile. \code{\link[=url_profile]{url_profile()}}
-lists what a profile sets.}
+slash, no index page, no query and no port. \code{"browser"} also reads what
+people type into an address bar, \code{"whatwg"} is the default reading, and
+\code{"rfc-syntax"} reads by RFC 3986 and changes nothing. An option you name
+wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a profile sets.}
 
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
 (\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
@@ -171,7 +171,7 @@ of pages without repeats, use \code{unique()} on it.
 \description{
 Gives each URL one tidy form, for a report, for grouping or for a list of
 pages. Start with \code{profile = "seo"}: https, no \code{www.}, no trailing slash, no
-index page, no query, no fragment.
+index page, no query, no port, no fragment.
 }
 \details{
 For another question use another function:
@@ -193,9 +193,11 @@ another parser: \code{\link[=serialize_url]{serialize_url()}}.
 such rows give \code{NA}.
 \item Add \code{path_encoding = "decode"} if paths hold accents. Without it \verb{/café}
 and \verb{/caf\%C3\%A9} stay two URLs.
-\item If you set the options one by one instead, add
-\code{port_handling = "strip_default"}. The default removes every port, and
-\code{example.com:8080} is another site than \code{example.com}.
+\item Add \code{port_handling = "strip_default"} if your list holds ports that matter.
+\code{example.com:8080} can be another site than \code{example.com}. Every port is
+removed unless you say so, with a profile and without, and nothing warns
+you: two sites can become one address. With \code{profile = "seo"}, an http URL
+that keeps its port also stays http.
 }
 
 Each argument starts with its group. \strong{Cleaning} changes the clean URL
@@ -212,8 +214,9 @@ http and https URLs and the port are removed unless you ask for them.
 
 Some steps never change where a URL leads: lower case in the host, resolved
 \code{..} steps, no \verb{:443} on https. Others are a guess about the site: https, no
-\code{www.}, no trailing slash, no index page, no query. Different pages can
-therefore get the same clean URL.
+\code{www.}, no trailing slash, no index page, no query, no \verb{:8080}. Different
+pages, and even different sites, can therefore get the same clean URL. To
+join or count by address without such guesses, use \code{\link[=get_url_key]{get_url_key()}}.
 }
 
 \examples{
@@ -244,6 +247,11 @@ get_clean_url(
 # Keep something the profile removes.
 get_clean_url("https://www.example.com/a/", profile = "seo",
   trailing_slash_handling = "none")
+
+# Keep a port that can be another site. It keeps http beside it.
+u <- c("http://example.com/a", "http://example.com:8080/a")
+get_clean_url(u, profile = "seo")
+get_clean_url(u, profile = "seo", port_handling = "strip_default")
 
 # Without a profile, less changes, but the query and every port go.
 get_clean_url(urls)

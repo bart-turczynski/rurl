@@ -152,7 +152,7 @@ for (loc in names(ctypes)) {
       )
       want <- c("/a/", "/\u00fc/", paste0("/", bom, "/a/"),
                 paste0("/", zwsp, "/a/"), "/a/", "/a/", "/a/index.html/x", "/",
-                "/a/", "/a/indexhtml", "/\u00fc\u00fc/b/", NA, "/",
+                "/a/index.\u00fc", "/a/indexhtml", "/\u00fc\u00fc/b/", NA, "/",
                 "/a/%C3%BC/")
       # Rows 2, 3, 4, 9 and 11 write a raw non-ASCII code point (U+00FC,
       # U+FEFF, U+200B): parse errors under rfc3986, so their path is NA
@@ -194,19 +194,22 @@ for (loc in names(ctypes)) {
       expect_identical(s("/a\u0085/index.html"), "/a\u0085")
       expect_identical(s("/a\u2028b/index.html"), "/a\u2028b")
       expect_identical(s("/a\u2029b/index.html"), "/a\u2029b")
-      expect_identical(s("/a/index.html\n"), "/a")
-      expect_identical(s("/a/index.html\r"), "/a")
-      expect_identical(s("/a/index.ht\nml"), "/a")
+      # With one in its name, a page is no index page (#126).
+      expect_identical(s("/a/index.html\n"), "/a/index.html\n")
+      expect_identical(s("/a/index.html\r"), "/a/index.html\r")
+      expect_identical(s("/a/index.ht\nml"), "/a/index.ht\nml")
       expect_identical(s("/a/index.html/\r\n"), "/a/index.html/\r\n")
-      expect_identical(s("/a/index.\u2029"), "/a")
+      expect_identical(s("/a/index.\u2029"), "/a/index.\u2029")
       expect_identical(s("/a/index.html/\n\n"), "/a/index.html/\n\n")
       expect_identical(s("/a/index.html/\r\r"), "/a/index.html/\r\r")
-      expect_identical(s("/\u00fc\u00fc/index.\u00fc/"), "/\u00fc\u00fc")
+      expect_identical(s("/\u00fc\u00fc/index.\u00fc/"),
+                       "/\u00fc\u00fc/index.\u00fc/")
+      expect_identical(s("/\u00fc\u00fc/index.php/"), "/\u00fc\u00fc")
       # ASCII case only: ICU folds no non-ASCII code point to these letters.
       expect_identical(s("/a/\u0130ndex.html"), "/a/\u0130ndex.html")
       expect_identical(s("/a/\u0131ndex.html"), "/a/\u0131ndex.html")
-      expect_identical(s("/a/InDeX.x"), "/a")
-      expect_identical(s("/a/DeFaUlT.x/"), "/a")
+      expect_identical(s("/a/InDeX.hTmL"), "/a")
+      expect_identical(s("/a/DeFaUlT.aSpX/"), "/a")
       # Empty capture, unmatched, NA, the empty string, a leading mark.
       expect_identical(s("/index.html"), "/")
       expect_identical(s("index.html"), "index.html")

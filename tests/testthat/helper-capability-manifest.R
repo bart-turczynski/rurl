@@ -10,7 +10,8 @@
 # Fields:
 #   selector    How the standard reaches the export:
 #                 "url_standard"  the `url_standard` formal;
-#                 "standard"      the `standard` formal (serialize_url());
+#                 "standard"      the `standard` formal, the old name
+#                                 (serialise_url());
 #                 "policy"        `policy = url_key_policy(standard = )`;
 #                 "none"          the export takes no standard.
 #   standards   The supported values, spelled as strings: "NULL" reads as
@@ -81,6 +82,17 @@ capability_manifest <- list(
                                 path_encoding = "encode")),
     echoes = "path"
   ),
+  # The default call reads the query for its message, so its rows are crossed
+  # too; the other set keeps all that can be kept.
+  tidy_url = cap_entry(
+    cap_all3, "vector",
+    options = list(
+      list(),
+      list(query = "keep", params_drop = "utm_*",
+           keep = c("http", "www", "port", "trailing_slash", "index_page"))
+    ),
+    echoes = "path"
+  ),
   # --- Component accessors -------------------------------------------------
   get_scheme = cap_entry(cap_all3, "vector"),
   get_host = cap_entry(
@@ -123,7 +135,7 @@ capability_manifest <- list(
   ),
   # --- Serializers and display ---------------------------------------------
   serialize_url = cap_entry(
-    cap_named, "vector", selector = "standard", unsupported = "NULL",
+    cap_all3, "vector",
     options = list(list(), list(form = "normalized")),
     echoes = c("path", "query", "fragment", "userinfo", "host")
   ),
@@ -145,7 +157,7 @@ capability_manifest <- list(
   # --- Reference resolution: both operands are URLs ------------------------
   resolve_url = cap_entry(
     cap_all3, "vector", operands = c("relative_or_absolute", "base_url"),
-    options = list(list(), list(output = "serialized"))
+    options = list(list(output = "clean"), list(output = "serialized"))
   ),
   # --- Joins ---------------------------------------------------------------
   # Every join reads its keys through get_url_key() or safe_parse_urls(),

@@ -49,20 +49,24 @@ null_is_whatwg_functions <- function() {
 }
 
 # The leading arguments each function is called with. `resolve_url()` takes
-# the corpus as references against one fixed base; everything else takes the
-# corpus as its first argument.
+# the corpus as references against one fixed base, and `url_key_policy()` takes
+# no URL; everything else takes the corpus as its first argument.
 null_is_whatwg_args <- function(fn_name, x) {
   if (identical(fn_name, "resolve_url")) {
     return(list(relative_or_absolute = x, base_url = "http://example.com/a/b"))
+  }
+  if (identical(fn_name, "url_key_policy")) {
+    return(list())
   }
   stats::setNames(list(x), names(formals(get(fn_name, asNamespace("rurl"))))[1])
 }
 
 # Call `fn_name` and return its value, or the error message (so an error on
 # one arm and a value on another, or two different errors, compare unequal).
+# `tidy_url()` has messages, about the corpus and not about the standard.
 null_is_whatwg_call <- function(fn_name, args) {
   tryCatch(
-    do.call(get(fn_name, asNamespace("rurl")), args),
+    suppressMessages(do.call(get(fn_name, asNamespace("rurl")), args)),
     error = function(e) structure(conditionMessage(e), class = "call_error")
   )
 }
@@ -73,7 +77,8 @@ test_that("the url_standard enumeration finds the parse surface", {
   expect_true(all(c(
     "safe_parse_url", "safe_parse_urls", "get_clean_url", "get_host",
     "get_parse_verdicts", "resolve_url", "get_host_type",
-    "get_url_diagnostics", "get_scheme_class", "get_mailto_recipients"
+    "get_url_diagnostics", "get_scheme_class", "get_mailto_recipients",
+    "tidy_url", "serialize_url", "url_key_policy"
   ) %in% fns))
 })
 
@@ -125,16 +130,16 @@ test_that("f(x), f(x, NULL) and f(x, \"whatwg\") are identical", {
   expect_identical(failing, character(0))
 })
 
-test_that("resolve_url(output = \"serialized\") reads NULL as whatwg", {
+test_that("resolve_url(output = \"clean\") reads NULL as whatwg", {
   x <- null_is_whatwg_corpus()
   base <- "http://example.com/a/b"
-  serial <- function(...) {
+  clean <- function(...) {
     null_is_whatwg_call("resolve_url", list(
-      relative_or_absolute = x, base_url = base, output = "serialized", ...
+      relative_or_absolute = x, base_url = base, output = "clean", ...
     ))
   }
-  as_whatwg <- serial(url_standard = "whatwg")
+  as_whatwg <- clean(url_standard = "whatwg")
   expect_false(inherits(as_whatwg, "call_error"))
-  expect_identical(serial(), as_whatwg)
-  expect_identical(serial(url_standard = NULL), as_whatwg)
+  expect_identical(clean(), as_whatwg)
+  expect_identical(clean(url_standard = NULL), as_whatwg)
 })

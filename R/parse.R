@@ -27,10 +27,10 @@
 #'   effect in a function that doesn't return one. `"keep"` (default) leaves it
 #'   as read. `"https"` or `"http"` writes that scheme on every http and https
 #'   URL, and `"strip"` leaves it off them. `"none"` leaves off only the scheme
-#'   that `scheme_policy = "infer"` added. Other schemes, such as `ftp:`, stay.
+#'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
-#'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
+#'   `"add"` adds it to every host, and `"if_no_subdomain"` adds it to a bare
 #'   domain such as `example.com` only. A `www.` that belongs to the registered
 #'   domain, as in `www.de`, always stays.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
@@ -42,10 +42,10 @@
 #'   query. `"keep"` needs `profile = "rfc-syntax"`.
 #' @param trailing_slash_handling **Cleaning.** The slash at the end of the
 #'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
-#'   `https://example.com/`, and `"keep"` *adds* a missing one.
+#'   `https://example.com/`, and `"add"` adds a missing one.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
 #'   as `index.html` or `default.aspx` from the end of the path: `/a/index.html`
-#'   becomes `/a/`. `"keep"` is the default.
+#'   becomes `/a/`. [rurl_options] lists the names. `"keep"` is the default.
 #' @param path_normalization,path_normalisation **Cleaning.** `"both"` writes
 #'   repeated slashes in the path as one. Otherwise leave it out: the steps `.`
 #'   and `..` are resolved anyway, so `"dot_segments"` changes nothing, and
@@ -95,7 +95,8 @@
 #'   `https://example.com:8080/` and `https://example.com/` become one although
 #'   they are two sites. `"strip_default"` removes only a port that the scheme
 #'   implies, such as `:443` on https. `"keep"` leaves the port as written.
-#'   `profile = "seo"` uses `"strip_default"`.
+#'   With `profile = "seo"`, an http URL that shows a port stays http, unless
+#'   you name `protocol_handling` too.
 #' @param scheme_policy **What to let in.** What to do with `example.com/a`,
 #'   which has no scheme. `"require"` (default) reads it as the standard does:
 #'   WHATWG refuses it, and RFC 3986 finds a path and no host. `"infer"` reads
@@ -113,14 +114,20 @@
 #'   An engine works only in the R process that made it.
 #' @param profile **Start here.** A named set of options. `"seo"` (or
 #'   `"canonical"`) gives one tidy URL per page: https, no `www.`, no trailing
-#'   slash, no index page, no query, and a port only where it names another
-#'   site. `"browser"` also reads what people type into an address bar,
-#'   `"whatwg"` is the default reading, and `"rfc-syntax"` reads by RFC 3986 and
-#'   changes nothing. An option you name wins over the profile. [url_profile()]
-#'   lists what a profile sets.
+#'   slash, no index page, no query and no port. `"browser"` also reads what
+#'   people type into an address bar, `"whatwg"` is the default reading, and
+#'   `"rfc-syntax"` reads by RFC 3986 and changes nothing. An option you name
+#'   wins over the profile. [url_profile()] lists what a profile sets.
 #' @param credential_handling **Cleaning.** A user name or password in the URL
 #'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
 #'   (default) removes it. `"reject"` gives `NA` for such a URL.
+#' @param missing_scheme **What to let in.** For URLs without a scheme.
+#'   `"https"` or `"http"` reads `example.com/a` and `//example.com/a` as if
+#'   that scheme stood in front of them. `NULL` (default) leaves them as they
+#'   are, and most functions give `NA` for them. Use it for a list of web
+#'   addresses only: `tel:123` would become the host `tel` with the port 123. It
+#'   replaces `scheme_policy` and `scheme_relative_handling`, so naming one of
+#'   those too is an error, and it wins over a profile.
 #' @return A named list:
 #'   \describe{
 #'     \item{`original_url`}{The string you gave.}
@@ -137,8 +144,8 @@
 #'       written.}
 #'     \item{`user`, `password`}{Never decoded. `NA` where absent or empty.}
 #'     \item{`domain`}{The registered domain, such as `"example.co.uk"`. `NA`
-#'       for an IP address, an unknown suffix or a name that breaks the rules
-#'       for host names. See [get_domain()].}
+#'       for an IP address, an unknown suffix or a name that pslr doesn't
+#'       accept. See [get_domain()].}
 #'     \item{`tld`}{The public suffix, such as `"co.uk"`.}
 #'     \item{`domain_ascii`, `domain_unicode`, `tld_ascii`, `tld_unicode`}{The
 #'       same two in both spellings, whatever `host_encoding` says.}
@@ -155,8 +162,8 @@
 #'           list. `"warning-public-suffix"`: the host is itself a suffix, such
 #'           as `co.uk`. The URL is read in all three cases.
 #'         \item `"warning-userinfo"`: a string such as `user@example.com`, read
-#'           with `scheme_policy = "infer"`. It may be an email address, so
-#'           `clean_url` is `NA`.
+#'           with `missing_scheme` or `scheme_policy = "infer"`. It may be an
+#'           email address, so `clean_url` is `NA`.
 #'         \item `"error"`: not a URL under this standard, or not let in.
 #'       }}
 #'   }
@@ -180,19 +187,19 @@
 #'
 #' # A string without a scheme is refused, unless you say how to read it.
 #' safe_parse_url("example.com/a")
-#' safe_parse_url("example.com/a", scheme_policy = "infer")$host
+#' safe_parse_url("example.com/a", missing_scheme = "https")$host
 safe_parse_url <- function(url,
                            protocol_handling = c(
                              "keep", "none", "strip", "http", "https"
                            ),
                            www_handling = c(
-                             "none", "strip", "keep", "if_no_subdomain"
+                             "none", "strip", "add", "if_no_subdomain"
                            ),
                            tld_source = c("all", "private", "icann"),
                            case_handling = c(
                              "lower_host", "keep", "lower", "upper"
                            ),
-                           trailing_slash_handling = c("none", "keep", "strip"),
+                           trailing_slash_handling = c("none", "add", "strip"),
                            index_page_handling = c("keep", "strip"),
                            path_normalization = c(
                              "none", "collapse_slashes", "dot_segments", "both"
@@ -221,7 +228,8 @@ safe_parse_url <- function(url,
                            engine = NULL,
                            profile = NULL,
                            credential_handling = c("strip", "reject"),
-                           path_normalisation = NULL) {
+                           path_normalisation = NULL,
+                           missing_scheme = NULL) {
   opts <- do.call(
     .parse_options, .caller_args(environment(), ready = .check_one_url(url))
   )
@@ -279,14 +287,14 @@ safe_parse_urls <- function(url,
                               "keep", "none", "strip", "http", "https"
                             ),
                             www_handling = c(
-                              "none", "strip", "keep", "if_no_subdomain"
+                              "none", "strip", "add", "if_no_subdomain"
                             ),
                             tld_source = c("all", "private", "icann"),
                             case_handling = c(
                               "lower_host", "keep", "lower", "upper"
                             ),
                             trailing_slash_handling = c(
-                              "none", "keep", "strip"
+                              "none", "add", "strip"
                             ),
                             index_page_handling = c("keep", "strip"),
                             path_normalization = c(
@@ -316,7 +324,8 @@ safe_parse_urls <- function(url,
                             engine = NULL,
                             profile = NULL,
                             credential_handling = c("strip", "reject"),
-                            path_normalisation = NULL) {
+                            path_normalisation = NULL,
+                            missing_scheme = NULL) {
   opts <- do.call(.parse_options, .caller_args(environment()))
 
   # Coerce factors to their labels up front so factor input parses as the
@@ -486,7 +495,8 @@ safe_parse_urls <- function(url,
   # (AC #9). Option (a) from the PRD: one extra cache entry per URL per standard
   # actually used. opts$url_standard always names a standard (NULL reads as
   # "whatwg" before it reaches opts, ADR 0020 D4).
-  # Inference changes the parser input, so it must enter the cache key.
+  # Inference changes the parser input, so it must enter the cache key, and so
+  # must the scheme it supplies.
   # scheme_acceptance is Stage-A-affecting (ADR 0012 D3): under "web" a
   # scheme-bearing input outside the curated allowlist is folded into the
   # reject set in Phase 1, whereas "general" admits it. So it changes which
@@ -506,7 +516,7 @@ safe_parse_urls <- function(url,
   cache_key <- paste(urls, opts$protocol_handling,
     opts$tld_source, opts$scheme_relative_handling,
     opts$url_standard, opts$scheme_policy, opts$scheme_acceptance,
-    opts$fixup_posture, .engine_cache_token(opts$engine),
+    opts$inferred_scheme, opts$fixup_posture, .engine_cache_token(opts$engine),
     sep = "\x1F"
   )
   # No enc2utf8()/escape here: enc2utf8() transcodes *from the session locale*,

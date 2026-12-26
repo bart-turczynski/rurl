@@ -12,8 +12,12 @@ pgk_calls <- list(
   safe_parse_url = function(...) safe_parse_url("http://h.com/a//b", ...),
   safe_parse_urls = function(...) safe_parse_urls("http://h.com/a//b", ...),
   get_clean_url = function(...) get_clean_url("http://h.com/a//b", ...),
-  resolve_url = function(...) resolve_url("b", "http://h.com/a//", ...),
-  resolve_url_empty = function(...) resolve_url(character(), "http://h/", ...),
+  resolve_url = function(...) {
+    resolve_url("b", "http://h.com/a//", output = "clean", ...)
+  },
+  resolve_url_empty = function(...) {
+    resolve_url(character(), "http://h/", output = "clean", ...)
+  },
   url_profile = function(...) url_profile(...)
 )
 
@@ -49,12 +53,12 @@ test_that("a value no profile offers is refused as such", {
   for (p in pgk_profiles) {
     expect_error(
       resolve_url("b", "http://h.com/", profile = p,
-                  path_normalization = "bogus"),
+                  path_normalization = "bogus", output = "clean"),
       "should be one of", info = p
     )
     expect_error(
       resolve_url("b", "http://h.com/", profile = p,
-                  path_normalization = c("none", "both")),
+                  path_normalization = c("none", "both"), output = "clean"),
       "must be of length 1", info = p
     )
   }

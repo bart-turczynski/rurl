@@ -9,10 +9,12 @@ get_parse_status(
   protocol_handling = "keep",
   www_handling = "none",
   subdomain_levels_to_keep = NULL,
-  source = c("all", "private", "icann"),
+  tld_source = c("all", "private", "icann"),
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
-  url_standard = "whatwg"
+  url_standard = "whatwg",
+  missing_scheme = NULL,
+  source = NULL
 )
 }
 \arguments{
@@ -22,11 +24,11 @@ get_parse_status(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that \code{scheme_policy = "infer"} added. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
@@ -35,7 +37,7 @@ URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
 \code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
 front is not counted; \code{www_handling} decides about it.}
 
-\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
 A host with another suffix gets a warning.}
@@ -54,6 +56,16 @@ work on all five.}
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
 \code{"whatwg"}. See \code{vignette("url-standard")}.}
+
+\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
+replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
+those too is an error, and it wins over a profile.}
+
+\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 A character vector:
@@ -61,9 +73,8 @@ A character vector:
 \item \code{"ok"}; \code{"ok-ftp"} for ftp and ftps; \code{"ok-scheme-relative"} for \verb{//host}
 under RFC 3986.
 \item \code{"warning-no-tld"}: the host has no public suffix, such as \code{localhost}.
-\code{"warning-invalid-tld"}: its ending is not on the list, or a part of the
-name breaks the rules for host names, such as the \verb{_} in
-\code{my_shop.example.com}.
+\code{"warning-invalid-tld"}: its ending is not on the list, or pslr doesn't
+accept the name, as pslr 1.2.2 with the \verb{_} of \code{my_shop.example.com}.
 \code{"warning-public-suffix"}: the host is itself a suffix, such as \code{co.uk}.
 The URL is read in all three cases.
 \item \code{"warning-userinfo"}: a string such as \code{user@example.com}, read with

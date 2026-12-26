@@ -81,6 +81,16 @@ test_that("a bracketed IPv4 literal is a valid SMTP address-literal", {
   expect_identical(r$smtp_mailbox_rhs_syntax_form, "address-literal")
 })
 
+test_that("a dot at the end is not part of an IPv4 address literal (#115)", {
+  # RFC 5321 section 4.1.3: Snum 3("." Snum), with nothing after it.
+  ends <- c("", ".", "..", "...")
+  expected <- c("address-literal", "invalid", "invalid", "invalid")
+  for (spelled in c("mailto:a@[192.0.2.1%s]", "mailto:a@%%5B192.0.2.1%s%%5D")) {
+    r <- get_mailto_recipients(sprintf(spelled, ends))
+    expect_identical(r$smtp_mailbox_rhs_syntax_form, expected, info = spelled)
+  }
+})
+
 test_that("a recipient with no structural @ is invalid, not indeterminate", {
   r <- get_mailto_recipients("mailto:noatsign", scheme_acceptance = "general")
   expect_identical(nrow(r), 1L)

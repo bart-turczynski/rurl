@@ -34,8 +34,9 @@ test_that("pin: rfc3986 reads a respelled base as written", {
     "http:g"
   )
   # The default reads it as whatwg does.
-  expect_identical(resolve_url("g", "http:x"), "http://x/g")
-  expect_identical(resolve_url("g", "http:x", url_standard = NULL),
+  expect_identical(resolve_url("g", "http:x", output = "clean"), "http://x/g")
+  expect_identical(resolve_url("g", "http:x", url_standard = NULL,
+                               output = "clean"),
                    "http://x/g")
 })
 
@@ -44,16 +45,17 @@ test_that("pin: a re-encoded base keeps its path spelling, host in ASCII", {
   # records under the default host_encoding = "keep" (RUL-034), and
   # "unicode" renders it as written.
   expect_identical(
-    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg"),
+    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg",
+                output = "clean"),
     "http://xn--bcher-kva.de/ä/g"
   )
   expect_identical(
     resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg",
-                host_encoding = "unicode"),
+                host_encoding = "unicode", output = "clean"),
     "http://bücher.de/ä/g"
   )
   expect_identical(
-    resolve_url("g", "http://a/é/c", url_standard = "whatwg"),
+    resolve_url("g", "http://a/é/c", url_standard = "whatwg", output = "clean"),
     "http://a/é/g"
   )
   expect_identical(
@@ -72,11 +74,12 @@ test_that("whatwg merges against the base its parser produced", {
     )
   }
   expect_identical(
-    resolve_url("g", "http:\\\\a\\b\\c", url_standard = "whatwg"),
+    resolve_url("g", "http:\\\\a\\b\\c", url_standard = "whatwg",
+                output = "clean"),
     "http://a/b/g"
   )
   expect_identical(
-    resolve_url("g", "http:x", profile = "whatwg"),
+    resolve_url("g", "http:x", profile = "whatwg", output = "clean"),
     "http://x/g"
   )
 })
@@ -91,7 +94,8 @@ test_that("a respelled base resolves the same in a vector of rows", {
 
 test_that("a row that moves takes the parsed spelling of a Unicode base", {
   expect_identical(
-    resolve_url("g", "http:\\\\bücher.de\\ä\\b", url_standard = "whatwg"),
+    resolve_url("g", "http:\\\\bücher.de\\ä\\b", url_standard = "whatwg",
+                output = "clean"),
     "http://xn--bcher-kva.de/%C3%A4/g"
   )
 })

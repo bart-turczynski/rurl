@@ -24,7 +24,7 @@ test_that("whatwg: a mark-led file: reference against a file: base keeps it", {
                    "file:///%EF%BB%BF/b")
   expect_identical(
     resolve_url(paste0("file:", bom, "/./b"), "file:///y",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "file:///\ufeff/b"
   )
   expect_identical(whatwg_ser(paste0("file:", bom, "/./b"), "file://h/y"),
@@ -38,7 +38,7 @@ test_that("whatwg: the U+200B and http: twins already keep the code point", {
                    "file:///%E2%80%8B/b")
   expect_identical(
     resolve_url(paste0("file:", zwsp, "/./b"), "http://h/y",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "file:///\u200b/b"
   )
   expect_identical(whatwg_ser(paste0("file:", zwsp, "../x"), "http://h/y"),
@@ -86,8 +86,10 @@ test_that("rfc3986 negative controls do not move", {
                    NA_character_)
   expect_identical(rfc_ser("foo:/\ufeff/./b", "http://h/y"), NA_character_)
   # The default and NULL are "whatwg" (ADR 0020).
-  expect_identical(resolve_url("a/./b/../c", "http://h/y"), "http://h/a/c")
-  expect_identical(resolve_url("a/./b/../c", "http://h/y", url_standard = NULL),
+  expect_identical(resolve_url("a/./b/../c", "http://h/y",
+                               output = "clean"), "http://h/a/c")
+  expect_identical(resolve_url("a/./b/../c", "http://h/y", url_standard = NULL,
+                               output = "clean"),
                    "http://h/a/c")
 })
 
@@ -117,7 +119,7 @@ test_that("whatwg: a mark-led file: reference keeps it whatever the base", {
   # The unencoded form keeps the mark as written.
   expect_identical(
     resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     "file:///\ufeff/b"
   )
   # The resolver hands the path to the whatwg re-parse as written
@@ -171,10 +173,11 @@ test_that("the default reads a mark-led file: reference as whatwg", {
   for (std in list(NULL, "whatwg")) {
     expect_identical(
       resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
-                  url_standard = std),
+                  url_standard = std, output = "clean"),
       "file:///\ufeff/b"
     )
   }
-  expect_identical(resolve_url(paste0("file:", bom, "/./b"), "http://h/y"),
+  expect_identical(resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
+                               output = "clean"),
                    "file:///\ufeff/b")
 })

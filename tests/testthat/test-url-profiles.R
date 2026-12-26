@@ -50,7 +50,7 @@ test_that("url_profile() resolves each bundle to its exact knob set", {
       index_page_handling = "strip",
       host_encoding = "unicode",
       query_handling = "drop",
-      port_handling = "strip_default",
+      port_handling = "exclude",
       credential_handling = "strip",
       customized = FALSE
     )
@@ -228,43 +228,141 @@ test_that("seo: the domain is Unicode regardless of the input spelling", {
   }
 })
 
-test_that("seo: the fragment never survives; a NON-default port does", {
-  # RUL-016 (a), ADR 0017 D2 row 9 amended. The bundle pins
-  # `port_handling = "strip_default"`: RFC 3986 sec 6.2.3 and the WHATWG port
-  # state make a DEFAULT port equivalent to no port, and nothing sanctions
-  # dropping a non-default one -- `:8080` names a different origin (RFC 6454
-  # sec 4). Inheriting the surface default "exclude" folded it.
+# The port (RUL-045, #107). `:8080` can be another site, and the help says so;
+# the tidy form drops every port all the same, as it drops the query.
+.seo_port_urls <- c(
+  "http://example.com:80/a", "http://example.com:443/a",
+  "http://example.com:8080/a#top", "https://example.com:80/a",
+  "https://example.com:443/a", "https://example.com:8443/a"
+)
+
+test_that("seo: neither the fragment nor any port survives", {
+  one <- rep("https://example.com/a", length(.seo_port_urls))
+  for (profile in c("seo", "canonical")) {
+    expect_no_condition(
+      out <- get_clean_url(.seo_port_urls, profile = profile)
+    )
+    expect_identical(out, one, info = profile)
+    expect_identical(
+      safe_parse_urls(.seo_port_urls, profile = profile)$clean_url, one
+    )
+    expect_identical(
+      safe_parse_url(.seo_port_urls[3L], profile = profile)$clean_url, one[1L]
+    )
+    expect_identical(
+      resolve_url("/a", "http://example.com:8080/", profile = profile,
+                  output = "clean"), one[1L]
+    )
+  }
+  # The port itself is a part, which no profile changes.
   expect_identical(
-    get_clean_url("https://example.com:8080/a#top", profile = "seo"),
-    "https://example.com:8080/a"
+    safe_parse_urls(.seo_port_urls, profile = "seo")$port,
+    c(NA, 443L, 8080L, 80L, NA, 8443L)
   )
 })
 
-test_that("seo: default-ness follows the parsed scheme, not rendered https", {
-  # RUL-016 (b). `:80` is http's default and goes; `:443` on an http input is
-  # NOT that input's default and stays even though the output scheme is https;
-  # `:443` on an https input is its default and goes.
+test_that("seo: an http URL that shows a port stays http", {
+  # RUL-016 (b) still decides which port is the default one: that of the scheme
+  # as read, so `:443` on an http URL is none.
+  kept <- c(
+    "https://example.com/a", "http://example.com:443/a",
+    "http://example.com:8080/a", "https://example.com:80/a",
+    "https://example.com/a", "https://example.com:8443/a"
+  )
+  literal <- c(
+    "http://example.com:80/a", "http://example.com:443/a",
+    "http://example.com:8080/a", "https://example.com:80/a",
+    "https://example.com:443/a", "https://example.com:8443/a"
+  )
+  clean <- function(...) {
+    out <- get_clean_url(.seo_port_urls, profile = "seo", ...)
+    expect_identical(
+      safe_parse_urls(.seo_port_urls, profile = "seo", ...)$clean_url, out
+    )
+    expect_identical(
+      safe_parse_url(.seo_port_urls[2L], profile = "seo", ...)$clean_url,
+      out[2L]
+    )
+    out
+  }
+  expect_identical(clean(port_handling = "strip_default"), kept)
+  expect_identical(clean(port_handling = "keep"), literal)
   expect_identical(
-    get_clean_url("http://example.com:80/a", profile = "seo"),
-    "https://example.com/a"
+    clean(port_handling = "strip_default", url_standard = "rfc3986"), kept
+  )
+  # A URL without a port is https as ever, and so is one whose port is dropped.
+  expect_identical(
+    get_clean_url(
+      c("http://example.com/a", "http://example.com:/a"), profile = "seo",
+      port_handling = "keep"
+    ),
+    rep("https://example.com/a", 2L)
   )
   expect_identical(
-    get_clean_url("http://example.com:443/a", profile = "seo"),
-    "https://example.com:443/a"
+    clean(port_handling = "strip_all"), rep("https://example.com/a", 6L)
   )
+})
+
+test_that("seo: the rules for a port hold beyond http(s) and web hosts", {
+  x <- c("ftp://example.com:22/a", "ws://example.com:81/a", "foo://h.test:81/a",
+         "ftp://example.com:21/a")
+  clean <- function(...) {
+    get_clean_url(x, profile = "seo", scheme_acceptance = "general", ...)
+  }
+  expect_identical(clean(), c("ftp://example.com/a", "ws://example.com/a",
+                              "foo://h.test/a", "ftp://example.com/a"))
+  expect_identical(clean(port_handling = "strip_default"),
+                   c(x[1:3], "ftp://example.com/a"))
+  # RFC 3986 allows an http URL without a host, which the general route writes.
+  for (port in c("strip_default", "keep")) {
+    expect_identical(
+      get_clean_url("http://:8080/a", profile = "seo", port_handling = port,
+                    url_standard = "rfc3986", scheme_acceptance = "general"),
+      "http://:8080/a"
+    )
+  }
+})
+
+test_that("seo: a protocol_handling the call names holds for every URL", {
+  url <- "http://example.com:8080/a"
+  named <- function(value) {
+    get_clean_url(url, profile = "seo", port_handling = "strip_default",
+                  protocol_handling = value)
+  }
+  expect_identical(named("https"), "https://example.com:8080/a")
+  expect_identical(named("http"), url)
+  expect_identical(named("keep"), url)
+  expect_identical(named("strip"), "example.com:8080/a")
   expect_identical(
-    get_clean_url("https://example.com:443/a", profile = "seo"),
-    "https://example.com/a"
+    get_clean_url("https://example.com:8443/a", profile = "seo",
+                  port_handling = "keep", protocol_handling = "http"),
+    "http://example.com:8443/a"
   )
+  # Without a profile nothing asks for https.
   expect_identical(
-    get_clean_url("http://example.com:8080/a", profile = "seo"),
+    get_clean_url(url, port_handling = "keep", protocol_handling = "https"),
     "https://example.com:8080/a"
   )
-  # The iron rule still lets a caller ask for the old fold.
+  # The profile's list keeps its https, whatever else is named.
+  expect_identical(
+    url_profile("seo", port_handling = "keep")$protocol_handling, "https"
+  )
+})
+
+test_that("seo: http beside a port follows the case rule and repairs", {
+  expect_identical(
+    get_clean_url(
+      c("example.com:8080/a", "//example.com:8080/a", "HTTP://[::1]:81/a"),
+      profile = "seo", port_handling = "strip_default",
+      scheme_policy = "infer", scheme_relative_handling = "http"
+    ),
+    c("http://example.com:8080/a", "http://example.com:8080/a",
+      "http://[::1]:81/a")
+  )
   expect_identical(
     get_clean_url("http://example.com:8080/a", profile = "seo",
-                  port_handling = "exclude"),
-    "https://example.com/a"
+                  port_handling = "keep", case_handling = "upper"),
+    "HTTP://EXAMPLE.COM:8080/A"
   )
 })
 

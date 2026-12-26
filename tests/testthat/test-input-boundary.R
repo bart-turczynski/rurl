@@ -133,6 +133,8 @@ test_that("the parse seams keep their output for every input representation", {
 # became the ASCII host the WHATWG host parser records (RUL-034,
 # RURL-ofortppo); `get_host ... 1` now equals its idna twin `... 2`, and no
 # rfc3986 digest, nor any key or serializer digest, moved.
+# The `tidy_url` digests came with the function, and the NULL ones of
+# serialize_url() with its `url_standard` (#105): they carry the whatwg digest.
 ib_export_pins <- c(
   "safe_parse_urls NULL 1 url" = "878cd90d443143f06c4ffdcdbbcadf5e",
   "safe_parse_urls NULL 2 url" = "63f48a002ab3191a63a3c9a0ce135f74",
@@ -155,6 +157,12 @@ ib_export_pins <- c(
   "get_clean_url whatwg 2 url" = "c0a0e2803ec90101acc26466292eb96c",
   "get_clean_url rfc3986 1 url" = "0fd7665de5cd1bc123bae03872a8b329",
   "get_clean_url rfc3986 2 url" = "659e7c4507688db9d53b8d8072dd82b7",
+  "tidy_url NULL 1 url" = "bca665098d26c1de85ec8b78f7812445",
+  "tidy_url NULL 2 url" = "830a271bb926d3d0b9a2956281d031d3",
+  "tidy_url whatwg 1 url" = "bca665098d26c1de85ec8b78f7812445",
+  "tidy_url whatwg 2 url" = "830a271bb926d3d0b9a2956281d031d3",
+  "tidy_url rfc3986 1 url" = "6027852e302aa5ab7bfba4c5789e1542",
+  "tidy_url rfc3986 2 url" = "659e7c4507688db9d53b8d8072dd82b7",
   "get_scheme NULL 1 url" = "6845fecfad8dcf680ffb01b92b5e8ae9",
   "get_scheme whatwg 1 url" = "6845fecfad8dcf680ffb01b92b5e8ae9",
   "get_scheme rfc3986 1 url" = "d2a9930f45ea9755ab895384a76f69ff",
@@ -221,6 +229,8 @@ ib_export_pins <- c(
   "get_mailto_recipients NULL 1 url" = "276e038755234d01c7356c0d390eea75",
   "get_mailto_recipients whatwg 1 url" = "276e038755234d01c7356c0d390eea75",
   "get_mailto_recipients rfc3986 1 url" = "3c4ed9fe44b8ac67aae90625462e311d",
+  "serialize_url NULL 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
+  "serialize_url NULL 2 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url whatwg 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url whatwg 2 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url rfc3986 1 url" = "5b00ec80f41c9b025f8eea66fe5afb67",
@@ -300,9 +310,9 @@ ib_selectors <- list(omitted = "omitted", `NULL` = NULL, whatwg = "whatwg",
                      rfc3986 = "rfc3986")
 ib_resolve <- function(ref, base, sel, ...) {
   if (identical(sel, "omitted")) {
-    resolve_url(ref, base, ...)
+    resolve_url(ref, base, output = "clean", ...)
   } else {
-    resolve_url(ref, base, url_standard = sel, ...)
+    resolve_url(ref, base, url_standard = sel, output = "clean", ...)
   }
 }
 

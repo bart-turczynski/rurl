@@ -35,7 +35,8 @@ test_that("whatwg keeps an empty label of a host that is not ASCII", {
     get_host(url), sub("^[a-z]+://([^/]*)/$", "\\1", expected)
   )
   expect_identical(get_parse_status(url) == "error", is.na(expected))
-  expect_identical(resolve_url(url, "http://base.test/"), expected)
+  expect_identical(resolve_url(url, "http://base.test/",
+                               output = "clean"), expected)
 })
 
 test_that("an empty label of an ASCII host parses with every punycoder", {

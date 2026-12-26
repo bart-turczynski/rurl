@@ -75,12 +75,13 @@ test_that("a WHATWG password keeps its tail through serialize_url()", {
 test_that("resolve_url() keeps the tail of a long file path", {
   skip_long_on_cran()
   expect_identical(
-    resolve_url(paste0("/", tail_z), "file:///C:/a/b", url_standard = "whatwg"),
+    resolve_url(paste0("/", tail_z), "file:///C:/a/b", url_standard = "whatwg",
+                output = "clean"),
     paste0("file:///C:/", tail_z)
   )
   expect_identical(
     resolve_url(sprintf("../%s", tail_z), "file:///a/b",
-                url_standard = "whatwg"),
+                url_standard = "whatwg", output = "clean"),
     paste0("file:///", tail_z)
   )
 })

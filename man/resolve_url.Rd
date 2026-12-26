@@ -8,7 +8,7 @@ resolve_url(
   relative_or_absolute,
   base_url,
   url_standard = "whatwg",
-  output = c("clean", "serialized"),
+  output = c("serialized", "clean"),
   form = c("source", "normalized"),
   ...
 )
@@ -17,31 +17,38 @@ resolve_url(
 \item{relative_or_absolute}{A character vector of links: \code{"../b"}, \code{"?q=1"},
 \code{"#top"}, \code{"//host/p"} or a full URL.}
 
-\item{base_url}{The page the links are on: one URL for all, or one for each.}
+\item{base_url}{The page the links are on: one URL for all, or one for each.
+Any other number of URLs is an error, except beside a single link.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) or \code{"rfc3986"}.}
 
-\item{output}{\code{"clean"} (default) or \code{"serialized"}, the full address.}
+\item{output}{\code{"serialized"} (default), the whole address, or \code{"clean"}, a
+cleaned one without the query, the port, the user name, the password and
+the \verb{#} part.}
 
-\item{form}{For \code{output = "serialized"} under RFC 3986: \code{"source"} (default)
-or \code{"normalized"}. See \code{\link[=serialize_url]{serialize_url()}}.}
+\item{form}{For the whole address under RFC 3986: \code{"source"} (default) or
+\code{"normalized"}. See \code{\link[=serialize_url]{serialize_url()}}.}
 
-\item{...}{For \code{output = "clean"}: \code{profile} and any option of
+\item{...}{For \code{output = "clean"} only: \code{profile} and any option of
 \code{\link[=safe_parse_urls]{safe_parse_urls()}}, such as \code{query_handling}. \link{rurl_options} explains
-them. With \code{output = "serialized"} they are an error.}
+them.}
 }
 \value{
-A character vector without names. \code{NA} where there is no full URL to
-give.
+A character vector without names, as long as the longer argument.
+\code{NA} where there is no full URL to give, also for an element that isn't one
+string, such as \code{NULL} or a number. If either argument is empty, so is the
+result.
 }
 \description{
 Reads a link such as \code{../about} or \code{?page=2} the way a browser does on the
 page where it was found.
 }
 \details{
-By default the result is a clean URL, like that of \code{\link[=get_clean_url]{get_clean_url()}}: no
-query and no fragment. Set \code{output = "serialized"} to get the full address,
-as \code{\link[=serialize_url]{serialize_url()}} writes it. That is what you need to open or download it.
+The result is the whole address, as \code{\link[=serialize_url]{serialize_url()}} writes it. That is what
+you need to open or download it. It has the query, the port and the \verb{#} part,
+and also a user name and a password if the link or the page has them. To show
+it to somebody, use \code{\link[=format_url]{format_url()}}, which hides the password. For a tidy
+address, give the result to \code{\link[=tidy_url]{tidy_url()}}.
 }
 \section{The base}{
 
@@ -79,15 +86,12 @@ Under both, \code{localhost:80/x} is a URL with the scheme \code{localhost}. Wri
 page <- "https://example.com/shop/shoes?sort=price"
 links <- c("../about", "boots", "?page=2", "#top", "//example.org/x", "/")
 
-# Full addresses.
-resolve_url(links, page, output = "serialized")
-
-# Clean ones.
 resolve_url(links, page)
-resolve_url("/a/?id=1&utm_source=x", page, profile = "seo",
-  query_handling = "filter")
+
+# One tidy address per page.
+tidy_url(resolve_url(links, page), params_keep = "page")
 }
 \seealso{
-\code{\link[=serialize_url]{serialize_url()}}, \code{\link[=get_clean_url]{get_clean_url()}}. For the parts of the result,
-give it to \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
+\code{\link[=serialize_url]{serialize_url()}}, \code{\link[=tidy_url]{tidy_url()}}, \code{\link[=format_url]{format_url()}}. For the parts of
+the result, give it to \code{\link[=safe_parse_urls]{safe_parse_urls()}}.
 }
