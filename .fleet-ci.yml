@@ -120,6 +120,7 @@ locales:
   - en_US.UTF-8
   - tr_TR.UTF-8
   - az_AZ.UTF-8
+  - ja_JP.EUC-JP
 
 # The gate runs R CMD check with NOT_CRAN=true, so skip_on_cran() no longer
 # keeps these out of it. T2 runs both, as osv-audit and security-audit.

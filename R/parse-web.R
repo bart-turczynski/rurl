@@ -634,8 +634,13 @@
 }
 
 # The narrow flavor: one to four numbers, each but the last below 256, the
-# last filling the octets that are left.
+# last filling the octets that are left. No address holds a non-ASCII byte, and
+# `strsplit()` would check such a host against the encoding of the session: it
+# warned about UTF-8 bytes in an EUC-JP one (#133).
 .web_ipv4_narrow <- function(host) {
+  if (any(.web_bytes(host) >= 0x80L)) {
+    return(host)
+  }
   parts <- strsplit(host, ".", fixed = TRUE)[[1L]]
   # `strsplit` drops a trailing empty field, so a trailing dot is detected from
   # the string, not from `parts` -- under `narrow`, `1.2.3.4.` must stay a name.

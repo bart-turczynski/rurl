@@ -167,6 +167,7 @@
 - `is_valid_host()` and `check_hosts()` fail a host with two dots at the end: `http://a.com../` passed `web` and `dns`, in 3.1.0 too (RFC 1035 §2.3.4) (#115).
 - `get_mailto_recipients()` calls `[192.0.2.1.]` `invalid`, not an `address-literal`: no dot ends an IPv4 literal; 3.1.0 took it (RFC 5321 §4.1.3) (#115).
 - Under `"whatwg"`, `<` or `>` before U+0338 passes in a host, since normalization joins the two to `≮` or `≯`: `http://%3E%CC%B8.com/` was an error, in 3.1.0 too (WHATWG URL §3.5) (#117).
+- A host with letters beyond ASCII no longer gives the warning "input string 1 is invalid in this locale" in a session such as `ja_JP.eucJP`, in 3.1.0 too (#133).
 - `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).

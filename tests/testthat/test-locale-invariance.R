@@ -920,6 +920,58 @@ for (loc in names(ctypes)) {
 }
 
 
+# --- 4g. A session whose encoding is neither UTF-8 nor one byte (#133) -------
+
+# R checks an unmarked string against the encoding of the session where a call
+# doesn't say `useBytes = TRUE`. A host reaches the IPv4 reader as unmarked
+# UTF-8, which is invalid in EUC-JP.
+test_that("a non-ASCII host raises no warning in an EUC-JP or EUC-KR session", {
+  url <- c("https://\u65e5\u672c.example/\u65e5?\u672c=1", "http://1.\ud55c.3/",
+           "mailto:\u65e5@\u672c.example", "http://1.2.3/")
+  results <- function() {
+    rurl_clear_caches()
+    lapply(c(whatwg = "whatwg", rfc3986 = "rfc3986"), function(std) {
+      list(
+        serialize_url(url, url_standard = std),
+        safe_parse_urls(url, url_standard = std),
+        suppressMessages(tidy_url(url, url_standard = std)),
+        format_url(url),
+        check_hosts(url, url_standard = std),
+        get_host_type(url, url_standard = std),
+        get_url_diagnostics(url, url_standard = std),
+        resolve_url(url, url[[1L]], url_standard = std),
+        as.character(get_url_key(url, url_key_policy(std)))
+      )
+    })
+  }
+  want <- results()
+  # Linux and macOS spell the names differently.
+  sessions <- c("ja_JP.EUC-JP", "ja_JP.eucJP", "ko_KR.EUC-KR", "ko_KR.eucKR")
+  withr::local_locale(LC_CTYPE = Sys.getlocale("LC_CTYPE"))
+  withr::defer(rurl_clear_caches())
+  has <- Filter(function(name) {
+    nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", name)))
+  }, sessions)
+  skip_if(length(has) == 0L, "no EUC-JP or EUC-KR locale here")
+  for (name in has) {
+    Sys.setlocale("LC_CTYPE", name)
+    expect_no_warning(got <- results())
+    expect_identical(got, want, label = name)
+  }
+})
+
+test_that("the IPv4 reader takes any bytes without a warning", {
+  # The same check of R's, in every session: these bytes are no UTF-8 either.
+  for (host in c("1.\xff", "\xe6\x97.2.3", "\xff")) {
+    for (ipv4 in c("whatwg", "narrow")) {
+      expect_no_warning(got <- rurl:::.web_ipv4_normalize(host, ipv4))
+      expect_identical(charToRaw(got), charToRaw(host))
+    }
+  }
+  expect_identical(rurl:::.web_ipv4_normalize("1.2.3", "narrow"), "1.2.0.3")
+})
+
+
 # --- 5. Meta-guard: no transcoding-from-native in the package ----------------
 
 # Which namespace functions reference `fn`, and how many times. Reads the
