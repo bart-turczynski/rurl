@@ -51,7 +51,7 @@ Collate:
 Imports:
     utils,
     stringi,
-    punycoder (>= 1.2.1),
+    punycoder (>= 1.3.0),
     pslr (>= 1.2.2),
     raddr (>= 0.1.2)
 URL: https://bart-turczynski.gitlab.io/rurl/,

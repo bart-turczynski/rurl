@@ -101,8 +101,8 @@ The default `url_standard = NULL` profile is unchanged.
 ## Dependencies
 
 `rurl` depends on R (>= 4.1.0). It imports `utils`, `stringi`,
-`punycoder (>= 1.2.1)` and `pslr (>= 1.2.2)`, both floors already on CRAN.
-There is no `Remotes:` field.
+`punycoder (>= 1.3.0)` and `pslr (>= 1.2.2)`, both floors already on CRAN
+(3.1.0 named 1.2.1 for `punycoder`). There is no `Remotes:` field.
 
 ## Downstream dependencies
 

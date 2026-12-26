@@ -620,7 +620,7 @@ only under `port_handling != "exclude"`.
   kept around the remaining `stringi` calls, U+FEFF as data with its U+200B
   twin, and the explicit-`last` `substring()` rule are in
   [ADR 0005](design/adr/0005-intentional-base-r-string-exceptions.md).
-- `punycoder` (>= 1.2.1) — Punycode encoding/decoding.
+- `punycoder` (>= 1.3.0) — Punycode encoding/decoding.
 - `pslr` (>= 1.2.2) — Public Suffix List matching.
 - `raddr` (>= 0.1.2) — IP address facts: the `ipv6-embedded-ipv4` diagnostic
   projects `addr_embedded_kind()`, and under `url_standard = "whatwg"`
