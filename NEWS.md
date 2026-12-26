@@ -183,6 +183,7 @@
 - `www_handling` and `trailing_slash_handling` take `"add"`, a new name for `"keep"`: it adds a `www.` or a slash where one is missing. `"keep"` still works (#105).
 - `resolve_url()` now returns the whole address, with its query, port, user name, password and `#` part. Up to 3.1.0 it cleaned the result; for that use `tidy_url(resolve_url(link, page))` (#105).
 - `resolve_url()` stops at a cleaning option such as `profile`, which has nothing to change there. Clean the result with `tidy_url()` or `get_clean_url()` (#105).
+- `resolve_url()` stops at, say, 5 links and 3 base URLs, where it used bases again, and gives `NA` for an element that isn't a string, such as `NULL` or a number (#125).
 - `url_standard` now works in `serialize_url()` and `url_key_policy()`, and `tld_source` in `get_domain()`, `get_subdomain()`, `get_tld()` and `get_parse_status()`; the old names `standard` and `source` still do (#105).
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).

@@ -17,7 +17,8 @@ resolve_url(
 \item{relative_or_absolute}{A character vector of links: \code{"../b"}, \code{"?q=1"},
 \code{"#top"}, \code{"//host/p"} or a full URL.}
 
-\item{base_url}{The page the links are on: one URL for all, or one for each.}
+\item{base_url}{The page the links are on: one URL for all, or one for each.
+Any other number of URLs is an error, except beside a single link.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) or \code{"rfc3986"}.}
 
@@ -33,8 +34,10 @@ the \verb{#} part.}
 them.}
 }
 \value{
-A character vector without names. \code{NA} where there is no full URL to
-give.
+A character vector without names, as long as the longer argument.
+\code{NA} where there is no full URL to give, also for an element that isn't one
+string, such as \code{NULL} or a number. If either argument is empty, so is the
+result.
 }
 \description{
 Reads a link such as \code{../about} or \code{?page=2} the way a browser does on the

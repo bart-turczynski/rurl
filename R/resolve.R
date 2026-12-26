@@ -628,6 +628,7 @@
 #' @param relative_or_absolute A character vector of links: `"../b"`, `"?q=1"`,
 #'   `"#top"`, `"//host/p"` or a full URL.
 #' @param base_url The page the links are on: one URL for all, or one for each.
+#'   Any other number of URLs is an error, except beside a single link.
 #' @param url_standard **Standard.** `"whatwg"` (default) or `"rfc3986"`.
 #' @param output `"serialized"` (default), the whole address, or `"clean"`, a
 #'   cleaned one without the query, the port, the user name, the password and
@@ -637,8 +638,10 @@
 #' @param ... For `output = "clean"` only: `profile` and any option of
 #'   [safe_parse_urls()], such as `query_handling`. [rurl_options] explains
 #'   them.
-#' @return A character vector without names. `NA` where there is no full URL to
-#'   give.
+#' @return A character vector without names, as long as the longer argument.
+#'   `NA` where there is no full URL to give, also for an element that isn't one
+#'   string, such as `NULL` or a number. If either argument is empty, so is the
+#'   result.
 #' @seealso [serialize_url()], [tidy_url()], [format_url()]. For the parts of
 #'   the result, give it to [safe_parse_urls()].
 #' @export
@@ -764,8 +767,8 @@ resolve_url <- function(relative_or_absolute, base_url,
   # unmarked one holding invalid UTF-8 as an error there (the whole call
   # threw) and as single bytes in the C locale (the row resolved). A
   # bytes-marked base resolved too, although the parser refuses it.
-  ref_in <- .prepare_url_input(as.character(relative_or_absolute))
-  base_in <- .prepare_url_input(as.character(base_url))
+  ref_in <- .prepare_url_input(.url_strings(relative_or_absolute))
+  base_in <- .prepare_url_input(.url_strings(base_url))
   ref <- ref_in$url
   base <- base_in$url
 
@@ -773,7 +776,16 @@ resolve_url <- function(relative_or_absolute, base_url,
   if (length(ref) == 0L || length(base) == 0L) {
     return(list(ref = character(0)))
   }
-  # Recycle both inputs to the common length (base_url is commonly scalar).
+  # One base for all links, one for each, or one link on many pages. Any other
+  # pair of lengths comes from two tables that don't belong together, and
+  # recycling would put links on the wrong site (#125).
+  if (length(ref) != length(base) && min(length(ref), length(base)) > 1L) {
+    stop(
+      "resolve_url() got ", length(ref), " links and ", length(base),
+      " base URLs. Give one base URL for all links, or one for each.",
+      call. = FALSE
+    )
+  }
   n <- max(length(ref), length(base))
   # WHATWG basic URL parser step 1 on the BASE (RURL-mvjgpthk): the API URL
   # parser runs the basic URL parser on the base too. The reference gets the
