@@ -156,15 +156,14 @@ probe_serialize <- function(url, standard, ns) {
   )
 }
 
-# Reference resolution for --base. `resolve_url(output = "serialized")` is the
-# standard's own answer; the default posture shows the clean output.
+# Reference resolution for --base: the standard's own answer.
 probe_resolve <- function(url, base, posture, ns) {
   std <- switch(posture, whatwg = "whatwg", rfc3986 = , `rfc-syntax` = "rfc3986",
                 default = NULL)
   if (is.null(std)) {
     ns$resolve_url(url, base)
   } else {
-    ns$resolve_url(url, base, url_standard = std, output = "serialized")
+    ns$resolve_url(url, base, url_standard = std)
   }
 }
 
@@ -307,7 +306,7 @@ probe_posture <- function(url, posture, ns, root, base = NULL, oracle_env = NULL
     resolved <- probe_resolve(url, base, posture, ns)
     out <- c(out, sprintf("   resolve_url(url, base, %s): %s",
                           if (identical(posture, "default")) "default arguments" else
-                            sprintf("url_standard = %s, output = \"serialized\"",
+                            sprintf("url_standard = %s",
                                     deparse(if (posture == "whatwg") "whatwg" else "rfc3986")),
                           show(resolved)))
     subject <- if (is.na(resolved)) url else resolved

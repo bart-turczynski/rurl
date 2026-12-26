@@ -175,7 +175,8 @@ test_that("a network-path reference needs a base under WHATWG only", {
   expect_null(safe_parse_url(x))
   expect_identical(get_parse_status(x), "error")
   expect_identical(
-    resolve_url(x, "https://other.org/"), "https://example.com/path"
+    resolve_url(x, "https://other.org/", output = "clean"),
+    "https://example.com/path"
   )
   res <- safe_parse_url(x, url_standard = "rfc3986")
   expect_equal(res$clean_url, "http://example.com/path")

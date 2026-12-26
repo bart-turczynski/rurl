@@ -127,7 +127,7 @@ matrix, per P1.1@a7e0a59 §1.4); named here as explicit non-omission.
 | `get_userinfo` | G3.7 | internal reassembly completeness SETTLED (S3-F5); public undivided-userinfo → OUT-O1 | OPEN (OUT-O1) |
 | `is_valid_host` | G3.H | named policies + no-network SETTLED (host-validation-policy PRD); typed DNS contract → HOST-O5 | OPEN (HOST-O5) |
 | `query_param_summary` | G3.8 (+ artifact 11) | query filtering model SETTLED (G3.8); introspection budget (RCON-09) → §6 artifact 11 / G4 | OPEN (artifact 11) |
-| `resolve_url` | G3.6 (+ G3.7) | verdict layering SETTLED (P2.3@a7e0a59 §3); output shape SETTLED — the clean default is unchanged and `output = "serialized"` opts in to surface (b) (P2.7 D-A, closing G3.7 OUT-O4; `output-contracts.md` §Clean output); resolver verdict surface SETTLED as not shipped (P2.7 D-E, closing G3.6 VAL-O3; `validation-intervention-contract.md` §Resolution verdict rows) | SETTLED |
+| `resolve_url` | G3.6 (+ G3.7) | verdict layering SETTLED (P2.3@a7e0a59 §3); output shape SETTLED — surface (b), the whole address, is the default since 4.0.0, and `output = "clean"` gives the older clean answer (OWNER 2026-12-25, #105, over P2.7 D-A; `output-contracts.md` §Clean output); resolver verdict surface SETTLED as not shipped (P2.7 D-E, closing G3.6 VAL-O3; `validation-intervention-contract.md` §Resolution verdict rows) | SETTLED |
 | `rurl_cache_config` | G3.9 | cache contract, 100k watermark, doc-drift C-08 (P5.1@d254ff1) | SETTLED |
 | `rurl_cache_info` | G3.9 | cache transparency introspection (P5.1@d254ff1) | SETTLED |
 | `rurl_clear_caches` | G3.9 | cache lifecycle/reset (P5.1@d254ff1) | SETTLED |

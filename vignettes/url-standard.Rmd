@@ -180,15 +180,10 @@ base <- "http://example.com/b/c/d"
 link <- c("../g", "..\\g", "http:g", "///other.example/g")
 data.frame(
   link,
-  whatwg = resolve_url(link, base, output = "serialized"),
-  rfc3986 = resolve_url(
-    link, base, url_standard = "rfc3986", output = "serialized"
-  )
+  whatwg = resolve_url(link, base),
+  rfc3986 = resolve_url(link, base, url_standard = "rfc3986")
 )
 ```
-
-By default the result is a clean URL, without the query, fragment and user name.
-`output = "serialized"` gives the full address.
 
 # Other schemes
 

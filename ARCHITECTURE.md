@@ -292,8 +292,8 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   whose docs call its order unspecified.
 - **R/resolve.R** — `resolve_url()`, reference resolution composed over
   `safe_parse_urls()` (ADR 0007); the merge is standard-*aware* (see Invariants).
-  `output = "serialized"` routes the resolved absolute string to
-  `serialize_url()` rather than to the cleaner.
+  It gives the resolved absolute string to `serialize_url()`, or with
+  `output = "clean"` to the cleaner.
 - **R/serialize.R** — output surface **(b)**, the full-string standard
   serializer: `serialize_url()` and `.fsss_record_vec()`, the *lossless*
   serializer-input record the two spec-exact serializers
@@ -486,14 +486,12 @@ only under `port_handling != "exclude"`.
 - **Diagnostics are companion-only** (ADR 0006): host/scheme/validation
   metadata is exposed through `get_host_type()` / `get_scheme_class()` /
   `get_url_diagnostics()`, never as new parse columns/fields.
-- **`clean_url` is the contract**: callers merge on it and `resolve_url()`
-  returns it **by default** (`output = "clean"`), so any change to `clean_url`
-  assembly changes which rows they match. The
+- **`clean_url` is the contract**: callers merge on it and `tidy_url()` returns
+  it, so any change to `clean_url` assembly changes which rows they match. The
   `url_*_join()` family keys on `get_url_key()` instead.
-  `resolve_url(..., output = "serialized")` is the opt-in escape hatch added by
-  P2.7 D-A: it returns `serialize_url()`'s full standard string (surface (b) —
-  fragment and credentials preserved) under `url_standard`, `"whatwg"` by
-  default.
+  `resolve_url()` returns `serialize_url()`'s full standard string (surface (b)
+  — fragment and credentials preserved) under `url_standard`, `"whatwg"` by
+  default. `output = "clean"` gives `clean_url`, its result up to 3.1.0.
   Surface (b) is the conformance substrate; surface (c) is a lossy SEO product
   and never carries a standards claim (P2.2 §1, P5.3 CLAIM-1).
 - **No output surface substitutes for another** (P2.2 §5.1). The full-string

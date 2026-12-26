@@ -307,9 +307,9 @@ ib_selectors <- list(omitted = "omitted", `NULL` = NULL, whatwg = "whatwg",
                      rfc3986 = "rfc3986")
 ib_resolve <- function(ref, base, sel, ...) {
   if (identical(sel, "omitted")) {
-    resolve_url(ref, base, ...)
+    resolve_url(ref, base, output = "clean", ...)
   } else {
-    resolve_url(ref, base, url_standard = sel, ...)
+    resolve_url(ref, base, url_standard = sel, output = "clean", ...)
   }
 }
 

@@ -20,8 +20,7 @@ Start with the function for your task:
 parser: \code{\link[=serialize_url]{serialize_url()}}.
 \item The same URL in two spellings: \code{\link[=get_url_key]{get_url_key()}}. Join tables on it:
 \code{\link[=url_left_join]{url_left_join()}} and its family.
-\item A relative link to a full URL:
-\code{resolve_url(link, page, output = "serialized")}. See \code{\link[=resolve_url]{resolve_url()}}.
+\item A relative link to a full URL: \code{\link[=resolve_url]{resolve_url()}}.
 \item Which URLs can't be read: \code{\link[=get_parse_status]{get_parse_status()}}.
 \item A URL to show to a person: \code{\link[=format_url]{format_url()}}.
 \item Where the two URL standards disagree: \code{\link[=url_readings]{url_readings()}}.

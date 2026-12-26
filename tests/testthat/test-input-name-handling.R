@@ -84,10 +84,10 @@ test_that("get_port() returns an unnamed integer vector for NAMED input", {
 
 test_that("resolve_url() is unnamed for named relative and named base input", {
   base <- "http://example.com/base/"
-  out <- resolve_url(c(a = "/p", b = "q.html"), base)
+  out <- resolve_url(c(a = "/p", b = "q.html"), base, output = "clean")
   expect_null(names(out))
-  expect_identical(out, resolve_url(c("/p", "q.html"), base))
-  expect_null(names(resolve_url("/p", c(z = base))))
+  expect_identical(out, resolve_url(c("/p", "q.html"), base, output = "clean"))
+  expect_null(names(resolve_url("/p", c(z = base), output = "clean")))
 })
 
 test_that("companion frame helpers give sequential row names for named input", {

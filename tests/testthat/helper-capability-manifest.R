@@ -156,7 +156,7 @@ capability_manifest <- list(
   # --- Reference resolution: both operands are URLs ------------------------
   resolve_url = cap_entry(
     cap_all3, "vector", operands = c("relative_or_absolute", "base_url"),
-    options = list(list(), list(output = "serialized"))
+    options = list(list(output = "clean"), list(output = "serialized"))
   ),
   # --- Joins ---------------------------------------------------------------
   # Every join reads its keys through get_url_key() or safe_parse_urls(),

@@ -89,7 +89,7 @@ no query, no port, no `#fragment`.
 | to compare rurl with another URL parser | `serialize_url()`; see `vignette("comparing-parsers")` |
 | to find the same address in two spellings | `get_url_key()` |
 | to join two tables by address | `url_left_join()` and its family |
-| to turn a relative link into a full address | `resolve_url(link, page, output = "serialized")` |
+| to turn a relative link into a full address | `resolve_url(link, page)` |
 | to check an address before you download it | `get_host()`, then download `serialize_url()` |
 | to show an address to a person, password hidden | `format_url()` |
 | to see where browsers and RFC 3986 disagree | `url_readings()` |

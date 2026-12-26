@@ -25,18 +25,21 @@ test_that("pin: rfc3986 refuses a padded base for a relative reference", {
       NA_character_, info = b
     )
     expect_identical(
-      resolve_url("g", b, url_standard = "rfc3986"), NA_character_, info = b
+      resolve_url("g", b, url_standard = "rfc3986",
+                  output = "clean"), NA_character_, info = b
     )
     expect_identical(
-      resolve_url("g", b, profile = "rfc-syntax"), NA_character_, info = b
+      resolve_url("g", b, profile = "rfc-syntax",
+                  output = "clean"), NA_character_, info = b
     )
   }
 })
 
 test_that("the default and NULL strip a padded base, as whatwg", {
   for (b in padded_bases) {
-    expect_identical(resolve_url("g", b), "http://a/b/g", info = b)
-    expect_identical(resolve_url("g", b, url_standard = NULL),
+    expect_identical(resolve_url("g", b,
+                                 output = "clean"), "http://a/b/g", info = b)
+    expect_identical(resolve_url("g", b, url_standard = NULL, output = "clean"),
                      "http://a/b/g", info = b)
   }
 })
@@ -48,10 +51,12 @@ test_that("pin: whatwg resolves against an unpadded base", {
     "http://a/b/g"
   )
   expect_identical(
-    resolve_url("g", "http://a/b/c", url_standard = "whatwg"), "http://a/b/g"
+    resolve_url("g", "http://a/b/c", url_standard = "whatwg",
+                output = "clean"), "http://a/b/g"
   )
   expect_identical(
-    resolve_url("g", "http://a/b/c", profile = "whatwg"), "http://a/b/g"
+    resolve_url("g", "http://a/b/c", profile = "whatwg",
+                output = "clean"), "http://a/b/g"
   )
 })
 
@@ -62,10 +67,12 @@ test_that("whatwg strips a padded base before resolving against it", {
       "http://a/b/g", info = b
     )
     expect_identical(
-      resolve_url("g", b, url_standard = "whatwg"), "http://a/b/g", info = b
+      resolve_url("g", b, url_standard = "whatwg",
+                  output = "clean"), "http://a/b/g", info = b
     )
     expect_identical(
-      resolve_url("g", b, profile = "whatwg"), "http://a/b/g", info = b
+      resolve_url("g", b, profile = "whatwg",
+                  output = "clean"), "http://a/b/g", info = b
     )
   }
 })
@@ -109,10 +116,12 @@ test_that("whatwg agrees with its own parser on a padded base", {
 
 test_that("an NA or all-padding base stays no base under whatwg", {
   expect_identical(
-    resolve_url("g", NA_character_, url_standard = "whatwg"), NA_character_
+    resolve_url("g", NA_character_, url_standard = "whatwg",
+                output = "clean"), NA_character_
   )
   expect_identical(
-    resolve_url("g", " \t ", url_standard = "whatwg"), NA_character_
+    resolve_url("g", " \t ", url_standard = "whatwg",
+                output = "clean"), NA_character_
   )
 })
 
@@ -144,7 +153,8 @@ test_that("an opaque-path base takes only a fragment under whatwg", {
         NA_character_, info = paste(ref, b)
       )
       expect_identical(
-        resolve_url(ref, b, profile = "whatwg"), NA_character_,
+        resolve_url(ref, b, profile = "whatwg",
+                    output = "clean"), NA_character_,
         info = paste(ref, b)
       )
     }

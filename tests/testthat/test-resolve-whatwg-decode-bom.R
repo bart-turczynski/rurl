@@ -48,7 +48,7 @@ ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 cold_resolve <- function(ref, base, url_standard) {
   rurl_clear_caches()
   on.exit(rurl_clear_caches(), add = TRUE)
-  resolve_url(ref, base, url_standard = url_standard)
+  resolve_url(ref, base, url_standard = url_standard, output = "clean")
 }
 
 # Swap U+200B for U+FEFF, octet for octet; NA stays NA.

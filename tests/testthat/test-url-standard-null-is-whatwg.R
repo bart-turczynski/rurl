@@ -127,16 +127,16 @@ test_that("f(x), f(x, NULL) and f(x, \"whatwg\") are identical", {
   expect_identical(failing, character(0))
 })
 
-test_that("resolve_url(output = \"serialized\") reads NULL as whatwg", {
+test_that("resolve_url(output = \"clean\") reads NULL as whatwg", {
   x <- null_is_whatwg_corpus()
   base <- "http://example.com/a/b"
-  serial <- function(...) {
+  clean <- function(...) {
     null_is_whatwg_call("resolve_url", list(
-      relative_or_absolute = x, base_url = base, output = "serialized", ...
+      relative_or_absolute = x, base_url = base, output = "clean", ...
     ))
   }
-  as_whatwg <- serial(url_standard = "whatwg")
+  as_whatwg <- clean(url_standard = "whatwg")
   expect_false(inherits(as_whatwg, "call_error"))
-  expect_identical(serial(), as_whatwg)
-  expect_identical(serial(url_standard = NULL), as_whatwg)
+  expect_identical(clean(), as_whatwg)
+  expect_identical(clean(url_standard = NULL), as_whatwg)
 })

@@ -114,8 +114,8 @@
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).
 - On R 4.1, `url_standard = "whatwg"` writes an IPv6 host with the shortest hexadecimal pieces (`[::7f00:1]`, not `[::7f00:0001]`) (WHATWG IPv6 serializer) (`SEOR-nxycpzlk`).
 - `check_schemes()` lowercases `allowed_schemes` as ASCII, so `"FILE"` admits `file:` URLs under a Turkish or Azeri locale (`SEOR-rxxuzhmc`).
-- `resolve_url()` now resolves under the standard its `profile` selects, as it already parsed; an explicit `url_standard` still overrides the profile's (`RURL-nwujwmft`).
-- `resolve_url()` with `profile = "rfc-syntax"` beside an explicit `url_standard = "rfc3986"` accepts any `path_normalization` or `case_handling`, as `safe_parse_url()` does (`RURL-frwyfdhp`).
+- `resolve_url(output = "clean")` now resolves under the standard its `profile` selects, as it already parsed; an explicit `url_standard` still overrides the profile's (`RURL-nwujwmft`).
+- `resolve_url(output = "clean")` with `profile = "rfc-syntax"` beside an explicit `url_standard = "rfc3986"` accepts any `path_normalization` or `case_handling`, as `safe_parse_url()` does (`RURL-frwyfdhp`).
 - WHATWG percent-encoding in `serialize_url()`, `safe_parse_urls()` and `get_url_key()` runs once per call, about 20 to 40 times faster; long runs of bytes to escape parse faster too (`RURL-khcicsca`).
 - Rows above about 10 MB no longer read userinfo as the host, keep `:port` on the host, or skip the trailing C0-or-space trim (`RURL-atlidhyh`).
 - Multi-megabyte rows no longer warn "PCRE error 'match limit exceeded'", and finding the last `@` or `:` is no longer quadratic in the number of matches (`RURL-rweowcfz`).
@@ -180,6 +180,8 @@
 - `profile = "seo"` drops every port, so `example.com:8080`, which can be another site, becomes `example.com`; keep it with `port_handling = "strip_default"`, and http stays http beside it (#107).
 - New argument `missing_scheme`: `"https"` or `"http"` reads `example.com/a` and `//example.com/a` alike, in `safe_parse_urls()`, `serialize_url()` and most `get_*()` and `check_*()` functions, but not in `get_clean_url()` or `get_url_key()` (#105).
 - `www_handling` and `trailing_slash_handling` take `"add"`, a new name for `"keep"`: it adds a `www.` or a slash where one is missing. `"keep"` still works (#105).
+- `resolve_url()` now returns the whole address, with its query, port, user name, password and `#` part. Up to 3.1.0 it cleaned the result; for that use `tidy_url(resolve_url(link, page))` (#105).
+- `resolve_url()` stops at a cleaning option such as `profile`, which has nothing to change there. Clean the result with `tidy_url()` or `get_clean_url()` (#105).
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).

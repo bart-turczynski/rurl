@@ -21,9 +21,9 @@ A named list with the options and their values. The last element,
 \code{customized}, is \code{TRUE} if you gave options of your own.
 }
 \description{
-A profile is a name for a set of options. Give it to \code{\link[=get_clean_url]{get_clean_url()}},
-\code{\link[=safe_parse_urls]{safe_parse_urls()}} or \code{\link[=resolve_url]{resolve_url()}} as \verb{profile =}. This function lists
-the options that a profile sets. It doesn't read any URL.
+A profile is a name for a set of options. Give it to \code{\link[=get_clean_url]{get_clean_url()}} or
+\code{\link[=safe_parse_urls]{safe_parse_urls()}} as \verb{profile =}. This function lists the options that a
+profile sets. It doesn't read any URL.
 }
 \details{
 \itemize{

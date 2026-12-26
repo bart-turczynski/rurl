@@ -250,7 +250,8 @@ test_that("seo: neither the fragment nor any port survives", {
       safe_parse_url(.seo_port_urls[3L], profile = profile)$clean_url, one[1L]
     )
     expect_identical(
-      resolve_url("/a", "http://example.com:8080/", profile = profile), one[1L]
+      resolve_url("/a", "http://example.com:8080/", profile = profile,
+                  output = "clean"), one[1L]
     )
   }
   # The port itself is a part, which no profile changes.

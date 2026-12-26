@@ -335,13 +335,16 @@ test_that("the check of a `...` seam reads the alias", {
 
 test_that("resolve_url() forwards the alias", {
   expect_identical(
-    resolve_url("x/./y", "http://example.com//a/", path_normalisation = "both"),
-    resolve_url("x/./y", "http://example.com//a/", path_normalization = "both")
+    resolve_url("x/./y", "http://example.com//a/", path_normalisation = "both",
+                output = "clean"),
+    resolve_url("x/./y", "http://example.com//a/", path_normalization = "both",
+                output = "clean")
   )
   expect_error(
     resolve_url(
       "x", "http://example.com/", url_standard = "whatwg",
-      path_normalisation = "none"
+      path_normalisation = "none",
+      output = "clean"
     ),
     "governs `path_normalization`"
   )

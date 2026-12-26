@@ -10,8 +10,7 @@
 #'   parser: [serialize_url()].
 #' * The same URL in two spellings: [get_url_key()]. Join tables on it:
 #'   [url_left_join()] and its family.
-#' * A relative link to a full URL:
-#'   `resolve_url(link, page, output = "serialized")`. See [resolve_url()].
+#' * A relative link to a full URL: [resolve_url()].
 #' * Which URLs can't be read: [get_parse_status()].
 #' * A URL to show to a person: [format_url()].
 #' * Where the two URL standards disagree: [url_readings()].

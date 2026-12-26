@@ -32,12 +32,12 @@
 #
 # SUBSTRATE. `serialize_url(<resolved>, standard = "whatwg")` -- surface (b),
 # the FSSS. The resolution step is reached through the INTERNAL
-# `.resolve_raw_vec()` rather than the public `resolve_url()` because
-# `resolve_url()` returns `clean_url`, output surface (c): a policy-driven
+# `.resolve_raw_vec()` rather than the public `resolve_url()` because that
+# returned `clean_url`, output surface (c), when this file came: a policy-driven
 # SEO/canonicalization product that drops the fragment and userinfo and is
 # barred from carrying a conformance claim (P2.7 D-A,
 # design/work/url-v3/decisions/P2.7-display-and-resolver-output.md; P5.3
-# CLAIM-1). Scoring the public surface here would measure the canonicalizer.
+# CLAIM-1). Since 4.0.0 `resolve_url()` gives the string scored here (#105).
 #
 # The resolution call passes `url_standard = "whatwg"` because that is the
 # standard this file scores against. Reference resolution stopped being

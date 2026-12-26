@@ -310,20 +310,13 @@ merge(clicks, crawl, by = "key", all.x = TRUE, incomparables = NA)
 `resolve_url()` turns a link found on a page into a full address:
 
 ```{r resolve}
-resolve_url("../b?x=1#f", "https://example.com/c/d", output = "serialized")
 resolve_url("../b?x=1#f", "https://example.com/c/d")
 ```
-
-The default result is cleaned, without the query and fragment. For the full
-address, use `output = "serialized"`.
 
 This also completes bare paths, such as those in a traffic report:
 
 ```{r paths}
-resolve_url(
-  c("/shop/a?id=1", "/about"), "https://example.com",
-  output = "serialized"
-)
+resolve_url(c("/shop/a?id=1", "/about"), "https://example.com")
 ```
 
 # Check an address before you download it

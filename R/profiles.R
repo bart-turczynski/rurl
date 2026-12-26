@@ -6,9 +6,9 @@
 
 #' See what a profile sets
 #'
-#' A profile is a name for a set of options. Give it to [get_clean_url()],
-#' [safe_parse_urls()] or [resolve_url()] as `profile =`. This function lists
-#' the options that a profile sets. It doesn't read any URL.
+#' A profile is a name for a set of options. Give it to [get_clean_url()] or
+#' [safe_parse_urls()] as `profile =`. This function lists the options that a
+#' profile sets. It doesn't read any URL.
 #'
 #' * `"seo"` cleans addresses for a report: https, no `www.`, trailing slash,
 #'   index page, query or port. The letter case of the path stays. It lets in
