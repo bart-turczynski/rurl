@@ -516,14 +516,14 @@
 #' There are no options for cleaning. `serialise_url()` is the same function.
 #'
 #' @section The spellings:
-#' * `standard = "whatwg"` writes what a browser shows: lower case in the scheme
-#'   and in the host of a web address, `.` and `..` steps resolved, no port if
-#'   it is the scheme's own, and characters such as a space or `é` escaped where
-#'   the standard asks for it.
-#' * `standard = "rfc3986"` leaves the string as it is. RFC 3986 doesn't rewrite
-#'   a valid URL, so this only tells you whether it is one.
-#' * `standard = "rfc3986", form = "normalized"` applies the changes that RFC
-#'   3986 calls equivalent. From section 6.2.2: lower case in the scheme and
+#' * `url_standard = "whatwg"` writes what a browser shows: lower case in the
+#'   scheme and in the host of a web address, `.` and `..` steps resolved, no
+#'   port if it is the scheme's own, and characters such as a space or `é`
+#'   escaped where the standard asks for it.
+#' * `url_standard = "rfc3986"` leaves the string as it is. RFC 3986 doesn't
+#'   rewrite a valid URL, so this only tells you whether it is one.
+#' * `url_standard = "rfc3986", form = "normalized"` applies the changes that
+#'   RFC 3986 calls equivalent. From section 6.2.2: lower case in the scheme and
 #'   host, capital letters in escapes, no escape for a character that needs none
 #'   (`%7E` becomes `~`), and resolved `.` and `..` steps. From section 6.2.3:
 #'   no default port, and `/` for an empty path after a host, so
@@ -535,7 +535,7 @@
 #' `missing_scheme` if somebody just left out the `https://`.
 #'
 #' @param url A character vector of URLs.
-#' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
+#' @param url_standard `"whatwg"` (default) or `"rfc3986"`.
 #' @param form For RFC 3986 only: `"source"` (default) or `"normalized"`, as
 #'   "The spellings" describes. It is ignored for WHATWG, which has one
 #'   spelling.
@@ -545,6 +545,7 @@
 #'   `//example.com/x` as if that scheme stood in front of them. `NULL`
 #'   (default) gives `NA` for them. Use it for a list of web addresses only:
 #'   `tel:123` would become the host `tel` with the port 123.
+#' @param standard The old name of `url_standard`.
 #'
 #' @return A character vector. `NA` for a string the standard rejects, and for a
 #'   URL without a scheme unless `missing_scheme` supplies one.
@@ -561,8 +562,8 @@
 #'
 #' # RFC 3986, as written and normalized.
 #' u <- "HTTP://Example.COM:80/a/../%7Euser"
-#' serialize_url(u, standard = "rfc3986")
-#' serialize_url(u, standard = "rfc3986", form = "normalized")
+#' serialize_url(u, url_standard = "rfc3986")
+#' serialize_url(u, url_standard = "rfc3986", form = "normalized")
 #'
 #' # Any scheme will do, but there must be one.
 #' serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))
@@ -570,24 +571,12 @@
 #'
 #' @export
 serialize_url <- function(url,
-                          standard = c("whatwg", "rfc3986"),
+                          url_standard = "whatwg",
                           form = c("source", "normalized"),
                           engine = NULL,
-                          missing_scheme = NULL) {
-  # `NULL` is rejected rather than absorbed, exactly as `url_key_policy()` does
-  # (R/url-key.R). `match.arg(NULL, choices)` quietly returns `choices[[1]]`,
-  # which would make `standard = NULL` a silent "whatwg". A serialization is
-  # written in a named standard, so the argument must name it (RURL-ouorolhb);
-  # the parse surface's `url_standard = NULL`, which reads as "whatwg"
-  # (ADR 0020 D4), is a parameter of a different function.
-  if (is.null(standard)) {
-    stop(
-      "`standard` must be named; NULL is not accepted. ",
-      "Pass standard = \"whatwg\" or \"rfc3986\".",
-      call. = FALSE
-    )
-  }
-  standard <- match.arg(standard)
+                          missing_scheme = NULL,
+                          standard = NULL) {
+  standard <- .named_standard()
   form <- match.arg(form)
   opts <- .standard_parse_options(
     standard, .validate_engine(engine),

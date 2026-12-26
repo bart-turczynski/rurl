@@ -182,7 +182,7 @@ rejection_pattern <- function(e, std) {
       url_standard = ,
       dots = "url_standard must be \"whatwg\", \"rfc3986\", or NULL",
       standard = ,
-      policy = "should be one of"
+      policy = "must be \"whatwg\", \"rfc3986\""
     ))
   }
   switch(e$selector,

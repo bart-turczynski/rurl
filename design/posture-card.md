@@ -30,9 +30,9 @@ tree, the tree wins and this card is the file to fix.
 
 | Posture | Exact arguments | Serialize with |
 |---|---|---|
-| **WHATWG** | `profile = "whatwg"` — equals `url_standard = "whatwg", scheme_policy = "require", scheme_acceptance = "general", scheme_relative_handling = "error"` | `serialize_url(x, standard = "whatwg")` |
-| **RFC 3986, normalizing** | `url_standard = "rfc3986", scheme_policy = "require", scheme_acceptance = "general"` (governed: `path_normalization = "dot_segments"`, `case_handling = "lower_host"`) | `serialize_url(x, standard = "rfc3986", form = "normalized")` |
-| **RFC 3986, syntax only** | `profile = "rfc-syntax"` — `url_standard = "rfc3986"` with `path_normalization = "none"`, `case_handling = "keep"`, `scheme_relative_handling = "keep"` | `serialize_url(x, standard = "rfc3986", form = "source")` |
+| **WHATWG** | `profile = "whatwg"` — equals `url_standard = "whatwg", scheme_policy = "require", scheme_acceptance = "general", scheme_relative_handling = "error"` | `serialize_url(x, url_standard = "whatwg")` |
+| **RFC 3986, normalizing** | `url_standard = "rfc3986", scheme_policy = "require", scheme_acceptance = "general"` (governed: `path_normalization = "dot_segments"`, `case_handling = "lower_host"`) | `serialize_url(x, url_standard = "rfc3986", form = "normalized")` |
+| **RFC 3986, syntax only** | `profile = "rfc-syntax"` — `url_standard = "rfc3986"` with `path_normalization = "none"`, `case_handling = "keep"`, `scheme_relative_handling = "keep"` | `serialize_url(x, url_standard = "rfc3986", form = "source")` |
 
 `Rscript tools/posture-probe.R <url>` prints the postures side by side with the
 oracle's expected value where a fixture row exists. `url_profile("whatwg")`
@@ -48,10 +48,10 @@ prints exactly what a profile bundles.
   `"whatwg"` everywhere, so `get_mailto_recipients(x, url_standard = NULL)`
   is not `get_mailto_recipients(x)`. The default parser matches the WHATWG
   recipe above. Name the posture even when it equals the default.
-- **The axis is spelled two ways.** `serialize_url()` and `url_key_policy()`
-  take `standard = c("whatwg", "rfc3986")`, default `"whatwg"`, and both
-  reject `NULL` (`serialize_url()` since RURL-ouorolhb) — unlike the parse
-  surface, where `NULL` reads as `"whatwg"`.
+- **The axis has an old name.** `serialize_url()` and `url_key_policy()` take
+  `url_standard` like every other function since 4.0.0, and still take the
+  older `standard` (#105). `url_standard = NULL` reads as `"whatwg"`, and
+  `standard = NULL` stays an error there (RURL-ouorolhb).
 - **Check the profile's other settings.** `profile = "rfc-syntax"` turns
   normalization off. `url_standard = "rfc3986"` turns it on for URIs.
   Neither one removes dot segments from unresolved relative paths.

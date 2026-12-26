@@ -9,11 +9,12 @@ get_parse_status(
   protocol_handling = "keep",
   www_handling = "none",
   subdomain_levels_to_keep = NULL,
-  source = c("all", "private", "icann"),
+  tld_source = c("all", "private", "icann"),
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  source = NULL
 )
 }
 \arguments{
@@ -36,7 +37,7 @@ URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
 \code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
 front is not counted; \code{www_handling} decides about it.}
 
-\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
 A host with another suffix gets a warning.}
@@ -63,6 +64,8 @@ are, and most functions give \code{NA} for them. Use it for a list of web
 addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
 replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
 those too is an error, and it wins over a profile.}
+
+\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 A character vector:

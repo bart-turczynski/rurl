@@ -10,7 +10,8 @@
 # Fields:
 #   selector    How the standard reaches the export:
 #                 "url_standard"  the `url_standard` formal;
-#                 "standard"      the `standard` formal (serialize_url());
+#                 "standard"      the `standard` formal, the old name
+#                                 (serialise_url());
 #                 "policy"        `policy = url_key_policy(standard = )`;
 #                 "none"          the export takes no standard.
 #   standards   The supported values, spelled as strings: "NULL" reads as
@@ -134,7 +135,7 @@ capability_manifest <- list(
   ),
   # --- Serializers and display ---------------------------------------------
   serialize_url = cap_entry(
-    cap_named, "vector", selector = "standard", unsupported = "NULL",
+    cap_all3, "vector",
     options = list(list(), list(form = "normalized")),
     echoes = c("path", "query", "fragment", "userinfo", "host")
   ),

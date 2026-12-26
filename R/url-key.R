@@ -67,7 +67,8 @@
 # heuristic. `NULL` is deliberately NOT accepted -- an unnamed standard cannot
 # freeze key bytes, which is the whole point of KJ-O1.
 #
-# `url_key_policy()` at the foot of this file is the exported wrapper.
+# `url_key_policy()` at the foot of this file is the exported wrapper. Its
+# `url_standard = NULL` names one, "whatwg" (ADR 0020 D4).
 .url_key_policy_spec <- function(standard = "whatwg",
                                  scheme_equality = "exact") {
   standard <- match.arg(standard, .URL_KEY_STANDARDS)
@@ -515,10 +516,11 @@ as.character.rurl_url_key <- function(x, ...) {
 #' A key holds the policy and a version number. If a later rurl compares URLs
 #' differently, its keys don't match the old ones, so you can't mix them up.
 #'
-#' @param standard `"whatwg"` (default) or `"rfc3986"`. `NULL` is an error.
+#' @param url_standard `"whatwg"` (default) or `"rfc3986"`.
 #' @param scheme_equality `"exact"` (default) tells `http` and `https` apart.
 #'   `"http_https"` treats them as one. All other schemes stay apart, `ws` and
 #'   `wss` included. `"http_https_missing"` is reserved and gives an error.
+#' @param standard The old name of `url_standard`.
 #'
 #' @return An object of class `rurl_url_key_policy`.
 #'
@@ -533,24 +535,22 @@ as.character.rurl_url_key <- function(x, ...) {
 #' duplicated(get_url_key(u, either))
 #'
 #' @export
-url_key_policy <- function(standard = c("whatwg", "rfc3986"),
+url_key_policy <- function(url_standard = "whatwg",
                            scheme_equality = c("exact", "http_https",
-                                               "http_https_missing")) {
-  # `NULL` is rejected rather than absorbed. `match.arg(NULL, choices)` quietly
-  # returns `choices[[1]]`, which would make `standard = NULL` a silent
-  # "whatwg". A key's bytes are frozen under the standard it names, so a key
-  # cannot be minted under an unnamed one; the mistake is refused at the edge
-  # instead of guessed.
-  if (is.null(standard) || is.null(scheme_equality)) {
+                                               "http_https_missing"),
+                           standard = NULL) {
+  standard <- .named_standard()
+  # `match.arg(NULL, choices)` quietly returns the first choice. A key's bytes
+  # are frozen under the policy it names, so the mistake is refused.
+  if (is.null(scheme_equality)) {
     stop(
-      "`standard` and `scheme_equality` must be named; NULL is not accepted. ",
-      "A key minted under an unnamed standard could not be frozen or ",
-      "re-read. Pass standard = \"whatwg\" or \"rfc3986\".",
+      "`scheme_equality` must be named; NULL is not accepted. ",
+      "Pass scheme_equality = \"exact\" or \"http_https\".",
       call. = FALSE
     )
   }
   .url_key_policy_spec(
-    standard = match.arg(standard),
+    standard = standard,
     scheme_equality = match.arg(scheme_equality)
   )
 }

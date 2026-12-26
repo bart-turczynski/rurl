@@ -102,10 +102,13 @@ test_that("the FSSS takes no presentation dial", {
   # Not a style check: passing `port_handling` or `trailing_slash_handling`
   # must be impossible, because surface (b) is identity and those dials are
   # surface (c)/(d). If someone widens the signature, this fails.
+  # `missing_scheme` is about reading the input; `standard` is the old name of
+  # `url_standard`.
   expect_named(formals(rurl:::.serialize_whatwg_full_vec), "rec")
   expect_named(formals(rurl:::.serialize_rfc_full_vec), c("rec", "form"))
   expect_named(
-    formals(serialize_url), c("url", "standard", "form", "engine")
+    formals(serialize_url),
+    c("url", "url_standard", "form", "engine", "missing_scheme", "standard")
   )
 })
 

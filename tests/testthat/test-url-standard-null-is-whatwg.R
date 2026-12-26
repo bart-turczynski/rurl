@@ -49,11 +49,14 @@ null_is_whatwg_functions <- function() {
 }
 
 # The leading arguments each function is called with. `resolve_url()` takes
-# the corpus as references against one fixed base; everything else takes the
-# corpus as its first argument.
+# the corpus as references against one fixed base, and `url_key_policy()` takes
+# no URL; everything else takes the corpus as its first argument.
 null_is_whatwg_args <- function(fn_name, x) {
   if (identical(fn_name, "resolve_url")) {
     return(list(relative_or_absolute = x, base_url = "http://example.com/a/b"))
+  }
+  if (identical(fn_name, "url_key_policy")) {
+    return(list())
   }
   stats::setNames(list(x), names(formals(get(fn_name, asNamespace("rurl"))))[1])
 }
@@ -75,7 +78,7 @@ test_that("the url_standard enumeration finds the parse surface", {
     "safe_parse_url", "safe_parse_urls", "get_clean_url", "get_host",
     "get_parse_verdicts", "resolve_url", "get_host_type",
     "get_url_diagnostics", "get_scheme_class", "get_mailto_recipients",
-    "tidy_url"
+    "tidy_url", "serialize_url", "url_key_policy"
   ) %in% fns))
 })
 

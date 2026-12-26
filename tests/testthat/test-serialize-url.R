@@ -97,9 +97,13 @@ test_that("form is ignored under whatwg", {
 test_that("serialize_url() takes no presentation argument", {
   # The guard that makes C-05 non-regressible at the PUBLIC boundary: if a
   # cleaning or presentation knob is ever added to this signature, this fails.
-  # `standard` and `form` select which standard's serialization is wanted;
-  # `engine` is PSL resolution, not presentation.
-  expect_named(formals(serialize_url), c("url", "standard", "form", "engine"))
+  # `url_standard` and `form` select which standard's serialization is wanted,
+  # and `standard` is the old name of the first; `engine` is PSL resolution and
+  # `missing_scheme` is about reading the input, not presentation.
+  expect_named(
+    formals(serialize_url),
+    c("url", "url_standard", "form", "engine", "missing_scheme", "standard")
+  )
 })
 
 test_that("a default port is elided or kept per the standard, not per a dial", {
@@ -184,7 +188,7 @@ test_that("standard = NULL is refused, not absorbed as whatwg", {
   )
   expect_error(
     serialize_url("http://a/", standard = NULL),
-    "Pass standard = \"whatwg\" or \"rfc3986\"",
+    "Pass url_standard = \"whatwg\" or \"rfc3986\"",
     fixed = TRUE
   )
   expect_error(url_key_policy(standard = NULL), "NULL is not accepted",

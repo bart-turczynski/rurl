@@ -58,8 +58,8 @@ NULL
 #'   They change only the clean URL.
 #' * Display: `host_encoding` and `path_encoding` decide how names and paths are
 #'   spelled.
-#' * Domain list: `tld_source` or `source`, and `engine`, decide the domain, the
-#'   suffix and the status.
+#' * Domain list: `tld_source` and `engine` decide the domain, the suffix and
+#'   the status.
 #'
 #' @section Profile:
 #' A profile is a named set of options. An option you name yourself wins over
@@ -104,8 +104,8 @@ NULL
 #' @section Standard:
 #' `url_standard = "whatwg"` (default) reads a URL as browsers do, and
 #' `"rfc3986"` by the older general grammar. `vignette("url-standard")` shows
-#' where they differ and helps you choose. [serialize_url()] and
-#' [url_key_policy()] call this argument `standard`.
+#' where they differ and helps you choose. In [serialize_url()] and
+#' [url_key_policy()] its old name `standard` also works.
 #'
 #' The standard also settles the letter case of the host and the `.` and `..`
 #' steps of the path. `case_handling` and `path_normalization` can therefore
@@ -208,12 +208,13 @@ NULL
 #'
 #' @section Domain list:
 #' \describe{
-#'   \item{`tld_source`, `source`}{Which suffixes count: `"all"` (default),
+#'   \item{`tld_source`}{Which suffixes count: `"all"` (default),
 #'     `"icann"` or `"private"`. For `user.github.io` the domain is
 #'     `user.github.io` with `"all"` and `github.io` with `"icann"`. It also
-#'     decides whether the status is a warning. The argument is `tld_source` in
-#'     [safe_parse_url()] and [safe_parse_urls()], and `source` in the `get_*()`
-#'     functions.}
+#'     decides whether the status is a warning. In [get_clean_url()] and
+#'     [get_host()] the argument is `source`, which is also its old name in
+#'     [get_domain()], [get_subdomain()], [get_tld()] and
+#'     [get_parse_status()].}
 #'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
 #'     Create it in the R process that uses it: it can't be saved or sent to a
 #'     parallel worker.}

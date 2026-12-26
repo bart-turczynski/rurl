@@ -133,7 +133,8 @@ test_that("the parse seams keep their output for every input representation", {
 # became the ASCII host the WHATWG host parser records (RUL-034,
 # RURL-ofortppo); `get_host ... 1` now equals its idna twin `... 2`, and no
 # rfc3986 digest, nor any key or serializer digest, moved.
-# The `tidy_url` digests came with the function (#105).
+# The `tidy_url` digests came with the function, and the NULL ones of
+# serialize_url() with its `url_standard` (#105): they carry the whatwg digest.
 ib_export_pins <- c(
   "safe_parse_urls NULL 1 url" = "878cd90d443143f06c4ffdcdbbcadf5e",
   "safe_parse_urls NULL 2 url" = "63f48a002ab3191a63a3c9a0ce135f74",
@@ -228,6 +229,8 @@ ib_export_pins <- c(
   "get_mailto_recipients NULL 1 url" = "276e038755234d01c7356c0d390eea75",
   "get_mailto_recipients whatwg 1 url" = "276e038755234d01c7356c0d390eea75",
   "get_mailto_recipients rfc3986 1 url" = "3c4ed9fe44b8ac67aae90625462e311d",
+  "serialize_url NULL 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
+  "serialize_url NULL 2 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url whatwg 1 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url whatwg 2 url" = "3a98bee0eb2552cef63a681eec4e238b",
   "serialize_url rfc3986 1 url" = "5b00ec80f41c9b025f8eea66fe5afb67",

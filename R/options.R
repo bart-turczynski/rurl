@@ -171,6 +171,52 @@
   value
 }
 
+# The value of an option that has a new name, `new`, and still takes its old
+# one, `old`: both are arguments of the public function whose frame `frame` is,
+# and a call names one of them (#105).
+.renamed <- function(new, old, frame = parent.frame()) {
+  given <- function(name) !eval(call("missing", as.name(name)), frame)
+  # NULL, the default of an old name, is as good as left out beside the new one.
+  if (!given(old) || (given(new) && is.null(get(old, envir = frame)))) {
+    return(get(new, envir = frame))
+  }
+  if (given(new)) {
+    stop(
+      "`", old, "` is the old name of `", new, "`. Use `", new, "` alone.",
+      call. = FALSE
+    )
+  }
+  get(old, envir = frame)
+}
+
+# The standard that a call of serialize_url() or url_key_policy() names. NULL
+# means "whatwg" under `url_standard`, as everywhere (ADR 0020 D4). Under the
+# old name alone, `standard`, it stays an error: `match.arg()` would read it as
+# the first choice, and a string or a key is written in the standard it names
+# (RURL-ouorolhb). Both standards, the older default that a wrapper may pass on,
+# and a shortened name work as they did with `match.arg()`.
+.named_standard <- function(frame = parent.frame()) {
+  value <- .renamed("url_standard", "standard", frame)
+  if (is.null(value) && eval(quote(missing(url_standard)), frame) &&
+        !eval(quote(missing(standard)), frame)) {
+    stop(
+      "`standard` must be named; NULL is not accepted. ",
+      "Pass url_standard = \"whatwg\" or \"rfc3986\".",
+      call. = FALSE
+    )
+  }
+  if (identical(value, c("whatwg", "rfc3986"))) {
+    return("whatwg")
+  }
+  if (is.character(value) && length(value) == 1L) {
+    short <- pmatch(value, .url_standard_choices)
+    if (!is.na(short)) {
+      return(.url_standard_choices[[short]])
+    }
+  }
+  .validate_url_standard(value)
+}
+
 # --- the options --------------------------------------------------------------
 
 # An option that is no choice from a list: its default, and the function that
@@ -409,7 +455,7 @@
 }
 
 # The argument that holds an option: get_clean_url() calls the PSL section
-# `source`, as the accessors do.
+# `source`.
 .arg_name <- function(name, frame) {
   source <- name == "tld_source" &&
     exists("source", envir = frame, inherits = FALSE)

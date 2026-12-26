@@ -30,7 +30,7 @@
 #                                            "general". No default oracle.
 #
 # SERIALIZATION. The WHATWG and RFC 3986 claims are `serialize_url(x,
-# standard = ...)`; `rfc-syntax` parses under RFC 3986 and is shown with the
+# url_standard = ...)`; `rfc-syntax` parses under RFC 3986 and is shown with the
 # same serializer. The default posture gets no serialize line: its parse is
 # identical to the WHATWG recipe, so `serialize = NA` in `posture_args()`
 # skips the duplicate call.
@@ -151,8 +151,8 @@ probe_parse <- function(url, args, ns) {
 probe_serialize <- function(url, standard, ns) {
   if (is.na(standard)) return(NULL)
   list(
-    source = ns$serialize_url(url, standard = standard, form = "source"),
-    normalized = ns$serialize_url(url, standard = standard, form = "normalized")
+    source = ns$serialize_url(url, url_standard = standard, form = "source"),
+    normalized = ns$serialize_url(url, url_standard = standard, form = "normalized")
   )
 }
 
@@ -317,10 +317,10 @@ probe_posture <- function(url, posture, ns, root, base = NULL, oracle_env = NULL
   parsed <- probe_parse(subject, spec$args, ns)
   ser <- probe_serialize(subject, spec$serialize, ns)
   if (!is.null(ser)) {
-    out <- c(out, sprintf("   serialize_url(x, standard = \"%s\"): %s", spec$serialize,
+    out <- c(out, sprintf("   serialize_url(x, url_standard = \"%s\"): %s", spec$serialize,
                           show(ser$source)))
     if (!identical(ser$source, ser$normalized)) {
-      out <- c(out, sprintf("   serialize_url(x, standard = \"%s\", form = \"normalized\"): %s",
+      out <- c(out, sprintf("   serialize_url(x, url_standard = \"%s\", form = \"normalized\"): %s",
                             spec$serialize, show(ser$normalized)))
     }
   }

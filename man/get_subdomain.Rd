@@ -8,7 +8,7 @@ get_subdomain(
   url,
   protocol_handling = "keep",
   www_handling = "none",
-  source = c("all", "private", "icann"),
+  tld_source = c("all", "private", "icann"),
   include_www = FALSE,
   format = c("string", "labels"),
   host_encoding = c("keep", "idna", "unicode"),
@@ -16,7 +16,8 @@ get_subdomain(
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   engine = NULL,
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  source = NULL
 )
 }
 \arguments{
@@ -34,7 +35,7 @@ ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} rem
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
-\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).}
 
@@ -77,6 +78,8 @@ are, and most functions give \code{NA} for them. Use it for a list of web
 addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
 replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
 those too is an error, and it wins over a profile.}
+
+\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 With \code{"string"} a character vector, \code{NA} where there is no subdomain.

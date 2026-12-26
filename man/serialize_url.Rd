@@ -7,24 +7,26 @@
 \usage{
 serialize_url(
   url,
-  standard = c("whatwg", "rfc3986"),
+  url_standard = "whatwg",
   form = c("source", "normalized"),
   engine = NULL,
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  standard = NULL
 )
 
 serialise_url(
   url,
-  standard = c("whatwg", "rfc3986"),
+  url_standard = "whatwg",
   form = c("source", "normalized"),
   engine = NULL,
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  standard = NULL
 )
 }
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{standard}{\code{"whatwg"} (default) or \code{"rfc3986"}. \code{NULL} is an error.}
+\item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 
 \item{form}{For RFC 3986 only: \code{"source"} (default) or \code{"normalized"}, as
 "The spellings" describes. It is ignored for WHATWG, which has one
@@ -37,6 +39,8 @@ copy of the Public Suffix List. It doesn't change the result.}
 \verb{//example.com/x} as if that scheme stood in front of them. \code{NULL}
 (default) gives \code{NA} for them. Use it for a list of web addresses only:
 \code{tel:123} would become the host \code{tel} with the port 123.}
+
+\item{standard}{The old name of \code{url_standard}.}
 }
 \value{
 A character vector. \code{NA} for a string the standard rejects, and for a
@@ -58,14 +62,14 @@ There are no options for cleaning. \code{serialise_url()} is the same function.
 \section{The spellings}{
 
 \itemize{
-\item \code{standard = "whatwg"} writes what a browser shows: lower case in the scheme
-and in the host of a web address, \code{.} and \code{..} steps resolved, no port if
-it is the scheme's own, and characters such as a space or \code{é} escaped where
-the standard asks for it.
-\item \code{standard = "rfc3986"} leaves the string as it is. RFC 3986 doesn't rewrite
-a valid URL, so this only tells you whether it is one.
-\item \verb{standard = "rfc3986", form = "normalized"} applies the changes that RFC
-3986 calls equivalent. From section 6.2.2: lower case in the scheme and
+\item \code{url_standard = "whatwg"} writes what a browser shows: lower case in the
+scheme and in the host of a web address, \code{.} and \code{..} steps resolved, no
+port if it is the scheme's own, and characters such as a space or \code{é}
+escaped where the standard asks for it.
+\item \code{url_standard = "rfc3986"} leaves the string as it is. RFC 3986 doesn't
+rewrite a valid URL, so this only tells you whether it is one.
+\item \verb{url_standard = "rfc3986", form = "normalized"} applies the changes that
+RFC 3986 calls equivalent. From section 6.2.2: lower case in the scheme and
 host, capital letters in escapes, no escape for a character that needs none
 (\verb{\%7E} becomes \code{~}), and resolved \code{.} and \code{..} steps. From section 6.2.3:
 no default port, and \code{/} for an empty path after a host, so
@@ -88,8 +92,8 @@ get_clean_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 
 # RFC 3986, as written and normalized.
 u <- "HTTP://Example.COM:80/a/../\%7Euser"
-serialize_url(u, standard = "rfc3986")
-serialize_url(u, standard = "rfc3986", form = "normalized")
+serialize_url(u, url_standard = "rfc3986")
+serialize_url(u, url_standard = "rfc3986", form = "normalized")
 
 # Any scheme will do, but there must be one.
 serialize_url(c("urn:ietf:rfc:2648", "mailto:a@b.com", "example.com/x"))

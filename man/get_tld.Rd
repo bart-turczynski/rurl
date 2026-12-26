@@ -6,19 +6,20 @@
 \usage{
 get_tld(
   url,
-  source = c("all", "private", "icann"),
+  tld_source = c("all", "private", "icann"),
   host_encoding = c("keep", "idna", "unicode"),
   scheme_policy = c("require", "infer"),
   scheme_acceptance = c("general", "web"),
   url_standard = "whatwg",
   engine = NULL,
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  source = NULL
 )
 }
 \arguments{
 \item{url}{A character vector of URLs.}
 
-\item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
+\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).}
 
@@ -54,6 +55,8 @@ are, and most functions give \code{NA} for them. Use it for a list of web
 addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
 replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
 those too is an error, and it wins over a profile.}
+
+\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 A character vector. \code{NA} where \code{\link[=get_domain]{get_domain()}} gives it, except for a
@@ -67,7 +70,7 @@ The ending under which people register names: \code{com}, but also \code{co.uk} 
 get_tld(c("https://example.com/", "https://www.example.co.uk/"))
 
 get_tld("https://user.github.io/")
-get_tld("https://user.github.io/", source = "icann")
+get_tld("https://user.github.io/", tld_source = "icann")
 }
 \seealso{
 \code{\link[=get_domain]{get_domain()}}

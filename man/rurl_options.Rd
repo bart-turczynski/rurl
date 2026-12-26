@@ -22,8 +22,8 @@ read at all.
 They change only the clean URL.
 \item Display: \code{host_encoding} and \code{path_encoding} decide how names and paths are
 spelled.
-\item Domain list: \code{tld_source} or \code{source}, and \code{engine}, decide the domain, the
-suffix and the status.
+\item Domain list: \code{tld_source} and \code{engine} decide the domain, the suffix and
+the status.
 }
 }
 \section{Profile}{
@@ -75,8 +75,8 @@ opens a URL. Before another program does, check \code{\link[=get_scheme]{get_sch
 
 \code{url_standard = "whatwg"} (default) reads a URL as browsers do, and
 \code{"rfc3986"} by the older general grammar. \code{vignette("url-standard")} shows
-where they differ and helps you choose. \code{\link[=serialize_url]{serialize_url()}} and
-\code{\link[=url_key_policy]{url_key_policy()}} call this argument \code{standard}.
+where they differ and helps you choose. In \code{\link[=serialize_url]{serialize_url()}} and
+\code{\link[=url_key_policy]{url_key_policy()}} its old name \code{standard} also works.
 
 The standard also settles the letter case of the host and the \code{.} and \code{..}
 steps of the path. \code{case_handling} and \code{path_normalization} can therefore
@@ -189,12 +189,13 @@ to show, not a URL to read again.
 \section{Domain list}{
 
 \describe{
-\item{\code{tld_source}, \code{source}}{Which suffixes count: \code{"all"} (default),
+\item{\code{tld_source}}{Which suffixes count: \code{"all"} (default),
 \code{"icann"} or \code{"private"}. For \code{user.github.io} the domain is
 \code{user.github.io} with \code{"all"} and \code{github.io} with \code{"icann"}. It also
-decides whether the status is a warning. The argument is \code{tld_source} in
-\code{\link[=safe_parse_url]{safe_parse_url()}} and \code{\link[=safe_parse_urls]{safe_parse_urls()}}, and \code{source} in the \verb{get_*()}
-functions.}
+decides whether the status is a warning. In \code{\link[=get_clean_url]{get_clean_url()}} and
+\code{\link[=get_host]{get_host()}} the argument is \code{source}, which is also its old name in
+\code{\link[=get_domain]{get_domain()}}, \code{\link[=get_subdomain]{get_subdomain()}}, \code{\link[=get_tld]{get_tld()}} and
+\code{\link[=get_parse_status]{get_parse_status()}}.}
 \item{\code{engine}}{Another Public Suffix List, from \code{pslr::psl_engine()}.
 Create it in the R process that uses it: it can't be saved or sent to a
 parallel worker.}
