@@ -113,9 +113,9 @@
 #' @return A character vector with one address per element of `url`, in the same
 #'   order. An ftp or file address keeps its scheme. `NA` for a URL that can't
 #'   be read, and for one that is no web, ftp or file address, such as
-#'   `mailto:jane@example.com`. There is no message about them: look with
-#'   `url[is.na(tidy_url(url))]`. For a list of pages without repeats, use
-#'   `unique()` on the result.
+#'   `mailto:jane@example.com`, unless `scheme_acceptance` lets it in. There is
+#'   no message about them: look with `url[is.na(tidy_url(url))]`. For a list of
+#'   pages without repeats, use `unique()` on the result.
 #' @seealso [query_param_summary()] to see which parameters your URLs have,
 #'   [rurl_options] for the rare options. [get_clean_url()] cleans URLs in other
 #'   ways: it can also add `www.` or a slash, or write http.

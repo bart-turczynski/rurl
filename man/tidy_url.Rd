@@ -74,9 +74,9 @@ needs its site: \code{paste0("https://example.com", path)}.}
 A character vector with one address per element of \code{url}, in the same
 order. An ftp or file address keeps its scheme. \code{NA} for a URL that can't
 be read, and for one that is no web, ftp or file address, such as
-\code{mailto:jane@example.com}. There is no message about them: look with
-\code{url[is.na(tidy_url(url))]}. For a list of pages without repeats, use
-\code{unique()} on the result.
+\code{mailto:jane@example.com}, unless \code{scheme_acceptance} lets it in. There is
+no message about them: look with \code{url[is.na(tidy_url(url))]}. For a list of
+pages without repeats, use \code{unique()} on the result.
 }
 \description{
 Gives each URL one short form, for a report, for grouping or for a list of
