@@ -532,7 +532,7 @@ get_path <- function(
   url,
   protocol_handling = "keep",
   case_handling = c("lower_host", "keep", "lower", "upper"),
-  trailing_slash_handling = c("none", "keep", "strip"),
+  trailing_slash_handling = c("none", "add", "strip"),
   index_page_handling = c("keep", "strip"),
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   path_encoding = c("keep", "encode", "decode"),
@@ -573,7 +573,9 @@ get_path <- function(
     case_handling = supplied_case
   ), clean_only = FALSE, component = "path")
   case_handling <- match.arg(case_handling)
-  trailing_slash_handling <- match.arg(trailing_slash_handling)
+  trailing_slash_handling <- .option_value(
+    "trailing_slash_handling", trailing_slash_handling
+  )
   index_page_handling <- match.arg(index_page_handling)
   path_normalization <- match.arg(path_normalization)
   path_encoding <- match.arg(path_encoding)

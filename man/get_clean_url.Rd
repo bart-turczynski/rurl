@@ -45,7 +45,7 @@ that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, sta
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"keep"} \emph{adds} it to every host, and \code{"if_no_subdomain"} adds it to a bare
+\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
 domain such as \code{example.com} only. A \code{www.} that belongs to the registered
 domain, as in \code{www.de}, always stays.}
 
@@ -63,7 +63,7 @@ query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
 \item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
 path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
-\verb{https://example.com/}, and \code{"keep"} \emph{adds} a missing one.}
+\verb{https://example.com/}, and \code{"add"} adds a missing one.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
 as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}

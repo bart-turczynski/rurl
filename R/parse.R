@@ -30,7 +30,7 @@
 #'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
-#'   `"keep"` *adds* it to every host, and `"if_no_subdomain"` adds it to a bare
+#'   `"add"` adds it to every host, and `"if_no_subdomain"` adds it to a bare
 #'   domain such as `example.com` only. A `www.` that belongs to the registered
 #'   domain, as in `www.de`, always stays.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
@@ -42,7 +42,7 @@
 #'   query. `"keep"` needs `profile = "rfc-syntax"`.
 #' @param trailing_slash_handling **Cleaning.** The slash at the end of the
 #'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
-#'   `https://example.com/`, and `"keep"` *adds* a missing one.
+#'   `https://example.com/`, and `"add"` adds a missing one.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
 #'   as `index.html` or `default.aspx` from the end of the path: `/a/index.html`
 #'   becomes `/a/`. `"keep"` is the default.
@@ -193,13 +193,13 @@ safe_parse_url <- function(url,
                              "keep", "none", "strip", "http", "https"
                            ),
                            www_handling = c(
-                             "none", "strip", "keep", "if_no_subdomain"
+                             "none", "strip", "add", "if_no_subdomain"
                            ),
                            tld_source = c("all", "private", "icann"),
                            case_handling = c(
                              "lower_host", "keep", "lower", "upper"
                            ),
-                           trailing_slash_handling = c("none", "keep", "strip"),
+                           trailing_slash_handling = c("none", "add", "strip"),
                            index_page_handling = c("keep", "strip"),
                            path_normalization = c(
                              "none", "collapse_slashes", "dot_segments", "both"
@@ -287,14 +287,14 @@ safe_parse_urls <- function(url,
                               "keep", "none", "strip", "http", "https"
                             ),
                             www_handling = c(
-                              "none", "strip", "keep", "if_no_subdomain"
+                              "none", "strip", "add", "if_no_subdomain"
                             ),
                             tld_source = c("all", "private", "icann"),
                             case_handling = c(
                               "lower_host", "keep", "lower", "upper"
                             ),
                             trailing_slash_handling = c(
-                              "none", "keep", "strip"
+                              "none", "add", "strip"
                             ),
                             index_page_handling = c("keep", "strip"),
                             path_normalization = c(

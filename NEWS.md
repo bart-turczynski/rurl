@@ -178,6 +178,7 @@
 - `index_page_handling = "strip"` leaves the slash: `/a/index.html` becomes `/a/`; it became `/a`, another path, in 3.1.0 too. `profile = "seo"` is unchanged (RFC 3986 §6.2.3) (#91).
 - `profile = "seo"` drops every port, so `example.com:8080`, which can be another site, becomes `example.com`; keep it with `port_handling = "strip_default"`, and http stays http beside it (#107).
 - New argument `missing_scheme`: `"https"` or `"http"` reads `example.com/a` and `//example.com/a` alike, in `safe_parse_urls()`, `serialize_url()` and most `get_*()` and `check_*()` functions, but not in `get_clean_url()` or `get_url_key()` (#105).
+- `www_handling` and `trailing_slash_handling` take `"add"`, a new name for `"keep"`: it adds a `www.` or a slash where one is missing. `"keep"` still works (#105).
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).

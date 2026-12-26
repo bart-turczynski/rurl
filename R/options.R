@@ -184,11 +184,11 @@
 # the allowed values, the default first; it is matched as `match.arg()` does.
 .OPTIONS <- list(
   protocol_handling = c("keep", "none", "strip", "http", "https"),
-  www_handling = c("none", "strip", "keep", "if_no_subdomain"),
-  # The PSL section; get_clean_url() and the accessors call it `source`.
+  www_handling = c("none", "strip", "add", "if_no_subdomain"),
+  # The PSL section; get_clean_url() and get_host() call it `source`.
   tld_source = c("all", "private", "icann"),
   case_handling = c("lower_host", "keep", "lower", "upper"),
-  trailing_slash_handling = c("none", "keep", "strip"),
+  trailing_slash_handling = c("none", "add", "strip"),
   index_page_handling = c("keep", "strip"),
   path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
   scheme_relative_handling = c("keep", "http", "https", "error"),
@@ -243,8 +243,15 @@
   engine = .checked_option(NULL, function(x, arg_name) .validate_engine(x))
 )
 
+# The options with a value that was called "keep" until "add" said better what
+# it does: it adds what is missing (#105). The old word still works, without a
+# warning, and is no part of the help or of an error.
+.ADDING_OPTIONS <- c("www_handling", "trailing_slash_handling")
+
 # A valid value of the option `name`, or an error. `arg` is what the caller
-# calls it: a `match.arg()` error shows the argument in its call.
+# calls it: a `match.arg()` error shows the argument in its call. An option with
+# two words for a value gives back the one the caller used; `.parse_options()`
+# makes them one.
 .option_value <- function(name, value, arg = name) {
   option <- .OPTIONS[[name]]
   if (!is.character(option)) {
@@ -252,6 +259,13 @@
   }
   if (is.character(value) && length(value) == 1L && value %in% option) {
     return(option[[match(value, option)]])
+  }
+  if (name %in% .ADDING_OPTIONS && is.character(value)) {
+    if (length(value) == 1L && !is.na(pmatch(value, "keep"))) {
+      return("keep")
+    }
+    # The older argument list, which a wrapper may pass on as its own default.
+    value[value == "keep"] <- "add"
   }
   tryCatch(match.arg(value, option), error = function(e) {
     e$call <- call("match.arg", as.name(arg))
@@ -286,6 +300,9 @@
         .option_default(name)
       }
     )
+  }
+  for (name in .ADDING_OPTIONS) {
+    opts[[name]] <- sub("^add$", "keep", opts[[name]])
   }
   opts <- .with_missing_scheme(opts)
   opts$scheme_relative_handling <- .resolve_scheme_relative(

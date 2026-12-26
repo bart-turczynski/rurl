@@ -99,7 +99,7 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \code{"strip"} (no scheme) or \code{"none"} (no scheme where
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
-removes it, \code{"keep"} adds it to every host, and \code{"if_no_subdomain"} adds
+removes it, \code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
 addresses stay as they are, and so do hosts such as \code{www.de}, where
 \code{www.} belongs to the registered domain.}
@@ -127,7 +127,7 @@ and subdomains stay.
 \section{Cleaning, path}{
 
 \describe{
-\item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"keep"},
+\item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"add"},
 which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
 \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes a last path segment such as
