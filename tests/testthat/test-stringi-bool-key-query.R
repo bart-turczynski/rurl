@@ -59,27 +59,11 @@ for (loc in names(ctypes)) {
     })
   })
 
-  test_that(paste(".token_is_opaque() answers in bytes under", loc), {
-    in_ctype(loc, ctypes[[loc]], {
-      x <- c("%", "%2", "%2z", "%41", "a%zz", "%%41", "plain", "", NA,
-             "\ufeff%", "\u200b%41", oct("%", 0xE9), oct("", 0xE9, "%41"),
-             u8("%41\u00e9"), "%4\n")
-      expect_no_warning(got <- rurl:::.token_is_opaque(x))
-      expect_identical(got, c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE,
-                              FALSE, NA, TRUE, FALSE, TRUE, FALSE, FALSE,
-                              TRUE))
-    })
-  })
-
   test_that(paste("the index strip resolves an exposed dot segment under",
                   loc), {
     in_ctype(loc, ctypes[[loc]], {
       expect_true(rurl:::.bytes_check_pattern(rurl:::.DOT_SEGMENT_TAIL_RE,
                                               fixed = FALSE))
-      expect_true(rurl:::.bytes_check_pattern(rurl:::.TOKEN_OPAQUE_RE,
-                                              fixed = FALSE))
-      expect_identical(rurl:::.token_is_opaque(c("a%2", "a%2f", NA, "%zz")),
-                       c(TRUE, FALSE, NA, TRUE))
       s <- function(p) rurl:::._strip_index_page(p)
       expect_identical(s("/a/../index.html"), "/")
       expect_identical(s("/a/b/../index.html"), "/a/")

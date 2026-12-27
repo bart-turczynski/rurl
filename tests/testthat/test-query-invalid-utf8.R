@@ -138,10 +138,12 @@ for (loc in names(ctypes)) {
         expect_identical(p$value, mark_utf8(c("1", oct("", 0xE9), "x", "")),
                          info = mk)
         expect_identical(Encoding(p$key[3L]), "UTF-8", info = mk)
+        # What stays keeps its bytes (#134). waldo can't compare such a string.
         expect_no_warning(
-          out <- rurl:::._filter_query_params(q, query_handling = "keep")
+          out <- rurl:::._filter_query_params(q, query_handling = "filter")
         )
-        expect_identical(out, "a=1&q=%E9&%E9=x&b=", info = mk)
+        want <- oct("a=1&q=", 0xE9, oct("&", 0xE9, "=x&b"))
+        expect_identical(charToRaw(out), charToRaw(want), info = mk)
         expect_no_warning(g <- rurl:::._parse_query_string(q, decode = FALSE))
         # identical(), not expect_named(): the marks are part of the pin.
         keys <- names(g)

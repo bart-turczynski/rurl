@@ -129,10 +129,12 @@ NULL
 #'     removes it, `"add"` adds it to every host, and `"if_no_subdomain"` adds
 #'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
 #'     addresses stay as they are, and so do hosts such as `www.de`, where
-#'     `www.` belongs to the registered domain.}
+#'     `www.` belongs to the registered domain, or `www.kobe.jp`, which is a
+#'     public suffix itself.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
-#'     `0` none, `1` the one next to the registered domain. It works after
-#'     `www_handling`, and a `www.` that is still there stays.}
+#'     `0` none, `1` the one next to the registered domain. A `www.` or `www2.`
+#'     in front is no level: it stays, for `www_handling` to decide, which works
+#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
@@ -144,7 +146,10 @@ NULL
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
 #'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
 #'     `"keep"`. The case of a path can matter to the server, and the query
-#'     never changes.}
+#'     never changes. `"lower"` and `"upper"` also change letters that are
+#'     written as escapes, and write all accented letters of the path that way:
+#'     `/ÉTÉ` and `/%C3%89T%C3%89` both become `/%C3%A9t%C3%A9`, or `/été`
+#'     with `path_encoding = "decode"`.}
 #' }
 #'
 #' WHATWG doesn't read the host of an ftps URL as a domain name, so its `www.`
@@ -153,8 +158,8 @@ NULL
 #' @section Cleaning, path:
 #' \describe{
 #'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"add"`,
-#'     which adds a missing slash. `"strip"` turns `https://example.com/` into
-#'     `https://example.com`.}
+#'     which adds a missing slash. `"strip"` removes every slash at the end,
+#'     and turns `https://example.com/` into `https://example.com`.}
 #'   \item{`index_page_handling`}{`"strip"` removes an index page at the end of
 #'     the path, and leaves the slash in front of it to
 #'     `trailing_slash_handling`. An index page is `index` or `default` with
@@ -187,9 +192,10 @@ NULL
 #'     `?q=red+shoes` becomes `?q=red%20shoes`. Default `FALSE`: the `+` stays.}
 #' }
 #'
-#' Unless it is dropped, the query is written in one spelling, with a space as
-#' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
-#' such as `mailto:` and `ftp:`, keep their whole query.
+#' A parameter that isn't dropped is written as the standard writes it: `?a=1,2`
+#' and `?a=1%2C2` stay apart, and so do `?flag` and `?flag=`. If you filter or
+#' sort, empty parts such as the one in `?a=1&&b=2` go. Schemes that these
+#' options don't cover, such as `mailto:` and `ftp:`, keep their whole query.
 #'
 #' @section Display:
 #' \describe{

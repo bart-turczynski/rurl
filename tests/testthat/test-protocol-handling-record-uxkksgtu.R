@@ -270,13 +270,13 @@ test_that("\"strip\" cuts exactly the scheme off a general http(s) row", {
 })
 
 test_that("\"strip\" never leaves a general http(s) row reading as a scheme", {
-  x <- c("http:javascript:alert(1)", "http:mailto:x@y.com", "https:a:b")
+  x <- c("http:javascript:alert(1)", "http:urn:x", "https:a:b")
   out <- safe_parse_urls(x, url_standard = "rfc3986",
                          scheme_acceptance = "general",
                          protocol_handling = "strip")
   expect_identical(out$parse_status, c("ok", "ok", "ok"))
   expect_identical(out$clean_url,
-                   c("./javascript:alert(1)", "./mailto:x@y.com", "./a:b"))
+                   c("./javascript:alert(1)", "./urn:x", "./a:b"))
 })
 
 test_that("\"strip\" general http(s) rows are keep minus the scheme", {

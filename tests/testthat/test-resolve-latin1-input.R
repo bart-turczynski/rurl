@@ -129,9 +129,9 @@ test_that("a UTF-8 twin resolves to these values on every arm and locale", {
 
 test_that("an ASCII reference and base resolve as before on every arm", {
   ascii <- list(
-    "default clean" = "http://a/b/g?y=", "rfc3986 clean" = "http://a/b/g?y=",
+    "default clean" = "http://a/b/g?y", "rfc3986 clean" = "http://a/b/g?y",
     "rfc3986 serialized" = "http://a/b/g?y#s",
-    "whatwg clean" = "http://a/b/g?y=", "whatwg serialized" = "http://a/b/g?y#s"
+    "whatwg clean" = "http://a/b/g?y", "whatwg serialized" = "http://a/b/g?y#s"
   )
   for (loc in names(ctypes)) {
     with_ctype(loc, ctypes[[loc]], {

@@ -116,7 +116,7 @@ test_that("whatwg: a fresh escape is uppercase (does not move)", {
   keep <- do.call(get_clean_url, c(
     list("http://h/p?ü", query_handling = "keep"), pqf_whatwg_args
   ))
-  expect_identical(keep, "http://h/p?%C3%BC=")
+  expect_identical(keep, "http://h/p?%C3%BC")
 })
 
 test_that("whatwg: special vs non-special query encode sets (does not move)", {

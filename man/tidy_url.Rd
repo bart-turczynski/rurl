@@ -141,7 +141,8 @@ and \code{params_drop} drops only those. In a name, \code{*} stands for any text
 \code{"ref*"}, and upper and lower case are the same. \code{would_drop} in
 \code{\link[=query_param_summary]{query_param_summary()}} shows which parameters are known trackers.
 
-What stays is written in one spelling, so \code{?flag} becomes \verb{?flag=}.
+What stays is written as it stands in the address, so \code{?flag} and \verb{?flag=}
+stay apart.
 }
 
 \section{Messages}{

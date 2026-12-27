@@ -133,6 +133,9 @@ test_that("only they hold a pattern for the front of a URL", {
     ".split_uri_ref", ".split_after_scheme", ".merge_ref_path",
     # The clean URL, which `.without_scheme()` cuts, is no input.
     ".without_scheme",
+    # Text inside a component that has been read: it hides a login there and
+    # decides nothing about the URL (R/inner-login.R).
+    ".inner_login_pattern",
     # The one exception: what a failed row would be with another port, to say
     # that the port is why it failed (RUL-036).
     ".port_overflow_twin", ".port_zeroed"

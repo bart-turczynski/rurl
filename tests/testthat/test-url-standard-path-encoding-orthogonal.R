@@ -184,7 +184,7 @@ test_that("whatwg accepts WPT-valid path query fragment bytes web rejects", {
     parsed$clean_url,
     c(
       "http://www.google.com/foo?bar=baz",
-      "http://foo.bar/baz?qux=",
+      "http://foo.bar/baz?qux",
       "https://www.example.com/path%7B%7Fpath.html?query%27%7F=query"
     )
   )

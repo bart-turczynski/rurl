@@ -75,13 +75,12 @@ test_that("rfc3986 accessors read the source hex case off the record", {
   f <- do.call(get_fragment, c(list(rul007_grid[1:3]), rfc))
   expect_identical(f, c("f%7ca", "f%7Ca", "f%2f"))
   # The cleaning surface is a lossy policy projection, never a conformance
-  # oracle (ADR 0017): its query canonicalizes hex case on the way out, so a
-  # retained query and the tracking-parameter filter both read the same as
-  # before the record moved -- and the filter still matches by name.
+  # oracle (ADR 0017), but a parameter that stays is written as the source has
+  # it (#134), and the filter still matches by name.
   keep <- do.call(get_clean_url, c(
     list(rul007_grid[13L], query_handling = "keep"), rfc
   ))
-  expect_identical(keep, "http://h/p?a=1&utm_source=%7Cx&b=%7C")
+  expect_identical(keep, "http://h/p?a=1&utm_source=%7cx&b=%7C")
   filt <- do.call(get_clean_url, c(
     list(rul007_grid[13L], query_handling = "filter"), rfc
   ))

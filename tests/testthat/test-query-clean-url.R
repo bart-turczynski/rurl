@@ -106,7 +106,7 @@ test_that("sort_params / empty_param_handling / decode_plus thread through", {
   )
   expect_equal(
     get_clean_url("https://ex.com/p?q=a+b%2bc", query_handling = "keep"),
-    "https://ex.com/p?q=a+b%2Bc"
+    "https://ex.com/p?q=a+b%2bc"
   )
 })
 
@@ -234,4 +234,36 @@ test_that("merging on cleaned URLs needs incomparables = NA (#8)", {
     merge(A, B, by = "k", incomparables = NA),
     data.frame(k = get_clean_url("https://example.com/page"), a = 1L, b = 1L)
   )
+})
+
+test_that("a clean URL with its query joins with its source (#134)", {
+  u <- paste0("https://example.com/?", c(
+    "size=40,41", "print", "to=/b", "a=%2b", "a=b:c;(d)@!$*", "a=%41", "a=",
+    "q=a+b%20c"
+  ))
+  source <- data.frame(url = u, id = seq_along(u))
+  for (mode in c("keep", "filter")) {
+    clean <- get_clean_url(u, query_handling = mode)
+    expect_identical(clean, u, info = mode)
+    expect_identical(as.character(get_url_key(clean)),
+                     as.character(get_url_key(u)), info = mode)
+    joined <- url_left_join(data.frame(url = clean), source, by = "url")
+    expect_identical(joined$id, seq_along(u), info = mode)
+  }
+  # The standard still escapes what a query may not hold (WHATWG URL 4.4).
+  expect_identical(
+    get_clean_url("https://example.com/?q=a 'b\"&utm_source=x",
+                  query_handling = "filter"),
+    "https://example.com/?q=a%20%27b%22"
+  )
+})
+
+test_that("get_query() writes a parameter without a value as it stands", {
+  u <- "https://example.com/?print&a=&utm_source=x&b=1,2"
+  for (decode in c(TRUE, FALSE)) {
+    expect_identical(get_query(u, query_handling = "filter", decode = decode),
+                     "print&a=&b=1,2")
+  }
+  expect_identical(get_query(u, sort_params = TRUE),
+                   "a=&b=1,2&print&utm_source=x")
 })

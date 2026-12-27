@@ -438,13 +438,12 @@ test_that("get_query sort_params stably sorts by decoded key", {
   )
 })
 
-test_that("get_query decode = FALSE renders the canonical re-encoded form", {
-  # Uppercase hex, unreserved decoded, reserved re-encoded.
+test_that("get_query decode = FALSE gives a parameter as it stands (#134)", {
   expect_equal(
     unname(get_query(
       "http://e.com/?a=%2f&b=%41", sort_params = TRUE, decode = FALSE
     )),
-    "a=%2F&b=A"
+    "a=%2f&b=%41"
   )
   # decode = TRUE decodes unreserved triplets only: %41 is A, and the reserved
   # %2f stays as written, hex case included (RURL-utkkuuaz).

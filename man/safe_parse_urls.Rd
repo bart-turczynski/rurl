@@ -158,8 +158,9 @@ people type into an address bar, \code{"whatwg"} is the default reading, and
 wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a profile sets.}
 
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
-(\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
-(default) removes it. \code{"reject"} gives \code{NA} for such a URL.}
+(\verb{https://user:pw@example.com/}) doesn't appear in the clean URL. \code{"strip"}
+(default) removes it. \code{"reject"} gives \code{NA} for such a URL.
+\code{\link[=get_clean_url]{get_clean_url()}} says which special addresses keep one.}
 
 \item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
 \code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if

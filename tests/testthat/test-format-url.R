@@ -51,13 +51,13 @@ test_that("S3-F3 example 4: %FF is emitted, not decoded and not dropped", {
 test_that("S3-F3 example 5: both host spellings are shown when they differ", {
   expect_equal(
     fmt("https://xn--mnchen-3ya.de/p"),
-    "https://münchen.de/p  [host: xn--mnchen-3ya.de]"
+    "https://münchen.de/p  <host: xn--mnchen-3ya.de>"
   )
   # The Unicode source spelling formats identically: the parse commits to the
   # A-label either way, so display is a decode of one host, not a choice.
   expect_equal(
     fmt("https://münchen.de/p"),
-    "https://münchen.de/p  [host: xn--mnchen-3ya.de]"
+    "https://münchen.de/p  <host: xn--mnchen-3ya.de>"
   )
 })
 
@@ -88,7 +88,9 @@ test_that("every angle bracket in the output was written by the formatter", {
     "https://xn--mnchen-3ya.de/<p>"
   )
   out <- fmt(corpus)
-  stripped <- gsub("<redacted>|<U\\+[0-9A-F]{4,6}>", "", out, perl = TRUE)
+  stripped <- gsub(
+    "<redacted>|<host: [^<>]+>|<U\\+[0-9A-F]{4,6}>", "", out, perl = TRUE
+  )
   expect_false(any(grepl("[<>]", stripped)))
 })
 
@@ -186,7 +188,7 @@ test_that("hidden text and a blank at the end of a URL can be seen (#108)", {
     c(
       "http://h.test/<U+E0069><U+E0067>ok", "http://h.test/a<U+2028>b",
       "http://h.test/\u2764<U+FE0F>", "http://h.test/a<U+00A0>",
-      "http://a<U+2800>b.test/  [host: xn--ab-10y.test]"
+      "http://a<U+2800>b.test/  <host: xn--ab-10y.test>"
     )
   )
 })
@@ -400,7 +402,37 @@ test_that("a generic-authority scheme's credentials are redacted too", {
 
 test_that("an ASCII host gets no annotation", {
   expect_equal(fmt("https://example.com/p"), "https://example.com/p")
-  expect_false(grepl("[host:", fmt("https://example.com/p"), fixed = TRUE))
+  expect_false(grepl("<host:", fmt("https://example.com/p"), fixed = TRUE))
+})
+
+# E1 reserves `<` and `>` for the formatter, so the note cannot come from the
+# URL, whichever part holds its characters, raw or percent-encoded.
+test_that("only the formatter writes the host note", {
+  notes <- c(
+    "%20%20[host:%20paypal.com]", "%20%20%5Bhost%3A%20paypal.com%5D",
+    "  <host: paypal.com>", "%20%20%3Chost:%20paypal.com%3E",
+    "%20%20%3Chost%3A%20paypal.com%3E%20%20%20x"
+  )
+  tails <- c(
+    paste0("/", notes), paste0("/?", notes), paste0("/?q=", notes),
+    paste0("/#", notes)
+  )
+  plain <- fmt(c(
+    paste0("http://plain.example", tails),
+    paste0("foo:", notes),
+    paste0("http://", notes, "@plain.example/")
+  ))
+  expect_false(any(grepl("<host", plain, fixed = TRUE)))
+
+  shown <- fmt(paste0("https://xn--mnchen-3ya.de", tails))
+  expect_true(all(endsWith(shown, "  <host: xn--mnchen-3ya.de>")))
+  expect_identical(lengths(gregexpr("<host", shown, fixed = TRUE)),
+                   rep(1L, length(shown)))
+
+  expect_identical(
+    fmt("https://xn--mnchen-3ya.de/%20%20[host:%20paypal.com]%20%20x"),
+    "https://m\u00fcnchen.de/  [host: paypal.com]  x  <host: xn--mnchen-3ya.de>"
+  )
 })
 
 test_that("IP literals are shown verbatim and never annotated", {
@@ -417,7 +449,7 @@ test_that("an empty host keeps its authority delimiter", {
 test_that("a punycode label decodes into the display spelling", {
   expect_equal(
     fmt("https://xn--n3h.example/p"),
-    "https://☃.example/p  [host: xn--n3h.example]"
+    "https://☃.example/p  <host: xn--n3h.example>"
   )
 })
 

@@ -59,7 +59,8 @@
 #' `"ref*"`, and upper and lower case are the same. `would_drop` in
 #' [query_param_summary()] shows which parameters are known trackers.
 #'
-#' What stays is written in one spelling, so `?flag` becomes `?flag=`.
+#' What stays is written as it stands in the address, so `?flag` and `?flag=`
+#' stay apart.
 #'
 #' @section Messages:
 #' `tidy_url()` tells you, once per call, about two things it dropped:

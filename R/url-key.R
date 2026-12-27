@@ -114,6 +114,25 @@
   )
 }
 
+# The versions of a policy are part of every key made with it. One that another
+# version of rurl saved would write that version's number into keys that this
+# version frames, and those can differ from the keys it was saved with. NULL for
+# a policy of this version, else the message for the error.
+.url_key_policy_outdated <- function(policy) {
+  versions <- function(p) {
+    as.character(c(p[["key_version"]], p[["schema_version"]]))
+  }
+  current <- .url_key_policy_spec()
+  if (identical(versions(policy), versions(current))) {
+    return(NULL)
+  }
+  paste0(
+    "`policy` comes from another version of rurl, whose keys differ. Make a ",
+    "new one with `url_key_policy()`, and make the keys you stored again from ",
+    "their URLs."
+  )
+}
+
 # The key's own parse posture. Two axes differ from the serializer's
 # (`.standard_parse_options()`), and both are forced by the contract, not by
 # preference:
@@ -376,6 +395,10 @@
   if (!inherits(policy, "rurl_url_key_policy")) {
     stop("`policy` must be a rurl_url_key_policy object.", call. = FALSE)
   }
+  outdated <- .url_key_policy_outdated(policy)
+  if (!is.null(outdated)) {
+    stop(outdated, call. = FALSE)
+  }
   nms <- names(url)
   if (is.factor(url)) {
     url <- as.character(url)
@@ -422,19 +445,71 @@ print.rurl_url_key_policy <- function(x, ...) {
   invisible(x)
 }
 
+# A checksum of each key: 8 hex digits, NA for NA. The bytes are the
+# coefficients of a polynomial, taken modulo the largest prime below 2^32, so
+# two keys of one length that differ in one byte never share a checksum. Others
+# can, with a chance of about one in four billion for a pair.
+#
+# Every product stays below 2^53, where a double is exact: a weight is below
+# 2^32, the base below 2^21 and a byte below 2^8. The sum is taken in two halves
+# for the same reason.
+.url_key_checksum <- function(v) {
+  prime <- 4294967291
+  uniq <- unique(v[!is.na(v)])
+  if (length(uniq) == 0L) {
+    return(rep(NA_character_, length(v)))
+  }
+  n <- max(nchar(uniq, type = "bytes"))
+  weight <- Reduce(
+    function(w, i) (w * 1664525) %% prime, seq_len(n), 1, accumulate = TRUE
+  )
+  sums <- vapply(uniq, function(key) {
+    b <- as.integer(charToRaw(key))
+    part <- (b * weight[seq_along(b) + 1L]) %% prime
+    high <- sum(part %/% 65536) %% prime
+    ((high * 65536) %% prime + sum(part %% 65536)) %% prime
+  }, numeric(1), USE.NAMES = FALSE)
+  hex <- sprintf("%04x%04x", as.integer(sums %/% 65536),
+                 as.integer(sums %% 65536))
+  hex[match(v, uniq)]
+}
+
+# Why each key is NA, "ok" for one that is not. NA where nobody knows: code that
+# went around the methods below can leave reasons that no longer fit the keys.
+.url_key_reasons <- function(x) {
+  none <- is.na(unclass(x))
+  reason <- attr(x, "keyability")
+  if (length(reason) != length(none)) {
+    reason <- rep(NA_character_, length(none))
+  }
+  reason[none & .is(reason, "ok")] <- NA_character_
+  reason[!none] <- "ok"
+  as.vector(reason)
+}
+
 # The printable form is DIAGNOSTICS ONLY (P3.1 D-A.2). It never round-trips and
-# is never a URL: the framed bytes are shown truncated, with the policy identity
-# that produced them, so a key can be recognized in output without inviting
-# anyone to parse or persist the display string.
+# is never a URL: a checksum of the framed bytes tells two keys apart, and shows
+# none of the bytes, which hold the whole path (`user:pw@host.example` is a
+# scheme and a path).
 #' @export
 format.rurl_url_key <- function(x, ...) {
-  v <- unclass(x)
-  out <- ifelse(
-    is.na(v), paste0("<non-keyable: ", attr(x, "keyability"), ">"),
-    paste0("<url_key ", substr(v, 1L, 24L), "...>")
-  )
+  v <- as.character(x)
+  reason <- .url_key_reasons(x)
+  out <- paste0("<url_key ", .url_key_checksum(v), ">")
+  out[is.na(v)] <- paste0("<non-keyable: ", reason[is.na(v)], ">")
+  out[is.na(reason)] <- "<non-keyable>"
   names(out) <- names(v)
   out
+}
+
+# What `order()` and `sort()` compare: the rank of the bytes. Without it base R
+# compares the keys in pairs through `[`, which copies them all each time
+# (#135), and as `rank()` does with or without it. The radix sort gives one
+# order in every locale.
+#' @export
+xtfrm.rurl_url_key <- function(x) {
+  v <- as.character(x)
+  match(v, sort(unique(v), method = "radix"))
 }
 
 #' @export
@@ -448,21 +523,87 @@ print.rurl_url_key <- function(x, ...) {
   invisible(x)
 }
 
+# The four fields a key object names its policy with.
+.url_key_policy_of <- function(x) {
+  attributes(x)[c("key_version", "schema_version", "standard",
+                  "scheme_equality")]
+}
+
 # Subsetting keeps the class, the policy metadata AND the per-row keyability
 # reasons aligned with the rows that survived. Dropping the attributes here
 # would make `key[i]` a bare character vector and silently lose the version the
-# contract requires the key to carry.
+# contract requires the key to carry. A row that is not there is missing.
 #' @export
 `[.rurl_url_key` <- function(x, i, ...) {
-  structure(
-    unclass(x)[i],
-    key_version = attr(x, "key_version"),
-    schema_version = attr(x, "schema_version"),
-    standard = attr(x, "standard"),
-    scheme_equality = attr(x, "scheme_equality"),
-    keyability = attr(x, "keyability")[i],
-    class = "rurl_url_key"
-  )
+  v <- unclass(x)
+  out <- v[i]
+  at <- seq_along(v)
+  names(at) <- names(v)
+  at <- unname(at[i])
+  reason <- attr(x, "keyability")
+  if (length(reason) != length(v)) {
+    reason <- .url_key_reasons(x)
+  }
+  reason <- reason[at]
+  reason[is.na(at)] <- "missing-input"
+  attributes(out) <- c(list(names = names(out)), .url_key_policy_of(x), list(
+    keyability = reason, class = "rurl_url_key"
+  ))
+  out
+}
+
+# Putting keys together, and into each other, keeps the reasons too. `rbind()`
+# assigns the rows of its second table into the first. An NA put in is a missing
+# input. Anything else, a key of another policy included, is no key of `x`'s
+# policy, and then the result is a plain character vector.
+#' @export
+c.rurl_url_key <- function(..., recursive = FALSE, use.names = TRUE) {
+  parts <- list(...)
+  policy <- .url_key_policy_of(parts[[1L]])
+  values <- unlist(lapply(parts, .url_key_plain), use.names = use.names)
+  if (!all(vapply(parts, .url_key_fits, NA, policy = policy))) {
+    return(values)
+  }
+  .new_url_key(values, policy, unlist(lapply(parts, .url_key_reasons_of)))
+}
+
+#' @export
+`[<-.rurl_url_key` <- function(x, i, value) {
+  policy <- .url_key_policy_of(x)
+  out <- as.character(x)
+  out[i] <- .url_key_plain(value)
+  if (!.url_key_fits(value, policy)) {
+    return(out)
+  }
+  # The reasons take the same places, by name too, and a gap is missing.
+  reason <- .url_key_reasons(x)
+  names(reason) <- names(x)
+  reason[i] <- .url_key_reasons_of(value)
+  gap <- seq_along(out) > length(x) & is.na(out) & is.na(reason)
+  reason[gap] <- "missing-input"
+  .new_url_key(out, policy, unname(reason))
+}
+
+# Whether `value` can stand among the keys of `policy`: keys of that policy, or
+# nothing but NA.
+.url_key_fits <- function(value, policy) {
+  if (inherits(value, "rurl_url_key")) {
+    return(identical(.url_key_policy_of(value), policy))
+  }
+  is.null(value) || (is.atomic(value) && all(is.na(value)))
+}
+
+.url_key_plain <- function(value) {
+  out <- as.character(value)
+  names(out) <- names(value)
+  out
+}
+
+.url_key_reasons_of <- function(value) {
+  if (inherits(value, "rurl_url_key")) {
+    return(.url_key_reasons(value))
+  }
+  rep("missing-input", length(value))
 }
 
 #' @export
@@ -514,7 +655,9 @@ as.character.rurl_url_key <- function(x, ...) {
 #'
 #' @section Keys you store:
 #' A key holds the policy and a version number. If a later rurl compares URLs
-#' differently, its keys don't match the old ones, so you can't mix them up.
+#' differently, its keys don't match the old ones, so you can't mix them up. The
+#' policy has that number too. One that you saved with another version of rurl
+#' gives an error, so store its two settings and not the object.
 #'
 #' @param url_standard `"whatwg"` (default) or `"rfc3986"`.
 #' @param scheme_equality `"exact"` (default) tells `http` and `https` apart.
@@ -579,9 +722,20 @@ url_key_policy <- function(url_standard = "whatwg",
 #' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as
 #' the example does. The [url_join] functions never match such rows.
 #'
+#' `[`, `c()` and `rbind()` of data frames keep the reasons, as long as all keys
+#' were made with the same policy. `order()` and `sort()` are fast, and give one
+#' order in every locale. `rank()` is slow and follows the locale: write
+#' `rank(xtfrm(key))`.
+#'
 #' @section The key is not a URL:
-#' Compare it, store it, group by it, but don't show or parse it. Keep the URL
-#' in another column.
+#' Compare it, store it, sort and group by it, but don't show or parse it. Keep
+#' the URL in another column. The text of a key holds the path and the query,
+#' and so any password that the standard reads as a part of the path, as in
+#' `user:pw@host.example`.
+#'
+#' A key prints as a short checksum, `<url_key 1b2f9a04>`. Equal keys have the
+#' same one. Different keys nearly always differ in it, but not always, so
+#' compare the keys and not what they print.
 #'
 #' @param url A character vector of URLs, or a factor.
 #' @param policy The result of [url_key_policy()].

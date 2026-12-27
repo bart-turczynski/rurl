@@ -841,3 +841,26 @@ test_that("all eight VD-001 exports shipped together, VD-001 discharged", {
   expect_length(row, 1L)
   expect_match(row, "\\|\\s*DISCHARGED\\s*\\|\\s*$")
 })
+
+test_that("url_semi_join() and url_anti_join() build no list of all pairs", {
+  pairs <- .url_join_pairs
+  seen <- new.env(parent = emptyenv())
+  seen$listed <- integer()
+  local_mocked_bindings(.url_join_pairs = function(...) {
+    out <- pairs(...)
+    seen$listed <- c(seen$listed, length(out$flat))
+    out
+  })
+  d <- data.frame(u = rep("http://a.example/", 100L))
+  expect_identical(nrow(url_semi_join(d, d, by = "u")), 100L)
+  expect_identical(nrow(url_anti_join(d, d, by = "u")), 0L)
+  expect_length(seen$listed, 2L)
+  expect_true(all(seen$listed <= 100L))
+
+  x <- data.frame(u = c("http://a.test/", "http://b.test/", NA,
+                        "http://a.test", "http://c.test/"), i = 1:5)
+  y <- data.frame(u = c("http://a.test/", "http://c.test/", "http://a.test/",
+                        NA, "http://c.test/"))
+  expect_identical(url_semi_join(x, y, by = "u")$i, c(1L, 4L, 5L))
+  expect_identical(url_anti_join(x, y, by = "u")$i, 2:3)
+})

@@ -160,8 +160,9 @@ people type into an address bar, \code{"whatwg"} is the default reading, and
 wins over the profile. \code{\link[=url_profile]{url_profile()}} lists what a profile sets.}
 
 \item{credential_handling}{\strong{Cleaning.} A user name or password in the URL
-(\verb{https://user:pw@example.com/}) never appears in the clean URL. \code{"strip"}
-(default) removes it. \code{"reject"} gives \code{NA} for such a URL.}
+(\verb{https://user:pw@example.com/}) doesn't appear in the clean URL. \code{"strip"}
+(default) removes it. \code{"reject"} gives \code{NA} for such a URL.
+\code{\link[=get_clean_url]{get_clean_url()}} says which special addresses keep one.}
 }
 \value{
 A character vector with one clean URL per element of \code{url}, in the
@@ -211,6 +212,23 @@ group.
  A clean URL is a label for a page, and may not open
 it. The fragment, user name and password are always removed. The query of
 http and https URLs and the port are removed unless you ask for them.
+
+Some addresses hold a user name and a password that the standard doesn't read
+as such:
+\itemize{
+\item Behind a scheme such as \verb{jdbc:} or \verb{view-source:}, they are removed from
+the address inside: \verb{jdbc:postgresql://user:pw@db.example/x} becomes
+\verb{jdbc:postgresql://db.example/x}. The text of a \verb{data:} or \verb{javascript:}
+URL stays as it is.
+\item \code{user:pw@host.example/x} gives \code{NA}. The standard reads \code{user} as the
+scheme, so no address is left to show. An \code{@} stays after \verb{mailto:},
+\verb{sip:}, \verb{sips:}, \verb{xmpp:}, \verb{acct:}, \verb{im:}, \verb{pres:}, \verb{mid:}, \verb{cid:}, \verb{news:},
+\verb{data:} and \verb{javascript:}, where it is part of the address or just text. So
+does a password in it, such as in \code{sip:jane:pw@host.example}.
+\item In the path or query of another URL they stay, as in
+\verb{http://a.example/https://user:pw@b.example/}, because the clean URL would
+name another page without them. \code{\link[=format_url]{format_url()}} hides them there too.
+}
 
 Some steps never change where a URL leads: lower case in the host, resolved
 \code{..} steps, no \verb{:443} on https. Others are a guess about the site: https, no

@@ -146,8 +146,9 @@ test_that("whatwg: no cased string starts with the mark", {
   lower <- case_parse(paste0("file:", bom, "aB"), "whatwg", "lower")
   expect_identical(upper$path, "/%EF%BB%BFaB")
   expect_identical(lower$path, "/%EF%BB%BFaB")
-  expect_identical(upper$clean_url, paste0("FILE:///", bom, "AB"))
-  expect_identical(lower$clean_url, paste0("file:///", bom, "ab"))
+  # Folding writes what is not ASCII as escapes (#136).
+  expect_identical(upper$clean_url, "FILE:///%EF%BB%BFAB")
+  expect_identical(lower$clean_url, "file:///%EF%BB%BFab")
 })
 
 # --- Case policy: the defect --------------------------------------------------

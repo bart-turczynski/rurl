@@ -21,15 +21,22 @@ Writes a URL so that somebody can read it safely, in a report or on a screen.
 \details{
 What it changes:
 \itemize{
-\item The user name and password are hidden.
+\item The user name and password are hidden behind \verb{<redacted>@}. So are those of
+an address inside the URL, as in \verb{jdbc:postgresql://user:pw@db.example/x}
+or \verb{?next=https://user:pw@b.example/}, and the password in
+\code{user:pw@host.example}, where the standard reads \code{user} as the scheme.
+What stands behind \verb{mailto:}, \verb{sip:} and \link[=get_clean_url]{a few others}
+stays: \code{sip:jane:pw@host.example} shows its password.
 \item Characters that nobody can see show as codes such as \verb{<U+202E>}: invisible
 ones, line breaks, unusual blanks such as the no-break space, and those
 that turn the reading direction. Some emoji end in one, \verb{<U+FE0F>}.
 \item Letters are decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes that would change
 what the URL says, such as \verb{\%2F}, stay.
-\item An international host is shown in both of its spellings. One without a
-valid Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as
-written.
+\item An international host is shown in both of its spellings, the second in a
+note at the end: \verb{<host: xn--mnchen-3ya.de>}. A host without a valid
+Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as written.
+\item \code{<} and \code{>} in the URL show as codes, so any \verb{<...>} in the result comes
+from \code{format_url()}.
 }
 }
 \section{The result is not a URL}{
@@ -40,6 +47,7 @@ URL itself and \code{\link[=get_url_key]{get_url_key()}} to compare URLs.
 
 \examples{
 format_url("https://user:pw@example.com/caf\%C3\%A9")
+format_url("jdbc:postgresql://user:pw@db.example/x")
 
 # Both spellings of an international host.
 format_url("https://xn--mnchen-3ya.de/p")

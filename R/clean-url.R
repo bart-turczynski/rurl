@@ -40,6 +40,9 @@
   if (identical(opts$credential_handling, "reject")) {
     build <- build & !a$authority_userinfo
   }
+  hidden <- .drop_opaque_logins(a, facts, opts)
+  build <- build & !hidden$refuse
+  a$raw_path <- hidden$path
   # The filter reads every row's query, whether or not the row is written with
   # it, so a pattern that cannot be compiled stops the call on any of them.
   cols <- c(a[.CLEAN_URL_COLUMNS], list(
@@ -61,6 +64,32 @@
     )
   }
   out
+}
+
+# The paths without the login of an address inside an opaque path (ADR 0017 row
+# 12, R/inner-login.R), and the rows that have no clean URL: under `"reject"`
+# every one with such a login, and always one that starts with it. The "scheme"
+# of `u:p@h/x` is the user name, so no address is left to write. The login of an
+# address in a path or query of its own stays: without it, the clean URL would
+# name another page. So does the text of a `data:` or `javascript:` URL, which
+# is the content itself and no address.
+.drop_opaque_logins <- function(a, facts, opts) {
+  path <- a$raw_path
+  refuse <- rep(FALSE, length(path))
+  at <- which(facts$route == "general")
+  if (length(at) > 0L) {
+    state <- facts$state[c("path_kind", "rfc_path_form")]
+    at <- at[.is_opaque_path(a$raw_scheme, state)[at]]
+    at <- at[!(.ascii_tolower(a$raw_scheme[at]) %in% .TEXT_SCHEMES)]
+  }
+  if (length(at) > 0L) {
+    refuse[at] <- .has_front_login(a$raw_scheme[at], path[at])
+    if (identical(opts$credential_handling, "reject")) {
+      refuse[at] <- refuse[at] | .detects(path[at], .INNER_LOGIN)
+    }
+    path[at] <- .bytes_replace(path[at], .INNER_LOGIN, "", all = TRUE)
+  }
+  list(path = path, refuse = refuse)
 }
 
 # The case rule the clean URL follows: under `whatwg`, a value the caller set
@@ -169,8 +198,9 @@
   # Dot removal makes no "//" that the source did not have, so only a source
   # with one has a slash to collapse.
   redo <- collapse & grepl("//", a$raw_path, fixed = TRUE, useBytes = TRUE)
+  folds <- case_handling %in% c("lower", "upper")
   if (opts$index_page_handling != "keep" ||
-        opts$trailing_slash_handling != "none") {
+        opts$trailing_slash_handling != "none" || folds) {
     redo[] <- TRUE
   }
   if (any(redo)) {
@@ -178,12 +208,10 @@
       a$raw_path[redo], opts$path_encoding, opts$path_normalization,
       opts$index_page_handling, opts$trailing_slash_handling,
       path_identity = opts$path_identity, collapse_after_dots = collapse,
-      index_slash_eligible = facts$semantic_transform_eligible[redo]
+      index_slash_eligible = facts$semantic_transform_eligible[redo],
+      case_handling = case_handling
     )
   }
-  path <- .apply_case_policy_vec(
-    NA_character_, path, NA_character_, case_handling
-  )$path
   path[as_is] <- a$raw_path[as_is]
   # RFC 3986 section 3.3: without an authority the path cannot start with
   # "//". Dot removal can leave one (`file:/..//p`), so the source path stays.
@@ -303,7 +331,7 @@
 
 # --- Host cleaning -----------------------------------------------------------
 
-# The host after `www_handling` and then `subdomain_levels_to_keep`, before it
+# The host after `subdomain_levels_to_keep` and then `www_handling`, before it
 # is rendered. Only the web route has one to clean: the HTTP(S) rows with a DNS
 # host under `general` acceptance, and those of every accepted scheme under
 # `web`, but for an opaque `ftps:` host (ADR 0012 D2; ADR 0017 D2 row 4; #70).
@@ -377,8 +405,10 @@
 
 # Whether the "www." or "www2." that starts a host is the first label of its
 # registered domain (`www.de`, `www2.com`, `www.github.io`), and so no prefix:
-# without it the host is a public suffix or somebody else's name (#90). The
-# whole suffix list decides, whatever `tld_source` says. Nor is it one where the
+# without it the host is a public suffix or somebody else's name (#90). So is
+# the one of a host that is a public suffix itself: the rule `*.kobe.jp` makes
+# `www.kobe.jp` one, and `kobe.jp` is another site (#136). The whole suffix list
+# decides, whatever `tld_source` says. Nor is it a prefix where the
 # rest is no name: nothing at all, which makes `file://www./a` the local
 # `file:///a`, or an IPv4 address.
 .www_is_registered_vec <- function(host, elig, engine) {
@@ -390,31 +420,25 @@
       .psl_annotation_host_vec(host[at]), "all", engine
     )
     own[at] <- .bytes_detect(rest, .NO_NAME_LEFT) |
-      (!is.na(decomp$registrable_domain) &
-         nzchar(decomp$registrable_domain) & .is(decomp$subdomain, ""))
+      ifelse(is.na(decomp$registrable_domain), !is.na(decomp$suffix),
+             .is(decomp$subdomain, ""))
   }
   own
 }
 .NO_NAME_LEFT <- "^(?:\\.*|[0-9]+(?:\\.[0-9]+){3}\\.?)\\z"
 
-# Both engines apply www first. Trimming tests for a registrable domain
-# on that intermediate host, which may have gained one (`www.` before `com`).
-# Keep that lookup local to the projection and off the default path.
+# Subdomains go first, so that the rule for `www.` sees the host that is left:
+# `blog.www.example.com` can become `www.example.com`, and `blog.example.com` a
+# bare domain (#136).
 .clean_host_vec <- function(host, domain, is_ip_host, www_handling,
                             subdomain_levels_to_keep, tld_source, engine,
                             url_standard) {
-  clean <- .apply_www_policy_vec(
-    host, www_handling, is_ip_host, engine, url_standard, tld_source
-  )
-  if (!is.null(subdomain_levels_to_keep) && www_handling != "none") {
-    changed <- which(clean != host)
-    domain[changed] <- .derive_domain_tld_vec(
-      clean[changed], is_ip_host[changed], tld_source, "idna", engine
-    )$domain
-  }
-  .apply_subdomain_policy_vec(
-    clean, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard,
+  trimmed <- .apply_subdomain_policy_vec(
+    host, domain, subdomain_levels_to_keep, is_ip_host, engine, url_standard,
     tld_source
+  )
+  .apply_www_policy_vec(
+    trimmed, www_handling, is_ip_host, engine, url_standard, tld_source
   )
 }
 
@@ -435,10 +459,7 @@
   elig <- elig & !.www_is_registered_vec(raw_host, elig, engine)
 
   if (www_handling == "strip") {
-    # Was the ICU caseless `^(www[0-9]*\.)(.*)` -> `$2`, which drops the
-    # prefix and keeps the rest whatever ICU's `.` stopped at. Byte mode
-    # spells the case (ADR 0019); ICU folds no non-ASCII code point to "w".
-    final_host[elig] <- .bytes_replace(raw_host[elig], .WWW_PREFIX, "")
+    final_host[elig] <- .strip_www_vec(raw_host[elig], engine)
   } else if (www_handling == "keep") {
     lower <- .ascii_tolower(raw_host)
     has_www <- .bytes_detect(lower, "^www[0-9]*\\.")
@@ -457,6 +478,24 @@
     )
   }
   final_host
+}
+
+# Hosts without any `www.` in front, but for the one that belongs to the
+# registered domain or the suffix (`www.www.de` is `www.de`). Those hold two
+# such labels at most (`www.www.kobe.jp`), so of a longer row all but two go at
+# once, and the suffix list is asked twice at most.
+.strip_www_vec <- function(host, engine) {
+  prefix <- "[Ww][Ww][Ww][0-9]*\\."
+  host <- .bytes_replace(
+    host, sprintf("^(?:%1$s(?=%1$s%1$s))++", prefix), ""
+  )
+  at <- which(.bytes_detect(host, .WWW_PREFIX))
+  while (length(at) > 0L) {
+    host[at] <- .bytes_replace(host[at], .WWW_PREFIX, "")
+    at <- at[.bytes_detect(host[at], .WWW_PREFIX)]
+    at <- at[!.www_is_registered_vec(host[at], rep(TRUE, length(at)), engine)]
+  }
+  host
 }
 
 # Phase 6 (www_handling = "if_no_subdomain", vector): add a leading "www." only
@@ -541,8 +580,12 @@
   # www prefix, and stri_sub() then cut the mark off with it. The mark-led
   # label is a subdomain label like its U+200B twin's (RURL-opwjlnla). A row
   # that passes starts with "www.", four bytes, which the byte cut drops.
+  # A numbered one such as "www2." is no level either, and becomes "www." where
+  # a label behind it goes (#136), unless it belongs to the registered domain.
   has_www_prefix <- startsWith(lower, "www.")
   has_www_prefix[is.na(has_www_prefix)] <- FALSE
+  numbered <- .has_numbered_www(fh, engine)
+  has_www_prefix <- has_www_prefix | numbered
   # The rows the stringi reading took for www-prefixed: one mark, then "www.".
   # When the policy trims none of their labels they stay as written, rather
   # than take the rebuild below, which lowercases the registrable labels; the
@@ -557,8 +600,8 @@
 
   host_part <- fh
   if (any(has_www_prefix)) {
-    host_part[has_www_prefix] <- .bytes_cut(
-      fh[has_www_prefix], 5L, .Machine$integer.max
+    host_part[has_www_prefix] <- .bytes_replace(
+      fh[has_www_prefix], .WWW_PREFIX, ""
     )
   }
 
@@ -573,11 +616,20 @@
     trimmed <- vapply(act, function(j) {
       .trim_subdomain(host_part[j], levels[j], subdomain_levels_to_keep)
     }, "", USE.NAMES = FALSE)
-    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed)
+    whole <- .ascii_tolower(trimmed) == .ascii_tolower(host_part[act])
+    trims <- !(numbered[act] & whole)
+    act <- act[trims]
+    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed[trims])
   }
 
   final_host[idx] <- fh
   final_host
+}
+
+# Which hosts start with a "www2." that is a prefix.
+.has_numbered_www <- function(host, engine) {
+  numbered <- .detects(host, "^[Ww][Ww][Ww][0-9]+\\.")
+  numbered & !.www_is_registered_vec(host, numbered, engine)
 }
 
 # A host with only the last `keep` of the `levels` labels in front of its
@@ -615,8 +667,8 @@
 # --- Query filter -------------------------------------------------------------
 
 # Query-filter (vector): map the scalar query engine (._filter_query_params,
-# path-query.R) over each row's raw query, returning the canonical, re-encoded
-# query WITHOUT a leading "?" per row -- or "" where nothing survives or the
+# path-query.R) over each row's raw query, returning what is left of it
+# WITHOUT a leading "?" per row -- or "" where nothing survives or the
 # query is absent. "drop" (the default) short-circuits to "" for every row,
 # preserving the historical query-free clean_url. Only non-NA/non-empty raw
 # queries reach the scalar engine, so the common (query-less) URL pays nothing.
@@ -702,7 +754,7 @@
 
 # Phase 11 (vector): reconstruct the canonical "clean" URL from cased
 # components, then append the filtered query. NA/empty host yields NA.
-# `query` is a per-row canonical query WITHOUT a leading "?" (from
+# `query` is a per-row query WITHOUT a leading "?" (from
 # .filter_query_vec); "" means no query for that row. It is appended AFTER the
 # cased scheme/host/path because query values are case-exempt (see
 # .clean_url_web_vec). NULL `query` (the phase unit tests) appends nothing, so

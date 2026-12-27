@@ -217,9 +217,10 @@ format_url(u)                      # the address, to show a person
 - `serialize_url()` keeps everything, and only changes the spelling the way the
   standard does. Use it to store or open an address, or to compare rurl with
   another parser (see `vignette("comparing-parsers")`).
-- `get_clean_url()` removes what doesn't matter for a report.
-- `format_url()` hides the user name and password, and shows invisible characters
-  as codes. The result is text for people, not an address: don't parse, compare or
+- `get_clean_url()` removes the user name and password, and what doesn't matter for
+  a report.
+- `format_url()` hides the user name and password, also those of an address inside
+  another one, and shows invisible characters as codes. The result is text for people, not an address: don't parse, compare or
   open it.
 
 ```{r output-display}

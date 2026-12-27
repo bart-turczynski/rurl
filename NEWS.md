@@ -109,6 +109,7 @@
 - New `url_readings()` shows how the WHATWG URL Standard and RFC 3986 read each URL, side by side, and says whether they name different hosts (#55).
 - `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
 - `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
+- `check_schemes()` and `get_url_diagnostics()` give the code `scheme-inferred` when an option such as `missing_scheme` supplied the scheme (#139).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).
@@ -144,13 +145,16 @@
 - The same holds for a host without a scheme: under the `rfc3986` policy, `a%7eb.com/p` and `a~b.com/p` no longer share a key (RFC 3986 §3.2.2) (#59).
 - Under the `rfc3986` policy, a URL key records the scheme of `h.com:80/p` or `tel:1` as written, not inferred, so `tel:1` and `tel:1#f` now match (RFC 3986 §3.1) (#60).
 - With `scheme_policy = "infer"`, except under `rfc3986` with general acceptance, and in `whatwg` URL keys, `localhost:3000?x=1` is read as host and port, like `localhost:3000/?x=1` (RFC 3986 §3.2) (#61).
+- `javascript:` and `vbscript:` are always read as a scheme, also before a number and with `scheme_policy = "infer"`; `localhost:3000` is still a host and a port (WHATWG URL §4.4, RFC 3986 §3.1) (#139).
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
+- `url_semi_join()` and `url_anti_join()` need memory for the rows, not for every matching pair (#128).
 - `warnings = "reject"` and `"error"` in the `url_*_join()` functions also catch `"warning-public-suffix"`: `http://co.uk/` matched without a word, in 3.1.0 too (#113).
 - The joins take whole rows of a data frame or matrix column of `y` (an error if `x` is a data.table), and keep a column without a name; both were wrong before (#124).
 - `get_url_diagnostics()` and the other host helpers no longer slow down sharply on vectors with many unusual numeric hosts such as `0x7f.1` (#50).
 - `resolve_url()` is faster on many links, most of all when they share one base URL: each distinct base is prepared once per call (#51).
 - `get_url_diagnostics()`, `get_host_type()` and `check_hosts()` are faster when a URL comes back in the same session: they now use the parse cache, and their URLs count toward `max_full_parse` (#40).
 - Parsing many new URLs in one call is faster, most of all when the session has parsed many before: the time per URL no longer grows with the cache (#40).
+- A time limit that you set with `setTimeLimit()` or `R.utils::withTimeout()` ends a rurl call with R's own error in every step that rurl takes itself (#121).
 - `check_hosts()`, `is_valid_host()` and `check_schemes()` are faster, also on a first call: each reads the parse once instead of up to three times (#53).
 - `get_url_diagnostics()` and `check_hosts()` now report the `ipv4-*` facts of a number behind a trailing dot, percent-escapes or fullwidth digits, such as `http://134744072./` (WHATWG URL §3.5) (#63).
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `get_parse_verdicts()` reports a hostless `http:` or `HTTPS:#f` as a syntax failure, not a rejected scheme (WHATWG URL §4.4) (#64).
@@ -171,6 +175,7 @@
 - `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
+- A clean URL and `get_query()` write a parameter that they keep as it stands: `?size=40,41`, `?print` and `?a=%2b` stay so, and match their source in a join (WHATWG URL §4.4) (#134).
 - `get_query(format = "list")` keeps a value whole: `?k=YQ==` gives `YQ==`. Without a query option it gave `YQ=`, one `=` short, in 3.1.0 too (WHATWG URL §5.1) (#114).
 - Under `"rfc3986"`, one raw U+FFFE or U+FFFF in an `xn--` label no longer stops `check_hosts()`, `is_valid_host()`, `get_host_type()` and `get_url_diagnostics()` with an error, as in 3.1.0 (#116).
 - `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).
@@ -191,6 +196,19 @@
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
+- `www_handling` leaves `www.` on a host that is a public suffix itself, such as `www.kobe.jp`: `kobe.jp` is another site (#136).
+- `trailing_slash_handling = "strip"` removes every slash at the end, `index_page_handling = "strip"` every index page, and `www_handling = "strip"` every `www.` (#136).
+- `trailing_slash_handling = "add"` gives an empty path its slash under RFC 3986 too: `https://example.com` becomes `https://example.com/` (RFC 3986 §6.2.3) (#136).
+- `subdomain_levels_to_keep` now works before `www_handling`, and writes `www2.` as `www.` where it removes a level: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
+- `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
+- `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
+- Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
+- A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).
+- `get_url_key()` and the joins refuse a `url_key_policy()` object saved by another version of rurl. Make a new one (#135).
+- `c()`, `key[i] <- value` and `rbind()` of data frames keep `attr(key, "keyability")`, the reasons why keys are `NA` (#135).
+- `format_url()` hides the user name and password of an address inside another one too, as in `jdbc:postgresql://user:pw@db.example/x`, and the password in `user:pw@host.example` (WHATWG URL §4.8.3) (#123).
+- `get_clean_url()` removes the user name and password behind schemes such as `jdbc:`, and gives `NA` for `user:pw@host.example/x`, where `user` reads as the scheme (WHATWG URL §4.4) (#123).
+- `format_url()` writes the ASCII form of an international host as `<host: xn--mnchen-3ya.de>`, in angle brackets, which it never takes from the URL (WHATWG URL §4.8.3) (#122).
 - `format_url()` shows every invisible character, line break and unusual blank as a code, such as `<U+2028>`; most, such as hidden tag characters, were raw, in 3.1.0 too (WHATWG URL §4.8.3) (#108).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 

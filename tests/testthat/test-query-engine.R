@@ -58,7 +58,7 @@ test_that("drop mode ignores everything (degenerate) and empty query -> ''", {
 test_that("filter precedence: params_keep rescues empties AND beats denylist", {
   f <- rurl:::._filter_query_params
   # utm_source is denylisted AND empty AND empty-drop is on -- params_keep still
-  # rescues it (highest precedence), and an empty value re-encodes to "key=".
+  # rescues it (highest precedence), and its "=" stays.
   expect_equal(
     f("utm_source=&gclid=1", "filter",
       params_keep = "utm_source", empty_param_handling = "drop"),
@@ -101,15 +101,27 @@ test_that(".glob_to_regex treats only '*' as special", {
   expect_false(grepl(rurl:::.glob_to_regex("a.b"), "axb", perl = TRUE))
 })
 
-# --- decode / re-encode + opaque contract -----------------------------------
+# --- what stays is written as it was ----------------------------------------
 
-test_that("re-encode: uppercase hex, embedded delimiters, empty -> key=", {
+test_that("a parameter that stays is written as the source has it (#134)", {
   f <- rurl:::._filter_query_params
-  expect_equal(f("a=1%262", "keep"), "a=1%262") # decoded '&' re-encodes to %26
-  expect_equal(f("a=%41", "keep"), "a=A")       # %41 normalizes to 'A'
-  expect_equal(f("a=%2f", "keep"), "a=%2F")     # lowercase hex -> uppercase
-  expect_equal(f("a=", "keep"), "a=")           # empty value -> "key="
-  expect_equal(f("a", "keep"), "a=")            # ?a === ?a=
+  kept <- c(
+    "a=1%262", "a=%41", "a=%2f", "a=", "a", "a=b=c", "=v", "%61=1",
+    "size=40,41", "print", "to=/b", "a=%2b", "a=b:c;d(e)f@g!h$i*j", "a='x'"
+  )
+  for (q in kept) {
+    for (mode in c("keep", "filter")) {
+      expect_identical(f(q, mode), q, info = mode)
+      expect_identical(f(q, mode, sort_params = TRUE), q, info = mode)
+      expect_identical(f(paste0("utm_source=x&", q), "filter"), q)
+    }
+  }
+  expect_identical(f("b=,&a&utm_medium=1&a=%2f", "filter", sort_params = TRUE),
+                   "a&a=%2f&b=,")
+  # An empty segment is no parameter. The whole query keeps it.
+  expect_identical(f("&a=1&&b&", "keep"), "&a=1&&b&")
+  expect_identical(f("&a=1&&b&", "filter"), "a=1&b")
+  expect_identical(f("&&", "filter"), "")
 })
 
 test_that("malformed percent tokens are opaque (byte-for-byte, no %25)", {
@@ -128,14 +140,15 @@ test_that("decode_plus: '+' is space in values only, literal elsewhere", {
   # FALSE: '+' stays as written, and so does its triplet: a form reads the one
   # as a space and the other as a plus sign (#82).
   expect_equal(f("a=x+y", "keep", decode_plus = FALSE), "a=x+y")
-  expect_equal(f("a=x%2by", "keep", decode_plus = FALSE), "a=x%2By")
+  expect_equal(f("a=x%2by", "keep", decode_plus = FALSE), "a=x%2by")
   expect_equal(
     f("+=+&%2B=%41+%2b%20+", "keep", decode_plus = FALSE),
-    "+=+&%2B=A+%2B%20+"
+    "+=+&%2B=%41+%2b%20+"
   )
   # TRUE: '+' in the VALUE becomes space (%20); '+' in the KEY stays literal.
   expect_equal(f("a+b=x+y", "keep", decode_plus = TRUE), "a+b=x%20y")
   expect_equal(f("a=x+%2By", "keep", decode_plus = TRUE), "a=x%20%2By")
+  expect_equal(f("a+b&c=%zz+,", "keep", decode_plus = TRUE), "a+b&c=%zz%20,")
 })
 
 # --- sort + empty handling --------------------------------------------------

@@ -187,8 +187,9 @@
 }
 
 # Report row POSITIONS, never row content. Conditions must not leak credentials
-# (`:164`), and a source URL can carry userinfo -- which the key itself cannot,
-# since ratification Q5 excludes userinfo from identity entirely.
+# (`:164`), and a source URL can carry userinfo. Its key frames none
+# (ratification Q5), but it does frame the path, which holds all of
+# `user:pw@host.example`.
 .url_join_row_digest <- function(idx, max_n = 5L) {
   shown <- utils::head(idx, max_n)
   paste0(
@@ -422,12 +423,15 @@
 #
 # No row limit is invented: the contract requires a preflight, not a cap, so the
 # projected row count is computed and reported, never used to refuse.
-.url_join_check_relationship <- function(relationship, kx, ky, ex, ey) {
+#
+# `kx` and `ky` are the eligible keys, `row_x` and `row_y` the rows of the
+# caller's tables they come from.
+.url_join_check_relationship <- function(relationship, kx, ky, row_x, row_y) {
   if (relationship %in% c("none", "many-to-many")) {
     return(invisible(NULL))
   }
-  x_keys <- .url_key_bytes(kx)[ex]
-  y_keys <- .url_key_bytes(ky)[ey]
+  x_keys <- .url_key_bytes(kx)
+  y_keys <- .url_key_bytes(ky)
   shared <- intersect(x_keys, y_keys)
   if (length(shared) == 0L) {
     return(invisible(NULL))
@@ -447,16 +451,18 @@
     sprintf(
       paste0(
         "`relationship = \"%s\"` is violated by %d matching key(s). ",
-        "Projected result rows: %d. Representative key(s): %s. ",
+        "Projected result rows: %.0f. %s. ",
         "Declare relationship = \"many-to-many\" (or \"none\") to allow ",
         "duplicate expansion -- rows are never discarded to resolve it."
       ),
-      relationship, length(i), sum(x_cnt * y_cnt),
-      paste0(
-        "<key ", substr(shared[utils::head(i, 3L)], 1L, 24L), "...> x",
-        x_cnt[utils::head(i, 3L)], "/y", y_cnt[utils::head(i, 3L)],
-        collapse = ", "
-      )
+      relationship, length(i), sum(as.numeric(x_cnt) * y_cnt),
+      paste(vapply(shared[utils::head(i, 3L)], function(key) {
+        sprintf(
+          "<url_key %s>: `x` row(s) %s, `y` row(s) %s", .url_key_checksum(key),
+          .url_join_row_digest(row_x[x_keys == key]),
+          .url_join_row_digest(row_y[y_keys == key])
+        )
+      }, ""), collapse = "; ")
     ),
     "rurl_url_join_relationship_error"
   )
@@ -597,6 +603,10 @@
       "rurl_url_join_policy_error"
     )
   }
+  outdated <- .url_key_policy_outdated(policy)
+  if (!is.null(outdated)) {
+    .url_join_abort(outdated, "rurl_url_join_policy_error")
+  }
 
   cols <- .url_join_resolve_by(by, x, y)
   plan <- .url_join_name_plan(x, y, suffix = suffix, type = type,
@@ -616,7 +626,8 @@
   ex <- ax$eligible[ax$keep]
   ey <- ay$eligible[ay$keep]
 
-  .url_join_check_relationship(relationship, kx, ky, ex, ey)
+  .url_join_check_relationship(relationship, kx[ex], ky[ey],
+                               ax$keep[ex], ay$keep[ey])
 
   idx <- .url_join_indices(type, kx, ky, ex, ey, multiple)
 
@@ -632,7 +643,8 @@
 # indices, either of which may be NA to mean "missing payload from that side".
 .url_join_indices <- function(type, kx, ky, ex, ey, multiple) {
   if (type %in% c("semi", "anti")) {
-    p <- .url_join_pairs(kx, ex, ky, ey, "all")
+    # Only whether a row has a match counts. "all" would list every pair (#128).
+    p <- .url_join_pairs(kx, ex, ky, ey, "first")
     rows <- if (type == "semi") which(p$count > 0L) else which(p$count == 0L)
     return(list(x = rows, y = NULL))
   }

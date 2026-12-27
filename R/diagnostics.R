@@ -26,6 +26,7 @@
   "ipv6-embedded-ipv4",
   "encoded-dot-segment",
   "encoded-reserved-path-byte",
+  "scheme-inferred",
   "explicit-default-port",
   "non-default-port",
   # A failed row's reason, not a fact about a parsed one: under rfc3986 a port
@@ -189,6 +190,10 @@
   diag <- .diag_new(length(url))
   diag <- .host_shape_diagnostics(diag, a, host_type, has_authority)
   diag <- .path_diagnostics(diag, a$raw_path, live)
+  # The router's reading, which no other column tells (#139).
+  diag <- .diag_add(
+    diag, live & .scheme_was_supplied(a, opts), "scheme-inferred"
+  )
   diag <- .port_diagnostics(diag, a, live)
   diag <- .input_step_diagnostics(diag, a, live)
   diag <- .domain_diagnostics(diag, a, host_type, has_authority)

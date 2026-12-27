@@ -164,6 +164,22 @@ get_parse_status <- function(url,
 #' it. The fragment, user name and password are always removed. The query of
 #' http and https URLs and the port are removed unless you ask for them.
 #'
+#' Some addresses hold a user name and a password that the standard doesn't read
+#' as such:
+#'
+#' * Behind a scheme such as `jdbc:` or `view-source:`, they are removed from
+#'   the address inside: `jdbc:postgresql://user:pw@db.example/x` becomes
+#'   `jdbc:postgresql://db.example/x`. The text of a `data:` or `javascript:`
+#'   URL stays as it is.
+#' * `user:pw@host.example/x` gives `NA`. The standard reads `user` as the
+#'   scheme, so no address is left to show. An `@` stays after `mailto:`,
+#'   `sip:`, `sips:`, `xmpp:`, `acct:`, `im:`, `pres:`, `mid:`, `cid:`, `news:`,
+#'   `data:` and `javascript:`, where it is part of the address or just text. So
+#'   does a password in it, such as in `sip:jane:pw@host.example`.
+#' * In the path or query of another URL they stay, as in
+#'   `http://a.example/https://user:pw@b.example/`, because the clean URL would
+#'   name another page without them. [format_url()] hides them there too.
+#'
 #' Some steps never change where a URL leads: lower case in the host, resolved
 #' `..` steps, no `:443` on https. Others are a guess about the site: https, no
 #' `www.`, no trailing slash, no index page, no query, no `:8080`. Different
@@ -630,8 +646,7 @@ get_path <- function(
 #' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
 #'   as search pages write it. Default `FALSE`.
 #' @param decode `TRUE` (default) makes the query readable, as the details say.
-#'   `FALSE` gives it as it stands in the URL, or, if you filter or sort it, in
-#'   one standard spelling.
+#'   `FALSE` gives it as it stands in the URL.
 #' @return
 #' * `format = "string"`: a character vector. `""` for a URL that ends in a bare
 #'   `?`, and `NA` for a URL without a query or one that can't be read.
@@ -788,7 +803,7 @@ get_query <- function(url,
   if (any(pct)) {
     raw[pct] <- .map_distinct_queries(raw[pct], function(distinct) {
       vapply(distinct, function(q) {
-        tryCatch(.path_decode_readable_one(q), error = function(e) q)
+        .catch_error(.path_decode_readable_one(q), function(e) q)
       }, character(1), USE.NAMES = FALSE)
     })
   }
@@ -888,7 +903,7 @@ get_query <- function(url,
   }
   key <- .query_readable_tokens(sp$raw_key, FALSE, decode_plus)
   val <- .query_readable_tokens(sp$raw_value, TRUE, decode_plus)
-  paste(paste0(key, "=", val), collapse = "&")
+  .join_query_pairs(key, val, sp$has_eq)
 }
 
 # The decode = TRUE rendering of one surviving token, from its raw spelling (the
@@ -900,7 +915,7 @@ get_query <- function(url,
     if (is_value && decode_plus) {
       x <- .bytes_replace(x, "+", " ", all = TRUE, fixed = TRUE)
     }
-    tryCatch(.path_decode_readable_one(x), error = function(e) x)
+    .catch_error(.path_decode_readable_one(x), function(e) x)
   }, character(1), USE.NAMES = FALSE)
 }
 
@@ -1048,8 +1063,11 @@ get_user <- function(url, protocol_handling = "keep",
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a password are escaped. `NA` for a URL without a password
 #'   or one that can't be read.
+#'
+#'   `user:pw@host.example` has no password here: the standard reads `user` as
+#'   the scheme and the rest as a path.
 #' @seealso [get_user()], [get_userinfo()]. [format_url()] hides the password of
-#'   a URL you want to show.
+#'   a URL you want to show, also in `user:pw@host.example`.
 #' @export
 #' @examples
 #' get_password("ftp://user:password@ftp.example.com/file.txt")
@@ -1493,6 +1511,15 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'     \item \code{encoded-reserved-path-byte} --- the preserved path still
 #'       carries an encoded reserved byte (\code{\%2F}, \code{\%3F},
 #'       \code{\%23}) held as data rather than as a separator.
+#'   }
+#'
+#'   \strong{Scheme.}
+#'   \itemize{
+#'     \item \code{scheme-inferred} --- the text has no scheme that rurl reads
+#'       as one, and you asked for one with \code{missing_scheme},
+#'       \code{scheme_policy} or \code{scheme_relative_handling}. In
+#'       \code{data:9200/x}, \code{data} is then a host and \code{9200} a port;
+#'       a browser reads a scheme.
 #'   }
 #'
 #'   \strong{Port.} The port as written, compared with the scheme's own

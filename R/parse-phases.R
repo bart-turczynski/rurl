@@ -142,10 +142,12 @@
 # of the option lists the endings. The letters are classes of both ASCII cases,
 # since `(?i)` asks the session's locale. A raw line separator in the path is
 # data (#68), so the end is `\z`.
-.INDEX_PAGE_TAIL <- paste0("/", .either_case(paste0(
+.INDEX_PAGE_NAME <- .either_case(paste0(
   "(?:index|default)[.]",
   "(?:html?|xhtml|shtml|php[3-8]?|phtml|aspx?|jsp|jsf|do|cfm|cgi|pl|py)"
-)), "/?\\z")
+))
+.INDEX_PAGE_TAIL <- paste0("/", .INDEX_PAGE_NAME, "/?\\z")
+.INDEX_PAGE_SEGMENT <- paste0("\\A", .INDEX_PAGE_NAME, "\\z")
 
 # A host bracketed end to end: the ICU `^\[.*\]$`, with ICU's `.` and `$`
 # (`.serialize_whatwg_ipv6_host()`). ICU's `.*` holds no terminator, so a
@@ -1352,9 +1354,10 @@
 #      default). Profile-internal; never a public argument.
 #   2. path PRESENTATION (`path_encoding`) -- the public keep/encode/decode
 #      readable-vs-browser rendering, which LAYERS on any identity mode.
-# Presentation is terminal: identity normalization and the cleaning policies
-# must inspect the pre-presentation path, where an encoded separator is data
-# rather than structure.
+# "decode" runs in front of the cleaning policies, since a clean URL is written
+# in the letters it gives and must not change when it is cleaned again (#136).
+# It never decodes a separator, so an encoded one stays data. "encode" is
+# terminal.
 .normalize_path_vec <- function(raw_path,
                                 path_encoding,
                                 path_normalization,
@@ -1362,11 +1365,19 @@
                                 trailing_slash_handling,
                                 path_identity = "none",
                                 collapse_after_dots = FALSE,
-                                index_slash_eligible = TRUE) {
+                                index_slash_eligible = TRUE,
+                                case_handling = "keep") {
   path <- raw_path
   if (path_identity != "none") {
     path <- .path_identity_step(path, path_encoding, path_identity)
   }
+  # Decoding adds no "/" and folding none either, so what follows sees the
+  # segments of the source, but in the letters that are written: `index%2Ehtml`
+  # shown as `index.html` is an index page (#136).
+  if (path_encoding == "decode") {
+    path <- .path_present(path, path_encoding, path_identity)
+  }
+  path <- .path_fold_case(path, case_handling, path_encoding == "decode")
   if (path_normalization %in% c("collapse_slashes", "both")) {
     path <- .path_collapse_slashes(path)
   }
@@ -1381,6 +1392,9 @@
     path <- .path_collapse_slashes(path)
   }
   if (index_page_handling == "strip") {
+    if (trailing_slash_handling == "strip") {
+      path <- .path_trailing_slash(path, "strip", index_slash_eligible)
+    }
     path <- .path_strip_index(
       path, index_slash_eligible, slash = trailing_slash_handling != "strip"
     )
@@ -1390,7 +1404,7 @@
       path, trailing_slash_handling, index_slash_eligible
     )
   }
-  if (path_encoding != "keep") {
+  if (path_encoding == "encode") {
     path <- .path_present(path, path_encoding, path_identity)
   }
   path
@@ -1469,15 +1483,17 @@
   .path_map(path, mask, function(p) ._strip_index_page(p, slash))
 }
 
-# Trailing-slash policy (after normalization/index handling). Base R, and the
-# strip cuts the final "/" as a byte: stri_sub() reads past a U+FEFF that
-# starts its input while stri_length() counts it (see .starts_with_bom()),
-# so `\ufeff/a/` lost the mark and kept the slash, `/a/` (RURL-zxnxczsw).
+# Trailing-slash policy (after normalization/index handling), in bytes. "strip"
+# cuts every slash at the end, and leaves the root its one. Otherwise a missing
+# slash is added, to an empty path as well: with an authority it is the root
+# (RFC 3986 section 6.2.3), and a clean URL is only written with one (#136).
 .path_trailing_slash <- function(path, handling, eligible) {
-  mask <- eligible & !is.na(path) & nzchar(path) & path != "/"
+  mask <- eligible & !is.na(path)
   if (handling == "strip") {
-    mask <- mask & endsWith(path, "/")
-    path[mask] <- .bytes_cut(path[mask], 1L, .byte_length(path[mask]) - 1L)
+    mask <- mask & endsWith(path, "/") & path != "/"
+    cut <- .bytes_replace(path[mask], "(?<!/)/++\\z", "")
+    cut[!nzchar(cut)] <- "/"
+    path[mask] <- cut
   } else {
     mask <- mask & !endsWith(path, "/")
     path[mask] <- paste0(path[mask], "/")
@@ -1485,8 +1501,55 @@
   path
 }
 
-# Terminal path presentation, after identity normalization and cleaning have
-# decided which structural rules fire.
+# The path in one letter case. A letter and its escape are one spelling (WHATWG
+# URL section 4.4, path state), so the escapes of non-ASCII letters are decoded
+# before the case changes. Those letters are then written as escapes, or as they
+# are where `readable` says so. The escape of an ASCII character stays, with its
+# hex digits in capitals (RFC 3986 section 6.2.2.1).
+.path_fold_case <- function(path, case_handling, readable) {
+  if (!case_handling %in% c("lower", "upper")) {
+    return(path)
+  }
+  at <- !is.na(path)
+  text <- .path_map(
+    path[at], .bytes_detect(path[at], "%[89A-Fa-f][0-9A-Fa-f]"),
+    .path_decode_non_ascii_one
+  )
+  text <- .pct_hex_upper(.apply_case_policy_vec(
+    NA_character_, text, NA_character_, case_handling
+  )$path)
+  if (!readable) {
+    # The C0 control percent-encode set: every byte of a non-ASCII letter.
+    text <- .whatwg_component_percent_encode(text, integer(0))
+  }
+  path[at] <- text
+  path
+}
+
+# One path with its well-formed non-ASCII triplets decoded, and no other.
+.path_decode_non_ascii_one <- function(s) {
+  m <- gregexpr("(?:%[89A-Fa-f][0-9A-Fa-f])++", s, perl = TRUE,
+                useBytes = TRUE)[[1L]]
+  first <- as.integer(m)
+  after <- first + attr(m, "match.length")
+  bytes <- charToRaw(s)
+  from <- c(1L, after)
+  size <- c(first, length(bytes) + 1L) - from
+  pieces <- vector("list", 2L * length(first) + 1L)
+  for (j in seq_along(from)) {
+    pieces[[2L * j - 1L]] <- bytes[from[j] - 1L + seq_len(size[j])]
+  }
+  for (j in seq_along(first)) {
+    pieces[[2L * j]] <- .path_decode_triplet_run(
+      bytes[first[j]:(after[j] - 1L)]
+    )
+  }
+  out <- rawToChar(unlist(pieces))
+  Encoding(out) <- "UTF-8"
+  out
+}
+
+# Path presentation; `.normalize_path_vec()` says when each kind runs.
 .path_present <- function(path, path_encoding, path_identity) {
   if (path_encoding == "decode") {
     # "decode" decodes only what RFC 3986 lets it decode without naming another

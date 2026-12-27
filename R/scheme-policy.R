@@ -49,7 +49,13 @@
 #'   * `reasons`: a list column with codes for what was found: `"no-scheme"`,
 #'     `"special-scheme"`, `"non-special-scheme"`, `"outside-web-acceptance"`
 #'     (not one of the five in `web_scheme`), `"no-authority"` (nothing like
-#'     `//host`, as in `mailto:jane@example.com`) and `"not-in-allowlist"`.
+#'     `//host`, as in `mailto:jane@example.com`), `"scheme-inferred"` (the
+#'     text has no scheme that rurl reads as one, so `scheme` is the one you
+#'     asked it to supply with `missing_scheme` or `scheme_policy = "infer"`)
+#'     and `"not-in-allowlist"`.
+#'
+#' Use the address that [get_clean_url()] or [serialize_url()] gives, not the
+#' text you checked: another program can read that text in another way.
 #'
 #' Under WHATWG `http:example.com` has a host, although the `//` is missing.
 #' Under RFC 3986 it hasn't, and gets `"no-authority"`.
@@ -123,6 +129,14 @@ check_schemes <- function(url,
   unique(.ascii_tolower(trimws(allowed_schemes)))
 }
 
+# Which rows of Stage A's columns `a` have a scheme that the text does not have:
+# a bare host, and a `//host` that an option gave a scheme (#139). Under "keep"
+# such a reference has none.
+.scheme_was_supplied <- function(a, opts) {
+  a$scheme_inferred |
+    (a$is_scheme_relative & !identical(opts$scheme_relative_handling, "keep"))
+}
+
 # What `check_schemes()` reports about each row of Stage A's columns `a`.
 #
 # `no-authority` (RURL-ktpjscne) is a fact of the URL record, never of how the
@@ -158,6 +172,9 @@ check_schemes <- function(url,
   reasons <- .append_token(reasons, have & !web, "outside-web-acceptance")
   reasons <- .append_token(reasons, no_authority, "no-authority")
   reasons <- .append_token(reasons, !have, "no-scheme")
+  reasons <- .append_token(
+    reasons, have & .scheme_was_supplied(a, opts), "scheme-inferred"
+  )
   if (!is.null(allowed_schemes)) {
     reasons <- .append_token(reasons, !allowed, "not-in-allowlist")
   }

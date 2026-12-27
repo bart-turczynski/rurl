@@ -119,8 +119,9 @@
 #'   `"rfc-syntax"` reads by RFC 3986 and changes nothing. An option you name
 #'   wins over the profile. [url_profile()] lists what a profile sets.
 #' @param credential_handling **Cleaning.** A user name or password in the URL
-#'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
+#'   (`https://user:pw@example.com/`) doesn't appear in the clean URL. `"strip"`
 #'   (default) removes it. `"reject"` gives `NA` for such a URL.
+#'   [get_clean_url()] says which special addresses keep one.
 #' @param missing_scheme **What to let in.** For URLs without a scheme.
 #'   `"https"` or `"http"` reads `example.com/a` and `//example.com/a` as if
 #'   that scheme stood in front of them. `NULL` (default) leaves them as they
@@ -478,7 +479,7 @@ safe_parse_urls <- function(url,
   if (is.null(engine)) {
     return(.psl_default_identity())
   }
-  id <- tryCatch(engine[["snapshot"]][["identity"]], error = function(e) NULL)
+  id <- .catch_error(engine[["snapshot"]][["identity"]], function(e) NULL)
   if (.is_one_string(id)) {
     return(id)
   }
@@ -1131,9 +1132,9 @@ safe_parse_urls <- function(url,
   }
 
   folds <- facts$path_eligible & facts$route == "web"
-  path[folds] <- .apply_case_policy_vec(
-    NA_character_, path[folds], NA_character_, opts$case_handling
-  )$path
+  path[folds] <- .path_fold_case(
+    path[folds], opts$case_handling, opts$path_encoding == "decode"
+  )
 
   # WHATWG path state (#4). Only the column needs this pass: the clean URL
   # keeps the readable spelling, "encode" already ran above and "decode"

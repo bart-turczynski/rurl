@@ -51,7 +51,7 @@ test_that("query_param_summary() gives valid names and values", {
 test_that("the clean URL and the string form keep the triplets", {
   url <- "http://h.test/?a=%84&%e9=1"
   expect_identical(
-    get_clean_url(url, query_handling = "keep"), "http://h.test/?a=%84&%E9=1"
+    get_clean_url(url, query_handling = "keep"), "http://h.test/?a=%84&%e9=1"
   )
   expect_identical(get_query(url), "a=%84&%E9=1")
   expect_identical(get_query(url, sort_params = TRUE), "a=%84&%E9=1")

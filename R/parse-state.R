@@ -503,8 +503,7 @@
 # `.scheme_prefix_len()` runs a constant byte-mode `regexpr()` rather than
 # `.bytes_capture()`: the scalar grammar walk and the opaque decomposer call it
 # once per row, and the wrapper's own checks cost more than the match. A test
-# holds the pattern to `.bytes_check_pattern()`, as `.TOKEN_OPAQUE_RE` is held
-# (RURL-oahhlnvf review).
+# holds the pattern to `.bytes_check_pattern()` (RURL-oahhlnvf review).
 .SCHEME_PREFIX_RE <- "\\A[A-Za-z][A-Za-z0-9+.\\-]*+:"
 .scheme_prefix_len <- function(x) {
   m <- regexpr(.SCHEME_PREFIX_RE, x, perl = TRUE, useBytes = TRUE)
@@ -1425,9 +1424,14 @@
 # matches the same rows, and it does not give a long run back byte by byte,
 # which hit PCRE's match limit on ~1e7 digits (RURL-rweowcfz, RURL-atlidhyh).
 .host_port_shape_vec <- function(url) {
-  hit <- .bytes_detect(url, "\\A[^/:]+:[0-9]++(?:\\z|[/?#])")
-  !is.na(hit) & hit
+  name <- .bytes_capture(url, "\\A([^/:]+):[0-9]++(?:\\z|[/?#])")[, 2L]
+  !is.na(name) & !(.ascii_tolower(name) %in% .NEVER_HOST_PORT_SCHEMES)
 }
+
+# Names that are always a scheme before a ":", as in the WHATWG scheme state
+# (URL section 4.4) and RFC 3986 section 3.1, and never the host of a bare
+# `host:port`, whatever the settings say (#139).
+.NEVER_HOST_PORT_SCHEMES <- c("javascript", "vbscript")
 
 # --- The general parser (ADR 0012 Layer 4b-2, RURL-qbnelzku) -----------------
 #

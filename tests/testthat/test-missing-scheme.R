@@ -44,6 +44,12 @@ test_that("each function answers as it does for the full URL", {
       got <- got[-1L]
       want <- want[-1L]
     }
+    # These two also say that the scheme isn't in the text (#139).
+    if (name == "check_schemes") {
+      got$reasons <- lapply(got$reasons, setdiff, "scheme-inferred")
+    } else if (name == "get_url_diagnostics") {
+      got <- lapply(got, setdiff, "scheme-inferred")
+    }
     expect_identical(got, want, info = name)
   }
   expect_identical(
