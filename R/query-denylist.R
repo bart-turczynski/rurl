@@ -25,14 +25,20 @@
 # new source name in .onLoad; ._filter_query_params() is untouched.
 
 # The v1 built-in "obvious trackers" source. A flat glob vector: an entry
-# without '*' is an exact name (case-insensitive by default); utm_* is the sole
-# glob (its family -- source/medium/campaign/term/content/... -- is unbounded
-# and unambiguous). Matching is on the DECODED param name.
+# without '*' is an exact name (case-insensitive by default). The families of
+# utm_* and hsa_* are open-ended and unambiguous. Matching is on the DECODED
+# param name. An entry needs the vendor's own page that calls it tracking.
 .QUERY_DENYLIST_BUILTIN <- c(
   # Google Analytics campaign params (utm_source/medium/campaign/content/...).
   "utm_*",
   # Ad / click identifiers.
   "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source", "_gl", # Google
+  # Google Merchant Center's auto-tagging, on links in free product listings:
+  # https://support.google.com/merchants/answer/15191080
+  "srsltid",
+  # Google Analytics, on links between two sites of one owner:
+  # https://developers.google.com/analytics/devguides/collection/analyticsjs/linker
+  "_ga",
   "fbclid",  # Meta / Facebook
   "msclkid", # Microsoft / Bing
   "twclid",  # Twitter / X
@@ -42,6 +48,9 @@
   # Email / marketing automation (household-name vendors).
   "mc_cid", "mc_eid", # Mailchimp
   "_hsenc", "_hsmi",  # HubSpot
+  # HubSpot, on links in ads (hsa_acc, hsa_cam, hsa_grp, hsa_ad and others):
+  # https://knowledge.hubspot.com/ads/track-and-report-on-google-ads-in-hubspot
+  "hsa_*",
   "mkt_tok"           # Marketo
 )
 

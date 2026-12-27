@@ -212,6 +212,7 @@
 - `format_url()` shows every invisible character, line break and unusual blank as a code, such as `<U+2028>`; most, such as hidden tag characters, were raw, in 3.1.0 too (WHATWG URL §4.8.3) (#108).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 - A parameter, an address or a column called `NA` is told apart from a missing value on every supported version of R (#142).
+- `srsltid`, `_ga` and `hsa_*` count as known trackers: `query = "drop_trackers"` and `query_handling = "filter"` drop them, and `tidy_url()` no longer names them in its message (#120).
 
 ### Breaking changes
 
