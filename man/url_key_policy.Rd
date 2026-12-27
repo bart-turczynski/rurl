@@ -54,7 +54,9 @@ neither the key of \verb{http://example.com} nor that of \verb{https://example.c
 \section{Keys you store}{
 
 A key holds the policy and a version number. If a later rurl compares URLs
-differently, its keys don't match the old ones, so you can't mix them up.
+differently, its keys don't match the old ones, so you can't mix them up. The
+policy has that number too. One that you saved with another version of rurl
+gives an error, so store its two settings and not the object.
 }
 
 \examples{

@@ -167,8 +167,8 @@ get_parse_status <- function(url,
 #' Some addresses hold a user name and a password that the standard doesn't read
 #' as such:
 #'
-#' * Behind a scheme such as `jdbc:` or `view-source:`, they are removed from the
-#'   address inside: `jdbc:postgresql://user:pw@db.example/x` becomes
+#' * Behind a scheme such as `jdbc:` or `view-source:`, they are removed from
+#'   the address inside: `jdbc:postgresql://user:pw@db.example/x` becomes
 #'   `jdbc:postgresql://db.example/x`.
 #' * `user:pw@host.example/x` gives `NA`. The standard reads `user` as the
 #'   scheme, so no address is left to show. An `@` stays after `mailto:`,

@@ -331,9 +331,13 @@ test_that("the key version rides inside the key bytes", {
   # equal to one minted now, so the version cannot live in the attribute alone.
   older <- policy()
   older$key_version <- older$key_version - 1L
-  a <- as.character(key("http://h.com/p", policy()))
-  b <- as.character(key("http://h.com/p", older))
-  expect_false(identical(a, b))
+  framed <- function(p) {
+    .url_key_frame(.url_key_state_vec("http://h.com/p", p)$fields)
+  }
+  expect_identical(
+    framed(policy()), as.character(key("http://h.com/p", policy()))
+  )
+  expect_false(identical(framed(policy()), framed(older)))
 })
 
 test_that("http_https_missing is refused, not guessed", {

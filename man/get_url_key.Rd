@@ -39,12 +39,22 @@ a key, but \verb{//example.com/a} has one only with \code{standard = "rfc3986"}.
 Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{match()}} and \code{\%in\%}: base R treats all \code{NA}s
 as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as
 the example does. The \link{url_join} functions never match such rows.
+
+\code{[}, \code{c()} and \code{rbind()} keep the reasons, as long as all keys were made with
+the same policy. \code{order()} and \code{sort()} are fast; for the ranks of many keys,
+write \code{rank(xtfrm(key))}.
 }
 
 \section{The key is not a URL}{
 
-Compare it, store it, group by it, but don't show or parse it. Keep the URL
-in another column.
+Compare it, store it, sort and group by it, but don't show or parse it. Keep
+the URL in another column. The text of a key holds the path and the query,
+and so any password that the standard reads as a part of the path, as in
+\code{user:pw@host.example}.
+
+A key prints as a short checksum, \verb{<url_key 1b2f9a04>}. Equal keys have the
+same one. Different keys nearly always differ in it, but not always, so
+compare the keys and not what they print.
 }
 
 \examples{

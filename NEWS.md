@@ -196,6 +196,10 @@
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
+- Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
+- A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).
+- `get_url_key()` and the joins refuse a `url_key_policy()` object saved by another version of rurl. Make a new one (#135).
+- `c()`, `rbind()` and `key[i] <- value` keep `attr(key, "keyability")`, the reasons why keys are `NA` (#135).
 - `format_url()` hides the user name and password of an address inside another one too, as in `jdbc:postgresql://user:pw@db.example/x`, and the password in `user:pw@host.example` (WHATWG URL §4.8.3) (#123).
 - `get_clean_url()` removes the user name and password behind schemes such as `jdbc:`, and gives `NA` for `user:pw@host.example/x`, where `user` reads as the scheme (WHATWG URL §4.4) (#123).
 - `format_url()` writes the ASCII form of an international host as `<host: xn--mnchen-3ya.de>`, in angle brackets, which it never takes from the URL (WHATWG URL §4.8.3) (#122).

@@ -216,8 +216,8 @@ http and https URLs and the port are removed unless you ask for them.
 Some addresses hold a user name and a password that the standard doesn't read
 as such:
 \itemize{
-\item Behind a scheme such as \verb{jdbc:} or \verb{view-source:}, they are removed from the
-address inside: \verb{jdbc:postgresql://user:pw@db.example/x} becomes
+\item Behind a scheme such as \verb{jdbc:} or \verb{view-source:}, they are removed from
+the address inside: \verb{jdbc:postgresql://user:pw@db.example/x} becomes
 \verb{jdbc:postgresql://db.example/x}.
 \item \code{user:pw@host.example/x} gives \code{NA}. The standard reads \code{user} as the
 scheme, so no address is left to show. An \code{@} stays after \verb{mailto:},
