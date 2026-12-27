@@ -945,8 +945,9 @@ test_that("a non-ASCII host raises no warning in an EUC-JP or EUC-KR session", {
     })
   }
   want <- results()
-  # Linux and macOS spell the names differently.
-  sessions <- c("ja_JP.EUC-JP", "ja_JP.eucJP", "ko_KR.EUC-KR", "ko_KR.eucKR")
+  # Linux, macOS and Windows spell the names differently.
+  sessions <- c("ja_JP.EUC-JP", "ja_JP.eucJP", "Japanese_Japan.20932",
+                "ko_KR.EUC-KR", "ko_KR.eucKR", "Korean_Korea.51949")
   withr::local_locale(LC_CTYPE = Sys.getlocale("LC_CTYPE"))
   withr::defer(rurl_clear_caches())
   has <- Filter(function(name) {
