@@ -1132,9 +1132,9 @@ safe_parse_urls <- function(url,
   }
 
   folds <- facts$path_eligible & facts$route == "web"
-  path[folds] <- .apply_case_policy_vec(
-    NA_character_, path[folds], NA_character_, opts$case_handling
-  )$path
+  path[folds] <- .path_fold_case(
+    path[folds], opts$case_handling, opts$path_encoding == "decode"
+  )
 
   # WHATWG path state (#4). Only the column needs this pass: the clean URL
   # keeps the readable spelling, "encode" already ran above and "decode"

@@ -196,6 +196,12 @@
 - `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
+- `www_handling` leaves `www.` on a host that is a public suffix itself, such as `www.kobe.jp`: `kobe.jp` is another site (#136).
+- `trailing_slash_handling = "strip"` removes every slash at the end, `index_page_handling = "strip"` every index page, and `www_handling = "strip"` every `www.`, so cleaning twice changes nothing (#136).
+- `trailing_slash_handling = "add"` gives an empty path its slash under RFC 3986 too: `https://example.com` becomes `https://example.com/` (RFC 3986 §6.2.3) (#136).
+- `subdomain_levels_to_keep` now works before `www_handling`, and treats `www2.` as `www.`: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
+- `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
+- `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
 - Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
 - A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).
 - `get_url_key()` and the joins refuse a `url_key_policy()` object saved by another version of rurl. Make a new one (#135).

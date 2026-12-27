@@ -210,54 +210,56 @@
 # A path that ends in a dot segment ("." or ".."), for ._strip_index_page().
 .DOT_SEGMENT_TAIL_RE <- "(^|/)\\.{1,2}\\z"
 
-# Internal helper to strip index/default pages from the end of a path.
+# Internal helper to strip index/default pages from the end of a path, until
+# none is left (#136): `/a/index.html/index.html` is `/a/`.
 #
-# Byte mode (ADR 0019). This was the ICU capture
-# `(?i)^(.*)/(index|default)\.[^/]+/?$`, run behind a spliced "x" because
-# stringi reads past a U+FEFF that starts its input (RURL-zxnxczsw). The page
-# part is `.INDEX_PAGE_TAIL` (R/parse-phases.R), which admits no "/" but one
-# just before the end, so at most one "/" in a path can start a match, and the
-# unanchored search finds it in linear time with no `.*` to give bytes back. The
-# kept directory is everything up to that "/", cut in bytes: `/a/index.html` is
-# a page of `/a/`, and `/a` is another path (RFC 3986 section 6.2.3; #91).
-# `slash` is FALSE where the trailing slash goes too, so that `/a//index.html`
-# gives `/a` there, as it always did. A leading U+FEFF is data, so no splice is
-# needed, and so is a raw line separator (#68). The pattern is a constant held
-# to `.bytes_check_pattern()` by test-offsets-query-accessors.R, so this per-row
-# call runs base R directly.
+# Byte mode (ADR 0019). A page is a last segment that `.INDEX_PAGE_TAIL`
+# (R/parse-phases.R) names, with one "/" behind it at most. The kept directory
+# is everything up to the slash in front of it: `/a/index.html` is a page of
+# `/a/`, and `/a` is another path (RFC 3986 section 6.2.3; #91). `slash` is
+# FALSE where the trailing slash goes too. The empty segments in front of a page
+# then go as well, so that `/a//index.html` gives `/a`. A leading U+FEFF is
+# data, and so is a raw line separator (#68). The path is split once, so the
+# time grows with its length and not with the number of pages.
 ._strip_index_page <- function(path, slash = TRUE) {
   if (is.na(path) || !nzchar(path)) {
     return(path)
   }
-  .bytes_check_input(path)
-  m <- regexpr(.INDEX_PAGE_TAIL, path, perl = TRUE, useBytes = TRUE)
-  if (m < 1L) {
-    return(path)
+  while (.detects(path, .INDEX_PAGE_TAIL)) {
+    segments <- .bytes_split_fixed(path, "/", keep_trailing_empty = TRUE)[[1L]]
+    goes <- .bytes_detect(segments, .INDEX_PAGE_SEGMENT)
+    # One slash behind a page is the end of it, and no segment.
+    goes[length(goes)] <- goes[length(goes)] || !nzchar(segments[length(goes)])
+    if (!slash) {
+      goes <- goes | !nzchar(segments)
+    }
+    # What stands in front of the first slash is never a page.
+    kept <- max(1L, which(!goes))
+    base <- paste(segments[seq_len(kept)], collapse = "/")
+    if (base == "") {
+      return("/")
+    }
+    if (!startsWith(base, "/")) {
+      base <- paste0("/", base)
+    }
+    path <- .without_exposed_dots(base, slash)
   }
-  base <- .bytes_cut(path, 1L, m - 1L)
-  if (base == "") {
-    return("/")
-  }
-  if (!startsWith(base, "/")) {
-    base <- paste0("/", base)
-  }
-  # Dropping the terminal page can EXPOSE a dot segment the page name was
-  # hiding -- `/a/../index.html` would otherwise emit `/a/..`, and
-  # `/../index.html` a path that escapes above the document root. Resolve the
-  # base when, and only when, the strip left a dot segment in final position:
-  # dot segments that were already visible beforehand are the caller's
-  # `path_normalization` choice to make, and "none" has to keep meaning none.
-  # Under a selector this branch is unreachable -- both standard profiles set
-  # `path_normalization = "dot_segments"`, which runs first (processing-order
-  # step 2) and leaves no dot segment for the strip to expose. RURL-ogruzocw.
-  #
-  # The test is base R in byte mode (ADR 0019), inlined rather than through
-  # .bytes_detect() because this runs once per row and the pattern is a
-  # constant that test-stringi-bool-key-query.R holds to .bytes_check_pattern().
-  # `base` is a byte cut declared UTF-8, never latin1 or bytes.
-  if (grepl(.DOT_SEGMENT_TAIL_RE, base, perl = TRUE, useBytes = TRUE)) {
-    # What is left ends in "/" already.
+  path
+}
+
+# Dropping the terminal page can EXPOSE a dot segment the page name was hiding
+# -- `/a/../index.html` would otherwise emit `/a/..`, and `/../index.html` a
+# path that escapes above the document root. Resolve the base when, and only
+# when, the strip left a dot segment in final position: dot segments that were
+# already visible beforehand are the caller's `path_normalization` choice to
+# make, and "none" has to keep meaning none. Both standard profiles set
+# `path_normalization = "dot_segments"`, which runs first and leaves no dot
+# segment for the strip to expose (RURL-ogruzocw). What is left can end in a
+# page again.
+.without_exposed_dots <- function(base, slash) {
+  if (.detects(base, .DOT_SEGMENT_TAIL_RE)) {
     base <- ._remove_dot_segments(base)
+    # It ends in "/" already.
     return(if (nzchar(base)) base else "/")
   }
   if (slash) paste0(base, "/") else base

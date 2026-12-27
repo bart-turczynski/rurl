@@ -294,7 +294,7 @@ test_that("the public API keeps its values over the moved chains", {
   )
   expect_same_bytes(
     projected(subdomain_levels_to_keep = 0),
-    c("example.com", "www.xn--9ca4731b.com", "example.com",
+    c("www.example.com", "www.xn--9ca4731b.com", "example.com",
       "www.example.com")
   )
   k <- get_url_key(url)

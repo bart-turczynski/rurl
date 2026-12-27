@@ -26,9 +26,10 @@ root_dot_stripped <- c("http://a.", "http://example.com.")
 # under NULL, which reads as WHATWG, ADR 0020), so it behaves like "http://./"
 # there. Under `rfc3986`
 # the parse records an EMPTY path (RFC 3986 §3.3 admits path-abempty = ""), so
-# the arm renders "http://." under `keep` and `strip` alike: that string is the
-# parse's, not the strip's, and RUL-005 leaves the parse untouched. The
-# expectation below is therefore per arm for that one input.
+# the arm renders "http://." under `strip`: that string is the parse's, not the
+# strip's, and RUL-005 leaves the parse untouched. The expectation below is
+# therefore per arm for that one input. `keep` adds the slash (RFC 3986 section
+# 6.2.3; #136).
 no_slash_by_arm <- c(
   whatwg = "http://./", rfc3986 = "http://.", "NULL" = "http://./"
 )
@@ -74,12 +75,12 @@ test_that("RUL-005: all three url_standard arms keep the dots-only separator", {
       root_dot_stripped,
       label = paste("arm", label, "root-dot")
     )
-    # `keep` is untouched by the ruling: it never stripped.
+    # `keep` is untouched by the ruling: it only adds slashes.
     expect_identical(
       get_clean_url(
         dots_only, url_standard = std, trailing_slash_handling = "keep"
       ),
-      arm_expected(std, dots_only_kept),
+      dots_only_kept,
       label = paste("arm", label, "keep")
     )
   }

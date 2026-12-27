@@ -131,6 +131,8 @@ this ADR, not a bundle edit.
 
 **Amendment 2026-12-27 (#123).** Row 12 reaches the logins that the parse cannot report, because WHATWG URL §4.4 and RFC 3986 §3.3 read them as part of an opaque (rootless) path. Two shapes, in `R/inner-login.R`: what stands between an inner `//` and the last `@` before the next `/`, `?` or `#` comes off, and under `credential_handling = "reject"` the row is `NA`; a path with an `@` before its first `/` is `NA` under both values, since its scheme is the user name and no address is left. The second shape leaves out a closed list of schemes, in which the `@` belongs to the address or to a text. The login of an address in a list path or a query stays: removing it would name another resource. The parse, the columns, `serialize_url()` and the keys do not move. `format_url()` hides all of these.
 
+**Amendment 2026-12-27 (#136).** Cleaning a clean URL again with the same options changes nothing. So row 4 takes off every `www.` in front, row 5 every slash at the end and row 6 every index page there. A `www.` that belongs to the registered domain or to a public suffix (`www.de`, `www.kobe.jp`) is no prefix, and stays. Subdomains are trimmed before row 4 looks at the host. `tests/testthat/test-clean-twice.R` holds this for each profile and for pairs of options.
+
 Rows 4, 5 and 6 are the three the eight items omitted; recording them here is
 what closes Q1. **Item 8 of the owner's list — "users can define what a clean URL
 means for their site" — is API policy, not a mutation**, and is deliberately not

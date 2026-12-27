@@ -173,7 +173,8 @@ test_that("whatwg: a mixed ACE host trims to the spelling of its domain", {
   # domain agree (`.whatwg_host_presentation_vec()`, RUL-002). The trim used
   # to drop the ACE label from the source spelling and leave the Unicode
   # `<U+043F><U+0440>.com`, a spelling neither column holds; it now trims the
-  # mapped host. `www_handling = "keep"` puts `www.` back in front.
+  # mapped host. `www_handling = "keep"` puts `www.` in front of it, and so does
+  # "if_no_subdomain", since the trim leaves a bare domain (#136).
   urls <- c("https://xn--bcher-kva.\u043f\u0440.com/",
             "http://xn--bcher-kva.m\u00fcnchen.de/")
   for (posture in c("whatwg", "whatwg-profile")) {
@@ -195,7 +196,11 @@ test_that("whatwg: a mixed ACE host trims to the spelling of its domain", {
       expect_identical(p$domain, trimmed, label = lab)
       expect_identical(
         clean_url_host(p),
-        if (www == "keep") paste0("www.", trimmed) else trimmed,
+        if (www %in% c("keep", "if_no_subdomain")) {
+          paste0("www.", trimmed)
+        } else {
+          trimmed
+        },
         label = lab
       )
       expect_true(all(endsWith(whole$host, paste0(".", trimmed))), label = lab)

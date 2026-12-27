@@ -102,10 +102,12 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 removes it, \code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
 addresses stay as they are, and so do hosts such as \code{www.de}, where
-\code{www.} belongs to the registered domain.}
+\code{www.} belongs to the registered domain, or \code{www.kobe.jp}, which is a
+public suffix itself.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
-\code{0} none, \code{1} the one next to the registered domain. It works after
-\code{www_handling}, and a \code{www.} that is still there stays.}
+\code{0} none, \code{1} the one next to the registered domain. A \code{www.} or \code{www2.}
+in front is no level: it stays, as \code{www.}, for \code{www_handling} to decide,
+which works on the host that is left.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}
@@ -117,7 +119,10 @@ password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}
 \item{\code{case_handling}}{\code{"lower_host"} (default), \code{"lower"}, \code{"upper"} or
 \code{"keep"}. The case of a path can matter to the server, and the query
-never changes.}
+never changes. \code{"lower"} and \code{"upper"} also change letters that are
+written as escapes, and write all accented letters of the path that way:
+\verb{/ÉTÉ} and \verb{/\%C3\%89T\%C3\%89} both become \verb{/\%C3\%A9t\%C3\%A9}, or \verb{/été}
+with \code{path_encoding = "decode"}.}
 }
 
 WHATWG doesn't read the host of an ftps URL as a domain name, so its \code{www.}
@@ -128,8 +133,8 @@ and subdomains stay.
 
 \describe{
 \item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"add"},
-which adds a missing slash. \code{"strip"} turns \verb{https://example.com/} into
-\verb{https://example.com}.}
+which adds a missing slash. \code{"strip"} removes every slash at the end,
+and turns \verb{https://example.com/} into \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
 the path, and leaves the slash in front of it to
 \code{trailing_slash_handling}. An index page is \code{index} or \code{default} with

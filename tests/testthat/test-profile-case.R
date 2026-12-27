@@ -3,7 +3,7 @@ test_that("named WHATWG profiles fold case only in clean_url", {
   x <- c("HTTPS://ExAmple.com/MiXeD%2f%4A?Q=v#Frag", "https://example.com/AbC")
   clean <- list(
     upper = c("HTTPS://EXAMPLE.COM/MIXED%2F%4A", "HTTPS://EXAMPLE.COM/ABC"),
-    lower = c("https://example.com/mixed%2f%4a", "https://example.com/abc")
+    lower = c("https://example.com/mixed%2F%4A", "https://example.com/abc")
   )
   standards <- list(
     list(), list(url_standard = "whatwg"), list(url_standard = NULL)

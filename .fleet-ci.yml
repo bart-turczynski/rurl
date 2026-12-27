@@ -111,6 +111,7 @@ gate_locale_tests:
   - tests/testthat/test-time-limit.R
   - tests/testthat/test-inner-login.R
   - tests/testthat/test-url-key-methods.R
+  - tests/testthat/test-clean-twice.R
   - tests/testthat/test-url-standard-empty-label.R
   - tests/testthat/test-verdicts-leading-bom.R
   - tests/testthat/test-vignette-checked.R
