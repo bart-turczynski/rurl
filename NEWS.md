@@ -147,6 +147,7 @@
 - With `scheme_policy = "infer"`, except under `rfc3986` with general acceptance, and in `whatwg` URL keys, `localhost:3000?x=1` is read as host and port, like `localhost:3000/?x=1` (RFC 3986 §3.2) (#61).
 - `javascript:` and `vbscript:` are always read as a scheme, also before a number and with `scheme_policy = "infer"`; `localhost:3000` is still a host and a port (WHATWG URL §4.4, RFC 3986 §3.1) (#139).
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
+- `url_semi_join()` and `url_anti_join()` need memory for the rows, not for every matching pair (#128).
 - `warnings = "reject"` and `"error"` in the `url_*_join()` functions also catch `"warning-public-suffix"`: `http://co.uk/` matched without a word, in 3.1.0 too (#113).
 - The joins take whole rows of a data frame or matrix column of `y` (an error if `x` is a data.table), and keep a column without a name; both were wrong before (#124).
 - `get_url_diagnostics()` and the other host helpers no longer slow down sharply on vectors with many unusual numeric hosts such as `0x7f.1` (#50).

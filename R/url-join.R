@@ -632,7 +632,8 @@
 # indices, either of which may be NA to mean "missing payload from that side".
 .url_join_indices <- function(type, kx, ky, ex, ey, multiple) {
   if (type %in% c("semi", "anti")) {
-    p <- .url_join_pairs(kx, ex, ky, ey, "all")
+    # Only whether a row has a match counts. "all" would list every pair (#128).
+    p <- .url_join_pairs(kx, ex, ky, ey, "first")
     rows <- if (type == "semi") which(p$count > 0L) else which(p$count == 0L)
     return(list(x = rows, y = NULL))
   }
