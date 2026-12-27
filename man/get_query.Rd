@@ -35,8 +35,7 @@ that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, sta
 list per URL with one element per parameter name.}
 
 \item{decode}{\code{TRUE} (default) makes the query readable, as the details say.
-\code{FALSE} gives it as it stands in the URL, or, if you filter or sort it, in
-one standard spelling.}
+\code{FALSE} gives it as it stands in the URL.}
 
 \item{query_handling}{\code{"keep"} (default) gives the whole query. \code{"filter"}
 drops known trackers, such as \code{utm_source} and \code{gclid}, \code{"allow"} keeps

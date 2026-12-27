@@ -187,9 +187,10 @@ NULL
 #'     `?q=red+shoes` becomes `?q=red%20shoes`. Default `FALSE`: the `+` stays.}
 #' }
 #'
-#' Unless it is dropped, the query is written in one spelling, with a space as
-#' `%20`, and `?flag` becomes `?flag=`. Schemes that these options don't cover,
-#' such as `mailto:` and `ftp:`, keep their whole query.
+#' A parameter that isn't dropped is written as the standard writes it: `?a=1,2`
+#' and `?a=1%2C2` stay apart, and so do `?flag` and `?flag=`. If you filter or
+#' sort, empty parts such as the one in `?a=1&&b=2` go. Schemes that these
+#' options don't cover, such as `mailto:` and `ftp:`, keep their whole query.
 #'
 #' @section Display:
 #' \describe{

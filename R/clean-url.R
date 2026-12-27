@@ -615,8 +615,8 @@
 # --- Query filter -------------------------------------------------------------
 
 # Query-filter (vector): map the scalar query engine (._filter_query_params,
-# path-query.R) over each row's raw query, returning the canonical, re-encoded
-# query WITHOUT a leading "?" per row -- or "" where nothing survives or the
+# path-query.R) over each row's raw query, returning what is left of it
+# WITHOUT a leading "?" per row -- or "" where nothing survives or the
 # query is absent. "drop" (the default) short-circuits to "" for every row,
 # preserving the historical query-free clean_url. Only non-NA/non-empty raw
 # queries reach the scalar engine, so the common (query-less) URL pays nothing.
@@ -702,7 +702,7 @@
 
 # Phase 11 (vector): reconstruct the canonical "clean" URL from cased
 # components, then append the filtered query. NA/empty host yields NA.
-# `query` is a per-row canonical query WITHOUT a leading "?" (from
+# `query` is a per-row query WITHOUT a leading "?" (from
 # .filter_query_vec); "" means no query for that row. It is appended AFTER the
 # cased scheme/host/path because query values are case-exempt (see
 # .clean_url_web_vec). NULL `query` (the phase unit tests) appends nothing, so

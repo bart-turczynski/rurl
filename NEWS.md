@@ -175,6 +175,7 @@
 - `get_userinfo()` returns `":p"` for `http://:p@h.test/`, a password without a user name; it gave `NA`, in 3.1.0 too (WHATWG URL §4.5, RFC 3986 §3.2.1) (#85).
 - `get_clean_url()` percent-encodes all of a query it keeps, as `serialize_url()` does: under `file:`, `ftp:`, `ws:` and `wss:`, and in a value with a stray `%` (WHATWG URL §4.4) (#86).
 - A clean URL that keeps its query writes `+` as it stands, no longer `%2B`: `?q=red+shoes` asked for a plus sign, in 3.1.0 too (WHATWG URL §1.3) (#82).
+- A clean URL and `get_query()` write a parameter that they keep as it stands: `?size=40,41`, `?print` and `?a=%2b` stay so, and match their source in a join (WHATWG URL §4.4) (#134).
 - `get_query(format = "list")` keeps a value whole: `?k=YQ==` gives `YQ==`. Without a query option it gave `YQ=`, one `=` short, in 3.1.0 too (WHATWG URL §5.1) (#114).
 - Under `"rfc3986"`, one raw U+FFFE or U+FFFF in an `xn--` label no longer stops `check_hosts()`, `is_valid_host()`, `get_host_type()` and `get_url_diagnostics()` with an error, as in 3.1.0 (#116).
 - `get_query(format = "list")` and `query_param_summary()` return valid UTF-8: `%E9` alone becomes U+FFFD, and stays `%E9` under `"rfc3986"`; it was a broken string, in 3.1.0 too (WHATWG URL §5.1) (#87).

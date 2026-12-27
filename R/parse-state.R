@@ -503,8 +503,7 @@
 # `.scheme_prefix_len()` runs a constant byte-mode `regexpr()` rather than
 # `.bytes_capture()`: the scalar grammar walk and the opaque decomposer call it
 # once per row, and the wrapper's own checks cost more than the match. A test
-# holds the pattern to `.bytes_check_pattern()`, as `.TOKEN_OPAQUE_RE` is held
-# (RURL-oahhlnvf review).
+# holds the pattern to `.bytes_check_pattern()` (RURL-oahhlnvf review).
 .SCHEME_PREFIX_RE <- "\\A[A-Za-z][A-Za-z0-9+.\\-]*+:"
 .scheme_prefix_len <- function(x) {
   m <- regexpr(.SCHEME_PREFIX_RE, x, perl = TRUE, useBytes = TRUE)

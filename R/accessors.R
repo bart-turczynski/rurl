@@ -630,8 +630,7 @@ get_path <- function(
 #' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,
 #'   as search pages write it. Default `FALSE`.
 #' @param decode `TRUE` (default) makes the query readable, as the details say.
-#'   `FALSE` gives it as it stands in the URL, or, if you filter or sort it, in
-#'   one standard spelling.
+#'   `FALSE` gives it as it stands in the URL.
 #' @return
 #' * `format = "string"`: a character vector. `""` for a URL that ends in a bare
 #'   `?`, and `NA` for a URL without a query or one that can't be read.
@@ -888,7 +887,7 @@ get_query <- function(url,
   }
   key <- .query_readable_tokens(sp$raw_key, FALSE, decode_plus)
   val <- .query_readable_tokens(sp$raw_value, TRUE, decode_plus)
-  paste(paste0(key, "=", val), collapse = "&")
+  .join_query_pairs(key, val, sp$has_eq)
 }
 
 # The decode = TRUE rendering of one surviving token, from its raw spelling (the

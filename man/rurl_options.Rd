@@ -164,9 +164,10 @@ keep their order.}
 \code{?q=red+shoes} becomes \verb{?q=red\%20shoes}. Default \code{FALSE}: the \code{+} stays.}
 }
 
-Unless it is dropped, the query is written in one spelling, with a space as
-\verb{\%20}, and \code{?flag} becomes \verb{?flag=}. Schemes that these options don't cover,
-such as \verb{mailto:} and \verb{ftp:}, keep their whole query.
+A parameter that isn't dropped is written as the standard writes it: \verb{?a=1,2}
+and \verb{?a=1\%2C2} stay apart, and so do \code{?flag} and \verb{?flag=}. If you filter or
+sort, empty parts such as the one in \code{?a=1&&b=2} go. Schemes that these
+options don't cover, such as \verb{mailto:} and \verb{ftp:}, keep their whole query.
 }
 
 \section{Display}{

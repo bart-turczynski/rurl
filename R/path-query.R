@@ -468,7 +468,7 @@
 }
 
 # --- Query-filter engine (query_handling) -----------------------------------
-# Ordered (key, value) substrate + the filter/canonicalization engine feeding
+# Ordered (key, value) substrate + the filter engine feeding
 # clean_url and get_query(). Unlike ._parse_query_string() (grouped and
 # order-lossy) this keeps original order and duplicate positions, which the
 # filter and stable-sort contracts require. The raw `query` result field is
@@ -478,15 +478,16 @@
 # Split a raw query string into ordered (key, value) pairs: on '&' (literal),
 # then each pair on the FIRST '=' (literal). Empty inter-'&' segments are
 # skipped (matching ._parse_query_string). Keys/values are RAW (percent-encoded)
-# here; decoding happens in the engine. A bare "a" (no '=') yields value "" --
-# v1 does not distinguish "?a" from "?a=". Returns list(key=<chr>, value=<chr>).
+# here; decoding happens in the engine. A bare "a" (no '=') yields value "", as
+# "a=" does; `has_eq` tells the two apart. Returns list(key=<chr>, value=<chr>,
+# has_eq=<lgl>).
 #
 # The split, the "=" search and the cuts run in bytes (R/strings-base.R), so a
 # query that is not valid UTF-8 gives its own pairs rather than NA, which
 # stopped the whole vectorized call (RURL-kzbqvxpk). The delimiters are ASCII,
 # so a byte offset never falls inside a multibyte character.
 ._parse_query_pairs <- function(query) {
-  empty <- list(key = character(0), value = character(0))
+  empty <- list(key = character(0), value = character(0), has_eq = logical(0))
   if (is.na(query) || !nzchar(query)) {
     return(empty)
   }
@@ -504,37 +505,15 @@
     key[has_eq] <- .bytes_cut(parts[has_eq], 1L, at - 1L)
     value[has_eq] <- .bytes_cut(parts[has_eq], at + 1L, .Machine$integer.max)
   }
-  list(key = key, value = value)
-}
-
-# TRUE where a token is malformed-opaque: it contains a '%' NOT followed by two
-# hex digits. Opaque tokens are emitted byte-for-byte on output (their '%' is
-# never turned into '%25'). They are decoded like any other for matching,
-# sorting and the list form: WHATWG's percent-decode keeps such a '%' and
-# decodes every triplet beside it (URL Standard section 1.3; #94). Vectorized.
-# Byte mode (ADR 0019): the pattern is ASCII, so the answer on valid UTF-8 is
-# the one stringi gave, and a token that is not valid UTF-8 gets its own answer
-# where stringi gave NA (RURL-kzbqvxpk).
-# A `%` not followed by two hex digits. A constant byte-mode pattern, checked
-# by .bytes_check_pattern() in a test, so the per-call check is skipped: this
-# runs twice per query row on the filter path (RURL-oahhlnvf review).
-.TOKEN_OPAQUE_RE <- "%(?![0-9A-Fa-f]{2})"
-
-# A token holding `%00` is opaque too (RURL-fpujlvoq): an R string cannot hold
-# the NUL it decodes to, so its text keeps the triplet, and writing that text
-# back would give `%2500`.
-.token_is_opaque <- function(x) {
-  out <- grepl(.TOKEN_OPAQUE_RE, x, perl = TRUE, useBytes = TRUE) |
-    grepl("%00", x, fixed = TRUE, useBytes = TRUE)
-  out[is.na(x)] <- NA
-  out
+  list(key = key, value = value, has_eq = has_eq)
 }
 
 # Decode tokens to the text to match, sort and show. decode_plus applies to
 # VALUES only: '+' -> space before percent-decoding. The '+' rewrite runs in
 # bytes, so a token that is not valid UTF-8 does not stop the call
-# (RURL-kzbqvxpk). The canonical query is written from the raw tokens, so that
-# `%E9` stays `%E9`.
+# (RURL-kzbqvxpk). A `%` without two hex digits stays, and every triplet beside
+# it is decoded (WHATWG URL section 1.3; #94). Nothing here is written back: the
+# query is written from the raw tokens.
 .decode_query_tokens <- function(tokens, is_value, decode_plus, url_standard) {
   if (is_value && decode_plus) {
     tokens <- .bytes_replace(tokens, "+", " ", all = TRUE, fixed = TRUE)
@@ -660,10 +639,8 @@
   dec_key <- .decode_query_tokens(pairs$key, FALSE, decode_plus, url_standard)
   dec_val <- .decode_query_tokens(pairs$value, TRUE, decode_plus, url_standard)
   list(
-    raw_key = pairs$key, raw_value = pairs$value,
+    raw_key = pairs$key, raw_value = pairs$value, has_eq = pairs$has_eq,
     dec_key = dec_key, dec_value = dec_val,
-    key_opaque = .token_is_opaque(pairs$key),
-    val_opaque = .token_is_opaque(pairs$value),
     survives = ._select_params(
       dec_key, dec_val, query_handling, params_keep, params_drop,
       params_case_sensitive, empty_param_handling, denylist_source
@@ -674,7 +651,7 @@
 # The occurrences of one raw query that survive the filter args, in output
 # order: as written, or stably sorted by decoded key. The columns are those of
 # ._query_occurrences() without the decision; NULL when there is no query or
-# nothing survives. Shared by ._filter_query_params() (canonical render) and
+# nothing survives. Shared by ._filter_query_params() (as written) and
 # get_query() (decoded / list render). Callers must handle
 # query_handling = "drop" themselves (it never reaches here).
 ._query_surviving_pairs <- function(query,
@@ -709,14 +686,13 @@
   lapply(occurrences, `[`, idx)
 }
 
-# Filter + canonicalize one raw query string's pairs per query_handling and
-# return a canonical (re-encoded) query WITHOUT the leading '?', or "" when
-# nothing survives. Scalar (one query in, one query out); the vector engine
-# maps it over the queries of the unique URLs. The canonical form always
-# re-encodes (uppercase hex, %20 for space, %26/%3D for embedded delimiters,
-# "+" as written, empty value -> "key="); opaque tokens pass through
-# byte-for-byte. This is NOT the faithful original -- that lives untouched on
-# the `query` result field.
+# One raw query without the parameters that the options drop and WITHOUT the
+# leading '?', or "" when nothing survives. Scalar (one query in, one query
+# out); the vector engine maps it over the queries of the unique URLs. A
+# parameter that stays is written as the source has it (#134): `,` and `%2C` are
+# two queries (WHATWG URL section 4.4, query state), and so are `?a` and `?a=`.
+# An empty segment (`a&&b`) is no parameter, so it stays only where the whole
+# query does.
 ._filter_query_params <- function(query,
                                   query_handling = "keep",
                                   params_keep = NULL,
@@ -727,8 +703,12 @@
                                   decode_plus = FALSE,
                                   denylist_source = "builtin",
                                   url_standard = "whatwg") {
-  if (identical(query_handling, "drop")) {
+  if (identical(query_handling, "drop") || is.na(query)) {
     return("")
+  }
+  if (!.query_engine_active(query_handling, sort_params, empty_param_handling,
+                            decode_plus)) {
+    return(query)
   }
   sp <- ._query_surviving_pairs(
     query, query_handling, params_keep, params_drop, params_case_sensitive,
@@ -739,29 +719,15 @@
     return("")
   }
 
-  # `decode_plus` reads a value's "+" as a space, never a key's.
-  key <- .write_query_tokens(sp$raw_key, sp$key_opaque, FALSE)
-  value <- .write_query_tokens(sp$raw_value, sp$val_opaque, decode_plus)
-  paste(paste0(key, "=", value), collapse = "&")
+  value <- sp$raw_value
+  if (decode_plus) {
+    # A value's "+" is read as a space, never a key's.
+    value <- .bytes_replace(value, "+", "%20", all = TRUE, fixed = TRUE)
+  }
+  .join_query_pairs(sp$raw_key, value, sp$has_eq)
 }
 
-# The canonical spelling of keys or of values, from their raw one. An opaque
-# token is written byte for byte. A "+" and its triplet `%2B` are two things to
-# a form, a space and a plus sign, so each stays what it is (#82), as it does in
-# the WHATWG query state: no query percent-encode set holds "+". `plus_is_space`
-# writes a "+" as `%20`.
-.write_query_tokens <- function(tokens, opaque, plus_is_space) {
-  recode <- function(x) .pct_escape(.query_unescape(x))
-  x <- tokens[!opaque]
-  if (plus_is_space) {
-    x <- .bytes_replace(x, "+", "%20", all = TRUE, fixed = TRUE)
-  }
-  plus <- .bytes_detect(x, "+", fixed = TRUE)
-  parts <- .bytes_split_fixed(x[plus], "+", keep_trailing_empty = TRUE)
-  x[plus] <- vapply(
-    parts, function(part) paste(recode(part), collapse = "+"), character(1)
-  )
-  x[!plus] <- recode(x[!plus])
-  tokens[!opaque] <- x
-  tokens
+# The parameters as one string. One without a "=" stays so.
+.join_query_pairs <- function(key, value, has_eq) {
+  paste0(key, ifelse(has_eq, "=", ""), value, collapse = "&")
 }
