@@ -25,7 +25,8 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \value{
 A character vector, never decoded: under WHATWG, characters that
 don't belong in a user name are escaped. \code{NA} for a URL without a user name
-or one that can't be read.
+or one that can't be read. For \verb{file:} under RFC 3986 the password comes
+with it, as \code{user:password}, because RFC 8089 has no password there.
 }
 \description{
 The user name in a URL such as \verb{ftp://user:password@example.com/}.

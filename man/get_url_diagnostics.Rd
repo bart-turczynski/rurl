@@ -52,8 +52,8 @@ they apply to, as described below.
 
 \section{Codes for URLs that could not be read}{
 
-A URL that can't be read has no codes, with a few exceptions that say why.
-Two of them exist under RFC 3986 only, and always come alone:
+A URL that can't be read has no codes, with two exceptions that say why.
+Both exist under RFC 3986 only, and always come alone:
 \itemize{
 \item \code{unicode-outside-rfc3986-uri}: the URL holds characters such as \code{ä}. RFC
 3986 allows them only in escaped form, here \verb{\%C3\%A4} (sections 2 and 2.5).
@@ -81,13 +81,14 @@ number, under either standard. An address in the usual form
 \itemize{
 \item \code{ipv4-number-form} --- numeric IPv4 shorthand instead of
 dotted decimal.
-\item \code{ipv4-non-dotted} --- a whole-host number parsed/coerced to
-IPv4 in WHATWG mode.
+\item \code{ipv4-non-dotted} --- the whole host is one decimal number,
+such as \code{2130706433}.
 \item \code{ipv4-short-form} --- fewer than four dotted parts.
 \item \code{ipv4-non-decimal} --- hex or octal notation participated in
 IPv4 parsing.
-\item \code{ipv4-octal} --- octal interpretation changed the apparent
-address value.
+\item \code{ipv4-octal} --- a part with a leading zero, which many
+programs read as octal: \code{010.0.0.1} is then \code{8.0.0.1}.
+WHATWG reads it so. RFC 3986 reads no number, and has the code too.
 \item \code{ipv4-leading-zero} --- a dotted decimal-looking part had a
 leading zero.
 \item \code{ipv4-out-of-range} --- a dotted part exceeds 255 (fatal
@@ -216,8 +217,9 @@ of control characters or spaces was removed.
 \itemize{
 \item \code{invalid-URL-unit} --- WHATWG validation error: a malformed
 \code{\%}-escape or a non-URL code point. \code{"whatwg"} only.
-\item \code{invalid-credentials} --- WHATWG validation error:
-credentials (userinfo) are present. \code{"whatwg"} only.
+\item \code{invalid-credentials} --- WHATWG validation error: a user
+name or password that isn't empty. \code{"whatwg"} only. The bare
+\code{@} of \code{http://@example.com/} has no code.
 \item \code{unicode-outside-rfc3986-uri} --- \code{"rfc3986"} only:
 the URL could not be read because it holds non-ASCII characters. See
 above.
@@ -225,9 +227,9 @@ above.
 the scheme is not http or https, so the options for \code{www.},
 the trailing slash, the index page and the query don't work on it.
 \item \code{ws-fragment-forbidden} --- \emph{general}; a fragment on a
-\code{ws:}/\code{wss:} URL (RFC 6455).
+\code{ws:}/\code{wss:} URL (RFC 6455). \code{"whatwg"} only.
 \item \code{ws-userinfo-forbidden} --- \emph{general}; userinfo on a
-\code{ws:}/\code{wss:} URL (RFC 6455).
+\code{ws:}/\code{wss:} URL (RFC 6455). \code{"whatwg"} only.
 \item \code{mailto-fragment-discouraged} --- \emph{general}; a fragment
 on a \code{mailto:} URL (RFC 6068).
 \item \code{tel-missing-phone-context} --- \emph{general}; a local
@@ -238,10 +240,10 @@ with no \code{","} separator (RFC 2397).
 non-absolute \code{file:} path under \code{"rfc3986"}.
 \item \code{file-userinfo-extension} --- \emph{general}; userinfo on a
 \code{file:} URL, permitted by RFC 8089 Appendix E.1's non-normative
-extended grammar.
+extended grammar. \code{"rfc3986"} only.
 \item \code{file-component-outside-rfc8089} --- \emph{general}; a port,
 query or fragment on a \code{file:} URL, inherited from generic
-RFC 3986.
+RFC 3986. \code{"rfc3986"} only.
 }
 }
 

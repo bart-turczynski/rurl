@@ -46,7 +46,8 @@ that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, sta
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
 \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare domain such as
-\code{example.com} only. A \code{www.} that belongs to the registered domain, as in
+\code{example.com} only. \code{"add"} writes \code{www2.} as \code{www.}, and leaves an IP
+address alone. A \code{www.} that belongs to the registered domain, as in
 \code{www.de}, always stays, and none is added where it would name another
 site, as in front of \code{co.uk}.}
 
@@ -64,7 +65,8 @@ query. \code{"keep"} needs \code{profile = "rfc-syntax"}.}
 
 \item{trailing_slash_handling}{\strong{Cleaning.} The slash at the end of the
 path. \code{"none"} (default) leaves it, \code{"strip"} removes it, also from
-\verb{https://example.com/}, and \code{"add"} adds a missing one.}
+\verb{https://example.com/}, and \code{"add"} adds a missing one, also after a file
+name: \verb{/a/b.html/}, which many sites don't serve.}
 
 \item{index_page_handling}{\strong{Cleaning.} \code{"strip"} removes an index page such
 as \code{index.html} or \code{default.aspx} from the end of the path: \verb{/a/index.html}
@@ -80,6 +82,7 @@ one.}
 \item{scheme_relative_handling}{\strong{What to let in.} How to read
 \verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
 \code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
+Its clean URL starts with \verb{http://} all the same.
 \code{"error"} refuses it under both standards.}
 
 \item{subdomain_levels_to_keep}{\strong{Cleaning.} How many subdomains the clean
@@ -102,7 +105,7 @@ spaces in the clean URL too.}
 https (see \code{scheme_acceptance} for others). \code{"drop"} (default) removes it.
 \code{"filter"} drops known trackers, such as \code{utm_source} and \code{gclid}, and
 keeps the rest. \code{"allow"} keeps only the parameters named in \code{params_keep}.
-\code{"keep"} keeps all.}
+\code{"keep"} keeps all, except a bare \verb{?}.}
 
 \item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
 text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
@@ -115,8 +118,9 @@ such as \code{"ref*"}.}
 names count in \code{params_keep}, \code{params_drop} and the list of trackers.
 Default \code{FALSE}.}
 
-\item{sort_params}{\strong{Cleaning.} \code{TRUE} sorts the parameters by name, so that
-their order makes no difference. Default \code{FALSE}.}
+\item{sort_params}{\strong{Cleaning.} \code{TRUE} sorts the parameters by name. Those
+with the same name keep their order, so \code{?a=1&a=2} and \code{?a=2&a=1} stay
+apart. Default \code{FALSE}.}
 
 \item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
 a value, such as \verb{?ref=}. \code{"keep"} is the default.}
@@ -142,8 +146,8 @@ it as \verb{http://example.com/a}.}
 \item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
 https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
+\code{www.}, subdomains, the trailing slash, the index page and the query, which
+otherwise work on http and https only, then work on all five.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

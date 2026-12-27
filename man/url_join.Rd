@@ -109,7 +109,8 @@ such column.}
 fit. \code{"none"} (default) doesn't check.}
 
 \item{multiple}{Which rows of \code{y} to take if several match: \code{"all"}
-(default), \code{"first"} or \code{"last"}.}
+(default), \code{"first"} or \code{"last"}. In \code{url_right_join()} it chooses among
+the rows of \code{x}. \code{url_full_join()} adds the rows not taken at the end.}
 
 \item{invalid}{What to do with rows whose URL can't be read: \code{"keep"}
 (default) treats them as unmatched, \code{"drop"} removes them first, \code{"error"}
@@ -153,8 +154,9 @@ slash and \code{www.} count.
 }
 
 Rows come in the order of \code{x}, for \code{url_right_join()} in the order of \code{y}.
-\code{url_full_join()} adds the unmatched rows of \code{y} at the end. If a URL occurs
-several times on both sides, you get every pair.
+\code{url_full_join()} adds the rows of \code{y} that aren't in the result yet at the
+end. If a URL occurs several times on both sides, you get every pair, unless
+you set \code{multiple}.
 }
 
 \section{URLs that can't be read}{
@@ -165,6 +167,9 @@ unmatched rows do, unless you set \code{invalid}.
 \code{example.com/a}, without a scheme, can be read here. It matches the same
 address without a scheme, but not \verb{http://example.com/a}. Put \verb{http://} in
 front of such rows if they should match full URLs.
+
+A name with digits after a colon, such as \code{tel:5551234567}, is read as a host
+with a port: see \code{\link[=get_url_key]{get_url_key()}}.
 }
 
 \section{Errors}{

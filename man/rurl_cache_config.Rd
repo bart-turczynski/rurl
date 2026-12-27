@@ -30,15 +30,17 @@ Enables or disables individual caches and sets an optional bound on the
 configuration unchanged and returns the current state.
 }
 \details{
-Disabling a cache stops new writes to it (existing entries are left in
-place until \code{\link{rurl_clear_caches}} is called). When
+A cache that is off is neither read nor written. Its entries stay until you
+call \code{\link{rurl_clear_caches}}. When
 \code{full_parse} reaches \code{max_full_parse} entries, the \emph{entire}
-cache is cleared before the next new entry is stored, so its peak size never
-exceeds the bound. This is a hard reset-watermark, not an LRU or FIFO
-eviction policy: \code{max_full_parse} caps peak memory, but is \emph{not} a
-working-set size — once the bound is hit the cache empties completely and
-rebuilds from scratch. The default bound is \code{100000} unique url ×
-core-option combinations (the cache stores the option-independent parse core,
+cache is cleared before the next new entry is stored, so new entries never
+take it past the bound. If you lower the bound, the old entries stay until
+the next new one. This is a hard reset-watermark, not an LRU or FIFO
+eviction policy: \code{max_full_parse} caps the number of entries, but is
+\emph{not} a working-set size — once the bound is hit the cache empties
+completely and rebuilds from scratch. The default bound is \code{100000}
+unique url × core-option combinations (the cache stores the
+option-independent parse core,
 keyed by url, protocol/scheme handling and
 \code{tld_source}; set \code{max_full_parse = Inf} for no bound). Parsing
 fills it, and so do
@@ -50,14 +52,23 @@ default parse. After \code{pslr::psl_use()}, URLs are parsed again with the
 new suffix list, where the installed \pkg{pslr} has \code{psl_identity()};
 with version 1.2.2 or older, call \code{\link{rurl_clear_caches}} yourself.
 The
-\code{puny_encode} and \code{puny_decode} caches are unbounded by design
-(each stays small — bounded by the number of unique hosts/labels seen, not
-URL+option combinations).
+\code{puny_encode} and \code{puny_decode} caches have no bound: they grow
+with the number of different hosts and labels, not with the number of URLs.
+
+Clearing a cache doesn't give back everything: see
+\code{\link{rurl_clear_caches}}.
 }
 \examples{
-rurl_cache_config(max_full_parse = 10000)
-rurl_cache_config(puny_encode = FALSE)
-rurl_cache_config() # inspect current configuration
+before <- rurl_cache_info()
+
+rurl_cache_config(max_full_parse = 10000, puny_encode = FALSE)
+rurl_cache_info()
+
+# Back to what it was.
+rurl_cache_config(
+  max_full_parse = before$max_entries[before$cache == "full_parse"],
+  puny_encode = before$enabled[before$cache == "puny_encode"]
+)
 }
 \seealso{
 \code{\link{rurl_cache_info}}, \code{\link{rurl_clear_caches}}

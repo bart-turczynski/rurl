@@ -37,6 +37,11 @@ Their key is \code{NA}, and \code{attr(key, "keyability")} says why: \code{"miss
 a key, but \verb{//example.com/a} has one only with
 \code{url_standard = "rfc3986"}.
 
+Digits after a colon are read as a port, as in \code{localhost:3000}. So
+\code{tel:0123} and \code{tel:123} have one key, and \code{tel:5551234567} has none, since
+no port is that high. If your list has phone links, take
+\code{url_key_policy("rfc3986")}, which reads \verb{tel:} as a scheme.
+
 Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{match()}} and \code{\%in\%}: base R treats all \code{NA}s
 as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as
 the example does. The \link{url_join} functions never match such rows.

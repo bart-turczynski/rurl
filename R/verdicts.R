@@ -238,8 +238,10 @@
 #'     `"admitted-scheme-relative"` (`//host`) or `"warn-userinfo"` (a string
 #'     such as `user@example.com`).
 #'   * `layer3_annotation_state`: `"known"` if the host ends in a suffix on the
-#'     Public Suffix List, `"unknown"` if not, and `"not-applicable"` for a URL
-#'     that can't have one, such as an IP address. `"unknown"` is no error.
+#'     Public Suffix List, and `"unknown"` if not, or if pslr doesn't accept the
+#'     name. `"unknown"` is no error. `"not-applicable"` stands for a URL whose
+#'     host isn't looked up: it has none, it is an IP address, or the scheme is
+#'     one such as `file` or `ssh`.
 #'     `"not-requested"`, `"invalid-input"` and `"dependency-error"` are
 #'     reserved.
 #' @seealso [get_parse_status()], [get_url_diagnostics()]

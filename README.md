@@ -153,6 +153,10 @@ tidy_url(c("example.com/a", "//example.com/b"), missing_scheme = "https")
 #> [1] "https://example.com/a" "https://example.com/b"
 ```
 
+`example.com:8080/d` and `localhost:3000/x` are a trap: the standard
+reads the part before the colon as a scheme, so they are URLs, but
+without a host. Find such rows with `is.na(get_host(x))`.
+
 Most functions take this option, but not `get_url_key()` and the joins.
 Use it only for a list of web addresses. Among links taken from a page,
 `page.php?id=1` would become `https://page.php`.

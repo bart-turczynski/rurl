@@ -247,7 +247,9 @@ is_valid_host <- function(url,
 #'     for the rule `"url"` is called `url_valid`.
 #'   * `reasons`: a list column with codes for what was found, whatever rules
 #'     you asked for: those that [get_url_diagnostics()] has for hosts, and
-#'     `"ip-literal"`, `"not-registrable"` and `"underscore-label"`.
+#'     `"ip-literal"`, `"not-registrable"` and `"underscore-label"`. For a CSV
+#'     file make it text first:
+#'     `x$reasons <- sapply(x$reasons, paste, collapse = ",")`.
 #' @seealso [is_valid_host()], [check_schemes()]
 #' @export
 #' @examples

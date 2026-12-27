@@ -21,9 +21,9 @@ get_subdomain(
 \item{...}{Options you will rarely need, by their full name:
 \code{scheme_acceptance} and \code{engine}. \link{rurl_options} explains them.}
 
-\item{include_www}{\code{FALSE} (default) ignores a \code{www.} that is the only
-subdomain. A \code{www} before another subdomain is always kept. \code{TRUE} keeps
-both.}
+\item{include_www}{\code{FALSE} (default) ignores a \code{www.}, or a numbered one such
+as \code{www2.}, that is the only subdomain. One before another subdomain is
+always kept. \code{TRUE} keeps both.}
 
 \item{format}{\code{"string"} (default) for one string per URL, or \code{"labels"} for
 a list that holds the parts between the dots.}

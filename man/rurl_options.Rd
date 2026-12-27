@@ -29,7 +29,8 @@ the status.
 \section{Profile}{
 
 A profile is a named set of options. An option you name yourself wins over
-it. \code{\link[=url_profile]{url_profile()}} lists what each one sets.
+it, also if you set it to \code{NULL}: that means the option's own default, not the
+profile's. \code{\link[=url_profile]{url_profile()}} lists what each one sets.
 \itemize{
 \item \code{"seo"}, or \code{"canonical"}: one tidy URL per page.
 \item \code{"browser"}: also reads \code{example.com/a}, \verb{//example.com/a} and
@@ -78,6 +79,10 @@ opens a URL. Before another program does, check \code{\link[=get_scheme]{get_sch
 \code{url_standard = "whatwg"} (default) reads a URL as browsers do, and
 \code{"rfc3986"} by the older general grammar. \code{vignette("url-standard")} shows
 where they differ and helps you choose.
+
+Text in the encoding \code{"latin1"} is converted. Text without a mark is read as
+UTF-8 in every session. So if you read a Latin-1 file, name its encoding, as
+in \code{read.csv(file, fileEncoding = "latin1")}.
 
 The standard also settles the letter case of the host and the \code{.} and \code{..}
 steps of the path. \code{case_handling} and \code{path_normalization} can therefore
@@ -134,8 +139,9 @@ and subdomains stay.
 
 \describe{
 \item{\code{trailing_slash_handling}}{\code{"none"} (default), \code{"strip"} or \code{"add"},
-which adds a missing slash. \code{"strip"} removes every slash at the end,
-and turns \verb{https://example.com/} into \verb{https://example.com}.}
+which adds a missing slash, also after a file name: \verb{/a/b.html/} is
+often an address that doesn't open. \code{"strip"} removes every slash at the
+end, and turns \verb{https://example.com/} into \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
 the path, and leaves the slash in front of it to
 \code{trailing_slash_handling}. An index page is \code{index} or \code{default} with
@@ -159,7 +165,7 @@ older options:
 \describe{
 \item{\code{query_handling}}{\code{"drop"} (default) removes the query, \code{"filter"}
 the known trackers, \code{"allow"} all but the names in \code{params_keep}, and
-\code{"keep"} nothing.}
+\code{"keep"} nothing but a bare \verb{?}.}
 \item{\code{params_keep}, \code{params_drop}}{Parameter names, where \code{*} stands for
 any text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
 \code{params_keep} saves a name from \code{"filter"}, and is the whole list for

@@ -44,8 +44,10 @@ Otherwise \code{"admitted"}, \code{"admitted-ftp"} (ftp and ftps),
 \code{"admitted-scheme-relative"} (\verb{//host}) or \code{"warn-userinfo"} (a string
 such as \code{user@example.com}).
 \item \code{layer3_annotation_state}: \code{"known"} if the host ends in a suffix on the
-Public Suffix List, \code{"unknown"} if not, and \code{"not-applicable"} for a URL
-that can't have one, such as an IP address. \code{"unknown"} is no error.
+Public Suffix List, and \code{"unknown"} if not, or if pslr doesn't accept the
+name. \code{"unknown"} is no error. \code{"not-applicable"} stands for a URL whose
+host isn't looked up: it has none, it is an IP address, or the scheme is
+one such as \code{file} or \code{ssh}.
 \code{"not-requested"}, \code{"invalid-input"} and \code{"dependency-error"} are
 reserved.
 }

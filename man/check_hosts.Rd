@@ -40,7 +40,9 @@ A data frame with one row per URL:
 for the rule \code{"url"} is called \code{url_valid}.
 \item \code{reasons}: a list column with codes for what was found, whatever rules
 you asked for: those that \code{\link[=get_url_diagnostics]{get_url_diagnostics()}} has for hosts, and
-\code{"ip-literal"}, \code{"not-registrable"} and \code{"underscore-label"}.
+\code{"ip-literal"}, \code{"not-registrable"} and \code{"underscore-label"}. For a CSV
+file make it text first:
+\code{x$reasons <- sapply(x$reasons, paste, collapse = ",")}.
 }
 }
 \description{

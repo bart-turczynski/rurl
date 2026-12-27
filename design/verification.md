@@ -76,6 +76,6 @@ reasons):
 
 `strings_as_factors_linter` is off, as in goodpractice, which dropped it in
 1.2.0 (ropensci-review-tools/goodpractice#321). It only guarded the pre-R-4.0
-`data.frame()` default, and this package Depends on R >= 4.0.0. The existing
+`data.frame()` default, and this package Depends on R >= 4.1.0. The existing
 `stringsAsFactors = FALSE` arguments stay: harmless here, and load-bearing on
 `expand.grid()`.

@@ -728,8 +728,9 @@
 #' * `url_anti_join()`: the rows of `x` that have none. No columns of `y`.
 #'
 #' Rows come in the order of `x`, for `url_right_join()` in the order of `y`.
-#' `url_full_join()` adds the unmatched rows of `y` at the end. If a URL occurs
-#' several times on both sides, you get every pair.
+#' `url_full_join()` adds the rows of `y` that aren't in the result yet at the
+#' end. If a URL occurs several times on both sides, you get every pair, unless
+#' you set `multiple`.
 #'
 #' @section URLs that can't be read:
 #' They never match, not even each other. They stay in the result where
@@ -738,6 +739,9 @@
 #' `example.com/a`, without a scheme, can be read here. It matches the same
 #' address without a scheme, but not `http://example.com/a`. Put `http://` in
 #' front of such rows if they should match full URLs.
+#'
+#' A name with digits after a colon, such as `tel:5551234567`, is read as a host
+#' with a port: see [get_url_key()].
 #'
 #' @section Errors:
 #' An error names the rows by number and never shows a URL, which could hold a
@@ -759,7 +763,8 @@
 #'   `"many-to-one"` or `"many-to-many"`. The join stops if the tables don't
 #'   fit. `"none"` (default) doesn't check.
 #' @param multiple Which rows of `y` to take if several match: `"all"`
-#'   (default), `"first"` or `"last"`.
+#'   (default), `"first"` or `"last"`. In `url_right_join()` it chooses among
+#'   the rows of `x`. `url_full_join()` adds the rows not taken at the end.
 #' @param invalid What to do with rows whose URL can't be read: `"keep"`
 #'   (default) treats them as unmatched, `"drop"` removes them first, `"error"`
 #'   stops.

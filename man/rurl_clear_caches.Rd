@@ -10,8 +10,10 @@ rurl_clear_caches()
 Invisibly returns NULL.
 }
 \description{
-Clears the memoization caches used by rurl functions. This is useful
-if you need to free memory.
+Empties the caches in which rurl remembers the URLs it has read. That frees
+most of their memory. R itself keeps the text of each key, about 300 bytes
+per distinct URL, until the session ends. To avoid that for a very long list,
+call \code{rurl_cache_config(full_parse = FALSE)} before you read it.
 }
 \examples{
 rurl_clear_caches()
