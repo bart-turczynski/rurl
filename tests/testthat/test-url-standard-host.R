@@ -78,11 +78,10 @@ test_that("WHATWG host presentation applies UTS-46 ignored mappings", {
     "https://ab/"
   )
 
-  # Negative control: the reversible ADR 0002 helpers still own the rfc3986
-  # arm. The default (and NULL) is whatwg (ADR 0020).
+  # `rfc3986` keeps the name as written until an encoding is asked for, and
+  # that maps it too (UTS #46 section 4). The default (and NULL) is whatwg.
   expect_identical(
-    get_host(u, url_standard = "rfc3986", host_encoding = "idna"),
-    "xn--ab-5da"
+    get_host(u, url_standard = "rfc3986", host_encoding = "idna"), "ab"
   )
   expect_identical(get_host(u, url_standard = "rfc3986"), "a%C2%ADb")
   expect_identical(get_host(u), "ab")

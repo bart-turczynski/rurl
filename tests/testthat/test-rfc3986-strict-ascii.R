@@ -87,9 +87,10 @@ test_that("rfc3986: percent-encoded twins and ASCII rows keep their parse", {
   expect_identical(attr(key, "keyability"), rep("ok", 10L))
   expect_identical(
     get_url_diagnostics(twin_rows, "rfc3986", scheme_acceptance = "general"),
-    list(character(0), "domain-std3-violation", character(0), character(0),
+    # The name behind the triplets is judged, not the triplets (RUL-046).
+    list(character(0), character(0), character(0), character(0),
          character(0), "transform-skipped-ineligible-scheme",
-         c("domain-std3-violation", "transform-skipped-ineligible-scheme"),
+         "transform-skipped-ineligible-scheme",
          character(0), "transform-skipped-ineligible-scheme",
          "transform-skipped-ineligible-scheme")
   )
