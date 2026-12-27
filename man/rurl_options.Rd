@@ -101,9 +101,9 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds
 it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
-addresses stay as they are, and so do hosts such as \code{www.de}, where
-\code{www.} belongs to the registered domain, or \code{www.kobe.jp}, which is a
-public suffix itself.}
+addresses stay as they are. So do hosts such as \code{www.de}, where \code{www.}
+belongs to the registered domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
+are two sites, since the second is a public suffix.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registered domain. A \code{www.} or \code{www2.}
 in front is no level: it stays, for \code{www_handling} to decide, which works
