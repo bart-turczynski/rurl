@@ -129,11 +129,11 @@ This finds most of what a browser would have to repair in a web address, and `tt
 which is read as a scheme of its own:
 
 ```{r broken}
-x <- c("https://example.com/a", "https://example.com/a b", "https:/example.com/p",
-       "https://example.com\\a", "https://user:p@ss@example.com/",
-       "ttps://example.com/")
-grepl("[[:space:]\\\\]", x) |
-  !grepl("^(https?|ftps?)://[^/?#@]*(@[^/?#@]+)?([/?#]|$)", x, ignore.case = TRUE)
+x <- c("https://example.com/a", "https://example.com/a b",
+       "https:/example.com/p", "https://example.com\\a",
+       "https://user:p@ss@example.com/", "ttps://example.com/")
+whole <- "^(https?|ftps?)://[^/?#@]*(@[^/?#@]+)?([/?#]|$)"
+grepl("[[:space:]\\\\]", x) | !grepl(whole, x, ignore.case = TRUE)
 ```
 
 # Other schemes are read now
@@ -409,7 +409,7 @@ changed(
     'http://example.com/?a=5%&Bcd=1'),
   c('get_query("http://example.com/?a=50%off")',
     'a=50%OFf'),
-  c('names(get_query("http://example.com/?sale=100%&city=rome", format = "list")[[1]])[2]',
+  c('names(get_query("http://a.test/?a=1%&city=x", format = "list")[[1]])[2]',
     'City')
 )
 ```
@@ -480,11 +480,11 @@ changed(
   c('get_clean_url("https://www.de/", www_handling = "strip")',
     'https://de/',
     'nothing: `de` is no site'),
-  c('get_clean_url("https://example.com/a/index.html", index_page_handling = "strip")',
-    'https://example.com/a',
+  c('get_clean_url("http://a.com/b/index.html", index_page_handling = "strip")',
+    'http://a.com/b',
     '`trailing_slash_handling = "strip"`'),
-  c('get_clean_url("https://example.com/a/index.xml", index_page_handling = "strip")',
-    'https://example.com/a',
+  c('get_clean_url("http://a.com/b/index.xml", index_page_handling = "strip")',
+    'http://a.com/b',
     'nothing: a feed is no index page'),
   c('resolve_url(c("a", "b", "c"), c("http://x.test/", "http://y.test/"))',
     'three URLs',
@@ -521,7 +521,8 @@ affected <- function(url) {
     no_scheme = added,
     other_scheme = !added & !is.na(scheme) &
       !scheme %in% c("http", "https", "ftp", "ftps", "file"),
-    repaired = grepl("\\S\\s+\\S|^[a-z]+:/?[^/]|@.*@|\\\\", url) & !is.na(get_host(url)),
+    repaired = !is.na(get_host(url)) &
+      grepl("\\S\\s+\\S|^[a-z]+:/?[^/]|@.*@|\\\\", url),
     letters = grepl("[^ -~]", url),
     escapes = grepl("%(?![0-9A-F]{2})", url, perl = TRUE),
     dots = grepl("/(\\.|%2e){1,2}(/|$|[?#])", url, ignore.case = TRUE),

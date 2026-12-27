@@ -29,8 +29,8 @@ the status.
 \section{Profile}{
 
 A profile is a named set of options. An option you name yourself wins over
-it, also if you set it to \code{NULL}: that means the option's own default, not the
-profile's. \code{\link[=url_profile]{url_profile()}} lists what each one sets.
+it, also if you set it to \code{NULL}: that means the option's own default, not
+the profile's. \code{\link[=url_profile]{url_profile()}} lists what each one sets.
 \itemize{
 \item \code{"seo"}, or \code{"canonical"}: one tidy URL per page.
 \item \code{"browser"}: also reads \code{example.com/a}, \verb{//example.com/a} and

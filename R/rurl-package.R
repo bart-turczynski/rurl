@@ -63,8 +63,8 @@ NULL
 #'
 #' @section Profile:
 #' A profile is a named set of options. An option you name yourself wins over
-#' it, also if you set it to `NULL`: that means the option's own default, not the
-#' profile's. [url_profile()] lists what each one sets.
+#' it, also if you set it to `NULL`: that means the option's own default, not
+#' the profile's. [url_profile()] lists what each one sets.
 #'
 #' * `"seo"`, or `"canonical"`: one tidy URL per page.
 #' * `"browser"`: also reads `example.com/a`, `//example.com/a` and
