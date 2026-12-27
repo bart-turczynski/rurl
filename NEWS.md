@@ -109,6 +109,7 @@
 - New `url_readings()` shows how the WHATWG URL Standard and RFC 3986 read each URL, side by side, and says whether they name different hosts (#55).
 - `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
 - `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
+- `check_schemes()` and `get_url_diagnostics()` give the code `scheme-inferred` when `scheme_policy = "infer"` or `missing_scheme` supplied the scheme (#139).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).
@@ -144,6 +145,7 @@
 - The same holds for a host without a scheme: under the `rfc3986` policy, `a%7eb.com/p` and `a~b.com/p` no longer share a key (RFC 3986 §3.2.2) (#59).
 - Under the `rfc3986` policy, a URL key records the scheme of `h.com:80/p` or `tel:1` as written, not inferred, so `tel:1` and `tel:1#f` now match (RFC 3986 §3.1) (#60).
 - With `scheme_policy = "infer"`, except under `rfc3986` with general acceptance, and in `whatwg` URL keys, `localhost:3000?x=1` is read as host and port, like `localhost:3000/?x=1` (RFC 3986 §3.2) (#61).
+- `javascript:` and `vbscript:` are always read as a scheme, also before a number and with `scheme_policy = "infer"`; `localhost:3000` is still a host and a port (WHATWG URL §4.4, RFC 3986 §3.1) (#139).
 - The `url_*_join()` functions are faster with the default `warnings = "allow"`: they no longer work out which rows carry warnings (#49).
 - `warnings = "reject"` and `"error"` in the `url_*_join()` functions also catch `"warning-public-suffix"`: `http://co.uk/` matched without a word, in 3.1.0 too (#113).
 - The joins take whole rows of a data frame or matrix column of `y` (an error if `x` is a data.table), and keep a column without a name; both were wrong before (#124).

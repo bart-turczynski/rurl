@@ -52,8 +52,14 @@ a scheme.
 \item \code{reasons}: a list column with codes for what was found: \code{"no-scheme"},
 \code{"special-scheme"}, \code{"non-special-scheme"}, \code{"outside-web-acceptance"}
 (not one of the five in \code{web_scheme}), \code{"no-authority"} (nothing like
-\verb{//host}, as in \code{mailto:jane@example.com}) and \code{"not-in-allowlist"}.
+\verb{//host}, as in \code{mailto:jane@example.com}), \code{"scheme-inferred"} (the
+text has no scheme that rurl reads as one, so \code{scheme} is the one you
+asked it to supply with \code{missing_scheme} or \code{scheme_policy = "infer"})
+and \code{"not-in-allowlist"}.
 }
+
+Use the address that \code{\link[=get_clean_url]{get_clean_url()}} or \code{\link[=serialize_url]{serialize_url()}} gives, not the
+text you checked: another program can read that text in another way.
 
 Under WHATWG \code{http:example.com} has a host, although the \verb{//} is missing.
 Under RFC 3986 it hasn't, and gets \code{"no-authority"}.

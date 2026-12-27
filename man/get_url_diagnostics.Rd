@@ -197,6 +197,14 @@ carries an encoded reserved byte (\code{\%2F}, \code{\%3F},
 \code{\%23}) held as data rather than as a separator.
 }
 
+\strong{Scheme.}
+\itemize{
+\item \code{scheme-inferred} --- the text has no scheme that rurl reads
+as one, and you asked for one with \code{missing_scheme} or
+\code{scheme_policy = "infer"}. In \code{data:9200/x}, \code{data} is
+then a host and \code{9200} a port; a browser reads a scheme.
+}
+
 \strong{Port.} The port as written, compared with the scheme's own
 port in the WHATWG URL Standard. \code{port_handling} plays no part.
 \itemize{
