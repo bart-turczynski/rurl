@@ -46,7 +46,8 @@ test_that("the tidy address is the clean URL of the seo profile", {
   expect_identical(tidy_url(c(a = "https://example.com/")),
                    "https://example.com")
   expect_error(tidy_url(1), "character vector")
-  expect_error(tidy_url(factor("https://example.com/")), "character vector")
+  expect_identical(tidy_url(factor("https://example.com/")),
+                   "https://example.com")
 })
 
 test_that("`keep` leaves a part as it is, and never adds one", {

@@ -5,9 +5,10 @@ test_that("web policy checks the scheme independently of an RFC authority", {
   expect_identical(v$layer2_policy_verdict,
                    rep(c("admitted", "rejected-scheme"), each = 2))
   p <- safe_parse_urls(x, url_standard = "rfc3986", scheme_acceptance = "web")
-  # `file:` is admitted, but its path is not absolute (RFC 8089 section 2).
+  # `file:` is admitted, but its path is not absolute (RFC 8089 section 2), and
+  # `http:` needs a host (RFC 9110 section 4.2.1). A failed row has no parts.
   expect_identical(p$parse_status, rep("error", 4))
-  expect_identical(p$path[1:2], c("1234", "8080"))
+  expect_identical(p$path, rep(NA_character_, 4))
   expect_true(all(is.na(p$host)))
   # FTPS is not WHATWG special. A single slash starts a path, not a host.
   ftps <- safe_parse_urls("ftps:/example.com/", profile = "seo")

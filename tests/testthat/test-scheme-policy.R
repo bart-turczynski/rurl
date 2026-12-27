@@ -167,7 +167,8 @@ test_that("the parse record's authority facts are pinned (whatwg)", {
   )
   expect_identical(
     p$parse_status,
-    c(rep("ok", 7L), "warning-no-tld", "error")
+    # `host` is itself a suffix on the Public Suffix List.
+    c(rep("ok", 7L), "warning-public-suffix", "error")
   )
   # WHATWG: a non-special scheme with no `//` never enters the authority
   # states, so host is null and `@` stays in the opaque path. A special scheme
