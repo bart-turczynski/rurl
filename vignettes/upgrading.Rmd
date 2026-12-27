@@ -10,6 +10,31 @@ vignette: >
 ```{r setup, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 library(rurl)
+
+# A table of calls: the result in 3.1.0 as noted, the one of today as computed.
+# Each row is c(call, result in 3.1.0, what to write).
+changed <- function(...) {
+  code <- function(x) paste0("`", x, "`")
+  now <- function(call) {
+    tryCatch({
+      x <- suppressWarnings(eval(str2lang(call), globalenv()))
+      if (length(x) == 1L && is.na(x)) "`NA`"
+      else if (is.null(x)) "`NULL`"
+      else if (is.list(x)) "a list"
+      else if (identical(x, "")) "`\"\"`"
+      else toString(code(unique(x)))
+    }, error = function(e) "an error")
+  }
+  rows <- vapply(list(...), function(row) {
+    plain <- row[[2L]] %in% c("a list", "an error", "three URLs")
+    cells <- c(code(row[[1L]]), if (plain) row[[2L]] else code(row[[2L]]),
+               now(row[[1L]]), row[-(1:2)])
+    paste0("| ", paste(cells, collapse = " | "), " |")
+  }, "")
+  head <- c("Call", "3.1.0", "4.0.0", if (length(..1) > 2L) "Write")
+  cat(paste0("| ", paste(head, collapse = " | "), " |"),
+      paste0("|", strrep("---|", length(head))), rows, sep = "\n")
+}
 ```
 
 rurl 4.0.0 reads a URL as browsers do. Most code that works on full `https://`
@@ -21,6 +46,7 @@ likely to affect you, and **most of them give no error and no warning**. Only th
 | Your URLs or your code | 3.1.0 | 4.0.0 | Write |
 |---|---|---|---|
 | `example.com/a` or `//example.com/a`, no scheme | read | `NA` | `missing_scheme = "http"` |
+| `https://example.com/a b`, `https:/example.com` and the like | the status `error` | read as browsers do, `ok` | see [below](#some-broken-addresses-are-read-now) |
 | `mailto:`, `javascript:` and other schemes | mostly `NA` | read | `scheme_acceptance = "web"` |
 | `bücher.example.com`, `/école` | as written | `xn--bcher-kva.example.com`, `/%C3%A9cole` | `host_encoding = "unicode"`, `path_encoding = "decode"` |
 | cleaning options, then a part such as `$scheme` or `$path` | the part is cleaned | only `clean_url` is cleaned | take the part from `clean_url` |
@@ -30,21 +56,30 @@ likely to affect you, and **most of them give no error and no warning**. Only th
 | `canonical_join()` | joins by clean URL | gone | `url_left_join()` and its siblings, or `merge()` |
 | `?sale=100%&city=rome`, a stray `%` | `City=rome` | `city=rome` | nothing, but remake stored results |
 
-The results for 3.1.0 on this page come from the version on CRAN. Those for 4.0.0
-are computed when the page is built.
+The results for 3.1.0 on this page come from that version, the one on CRAN before
+4.0.0. Those for 4.0.0 are computed when the page is built.
 
 # URLs without a scheme
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `get_host("example.com/a")` | `example.com` | `NA` |
-| `get_clean_url("example.com/a", profile = "seo")` | `https://example.com/a` | `NA` |
-| `get_host("example.com:8080/a")` | `example.com` | `NA` |
-| `get_parse_status("example.com/a")` | `ok` | `error` |
-| `get_host("//example.com/a")` | `example.com` | `NA` |
+```{r changed-1, echo = FALSE, results = "asis"}
+changed(
+  c('get_host("example.com/a")',
+    'example.com'),
+  c('get_clean_url("example.com/a", profile = "seo")',
+    'https://example.com/a'),
+  c('get_host("example.com:8080/a")',
+    'example.com'),
+  c('get_parse_status("example.com/a")',
+    'ok'),
+  c('get_host("//example.com/a")',
+    'example.com')
+)
+```
 
 This affects `safe_parse_urls()`, all functions for one part, and those that check
-URLs, such as `check_hosts()`. It affects `profile = "seo"` too, while
+URLs, such as `check_hosts()`. `safe_parse_url()` gives `NULL` for such a string, where
+3.1.0 gave a list. So `sapply(x, function(u) safe_parse_url(u)$host)` can become a list:
+use `get_host(x)`. The change affects `profile = "seo"` too, while
 `profile = "browser"` adds the scheme by itself. `get_url_key()` and the
 `url_*_join()` functions take such rows as before.
 
@@ -72,17 +107,49 @@ get_scheme("example.com:8080/a")
 get_host("example.com:8080/a", missing_scheme = "http")
 ```
 
+# Some broken addresses are read now
+
+A browser repairs many addresses, and the WHATWG standard says how. 4.0.0 does the
+same, and their status is `"ok"`:
+
+```{r changed-broken, echo = FALSE, results = "asis"}
+changed(
+  c('get_clean_url("https://example.com/a b")', 'NA'),
+  c('get_clean_url("https://a.example/ https://b.example/")', 'NA'),
+  c('get_clean_url("https:/example.com/p")', 'NA'),
+  c('get_clean_url("https:example.com")', 'NA'),
+  c('get_clean_url("https://user:p@ss@example.com/")', 'NA'),
+  c('get_clean_url("ttps://example.com/")', 'NA'),
+  c('get_parse_status("https://example.com/a b")', 'error')
+)
+```
+
+If you used the status to find addresses with a mistake, look at the text as well.
+This finds what a browser would have to repair in a web address, and `ttps:`, which is
+read as a scheme of its own:
+
+```{r broken}
+x <- c("https://example.com/a", "https://example.com/a b", "https:/example.com/p",
+       "https://user:p@ss@example.com/", "ttps://example.com/")
+grepl("\\s", x) | !grepl("^(https?|ftps?)://[^/@]*(@[^/@]+)?(/|$)", x)
+```
+
 # Other schemes are read now
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `get_clean_url("mailto:jane@example.com")` | `NA` | `mailto:jane@example.com` |
-| `get_clean_url("javascript:alert(1)")` | `NA` | `javascript:alert(1)` |
-| `get_parse_status("mailto:jane@example.com")` | `error` | `ok` |
+```{r changed-2, echo = FALSE, results = "asis"}
+changed(
+  c('get_clean_url("mailto:jane@example.com")',
+    'NA'),
+  c('get_clean_url("javascript:alert(1)")',
+    'NA'),
+  c('get_parse_status("mailto:jane@example.com")',
+    'error')
+)
+```
 
 Code that drops the rows with `NA`, or keeps those with the status `"ok"`, now
 keeps these. Add `scheme_acceptance = "web"` to let in only http, https, ftp, ftps
-and file, as before:
+and file:
 
 ```{r web}
 links <- c("https://example.com/", "mailto:jane@example.com",
@@ -90,23 +157,49 @@ links <- c("https://example.com/", "mailto:jane@example.com",
 get_clean_url(links, scheme_acceptance = "web")
 ```
 
-`profile = "seo"` does this already.
+`profile = "seo"` does this already. It isn't quite what 3.1.0 did. The addresses of
+the section above are still read, all but `ttps:`, and an `ftps:` address has no
+registered domain any more, because WHATWG doesn't know that scheme:
+
+```{r changed-ftps, echo = FALSE, results = "asis"}
+changed(
+  c('get_domain("ftps://ftp.example.com/")', 'example.com'),
+  c('get_domain("ftps://ftp.example.com/", scheme_acceptance = "web")',
+    'example.com')
+)
+```
 
 # International hosts and paths
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `get_host("https://bücher.example.com/")` | `bücher.example.com` | `xn--bcher-kva.example.com` |
-| `get_clean_url("https://bücher.example.com/")` | `https://bücher.example.com/` | `https://xn--bcher-kva.example.com/` |
-| `get_path("https://example.com/école")` | `/école` | `/%C3%A9cole` |
+```{r changed-3, echo = FALSE, results = "asis"}
+changed(
+  c('get_host("https://bücher.example.com/")',
+    'bücher.example.com'),
+  c('get_clean_url("https://bücher.example.com/")',
+    'https://bücher.example.com/'),
+  c('get_path("https://example.com/école")',
+    '/école')
+)
+```
 
 These are the forms that a browser sends. They matter if you compare the result
-with names you have stored. For the readable form write:
+with names you have stored. For readable letters write:
 
 ```{r unicode}
 get_host("https://b\u00fccher.example.com/", host_encoding = "unicode")
 get_clean_url("https://b\u00fccher.example.com/", host_encoding = "unicode")
 get_path("https://example.com/\u00e9cole", path_encoding = "decode")
+```
+
+`path_encoding = "decode"` decodes less than in 3.1.0. A space and the characters that
+have a meaning in an address stay escaped, so that the result is still the same address:
+
+```{r changed-decode, echo = FALSE, results = "asis"}
+changed(
+  c('get_path("https://example.com/a%20b", path_encoding = "decode")', '/a b'),
+  c('get_path("https://example.com/b%26c%25d%2Fe", path_encoding = "decode")',
+    '/b&c%d/e')
+)
 ```
 
 `get_domain()`, `get_subdomain()` and `get_tld()` take `host_encoding` too.
@@ -116,19 +209,27 @@ get_path("https://example.com/\u00e9cole", path_encoding = "decode")
 
 With `u <- "http://www.example.com/a/"`:
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `safe_parse_urls(u, profile = "seo")$scheme` | `https` | `http` |
-| `safe_parse_urls(u, profile = "seo")$host` | `example.com` | `www.example.com` |
-| `safe_parse_urls(u, profile = "seo")$path` | `/a` | `/a/` |
-| `get_scheme("http://example.com/", protocol_handling = "https")` | `https` | an error |
-| `get_path("https://example.com/a/", trailing_slash_handling = "strip")` | `/a` | an error |
-| `get_host("https://www.example.com/", www_handling = "strip")` | `example.com` | an error |
+```{r changed-4, echo = FALSE, results = "asis"}
+u <- "http://www.example.com/a/"
+changed(
+  c('safe_parse_urls(u, profile = "seo")$scheme',
+    'https'),
+  c('safe_parse_urls(u, profile = "seo")$host',
+    'example.com'),
+  c('safe_parse_urls(u, profile = "seo")$path',
+    '/a'),
+  c('get_scheme("http://example.com/", protocol_handling = "https")',
+    'https'),
+  c('get_path("https://example.com/a/", trailing_slash_handling = "strip")',
+    '/a'),
+  c('get_host("https://www.example.com/", www_handling = "strip")',
+    'example.com')
+)
+```
 
 The parts now describe the URL you gave. `clean_url` is cleaned as before. The
 functions for one part no longer take the cleaning options, and the error says what to
-write. If you
-want a part of the cleaned URL, clean first and then take the part:
+write. If you want a part of the cleaned URL, clean first and then take the part:
 
 ```{r clean-first}
 clean <- get_clean_url("http://www.example.com/a/", profile = "seo")
@@ -143,10 +244,14 @@ get_path(clean)
 3.1.0 turned http into https and kept the port, which mostly gave an address that
 doesn't open. Now the port goes, as the query does:
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `get_clean_url("http://example.com:8080/a", profile = "seo")` | `https://example.com:8080/a` | `https://example.com/a` |
-| `get_clean_url("https://example.com:8443/a", profile = "seo")` | `https://example.com:8443/a` | `https://example.com/a` |
+```{r changed-5, echo = FALSE, results = "asis"}
+changed(
+  c('get_clean_url("http://example.com:8080/a", profile = "seo")',
+    'https://example.com:8080/a'),
+  c('get_clean_url("https://example.com:8443/a", profile = "seo")',
+    'https://example.com:8443/a')
+)
+```
 
 `example.com:8080` can be another site than `example.com`, so two sites can now
 get one address, without a warning. To keep such ports, write:
@@ -161,12 +266,16 @@ too, your value holds.
 
 # resolve_url() returns the whole address
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `resolve_url("?page=2", "https://example.com:8080/list")` | `https://example.com/list` | `https://example.com:8080/list?page=2` |
+```{r changed-6, echo = FALSE, results = "asis"}
+changed(
+  c('resolve_url("?page=2", "https://example.com:8080/list")',
+    'https://example.com/list')
+)
+```
 
 The result now has everything the link has: the query, the port and the `#` part, and
-the user name and password if there are any. For a clean address, clean the result:
+the user name and password if there are any. Results that you stored with 3.1.0 lack
+them: make them again from the links. For a clean address, clean the result:
 
 ```{r resolve}
 address <- resolve_url("../b/index.html?x=1#f", "https://www.example.com/c/d")
@@ -178,6 +287,21 @@ tidy_url(address, query = "drop")
 That is not quite the old result: a letter such as `é` in the path now comes out
 escaped. `output = "clean"` and the cleaning options are an error in
 `resolve_url()`. `output = "serialized"` still works, and you can leave it out.
+
+Three more results differ:
+
+```{r changed-resolve, echo = FALSE, results = "asis"}
+changed(
+  c('resolve_url("mailto:jane@example.com", "https://example.com/")', 'NA'),
+  c('resolve_url("https://example.org/y", "example.com/p")',
+    'https://example.org/y'),
+  c('resolve_url("/x", "https://bücher.example.com/")',
+    'https://bücher.example.com/x')
+)
+```
+
+The second has a base without a scheme, which is no base. Give it one with
+`serialize_url(page, missing_scheme = "https")`.
 
 # Some options have new names
 
@@ -246,13 +370,18 @@ merge(visits, costs, by = "page", incomparables = NA)
 ```
 
 Options such as `www_handling`, which you gave to `canonical_join()`, now go to
-`get_clean_url()`, and so does `scheme_policy = "infer"` if your URLs need it. Two things differ:
+`get_clean_url()`, and so does
+`scheme_policy = "infer"` if your URLs need it. Four things differ:
 
 * If a page occurs several times in a table, `merge()` gives every pair.
   `canonical_join()` took the first row unless you set `collision = "all"`.
 * `merge()` also matches rows whose status is a warning, such as `localhost`.
   `canonical_join()` didn't unless you set
   `join_parse_status = "ok_or_warning"`.
+* The columns have other names: `page`, `URL.x` and `URL.y` for `JoinKey`, `visits` and
+  `costs`, and `visits` and `cost` without `_A` and `_B`.
+* `merge()` sorts the rows by the clean URL. `canonical_join()` kept the order of the
+  first table.
 
 If the query matters, use the new joins instead. They match rows that hold the same
 address in full, so here only the second row matches:
@@ -269,11 +398,16 @@ url_inner_join(visits[c("URL", "visits")], costs[c("URL", "cost")], by = "URL")
 Links often hold a `%` that is no escape, as in `?sale=100%&city=rome`. In a query
 or fragment, 3.1.0 turned letters right after it into capitals:
 
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `serialize_url("http://example.com/?a=5%&bcd=1")` | `http://example.com/?a=5%&Bcd=1` | `http://example.com/?a=5%&bcd=1` |
-| `get_query("http://example.com/?a=50%off")` | `a=50%OFf` | `a=50%off` |
-| `names(get_query("http://example.com/?sale=100%&city=rome", format = "list")[[1]])[2]` | `City` | `city` |
+```{r changed-7, echo = FALSE, results = "asis"}
+changed(
+  c('serialize_url("http://example.com/?a=5%&bcd=1")',
+    'http://example.com/?a=5%&Bcd=1'),
+  c('get_query("http://example.com/?a=50%off")',
+    'a=50%OFf'),
+  c('names(get_query("http://example.com/?sale=100%&city=rome", format = "list")[[1]])[2]',
+    'City')
+)
+```
 
 4.0.0 leaves the text alone, so there is nothing to change in your code. But queries,
 fragments, addresses and keys that you stored with 3.1.0 can hold the wrong
@@ -282,22 +416,81 @@ such as `City`, take that out.
 
 # Smaller changes
 
-| Call | 3.1.0 | 4.0.0 | Write |
-|---|---|---|---|
-| `get_port("http://example.com:80/")` | `80` | `NA` | `url_standard = "rfc3986"` |
-| `get_path("https://example.com/a/../b")` | `/a/../b` | `/b` | `safe_parse_urls(x, profile = "rfc-syntax")$path` |
-| `get_host("http://127.1/")` | `NA` | `127.0.0.1` | nothing: a browser goes there |
-| `get_query("https://example.com/?a=x%26y")` | `a=x&y` | `a=x%26y` | `format = "list"` for the plain values |
-| `get_query("https://example.com/?")` | `NA` | `""` | test for both |
-| `get_query("https://example.com/?k=YQ==", format = "list")[[1]]$k` | `YQ=` | `YQ==` | nothing: 3.1.0 lost an `=` at the end |
-| `get_clean_url("ftp://example.com/a?b=1")` | `ftp://example.com/a` | `ftp://example.com/a?b=1` | `scheme_acceptance = "web"` |
-| `get_clean_url("ftp://example.com/a", protocol_handling = "https")` | `https://example.com/a` | `ftp://example.com/a` | nothing: it is another address |
-| `get_clean_url("https://www.de/", www_handling = "strip")` | `https://de/` | `https://www.de/` | nothing: `de` is no site |
-| `get_clean_url("https://example.com/a/index.html", index_page_handling = "strip")` | `https://example.com/a` | `https://example.com/a/` | `trailing_slash_handling = "strip"` |
-| `get_clean_url("https://example.com/a/index.xml", index_page_handling = "strip")` | `https://example.com/a` | `https://example.com/a/index.xml` | nothing: a feed is no index page |
-| `resolve_url(c("a", "b", "c"), c("http://x.test/", "http://y.test/"))` | three URLs | an error | one base URL for all links, or one for each |
-| `get_clean_url("https://example.com/?q=a+b", query_handling = "keep")` | `https://example.com/?q=a%2Bb` | `https://example.com/?q=a+b` | nothing: what stays in a query keeps its spelling |
-| `get_clean_url("https://example.com/?size=40,41", query_handling = "keep")` | `https://example.com/?size=40%2C41` | `https://example.com/?size=40,41` | nothing: the same reason |
+```{r changed-8, echo = FALSE, results = "asis"}
+changed(
+  c('get_port("http://example.com:80/")',
+    '80',
+    '`url_standard = "rfc3986"`'),
+  c('get_path("https://example.com/a/../b")',
+    '/a/../b',
+    '`safe_parse_urls(x, profile = "rfc-syntax")$path`'),
+  c('get_host("http://127.1/")',
+    'NA',
+    'nothing: a browser goes there'),
+  c('get_host("http://192.168.0.1./")',
+    '192.168.0.1.',
+    'nothing: the same address'),
+  c('get_host("http://[::ffff:192.168.0.1]/")',
+    '[::ffff:192.168.0.1]',
+    'nothing: the same address'),
+  c('get_clean_url("http://Example.com/", path_normalization = "none")',
+    'http://example.com/',
+    '`profile = "rfc-syntax"` beside it, if you need the `..`'),
+  c('get_clean_url("http://Example.com/", case_handling = "keep")',
+    'http://Example.com/',
+    '`profile = "rfc-syntax"` beside it'),
+  c('get_clean_url("https://example.com/@jane/a+b", path_encoding = "encode")',
+    'https://example.com/%40jane/a%2Bb',
+    'nothing: `@` and `+` may stand in a path'),
+  c('get_path("https://example.com/%c3%a9")',
+    '/%C3%A9',
+    'nothing: the escape stays as written'),
+  c('get_parse_status("N/A", url_standard = "rfc3986")',
+    'error',
+    'nothing: RFC 3986 reads it as a relative link'),
+  c('get_parse_status("https://bücher.de/", url_standard = "rfc3986")',
+    'ok',
+    'the default standard'),
+  c('get_query("https://example.com/?a=x%26y")',
+    'a=x&y',
+    '`format = "list"` for the plain values'),
+  c('get_query("https://example.com/?")',
+    'NA',
+    'test for both'),
+  c('get_query("https://example.com/?k=YQ==", format = "list")[[1]]$k',
+    'YQ=',
+    'nothing: 3.1.0 lost an `=` at the end'),
+  c('get_clean_url("ftp://example.com/a?b=1")',
+    'ftp://example.com/a',
+    '`scheme_acceptance = "web"`'),
+  c('get_clean_url("ftp://example.com/a", protocol_handling = "https")',
+    'https://example.com/a',
+    'nothing: it is another address'),
+  c('get_clean_url("https://www.de/", www_handling = "strip")',
+    'https://de/',
+    'nothing: `de` is no site'),
+  c('get_clean_url("https://example.com/a/index.html", index_page_handling = "strip")',
+    'https://example.com/a',
+    '`trailing_slash_handling = "strip"`'),
+  c('get_clean_url("https://example.com/a/index.xml", index_page_handling = "strip")',
+    'https://example.com/a',
+    'nothing: a feed is no index page'),
+  c('resolve_url(c("a", "b", "c"), c("http://x.test/", "http://y.test/"))',
+    'three URLs',
+    'one base URL for all links, or one for each'),
+  c('get_clean_url("https://example.com/?q=a+b", query_handling = "keep")',
+    'https://example.com/?q=a%2Bb',
+    'nothing: what stays in a query keeps its spelling'),
+  c('get_clean_url("https://example.com/?size=40,41", query_handling = "keep")',
+    'https://example.com/?size=40%2C41',
+    'nothing: the same reason')
+)
+```
+
+`"rfc3986"` and `profile = "rfc-syntax"` take only ASCII now. They give `NA` for an
+address with a letter such as `é`, unless it is escaped, and such rows drop out of joins
+too. `trailing_slash_handling = "strip"` takes the slash from every page, not only from
+those that had an index page.
 
 Keys from `get_url_key()` that you stored with 3.1.0 match none of the new ones.
 Make them again from the URLs.
@@ -306,30 +499,39 @@ Make them again from the URLs.
 
 # Find the rows it affects
 
-This function marks the URLs in your data that the first three changes touch, and
-those with a stray `%` in the query or fragment:
+This function marks the URLs in your data that the common changes to addresses touch:
 
 ```{r find}
 affected <- function(url) {
   scheme <- get_scheme(url)
   added <- is.na(get_host(url)) &
     !is.na(get_host(url, missing_scheme = "http"))
-  data.frame(
-    url = url,
+  marks <- data.frame(
     no_scheme = added,
     other_scheme = !added & !is.na(scheme) &
       !scheme %in% c("http", "https", "ftp", "ftps", "file"),
-    international = grepl("[^ -~]", url),
-    stray_percent = grepl("[?#].*%(?![0-9A-Fa-f]{2})", url, perl = TRUE)
+    repaired = grepl("\\S\\s+\\S|^[a-z]+:/?[^/]|@.*@|\\\\", url) & !is.na(get_host(url)),
+    letters = grepl("[^ -~]", url),
+    escapes = grepl("%(?![0-9A-F]{2})", url, perl = TRUE),
+    dots = grepl("/\\.\\.?(/|$|[?#])", url),
+    port = grepl("^[a-z]+://[^/?#]*:(80|443)?([/?#]|$)", url),
+    ftp = !is.na(scheme) & scheme %in% c("ftp", "ftps")
   )
+  data.frame(url = url, change = apply(marks, 1, function(row) {
+    toString(names(marks)[row])
+  }))
 }
 
 affected(c(
   "https://example.com/", "example.com/a", "example.com:8080/a",
-  "//example.com/a", "mailto:jane@example.com",
-  "https://example.com/\u00e9cole", "https://example.com/?sale=100%&city=rome"
+  "//example.com/a", "mailto:jane@example.com", "https://example.com/a b",
+  "https://example.com/\u00e9cole", "https://example.com/?sale=100%&city=rome",
+  "https://example.com/%c3%a9", "https://example.com/a/../b",
+  "https://example.com:443/", "ftp://example.com/a?b=1"
 ))
 ```
+
+`escapes` stands for a stray `%` and for lower-case escapes such as `%c3`.
 
 For the others, search your code:
 
