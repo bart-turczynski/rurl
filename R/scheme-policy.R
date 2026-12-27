@@ -129,6 +129,14 @@ check_schemes <- function(url,
   unique(.ascii_tolower(trimws(allowed_schemes)))
 }
 
+# Which rows of Stage A's columns `a` have a scheme that the text does not have:
+# a bare host, and a `//host` that an option gave a scheme (#139). Under "keep"
+# such a reference has none.
+.scheme_was_supplied <- function(a, opts) {
+  a$scheme_inferred |
+    (a$is_scheme_relative & !identical(opts$scheme_relative_handling, "keep"))
+}
+
 # What `check_schemes()` reports about each row of Stage A's columns `a`.
 #
 # `no-authority` (RURL-ktpjscne) is a fact of the URL record, never of how the
@@ -164,7 +172,9 @@ check_schemes <- function(url,
   reasons <- .append_token(reasons, have & !web, "outside-web-acceptance")
   reasons <- .append_token(reasons, no_authority, "no-authority")
   reasons <- .append_token(reasons, !have, "no-scheme")
-  reasons <- .append_token(reasons, have & a$scheme_inferred, "scheme-inferred")
+  reasons <- .append_token(
+    reasons, have & .scheme_was_supplied(a, opts), "scheme-inferred"
+  )
   if (!is.null(allowed_schemes)) {
     reasons <- .append_token(reasons, !allowed, "not-in-allowlist")
   }

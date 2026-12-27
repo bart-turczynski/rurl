@@ -502,9 +502,10 @@ format.rurl_url_key <- function(x, ...) {
   out
 }
 
-# What `order()`, `sort()` and `rank()` compare: the rank of the bytes. Without
-# it base R compares the keys in pairs through `[`, which copies them all each
-# time (#135). The radix sort gives one order in every locale.
+# What `order()` and `sort()` compare: the rank of the bytes. Without it base R
+# compares the keys in pairs through `[`, which copies them all each time
+# (#135), and as `rank()` does with or without it. The radix sort gives one
+# order in every locale.
 #' @export
 xtfrm.rurl_url_key <- function(x) {
   v <- as.character(x)
@@ -556,10 +557,10 @@ print.rurl_url_key <- function(x, ...) {
 # input. Anything else, a key of another policy included, is no key of `x`'s
 # policy, and then the result is a plain character vector.
 #' @export
-c.rurl_url_key <- function(...) {
+c.rurl_url_key <- function(..., recursive = FALSE, use.names = TRUE) {
   parts <- list(...)
   policy <- .url_key_policy_of(parts[[1L]])
-  values <- unlist(lapply(parts, .url_key_plain))
+  values <- unlist(lapply(parts, .url_key_plain), use.names = use.names)
   if (!all(vapply(parts, .url_key_fits, NA, policy = policy))) {
     return(values)
   }
@@ -721,9 +722,10 @@ url_key_policy <- function(url_standard = "whatwg",
 #' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as
 #' the example does. The [url_join] functions never match such rows.
 #'
-#' `[`, `c()` and `rbind()` keep the reasons, as long as all keys were made with
-#' the same policy. `order()` and `sort()` are fast; for the ranks of many keys,
-#' write `rank(xtfrm(key))`.
+#' `[`, `c()` and `rbind()` of data frames keep the reasons, as long as all keys
+#' were made with the same policy. `order()` and `sort()` are fast, and give one
+#' order in every locale. `rank()` is slow and follows the locale: write
+#' `rank(xtfrm(key))`.
 #'
 #' @section The key is not a URL:
 #' Compare it, store it, sort and group by it, but don't show or parse it. Keep

@@ -955,7 +955,8 @@ test_that("a non-ASCII host raises no warning in an EUC-JP or EUC-KR session", {
   }, sessions)
   skip_if(length(has) == 0L, "no EUC-JP or EUC-KR locale here")
   for (name in has) {
-    Sys.setlocale("LC_CTYPE", name)
+    # Windows warns about every code page but UTF-8.
+    suppressWarnings(Sys.setlocale("LC_CTYPE", name))
     expect_no_warning(got <- results())
     expect_identical(got, want, label = name)
   }

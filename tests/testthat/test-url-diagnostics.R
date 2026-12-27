@@ -32,6 +32,7 @@ test_that("the diagnostics vocabulary is the pinned closed set", {
       "ipv4-non-decimal", "ipv4-octal", "ipv4-leading-zero",
       "ipv4-out-of-range", "ipv6-non-canonical", "ipv6-embedded-ipv4",
       "encoded-dot-segment", "encoded-reserved-path-byte",
+      "scheme-inferred",
       "explicit-default-port", "non-default-port",
       "port-out-of-integer-range", "invalid-reverse-solidus",
       "host-depends-on-parser",

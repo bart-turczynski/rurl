@@ -259,7 +259,10 @@
 .without_exposed_dots <- function(base, slash) {
   if (.detects(base, .DOT_SEGMENT_TAIL_RE)) {
     base <- ._remove_dot_segments(base)
-    # It ends in "/" already.
+    # It ends in "/" already, and in more than one after an empty segment.
+    if (!slash) {
+      base <- .bytes_replace(base, "(?<!/)/++\\z", "")
+    }
     return(if (nzchar(base)) base else "/")
   }
   if (slash) paste0(base, "/") else base

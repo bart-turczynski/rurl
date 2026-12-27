@@ -71,7 +71,8 @@
 # every one with such a login, and always one that starts with it. The "scheme"
 # of `u:p@h/x` is the user name, so no address is left to write. The login of an
 # address in a path or query of its own stays: without it, the clean URL would
-# name another page.
+# name another page. So does the text of a `data:` or `javascript:` URL, which
+# is the content itself and no address.
 .drop_opaque_logins <- function(a, facts, opts) {
   path <- a$raw_path
   refuse <- rep(FALSE, length(path))
@@ -79,6 +80,7 @@
   if (length(at) > 0L) {
     state <- facts$state[c("path_kind", "rfc_path_form")]
     at <- at[.is_opaque_path(a$raw_scheme, state)[at]]
+    at <- at[!(.ascii_tolower(a$raw_scheme[at]) %in% .TEXT_SCHEMES)]
   }
   if (length(at) > 0L) {
     refuse[at] <- .has_front_login(a$raw_scheme[at], path[at])
@@ -578,11 +580,12 @@
   # www prefix, and stri_sub() then cut the mark off with it. The mark-led
   # label is a subdomain label like its U+200B twin's (RURL-opwjlnla). A row
   # that passes starts with "www.", four bytes, which the byte cut drops.
-  # A numbered one such as "www2." counts as "www." (#136), unless it belongs to
-  # the registered domain.
+  # A numbered one such as "www2." is no level either, and becomes "www." where
+  # a label behind it goes (#136), unless it belongs to the registered domain.
   has_www_prefix <- startsWith(lower, "www.")
   has_www_prefix[is.na(has_www_prefix)] <- FALSE
-  has_www_prefix <- has_www_prefix | .has_numbered_www(fh, engine)
+  numbered <- .has_numbered_www(fh, engine)
+  has_www_prefix <- has_www_prefix | numbered
   # The rows the stringi reading took for www-prefixed: one mark, then "www.".
   # When the policy trims none of their labels they stay as written, rather
   # than take the rebuild below, which lowercases the registrable labels; the
@@ -613,11 +616,11 @@
     trimmed <- vapply(act, function(j) {
       .trim_subdomain(host_part[j], levels[j], subdomain_levels_to_keep)
     }, "", USE.NAMES = FALSE)
-    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed)
+    whole <- .ascii_tolower(trimmed) == .ascii_tolower(host_part[act])
+    trims <- !(numbered[act] & whole)
+    act <- act[trims]
+    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed[trims])
   }
-  # Also where the numbered one was a label further in.
-  numbered <- .has_numbered_www(fh, engine)
-  fh[numbered] <- .bytes_replace(fh[numbered], .WWW_PREFIX, "www.")
 
   final_host[idx] <- fh
   final_host

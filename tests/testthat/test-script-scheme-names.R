@@ -132,14 +132,23 @@ test_that("a scheme that rurl supplied has a code of its own", {
   for (std in c("whatwg", "rfc3986")) {
     # RFC 3986 section 3.1 reads `data:9200/x` as a scheme and a path.
     want <- c(TRUE, std == "whatwg", FALSE, FALSE, FALSE, FALSE, FALSE)
+    slashes <- seq_along(urls) == 4L
     settings <- list(
       list(scheme_policy = "infer"), list(missing_scheme = "https")
     )
-    for (s in settings) {
+    wants <- list(want, want | slashes)
+    for (i in seq_along(settings)) {
+      s <- settings[[i]]
+      want <- wants[[i]]
       ask <- function(f) do.call(f, c(list(urls, url_standard = std), s))
       expect_identical(told(ask(check_schemes)$reasons), want, info = std)
       expect_identical(told(ask(get_url_diagnostics)), want, info = std)
     }
+    expect_identical(
+      told(get_url_diagnostics(urls, url_standard = std,
+                               scheme_relative_handling = "http")),
+      slashes, info = std
+    )
     none <- rep(FALSE, length(urls))
     expect_identical(told(check_schemes(urls, url_standard = std)$reasons),
                      none, info = std)

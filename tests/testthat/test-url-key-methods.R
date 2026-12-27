@@ -18,7 +18,7 @@ test_that("keys sort by their bytes, in every locale", {
   expect_identical(
     as.character(sort(key)), as.character(key)[by_bytes][1:5]
   )
-  expect_identical(rank(key), rank(xtfrm(key)))
+  expect_identical(rank(xtfrm(key[1:3])), c(3, 1, 2))
   expect_identical(is.na(xtfrm(key)), is.na(key))
   twice <- get_url_key(u[c(1, 3, 1)])
   expect_identical(xtfrm(twice), c(2L, 1L, 2L))
@@ -90,6 +90,10 @@ test_that("the reasons stay with their keys", {
   expect_identical(keyability(named), c("ok", "ok"))
   expect_identical(keyability(named[0]), character(0))
   expect_identical(keyability(c(named, NA)), c("ok", "ok", "missing-input"))
+  expect_named(c(named, named), rep(c("one", "two"), 2L))
+  bare <- c(named, named, use.names = FALSE)
+  expect_null(names(bare))
+  expect_identical(keyability(bare), rep("ok", 4L))
 })
 
 test_that("keys of another policy or plain text leave no key vector", {

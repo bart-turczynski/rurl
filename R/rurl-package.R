@@ -133,8 +133,8 @@ NULL
 #'     public suffix itself.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registered domain. A `www.` or `www2.`
-#'     in front is no level: it stays, as `www.`, for `www_handling` to decide,
-#'     which works on the host that is left.}
+#'     in front is no level: it stays, for `www_handling` to decide, which works
+#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`

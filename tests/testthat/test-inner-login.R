@@ -135,7 +135,51 @@ test_that("nothing but the clean URL and the display text changes", {
   expect_length(unique(get_url_key(x)), length(x))
 })
 
-test_that("many logins in one string take time in proportion to its length", {
+test_that("a login with one half percent-encoded is hidden too", {
+  expect_identical(
+    format_url(c(
+      "https://x.example/?next=https://user:pw%40host.example/&b=c@d",
+      "https://x.example/?next=https%3A%2F%2Fuser:pw@host.example%2F",
+      "https://x.example/a#https:%2F/user:pw%40host.example/",
+      "jdbc:x://jane%40work:pw@db.example/a",
+      "https://x.example/?next=https://user:p%2Fw@host.example",
+      "https://x.example/?next=https://host.example%2Fnotes%40b.example"
+    )),
+    c(
+      "https://x.example/?next=https://<redacted>@host.example/&b=c@d",
+      "https://x.example/?next=https%3A%2F%2F<redacted>@host.example%2F",
+      "https://x.example/a#https:%2F/<redacted>@host.example/",
+      "jdbc:x://<redacted>@db.example/a",
+      "https://x.example/?next=https://<redacted>@host.example",
+      "https://x.example/?next=https://host.example%2Fnotes%40b.example"
+    )
+  )
+  # The clean URL follows the standard: "%40" is no "@" (WHATWG URL 4.4,
+  # authority state).
+  expect_identical(
+    get_clean_url(c("jdbc:x://jane%40work:pw@db.example/a",
+                    "jdbc:x://db.example%40a/")),
+    c("jdbc:x://db.example/a", "jdbc:x://db.example%40a/")
+  )
+})
+
+test_that("the text of a data: or javascript: URL stays in the clean URL", {
+  x <- c("data:text/plain,//me@example.com", "javascript:f('//a:b@h.example')")
+  both_standards(function(standard) {
+    for (login in c("strip", "reject")) {
+      expect_identical(
+        get_clean_url(x, url_standard = standard, credential_handling = login,
+                      scheme_acceptance = "general"),
+        x, info = standard
+      )
+    }
+  })
+  expect_identical(
+    format_url(x[[1L]]), "data:text/plain,//<redacted>@example.com"
+  )
+})
+
+test_that("a string with very many logins loses each of them", {
   x <- paste0("jdbc:x:", strrep("//a@", 1e5L), "h/")
   expect_identical(
     get_clean_url(x), paste0("jdbc:x:", strrep("//", 1e5L), "h/")

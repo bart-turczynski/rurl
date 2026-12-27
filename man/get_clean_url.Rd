@@ -218,7 +218,8 @@ as such:
 \itemize{
 \item Behind a scheme such as \verb{jdbc:} or \verb{view-source:}, they are removed from
 the address inside: \verb{jdbc:postgresql://user:pw@db.example/x} becomes
-\verb{jdbc:postgresql://db.example/x}.
+\verb{jdbc:postgresql://db.example/x}. The text of a \verb{data:} or \verb{javascript:}
+URL stays as it is.
 \item \code{user:pw@host.example/x} gives \code{NA}. The standard reads \code{user} as the
 scheme, so no address is left to show. An \code{@} stays after \verb{mailto:},
 \verb{sip:}, \verb{sips:}, \verb{xmpp:}, \verb{acct:}, \verb{im:}, \verb{pres:}, \verb{mid:}, \verb{cid:}, \verb{news:},

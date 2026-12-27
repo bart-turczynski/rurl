@@ -109,7 +109,7 @@
 - New `url_readings()` shows how the WHATWG URL Standard and RFC 3986 read each URL, side by side, and says whether they name different hosts (#55).
 - `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
 - `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
-- `check_schemes()` and `get_url_diagnostics()` give the code `scheme-inferred` when `scheme_policy = "infer"` or `missing_scheme` supplied the scheme (#139).
+- `check_schemes()` and `get_url_diagnostics()` give the code `scheme-inferred` when an option such as `missing_scheme` supplied the scheme (#139).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).
@@ -197,15 +197,15 @@
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
 - `www_handling` leaves `www.` on a host that is a public suffix itself, such as `www.kobe.jp`: `kobe.jp` is another site (#136).
-- `trailing_slash_handling = "strip"` removes every slash at the end, `index_page_handling = "strip"` every index page, and `www_handling = "strip"` every `www.`, so cleaning twice changes nothing (#136).
+- `trailing_slash_handling = "strip"` removes every slash at the end, `index_page_handling = "strip"` every index page, and `www_handling = "strip"` every `www.` (#136).
 - `trailing_slash_handling = "add"` gives an empty path its slash under RFC 3986 too: `https://example.com` becomes `https://example.com/` (RFC 3986 §6.2.3) (#136).
-- `subdomain_levels_to_keep` now works before `www_handling`, and treats `www2.` as `www.`: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
+- `subdomain_levels_to_keep` now works before `www_handling`, and writes `www2.` as `www.` where it removes a level: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
 - `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
 - `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
 - Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
 - A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).
 - `get_url_key()` and the joins refuse a `url_key_policy()` object saved by another version of rurl. Make a new one (#135).
-- `c()`, `rbind()` and `key[i] <- value` keep `attr(key, "keyability")`, the reasons why keys are `NA` (#135).
+- `c()`, `key[i] <- value` and `rbind()` of data frames keep `attr(key, "keyability")`, the reasons why keys are `NA` (#135).
 - `format_url()` hides the user name and password of an address inside another one too, as in `jdbc:postgresql://user:pw@db.example/x`, and the password in `user:pw@host.example` (WHATWG URL §4.8.3) (#123).
 - `get_clean_url()` removes the user name and password behind schemes such as `jdbc:`, and gives `NA` for `user:pw@host.example/x`, where `user` reads as the scheme (WHATWG URL §4.4) (#123).
 - `format_url()` writes the ASCII form of an international host as `<host: xn--mnchen-3ya.de>`, in angle brackets, which it never takes from the URL (WHATWG URL §4.8.3) (#122).

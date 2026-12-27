@@ -191,7 +191,9 @@
   diag <- .host_shape_diagnostics(diag, a, host_type, has_authority)
   diag <- .path_diagnostics(diag, a$raw_path, live)
   # The router's reading, which no other column tells (#139).
-  diag <- .diag_add(diag, live & a$scheme_inferred, "scheme-inferred")
+  diag <- .diag_add(
+    diag, live & .scheme_was_supplied(a, opts), "scheme-inferred"
+  )
   diag <- .port_diagnostics(diag, a, live)
   diag <- .input_step_diagnostics(diag, a, live)
   diag <- .domain_diagnostics(diag, a, host_type, has_authority)

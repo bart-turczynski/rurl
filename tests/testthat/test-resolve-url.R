@@ -118,16 +118,16 @@ test_that("query follows query_handling; merge is genuinely computed", {
   # the query-only and query-bearing merges compute the right query.
   expect_identical(
     resolve_url("?y", base, query_handling = "keep",
-                output = "clean"), "http://a/b/c/d;p?y="
+                output = "clean"), "http://a/b/c/d;p?y"
   )
   expect_identical(
     resolve_url("g?y", base, query_handling = "keep",
-                output = "clean"), "http://a/b/c/g?y="
+                output = "clean"), "http://a/b/c/g?y"
   )
   # An empty reference inherits the base query.
   expect_identical(
     resolve_url("", base, query_handling = "keep",
-                output = "clean"), "http://a/b/c/d;p?q="
+                output = "clean"), "http://a/b/c/d;p?q"
   )
   # A reference with its own query does NOT inherit the base query.
   expect_identical(

@@ -106,8 +106,8 @@ addresses stay as they are, and so do hosts such as \code{www.de}, where
 public suffix itself.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registered domain. A \code{www.} or \code{www2.}
-in front is no level: it stays, as \code{www.}, for \code{www_handling} to decide,
-which works on the host that is left.}
+in front is no level: it stays, for \code{www_handling} to decide, which works
+on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}

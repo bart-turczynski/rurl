@@ -40,9 +40,10 @@ Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{matc
 as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as
 the example does. The \link{url_join} functions never match such rows.
 
-\code{[}, \code{c()} and \code{rbind()} keep the reasons, as long as all keys were made with
-the same policy. \code{order()} and \code{sort()} are fast; for the ranks of many keys,
-write \code{rank(xtfrm(key))}.
+\code{[}, \code{c()} and \code{rbind()} of data frames keep the reasons, as long as all keys
+were made with the same policy. \code{order()} and \code{sort()} are fast, and give one
+order in every locale. \code{rank()} is slow and follows the locale: write
+\code{rank(xtfrm(key))}.
 }
 
 \section{The key is not a URL}{

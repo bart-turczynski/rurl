@@ -169,7 +169,8 @@ get_parse_status <- function(url,
 #'
 #' * Behind a scheme such as `jdbc:` or `view-source:`, they are removed from
 #'   the address inside: `jdbc:postgresql://user:pw@db.example/x` becomes
-#'   `jdbc:postgresql://db.example/x`.
+#'   `jdbc:postgresql://db.example/x`. The text of a `data:` or `javascript:`
+#'   URL stays as it is.
 #' * `user:pw@host.example/x` gives `NA`. The standard reads `user` as the
 #'   scheme, so no address is left to show. An `@` stays after `mailto:`,
 #'   `sip:`, `sips:`, `xmpp:`, `acct:`, `im:`, `pres:`, `mid:`, `cid:`, `news:`,
@@ -1515,9 +1516,10 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'   \strong{Scheme.}
 #'   \itemize{
 #'     \item \code{scheme-inferred} --- the text has no scheme that rurl reads
-#'       as one, and you asked for one with \code{missing_scheme} or
-#'       \code{scheme_policy = "infer"}. In \code{data:9200/x}, \code{data} is
-#'       then a host and \code{9200} a port; a browser reads a scheme.
+#'       as one, and you asked for one with \code{missing_scheme},
+#'       \code{scheme_policy} or \code{scheme_relative_handling}. In
+#'       \code{data:9200/x}, \code{data} is then a host and \code{9200} a port;
+#'       a browser reads a scheme.
 #'   }
 #'
 #'   \strong{Port.} The port as written, compared with the scheme's own

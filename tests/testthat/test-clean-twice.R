@@ -27,11 +27,16 @@ test_that("strip leaves no slash and no index page at the end", {
     ._strip_index_page("/a/index.html/b/../index.html"), "/a/"
   )
   expect_identical(
+    clean("/a/index.html//./index.html", profile = "rfc-syntax",
+          index_page_handling = "strip", trailing_slash_handling = "strip"),
+    "/a"
+  )
+  expect_identical(
     clean("/a/index%2Ehtml", profile = "seo", path_encoding = "decode"), "/a"
   )
 })
 
-test_that("a long row of slashes, pages or www labels takes linear time", {
+test_that("very long rows of slashes, pages and www labels are cleaned", {
   n <- 20000L
   long <- c(
     strrep("/index.html", n), strrep("/index.html/x", n),
@@ -77,14 +82,23 @@ test_that("www and subdomains leave one address", {
     rep("www.example.com", 3L)
   )
   expect_identical(
-    hosts(c("www.shop.example.com", "www2.shop.example.com",
-            "www2.example.com"), subdomain_levels_to_keep = 0),
-    rep("www.example.com", 3L)
+    hosts(c("www.shop.example.com", "www2.shop.example.com"),
+          subdomain_levels_to_keep = 0),
+    rep("www.example.com", 2L)
+  )
+  # Where no level goes, the name stays.
+  whole <- c("www2.example.com", "www2.shop.example.com")
+  expect_identical(hosts(whole, subdomain_levels_to_keep = 1), whole)
+  # A label that holds two levels goes as a whole or not at all (#109).
+  expect_identical(
+    hosts("www2.a%E3%80%82b.example.com", subdomain_levels_to_keep = 1,
+          url_standard = "rfc3986"),
+    "www2.a%E3%80%82b.example.com"
   )
   expect_identical(
     hosts(c("x.www2.shop.example.com", "www2.com", "www3.www2.com"),
           subdomain_levels_to_keep = 2),
-    c("www.shop.example.com", "www2.com", "www.www2.com")
+    c("www2.shop.example.com", "www2.com", "www3.www2.com")
   )
 })
 
@@ -136,7 +150,8 @@ test_that("cleaning twice changes nothing, under any pair of options", {
   paths <- c(
     "", "//", "/a//", "/a/index.html/index.html", "/a//index.html//",
     "/index.html/a/../index.html", "/a/index%2Ehtml", "/a/%2e%2e/index.html/",
-    "/%C3%89T\u00c9", "/A%2fB%41", "/%E9%zz", "/stra%C3%9Fe/", "/a b "
+    "/%C3%89T\u00c9", "/a/index.html//./index.html",
+    "/A%2fB%41", "/%E9%zz", "/stra%C3%9Fe/", "/a b "
   )
   hosts <- c(
     "www.www.example.com", "WWW2.Example.com", "blog.www.example.com",

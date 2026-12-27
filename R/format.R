@@ -509,7 +509,7 @@ format_url <- function(url, engine = NULL) {
   # and the token stands for it.
   front <- path_kind == "opaque" & .has_front_login(scheme, path)
   path[front] <- .bytes_replace(path[front], .FRONT_LOGIN, "")
-  body <- .format_hiding_logins(path, .INNER_LOGIN)
+  body <- .format_hiding_logins(path, .INNER_LOGIN_SHOWN)
   body[is.na(body)] <- ""
   body[front] <- paste0(.FORMAT_REDACTED, body[front])
   query <- .format_suffix(
@@ -519,7 +519,7 @@ format_url <- function(url, engine = NULL) {
     slice(rec$query_kind)
   )
   fragment <- .format_suffix(
-    "#", .format_hiding_logins(slice(rec$fragment), .INNER_LOGIN),
+    "#", .format_hiding_logins(slice(rec$fragment), .INNER_LOGIN_SHOWN),
     slice(rec$fragment_kind)
   )
 

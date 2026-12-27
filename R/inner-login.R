@@ -16,28 +16,38 @@
 
 # The schemes whose addresses have an "@" in that place by definition, and two
 # whose content is any text. A closed list, named in ?get_clean_url.
+.TEXT_SCHEMES <- c("data", "javascript")
 .FRONT_AT_SCHEMES <- c(
   "mailto", "sip", "sips", "xmpp", "acct", "im", "pres", "mid", "cid", "news",
-  "data", "javascript"
+  .TEXT_SCHEMES
 )
 
 # The bytes of an inner login with its "@", but for an "@" with nothing in front
 # of it (`//@name`). `more` holds further bytes that end it. No part of the
 # pattern can give a byte back, so its time grows with the length of the input.
-.inner_login_pattern <- function(more = "") {
+#
+# Behind a plain "//", an "@" written as "%40" belongs to the user name, as in
+# `//jane%40work:pw@h`, and the parser of that address would see no login
+# without a plain "@". A clean URL follows it. A display text (`shown`) also
+# reads the address as it is once decoded, where a "%2F" ends the host.
+.inner_login_pattern <- function(shown = FALSE, more = "") {
   chunk <- function(rest, at) {
     sprintf("(?!%s(?!%s%s))(?:%s%s)++", at, rest, at, rest, at)
   }
-  raw <- chunk(sprintf("[^/?#@%s]*+", more), "@")
+  plain <- chunk(sprintf("[^/?#@%s]*+", more), "@")
   encoded <- chunk(
     sprintf("(?:[^/?#@%%%s]|%%(?!2[Ff]|3[Ff]|23|40))*+", more), "(?:@|%40)"
   )
-  sprintf("(?<=//)%s|(?<=%%2[Ff]%%2[Ff])%s", raw, encoded)
+  sprintf(
+    "(?<=//)%s|(?<=%s/%%2[Ff]|%%2[Ff]/|%%2[Ff]%%2[Ff])%s",
+    plain, if (shown) "//|" else "", encoded
+  )
 }
 
-# In a query "&" ends a parameter, and so the address in it.
 .INNER_LOGIN <- .inner_login_pattern()
-.INNER_LOGIN_IN_QUERY <- .inner_login_pattern("&")
+.INNER_LOGIN_SHOWN <- .inner_login_pattern(shown = TRUE)
+# In a query "&" ends a parameter, and so the address in it.
+.INNER_LOGIN_IN_QUERY <- .inner_login_pattern(shown = TRUE, more = "&")
 
 .FRONT_LOGIN <- "\\A(?:[^/?#@]*+@)++"
 
