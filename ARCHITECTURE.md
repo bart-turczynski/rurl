@@ -61,8 +61,8 @@ cleaning Stage B (see [Data flow](#data-flow-the-parse-pipeline)).
 The `Collate:` field in `DESCRIPTION` is authoritative. The load order is:
 
 ```
-rurl-package.R → status-constants.R → strings-base.R → input-boundary.R →
-cache.R → time-limit.R → utils.R → percent-coding.R → inner-login.R →
+rurl-package.R → matching.R → status-constants.R → strings-base.R →
+input-boundary.R → cache.R → time-limit.R → utils.R → percent-coding.R → inner-login.R →
 parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
 parse-phases.R → route.R → clean-url.R → options.R → parse.R → tidy-url.R →
 verdicts.R → profiles.R → diagnostics.R →
@@ -215,6 +215,9 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   cleaner, `get_query()` where a filter arg is active, and the preview in
   `query_param_summary()` all read its decisions. Which URLs the filter applies
   to is a row fact, not decided here.
+- **R/matching.R** — the package's own `match()`, `%in%`, `setdiff()` and
+  `intersect()`, which every file here uses, and `.places_of_each()` to group by
+  text. `factor()` and `split()` get numbers, not text.
 - **R/time-limit.R** — tells R's own error for a caller's time limit from every
   other one, so that a handler which turns errors into `NA` passes it on.
 - **R/inner-login.R** — the logins the parse does not report, since they stand

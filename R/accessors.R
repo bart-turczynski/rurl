@@ -1777,18 +1777,14 @@ query_param_summary <- function(urls,
   would_drop <- unlist(lapply(per_url, `[[`, "would_drop"), use.names = FALSE)
 
   # Group occurrences preserving first-seen order. At value level the group key
-  # combines the param and value FACTOR CODES (pure integers, so the "."
-  # separator can never collide) to key each distinct (param, value) pair.
-  if (level == "param") {
-    group_key <- param
+  # joins the numbers of the name and of the value, so the "." between them
+  # can never collide.
+  group_key <- if (level == "param") {
+    param
   } else {
-    group_key <- paste(
-      as.integer(factor(param)), as.integer(factor(value)),
-      sep = "."
-    )
+    paste(match(param, unique(param)), match(value, unique(value)), sep = ".")
   }
-  levels_seen <- group_key[!duplicated(group_key)]
-  groups <- split(seq_along(group_key), factor(group_key, levels = levels_seen))
+  groups <- .places_of_each(group_key)
 
   first <- vapply(groups, `[`, integer(1), 1L, USE.NAMES = FALSE)
   n <- unname(lengths(groups))

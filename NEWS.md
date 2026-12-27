@@ -211,6 +211,7 @@
 - `format_url()` writes the ASCII form of an international host as `<host: xn--mnchen-3ya.de>`, in angle brackets, which it never takes from the URL (WHATWG URL §4.8.3) (#122).
 - `format_url()` shows every invisible character, line break and unusual blank as a code, such as `<U+2028>`; most, such as hidden tag characters, were raw, in 3.1.0 too (WHATWG URL §4.8.3) (#108).
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
+- A parameter, an address or a column called `NA` is told apart from a missing value on every supported version of R (#142).
 
 ### Breaking changes
 
