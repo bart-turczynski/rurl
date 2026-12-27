@@ -387,9 +387,11 @@
 #'   that turn the reading direction. Some emoji end in one, `<U+FE0F>`.
 #' * Letters are decoded, so `caf%C3%A9` reads `café`. Escapes that would change
 #'   what the URL says, such as `%2F`, stay.
-#' * An international host is shown in both of its spellings. One without a
-#'   valid Unicode form, or under a scheme such as `ftps` or `ssh`, stays as
-#'   written.
+#' * An international host is shown in both of its spellings, the second in a
+#'   note at the end: `<host: xn--mnchen-3ya.de>`. A host without a valid
+#'   Unicode form, or under a scheme such as `ftps` or `ssh`, stays as written.
+#' * `<` and `>` in the URL show as codes, so any `<...>` in the result comes
+#'   from `format_url()`.
 #'
 #' @section The result is not a URL:
 #' Only show it. Don't open, compare or parse it. Use [serialize_url()] for the
@@ -498,10 +500,11 @@ format_url <- function(url, engine = NULL) {
   )
 
   # A homograph is never invisible: the reader always sees the A-label whenever
-  # it is not simply the host they already read.
+  # it is not simply the host they already read. The note stands in `<...>`,
+  # which E1 never emits from the URL.
   differs <- auth & !is.na(hosts$display) & !is.na(hosts$ascii) &
     hosts$display != hosts$ascii
-  annotation <- ifelse(differs, paste0("  [host: ", hosts$ascii, "]"), "")
+  annotation <- ifelse(differs, paste0("  <host: ", hosts$ascii, ">"), "")
 
   out[keep] <- paste0(shown, query, fragment, annotation)
   .mark_host_utf8(out)

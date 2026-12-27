@@ -107,7 +107,7 @@ test_that("format_url() shows no name that the host does not have", {
   expect_identical(as.character(format_url(url)), url)
   expect_identical(
     as.character(format_url("http://xn--bcher-kva.test/")),
-    "http://b\u00fccher.test/  [host: xn--bcher-kva.test]"
+    "http://b\u00fccher.test/  <host: xn--bcher-kva.test>"
   )
   # The host of a scheme that is not special is opaque (section 3.5).
   opaque <- "foo://xn--bcher-kva.test/"

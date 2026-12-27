@@ -27,9 +27,11 @@ ones, line breaks, unusual blanks such as the no-break space, and those
 that turn the reading direction. Some emoji end in one, \verb{<U+FE0F>}.
 \item Letters are decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes that would change
 what the URL says, such as \verb{\%2F}, stay.
-\item An international host is shown in both of its spellings. One without a
-valid Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as
-written.
+\item An international host is shown in both of its spellings, the second in a
+note at the end: \verb{<host: xn--mnchen-3ya.de>}. A host without a valid
+Unicode form, or under a scheme such as \code{ftps} or \code{ssh}, stays as written.
+\item \code{<} and \code{>} in the URL show as codes, so any \verb{<...>} in the result comes
+from \code{format_url()}.
 }
 }
 \section{The result is not a URL}{
