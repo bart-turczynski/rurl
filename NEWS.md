@@ -214,6 +214,9 @@
 - A parameter, an address or a column called `NA` is told apart from a missing value on every supported version of R (#142).
 - `srsltid`, `_ga` and `hsa_*` count as known trackers: `query = "drop_trackers"` and `query_handling = "filter"` drop them, and `tidy_url()` no longer names them in its message (#120).
 - `www_handling` adds no `www.` where that names another site: `http://kobe.jp/` stays, since `www.kobe.jp` is a public suffix (#143).
+- `get_mailto_recipients()` checks an IPv6 literal against the whole grammar: `[IPv6:::1.]` and `[IPv6:1::2::3]` are `invalid`, not an `address-literal`; 3.1.0 took them (RFC 5321 §4.1.3) (#119).
+- Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` map a percent-encoded host first: `b%C3%9Ccher.de` gives `xn--bcher-kva.de`, as `domain` does; 3.1.0 gave `xn--bcher-2pa.de` (UTS #46 §4) (#118).
+- Under `"rfc3986"`, `check_hosts()` and `get_url_diagnostics()` judge the name that a percent-encoded host holds: `b%C3%BCcher.de` no longer gets `domain-std3-violation` (RFC 3986 §3.2.2) (#118).
 
 ### Breaking changes
 

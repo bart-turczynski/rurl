@@ -2253,21 +2253,23 @@
   if (identical(url_standard, "rfc3986")) {
     subset <- .rfc_host_decode_for_presentation(subset)
     held <- is.na(subset)
-    subset[held] <- src[held]
   }
+  # UTS #46 section 4 maps a name before it encodes it (#118): a capital turns
+  # small and `U+3002` becomes a dot, so that the host is the name `domain`
+  # comes from. Only a decoded host holds anything to map.
+  mapped <- !held & .bytes_detect(subset, .NON_ASCII_BYTE)
+  mapped <- !is.na(mapped) & mapped
+  subset[mapped] <- .whatwg_domain_to_ascii(subset[mapped])
+  held <- held | is.na(subset)
   todo <- !held
-  if (!any(todo)) {
-    host_for_clean[elig] <- src
-    return(host_for_clean)
-  }
   if (host_encoding == "idna") {
-    encoded <- .normalize_and_punycode_vec(subset[todo])
-    keep_orig <- is.na(encoded)
-    encoded[keep_orig] <- src[todo][keep_orig]
-    subset[todo] <- encoded
+    todo <- todo & !mapped
+    subset[todo] <- .normalize_and_punycode_vec(subset[todo])
+    held <- is.na(subset)
   } else {
     subset[todo] <- .host_to_unicode_vec(subset[todo], src[todo])
   }
+  subset[held] <- src[held]
   host_for_clean[elig] <- subset
   host_for_clean
 }
@@ -2279,13 +2281,10 @@
 # (`.path_decode_readable_one()`, RURL-eokizmdi): unreserved triplets and runs
 # of well-formed non-ASCII UTF-8. Every other triplet stays as written, and a
 # host that still holds one comes back NA, for the caller to keep its source
-# spelling. So does a host whose decode gives a label with the ACE prefix and
-# a non-ASCII code point (`xn--zz%C3%BC`): that is no A-label, and IDNA would
-# prefix it a second time (`xn--xn--zz-8ya`). So does one whose decode gives a
-# character that maps to a delimiter (`.UTS46_DELIMITER_LOOKALIKES`, #112). It
-# used to decode every triplet with `utils::URLdecode()`, so `a%2Fb` presented
-# as `a/b` (host `a`, path `/b/` on re-parse), `%25` as a lone `%` and
-# `hello%00` as `hello`.
+# spelling. So does one whose decode gives a character that maps to a delimiter
+# (`.UTS46_DELIMITER_LOOKALIKES`, #112). It used to decode every triplet with
+# `utils::URLdecode()`, so `a%2Fb` presented as `a/b` (host `a`, path `/b/` on
+# re-parse), `%25` as a lone `%` and `hello%00` as `hello`.
 .rfc_host_decode_for_presentation <- function(host) {
   pct <- !is.na(host) & grepl("%[0-9A-Fa-f]{2}", host, perl = TRUE)
   if (!any(pct)) {
@@ -2295,7 +2294,6 @@
     USE.NAMES = FALSE
   )
   held <- grepl("%[0-9A-Fa-f]{2}", dec, perl = TRUE) |
-    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE) |
     .holds_delimiter_lookalike(dec)
   dec[held] <- NA_character_
   host[pct] <- dec

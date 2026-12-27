@@ -66,10 +66,10 @@ test_that("a host that keeps a triplet keeps its source spelling", {
 test_that("idna still renders non-ASCII host triplets", {
   # The `%61` row is a control for the whole pipeline: the rfc3986 parse has
   # already decoded that unreserved triplet, so it never reaches the
-  # presentation decode.
+  # presentation decode. UTS #46 maps a soft hyphen to nothing (#118).
   urls <- c("https://a%C2%ADb/", "http://b%C3%BCcher.de/", "http://%61b.com/")
   expect_identical(
-    he_host(urls, "idna"), c("xn--ab-5da", "xn--bcher-kva.de", "ab.com")
+    he_host(urls, "idna"), c("ab", "xn--bcher-kva.de", "ab.com")
   )
   # IP literals, a missing host and NA are not eligible and pass through.
   edge <- c("http://[::1]/", "http://1.2.3.4/", "http:///p", NA)

@@ -54,11 +54,12 @@ test_that("a clean URL in capitals names the same host (#110)", {
 })
 
 test_that("the host column in capitals names the same host (#110)", {
+  # The Unicode form is the mapped one, where U+017F is an "s" (#118).
   url <- c("file://localho%C5%BFt/a", "http://fa%C3%9F.de/",
            "http://b%C3%BCcher.de/")
   parts <- safe_parse_urls(url, profile = "rfc-syntax",
                            host_encoding = "unicode", case_handling = "upper")
   expect_identical(
-    parts$host, c("LOCALHO\u017fT", "FA\u00df.DE", "B\u00dcCHER.DE")
+    parts$host, c("LOCALHOST", "FA\u00df.DE", "B\u00dcCHER.DE")
   )
 })

@@ -196,7 +196,7 @@
   )
   diag <- .port_diagnostics(diag, a, live)
   diag <- .input_step_diagnostics(diag, a, live)
-  diag <- .domain_diagnostics(diag, a, host_type, has_authority)
+  diag <- .domain_diagnostics(diag, a, host_type, has_authority, opts)
   if (.is_whatwg(opts$url_standard)) {
     diag <- .diag_add(diag, has_userinfo, "invalid-credentials")
     diag <- .diag_add(
@@ -346,10 +346,13 @@
 # standards: an invalid ACE label parses under `whatwg`, whose domain parser
 # runs with beStrict = false, as it does in an RFC 3986 reg-name (RUL-023). An
 # IP literal is not probed: `use_std3` would flag its "[" and ":".
-.domain_diagnostics <- function(diag, a, host_type, has_authority) {
+.domain_diagnostics <- function(diag, a, host_type, has_authority, opts) {
   host <- a$final_host
   host[!(has_authority & host_type %in% c("domain", "reg-name"))] <-
     NA_character_
+  if (!.is_whatwg(opts$url_standard)) {
+    host <- .decoded_reg_name(host)
+  }
   probe <- .punycoder_host_probe(host)
   tokens <- c(
     label_too_long = "domain-label-too-long",
@@ -363,6 +366,17 @@
     diag <- .diag_add(diag, probe[[fact]], tokens[[fact]])
   }
   diag
+}
+
+# The name that an RFC 3986 reg-name holds: its triplets decoded and its full
+# stops as dots, as `domain` reads it (RFC 3986 section 3.2.2; RUL-046, #118).
+# One that decodes to no UTF-8 stays as written.
+.decoded_reg_name <- function(host) {
+  name <- .bytes_replace(
+    .psl_annotation_host_vec(host), .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE
+  )
+  name[is.na(name)] <- host[is.na(name)]
+  name
 }
 
 # WHATWG's `invalid-URL-unit` covers a malformed `%`-escape and a non-URL code
