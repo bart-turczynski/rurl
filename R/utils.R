@@ -246,16 +246,16 @@
 .ASCII_LOWER <- "abcdefghijklmnopqrstuvwxyz"
 
 .ascii_tolower <- function(x) {
-  tryCatch(
+  .catch_error(
     chartr(.ASCII_UPPER, .ASCII_LOWER, x),
-    error = function(e) .ascii_case_fallback(x, LETTERS, letters)
+    function(e) .ascii_case_fallback(x, LETTERS, letters)
   )
 }
 
 .ascii_toupper <- function(x) {
-  tryCatch(
+  .catch_error(
     chartr(.ASCII_LOWER, .ASCII_UPPER, x),
-    error = function(e) .ascii_case_fallback(x, letters, LETTERS)
+    function(e) .ascii_case_fallback(x, letters, LETTERS)
   )
 }
 

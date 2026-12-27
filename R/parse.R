@@ -478,7 +478,7 @@ safe_parse_urls <- function(url,
   if (is.null(engine)) {
     return(.psl_default_identity())
   }
-  id <- tryCatch(engine[["snapshot"]][["identity"]], error = function(e) NULL)
+  id <- .catch_error(engine[["snapshot"]][["identity"]], function(e) NULL)
   if (.is_one_string(id)) {
     return(id)
   }

@@ -788,7 +788,7 @@ get_query <- function(url,
   if (any(pct)) {
     raw[pct] <- .map_distinct_queries(raw[pct], function(distinct) {
       vapply(distinct, function(q) {
-        tryCatch(.path_decode_readable_one(q), error = function(e) q)
+        .catch_error(.path_decode_readable_one(q), function(e) q)
       }, character(1), USE.NAMES = FALSE)
     })
   }
@@ -900,7 +900,7 @@ get_query <- function(url,
     if (is_value && decode_plus) {
       x <- .bytes_replace(x, "+", " ", all = TRUE, fixed = TRUE)
     }
-    tryCatch(.path_decode_readable_one(x), error = function(e) x)
+    .catch_error(.path_decode_readable_one(x), function(e) x)
   }, character(1), USE.NAMES = FALSE)
 }
 

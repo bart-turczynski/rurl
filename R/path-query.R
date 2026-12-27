@@ -437,7 +437,7 @@
 # falling back to the raw input if the call errors (mirrors the former
 # per-element tryCatch guard).
 .query_unescape <- function(x) {
-  tryCatch(.pct_unescape(x), error = function(e) x)
+  .catch_error(.pct_unescape(x), function(e) x)
 }
 
 # The text of query tokens: decoded, and always valid UTF-8 (#87). Octets that

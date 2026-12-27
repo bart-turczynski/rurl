@@ -21,12 +21,12 @@
   # produce output instead of NA. (strict must be passed explicitly: punycoder
   # sets options(punycoder.strict = TRUE) in .onLoad, so the unqualified retry
   # would re-run with the identical strict = TRUE and always fail the same way.)
-  encoded <- tryCatch(
+  encoded <- .catch_error(
     encode_fn(host_nfc, strict = TRUE),
-    error = function(e) {
-      tryCatch(
+    function(e) {
+      .catch_error(
         encode_fn(host_nfc, strict = FALSE),
-        error = function(e2) NA_character_
+        function(e2) NA_character_
       )
     }
   )
@@ -71,9 +71,9 @@
   miss_idx <- which(!hit)
   if (length(miss_idx) > 0L) {
     nfc <- stringi::stri_trans_nfc(uniq_hosts[miss_idx])
-    encoded <- tryCatch(
+    encoded <- .catch_error(
       punycoder::puny_encode(nfc, strict = TRUE),
-      error = function(e) NULL
+      function(e) NULL
     )
     if (!is.character(encoded) || length(encoded) != length(nfc)) {
       # A label made the strict batch throw: reproduce the scalar per-host
@@ -81,12 +81,12 @@
       encoded <- vapply(
         nfc,
         function(x) {
-          tryCatch(
+          .catch_error(
             punycoder::puny_encode(x, strict = TRUE),
-            error = function(e) {
-              tryCatch(
+            function(e) {
+              .catch_error(
                 punycoder::puny_encode(x, strict = FALSE),
-                error = function(e2) NA_character_
+                function(e2) NA_character_
               )
             }
           )
@@ -159,9 +159,9 @@
   # No strict-retry here: the first attempt is already the lenient strict =
   # FALSE decode, and a strict = TRUE retry (punycoder's getOption default) is
   # only ever stricter, so it can never recover what strict = FALSE rejected.
-  decoded_labels <- tryCatch(
+  decoded_labels <- .catch_error(
     decode_fn(parts_puny, strict = FALSE),
-    error = function(e) rep(NA_character_, length(parts_puny)) # nocov
+    function(e) rep(NA_character_, length(parts_puny)) # nocov
   )
 
   decoded_labels_invalid <- !is.character(decoded_labels) ||
@@ -263,9 +263,9 @@
 # punycoder's lenient decode of `labels`, or NULL when it throws or returns
 # another shape.
 .puny_decode_or_null <- function(labels) {
-  decoded <- tryCatch(
+  decoded <- .catch_error(
     punycoder::puny_decode(labels, strict = FALSE),
-    error = function(e) NULL
+    function(e) NULL
   )
   if (is.character(decoded) && length(decoded) == length(labels)) decoded
 }

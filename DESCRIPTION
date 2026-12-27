@@ -21,6 +21,7 @@ Collate:
     'strings-base.R'
     'input-boundary.R'
     'cache.R'
+    'time-limit.R'
     'utils.R'
     'percent-coding.R'
     'parse-state.R'

@@ -313,7 +313,7 @@
     # The older argument list, which a wrapper may pass on as its own default.
     value[value == "keep"] <- "add"
   }
-  tryCatch(match.arg(value, option), error = function(e) {
+  .catch_error(match.arg(value, option), function(e) {
     e$call <- call("match.arg", as.name(arg))
     stop(e)
   })
@@ -749,9 +749,9 @@
   for (knob in names(supplied)) {
     choices <- .url_standard_governed_choices[[knob]]
     if (!is.null(choices)) {
-      supplied[[knob]] <- tryCatch(
+      supplied[[knob]] <- .catch_error(
         match.arg(supplied[[knob]], choices),
-        error = function(e) supplied[[knob]]
+        function(e) supplied[[knob]]
       )
     }
   }
