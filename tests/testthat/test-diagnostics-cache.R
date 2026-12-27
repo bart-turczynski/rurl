@@ -263,9 +263,15 @@ test_that("a policy helper answers each element of any character vector", {
   want <- check_hosts(urls)
   expect_identical(check_hosts(c(a = urls[1L], urls[2:3]))$reasons,
                    want$reasons)
+  # Up to pslr 1.2.2 this host has no registrable domain (pslr#42).
+  registrable <- !is.na(pslr::registrable_domain("h_1.com", unknown = "na"))
   expect_identical(want$reasons[[3L]],
-                   c("domain-std3-violation", "not-registrable",
+                   c("domain-std3-violation",
+                     if (!registrable) "not-registrable",
                      "underscore-label"))
+  expect_identical(want$registrable[[3L]], registrable)
+  # A public suffix is not registrable with any pslr.
+  expect_identical(check_hosts("http://com/")$reasons[[1L]], "not-registrable")
   # No name in the batch, one row, and no row at all.
   expect_true(is_valid_host("http://127.0.0.1/"))
   expect_true(is_valid_host("http://h.com/", "dns"))
