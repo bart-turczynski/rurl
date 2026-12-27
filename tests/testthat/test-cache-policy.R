@@ -10,7 +10,8 @@
 reset_caches <- function() {
   rurl_cache_config(
     full_parse = TRUE,
-    puny_encode = TRUE, puny_decode = TRUE, max_full_parse = Inf
+    puny_encode = TRUE, puny_decode = TRUE,
+    max_full_parse = .FULL_PARSE_MAX_DEFAULT
   )
   rurl_clear_caches()
 }
@@ -26,7 +27,7 @@ test_that("rurl_cache_info reports the caches with expected columns", {
   expect_named(info, c("cache", "entries", "enabled", "max_entries"))
   expect_equal(info$entries, c(0, 0, 0))
   expect_true(all(info$enabled))
-  expect_equal(info$max_entries, c(Inf, Inf, Inf))
+  expect_equal(info$max_entries, c(100000, Inf, Inf))
 })
 
 test_that("cache info reflects entries after parsing and clearing resets it", {

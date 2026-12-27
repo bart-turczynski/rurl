@@ -483,6 +483,7 @@ test_that("diagnostics read the general rows Stage A read", {
   # and leaves `//h/p` to the web one. The diagnostics once ran a second general
   # parse on the raw string and claimed none of them; now they read Stage A's
   # components, so each URL is parsed once.
+  rurl_clear_caches()
   real <- .general_parse_vec
   acc <- new.env()
   local_mocked_bindings(.general_parse_vec = function(url, ...) {
