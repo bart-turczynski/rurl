@@ -2152,14 +2152,15 @@
 # mirroring get_host(): "unicode" decodes IDNs, "idna" emits ASCII A-labels, and
 # "keep" follows each input host's own spelling (ASCII if it is an A-label).
 #
-# The PSL is queried on the ANNOTATION candidate (above), never on the identity
-# host -- the two differ only for a percent-encoded `rfc3986` reg-name.
+# The PSL is queried on the name a host stands for (`.lookup_name_vec()`), never
+# on the identity host -- the two differ only for a percent-encoded `rfc3986`
+# reg-name.
 .derive_domain_tld_vec <- function(final_host, is_ip_host, tld_source,
                                    host_encoding = "keep", engine = NULL) {
   n <- length(final_host)
   domain <- rep(NA_character_, n)
   tld <- rep(NA_character_, n)
-  annot_host <- .psl_annotation_host_vec(final_host)
+  annot_host <- .lookup_name_vec(final_host)
   elig <- !is_ip_host & !is.na(annot_host) & annot_host != ""
   if (!any(elig)) {
     return(list(domain = domain, tld = tld))
@@ -2251,32 +2252,58 @@
   src <- subset
   held <- rep(FALSE, length(subset))
   if (identical(url_standard, "rfc3986")) {
-    subset <- .rfc_host_decode_for_presentation(subset)
+    subset <- .finished_name_vec(subset)
     held <- is.na(subset)
   }
-  # UTS #46 section 4 maps a name before it encodes it (#118): a capital turns
-  # small and `U+3002` becomes a dot, so that the host is the name `domain`
-  # comes from. Only a decoded host holds anything to map. A name that maps to a
-  # character no `rfc3986` host may hold, such as `"`, or to an address, such as
-  # `127.0.0.1`, stays as written: it would be no host or another one.
-  mapped <- !held & .bytes_detect(subset, .NON_ASCII_BYTE)
-  mapped <- !is.na(mapped) & mapped
-  name <- .whatwg_domain_to_ascii(subset[mapped])
-  name[!.bytes_detect(name, .RFC3986_REG_NAME) |
-         .host_ends_in_number_vec(name)] <- NA_character_
-  subset[mapped] <- name
-  held <- held | is.na(subset)
-  todo <- !held
   if (host_encoding == "idna") {
-    todo <- todo & !mapped
+    # A name that was mapped is in its ASCII form.
+    todo <- !held & !.bytes_detect(src, "%[89A-Fa-f]") &
+      !.bytes_detect(src, .NON_ASCII_BYTE)
     subset[todo] <- .normalize_and_punycode_vec(subset[todo])
     held <- is.na(subset)
   } else {
+    todo <- !held
     subset[todo] <- .host_to_unicode_vec(subset[todo], src[todo])
   }
   subset[held] <- src[held]
   host_for_clean[elig] <- subset
   host_for_clean
+}
+
+# The one name that an `rfc3986` host with percent-encoded UTF-8 stands for, in
+# ASCII, or NA for a host that has no other spelling than its own (RUL-046). UTS
+# #46 section 4 maps a name before it encodes it (#118): a capital turns small
+# and `U+3002` becomes a dot. Only a decoded host holds anything to map. A name
+# that maps to a character no `rfc3986` host may hold, such as `"`, or to an
+# address, such as `127.0.0.1`, would be no host or another one.
+.finished_name_vec <- function(host) {
+  name <- .rfc_host_decode_for_presentation(host)
+  mapped <- which(.bytes_detect(name, .NON_ASCII_BYTE))
+  ascii <- .whatwg_domain_to_ascii(name[mapped])
+  ascii[!.bytes_detect(ascii, .RFC3986_REG_NAME) |
+          .host_ends_in_number_vec(ascii)] <- NA_character_
+  name[mapped] <- ascii
+  name
+}
+
+# The name of each host to ask the Public Suffix List about, and to compare with
+# another name: the one that every form of the host ends up with, so that
+# `domain`, the clean host and its `www.` speak of one site. A host with
+# triplets that has no finished name is never spelled in another way, so its
+# decoded characters do.
+.lookup_name_vec <- function(hosts) {
+  at <- which(.bytes_detect(hosts, "%", fixed = TRUE))
+  if (length(at) == 0L) {
+    return(hosts)
+  }
+  decoded <- .psl_annotation_host_vec(hosts[at])
+  name <- .finished_name_vec(hosts[at])
+  # In Unicode, unless the host spells an `xn--` label itself.
+  dotted <- .bytes_replace(decoded, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE)
+  text <- which(!is.na(name) & !.host_is_ace_vec(dotted))
+  name[text] <- .host_to_unicode_vec(name[text], name[text])
+  hosts[at] <- ifelse(is.na(name), decoded, name)
+  hosts
 }
 
 # A `reg-name` of RFC 3986 section 3.2.2 that is not empty and has no triplet.

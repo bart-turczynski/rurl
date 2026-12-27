@@ -255,7 +255,7 @@
   out <- rep(FALSE, length(asked))
   if (any(asked)) {
     domain <- .psl_registered_domain(
-      .psl_annotation_host_vec(a$final_host[asked]), opts$tld_source, "ascii",
+      .lookup_name_vec(a$final_host[asked]), opts$tld_source, "ascii",
       opts$engine
     )
     out[asked] <- !is.na(domain) & nzchar(domain)

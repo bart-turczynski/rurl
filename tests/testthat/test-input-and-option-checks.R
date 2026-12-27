@@ -131,10 +131,9 @@ test_that("path_normalization = NULL is the default", {
 })
 
 test_that("url_profile() takes each option once", {
-  expect_error(
-    url_profile("seo", query_handling = "keep", query_handling = "drop"),
-    "`query_handling` comes twice"
-  )
+  twice <- list("seo", "keep", "drop")
+  names(twice) <- c("", "query_handling", "query_handling")
+  expect_error(do.call(url_profile, twice), "`query_handling` comes twice")
 })
 
 test_that("a join refuses a value it does not know with its own class", {

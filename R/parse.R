@@ -874,7 +874,7 @@ safe_parse_urls <- function(url,
   dt_unicode <- .derive_domain_tld_vec(
     psl_host, is_ip_host, opts$tld_source, "unicode", opts$engine
   )
-  host_is_ace <- .host_is_ace_vec(psl_host)
+  host_is_ace <- .host_is_ace_vec(.lookup_name_vec(psl_host))
 
   # The state the owning parser knew (`.pack_parse_state()`). The web parser and
   # the WHATWG `file:` one leave the host's kind to the host as the model

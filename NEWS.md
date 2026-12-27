@@ -216,6 +216,7 @@
 - `www_handling` adds no `www.` where that names another site: `http://kobe.jp/` stays, since `www.kobe.jp` is a public suffix (#143).
 - `get_mailto_recipients()` checks an IPv6 literal against the whole grammar: `[IPv6:::1.]` and `[IPv6:1::2::3]` are `invalid`, not an `address-literal` (RFC 5321 §4.1.3) (#119).
 - Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` map a percent-encoded host first: `b%C3%9Ccher.de` gives `xn--bcher-kva.de`, as `domain` does (UTS #46 §4) (#118).
+- Under `"rfc3986"`, `domain`, `tld`, `get_subdomain()` and the `www.` and subdomain options read that mapped name: `a.b%C3%BCcher.de` has the subdomain `a` (RFC 3986 §3.2.2) (#118).
 - Under `"rfc3986"`, `check_hosts()` and `get_url_diagnostics()` judge the name that a percent-encoded host holds: `b%C3%BCcher.de` gets no `domain-std3-violation` (RFC 3986 §3.2.2) (#118).
 - Every function that takes a vector of URLs reads a factor by its labels, and a logical column of nothing but `NA` as missing URLs (#137).
 - `http://com/` has the status `"warning-public-suffix"`, as `http://co.uk/` has, and `"known"` in `layer3_annotation_state` (#137).

@@ -117,3 +117,103 @@ test_that("the checks of an encoded host are those of the name it holds", {
   expect_identical(tokens("a%E3%80%82xn--a.de"), "domain-invalid-ace-label")
   expect_identical(tokens("%E9.de"), "domain-std3-violation")
 })
+
+test_that("cleaning reads the name that the host ends up with", {
+  clean <- function(host, encoding, ...) {
+    out <- get_clean_url(
+      paste0("http://", host, "/"), url_standard = "rfc3986",
+      host_encoding = encoding, ...
+    )
+    substr(out, 8L, nchar(out) - 1L)
+  }
+  # U+3002 maps to a dot, U+00AD to nothing and U+FF37 to "w".
+  suffix <- c("co.uk%E3%80%82", "kobe.jp%E3%80%82", "co.uk.%C2%AD")
+  own <- c("www2.co.uk%E3%80%82", "www.kobe%E3%80%82jp")
+  apex <- c("example.com%E3%80%82", "example%E3%80%82co.uk")
+  wide <- c("%EF%BC%B7ww2.example.com", "%EF%BC%B7ww.example.com")
+  for (www in c("add", "if_no_subdomain")) {
+    # `www.co.uk` is somebody's domain, not a part of `co.uk`.
+    expect_identical(
+      clean(c(suffix, own), "idna", www_handling = www),
+      c("co.uk.", "kobe.jp.", "co.uk.", "www2.co.uk.", "www.kobe.jp")
+    )
+    expect_identical(clean(c(suffix, own), "keep", www_handling = www),
+                     c(suffix, own))
+    expect_identical(
+      clean(apex, "idna", www_handling = www),
+      c("www.example.com.", "www.example.co.uk")
+    )
+    expect_identical(clean(apex, "keep", www_handling = www),
+                     paste0("www.", apex))
+    expect_identical(clean(wide, "idna", www_handling = www),
+                     rep("www.example.com", 2L))
+    # "keep" changes no triplet, and adds no second "www.".
+    expect_identical(clean(wide, "keep", www_handling = www), wide)
+  }
+  expect_identical(clean(wide, "idna", www_handling = "strip"),
+                   rep("example.com", 2L))
+  expect_identical(clean(wide, "keep", www_handling = "strip"), wide)
+  # Nothing is left of the first without its "www.".
+  expect_identical(
+    clean(c("www.%C2%AD", "www.b%C3%9Ccher.de"), "keep",
+          www_handling = "strip"),
+    c("www.%C2%AD", "b%C3%9Ccher.de")
+  )
+  expect_identical(
+    clean("x.a%E3%80%82b.example.com", "keep", subdomain_levels_to_keep = 2),
+    "a%E3%80%82b.example.com"
+  )
+  expect_identical(
+    clean("x.%EF%BC%B7ww.example.com", "idna", www_handling = "strip",
+          subdomain_levels_to_keep = 1),
+    "example.com"
+  )
+})
+
+test_that("an encoded name of this machine stays, and no host becomes it", {
+  url <- c("file://www.local%C2%ADhost/a", "file://local%C2%ADhost/a")
+  clean <- function(www, encoding) {
+    get_clean_url(url, url_standard = "rfc3986", scheme_acceptance = "web",
+                  host_encoding = encoding, www_handling = www)
+  }
+  for (www in c("add", "strip")) {
+    expect_identical(clean(www, "keep"), url, info = www)
+    expect_identical(
+      clean(www, "idna"),
+      c("file://www.localhost/a", "file://localhost/a"), info = www
+    )
+  }
+})
+
+test_that("domain and subdomain come from the mapped name", {
+  host <- c(
+    "a.example.com%E3%80%82", "a.b%C3%9Ccher.de", "a.example.com.%C2%AD"
+  )
+  url <- paste0("http://", host, "/")
+  domain <- c("example.com.", "b\u00fccher.de", "example.com.")
+  expect_identical(get_domain(url, url_standard = "rfc3986"), domain)
+  expect_identical(
+    get_tld(url, url_standard = "rfc3986"), c("com.", "de", "com.")
+  )
+  expect_identical(get_host_type(url, url_standard = "rfc3986"),
+                   rep("domain", 3L))
+  expect_identical(get_subdomain(url, url_standard = "rfc3986"), rep("a", 3L))
+  expect_identical(
+    get_subdomain(
+      paste0("http://", c(
+        "a%E3%80%82b.example.com", "%EF%BC%B7ww.example.com",
+        "%C3%9C.example.com"
+      )),
+      url_standard = "rfc3986"
+    ),
+    c("a.b", NA, "\u00fc")
+  )
+  # An `xn--` label that the host spells stays, whatever dot is before it.
+  expect_identical(
+    get_domain(
+      paste0("http://a", c(".", "%E3%80%82"), "xn--bcher-kva.de/"),
+      url_standard = "rfc3986"
+    ),
+    rep("xn--bcher-kva.de", 2L)
+  )
+})

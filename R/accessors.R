@@ -1166,8 +1166,15 @@ get_userinfo <- function(url, protocol_handling = "keep",
   # (RURL-fyiadctm); a byte cut counts the mark like any other code point.
   suffix <- character(n)
   suffix[usable] <- paste0(".", domain_l[usable])
+  # An encoded host has the labels of the name that `domain` comes from
+  # (RUL-046). Without such a name it has those it is written with, unless a
+  # triplet hides the registered domain.
+  at <- which(usable & .detects(host, "%"))
+  at <- at[!is.na(.finished_name_vec(host[at])) |
+             !endsWith(host_l[at], suffix[at])]
+  host_l[at] <- .ascii_tolower(.lookup_name_vec(host[at]))
   ends <- logical(n)
-  ends[usable] <- endsWith(host_l[usable], suffix[usable])
+  ends[usable] <- .is(endsWith(host_l[usable], suffix[usable]), TRUE)
 
   take <- which(ends)
   sub_part <- .bytes_cut(
