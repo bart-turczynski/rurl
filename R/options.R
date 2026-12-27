@@ -227,6 +227,7 @@
   if (!is.character(option)) {
     return(option$check(value, name))
   }
+  value <- .first_choice(value, option)
   if (is.character(value) && length(value) == 1L && value %in% option) {
     return(option[[match(value, option)]])
   }
@@ -241,6 +242,16 @@
     e$call <- call("match.arg", as.name(arg))
     stop(e)
   })
+}
+
+# The first of `value` where it holds every choice of `option`: the default of a
+# wrapper that passes on its own argument list. The order can be the one of an
+# older version, whose first choice was another one.
+.first_choice <- function(value, option) {
+  if (is.character(value) && length(value) > 1L && setequal(value, option)) {
+    return(value[[1L]])
+  }
+  value
 }
 
 # The finished options: every row of `.OPTIONS`, valid, with its default where

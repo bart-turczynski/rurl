@@ -77,7 +77,7 @@ query_param_summary(urls)
 query_param_summary(urls, level = "value")
 
 # What would go if you also dropped "id"?
-query_param_summary(urls, params_drop = "id")
+query_param_summary(urls, query = "drop_trackers", params_drop = "id")
 }
 \seealso{
 \code{\link[=tidy_url]{tidy_url()}}, \code{\link[=get_query]{get_query()}}

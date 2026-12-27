@@ -196,7 +196,8 @@ call to write instead. An option that changed nothing in a function is an error 
 
 Write the options with their full names. In 3.1.0,
 `safe_parse_urls(x, "https")` set `protocol_handling`. Now it is an error, and so is
-an abbreviated name. Only `get_clean_url()` still takes them by position.
+an abbreviated name such as `url_std`. Only `get_clean_url()` still takes them by
+position.
 
 In `get_query()` and `query_param_summary()`, `params_keep` and `params_drop` now mean
 exactly what they list:

@@ -218,7 +218,7 @@ test_that("`query_handling` keeps its meaning beside the lists", {
   expect_identical(get_query(u, params_keep = "id"), "id=1")
   expect_identical(get_query(u, query = "drop"), "")
   expect_match(told(query_handling = "keep", params_keep = "id"),
-               "Leave `query_handling` and the lists of parameters out",
+               "Leave `query_handling` and `params_keep` out",
                fixed = TRUE)
   expect_match(told(query_handling = "allow", params_keep = "id"),
                "Leave `query_handling` out", fixed = TRUE)
@@ -230,6 +230,61 @@ test_that("`query_handling` keeps its meaning beside the lists", {
   expect_identical(eval(str2lang(code), list(x = u)), "id=1&utm_source=2&ref=3")
   expect_error(get_query(u, query_handling = "keep", query = "keep"),
                "old name of `query`", fixed = TRUE)
+})
+
+test_that("the advice fits the other options for the query", {
+  u <- "http://a.example/?b=1&A=2"
+  told <- function(...) oo_message(get_query(u, ...), "deprecatedWarning")
+  expect_match(
+    told(query_handling = "drop", sort_params = TRUE, decode_plus = TRUE),
+    "use `query = \"drop\"` without `sort_params` and `decode_plus`.",
+    fixed = TRUE
+  )
+  expect_match(
+    told(query_handling = "keep", params_case_sensitive = TRUE),
+    "Leave `query_handling` and `params_case_sensitive` out", fixed = TRUE
+  )
+  # A name goes into the advice as a string of R code.
+  odd <- c("a\"b", "c\\n", "d\ne")
+  code <- oo_advised(told(query_handling = "filter", params_keep = odd))
+  expect_identical(as.list(str2lang(code)[[2L]])$params_keep,
+                   as.call(c(quote(c), as.list(odd))))
+  expect_identical(.as_r_code(character()), "character()")
+})
+
+test_that("an old value works as a part of the word, and so does its advice", {
+  told <- function(...) oo_message(..., "deprecatedWarning")
+  x <- "a.example"
+  expect_identical(suppressWarnings(get_scheme(x, scheme_policy = "i")), "http")
+  expect_match(told(get_scheme(x, scheme_policy = "i")),
+               "use `missing_scheme = \"http\"`", fixed = TRUE)
+  expect_match(told(get_query(x, query_handling = "f")),
+               "use `query = \"drop_trackers\"`", fixed = TRUE)
+  expect_match(
+    told(resolve_url("a", "http://b.example/", form = "n",
+                     url_standard = "rfc3986")),
+    "form = \"normalized\"", fixed = TRUE
+  )
+  expect_error(resolve_url(character(), x, form = "bogus"), "should be one of")
+})
+
+test_that("a wrapper may pass on the choices of its own argument list", {
+  # rurl 3.1.0 had "infer" first.
+  x <- "a.example"
+  choices <- c("infer", "require")
+  expect_identical(suppressWarnings(get_host(x, scheme_policy = choices)), x)
+  expect_identical(get_clean_url(x, scheme_policy = choices),
+                   get_clean_url(x, scheme_policy = "infer"))
+  expect_identical(get_clean_url(x, scheme_policy = rev(choices)),
+                   NA_character_)
+})
+
+test_that("a scheme that the URL doesn't have stays NA in the advice", {
+  code <- oo_advised(oo_message(
+    get_scheme("x", scheme_policy = "infer", protocol_handling = "none"),
+    "error"
+  ))
+  expect_identical(code, "get_scheme(x)")
 })
 
 test_that("the six names that packages on CRAN pass work in silence", {

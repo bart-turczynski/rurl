@@ -19,7 +19,8 @@ get_query(
 \item{...}{Options you will rarely need, by their full name:
 \itemize{
 \item \code{query}, \code{params_keep} and \code{params_drop} choose the parameters, as in
-\code{\link[=tidy_url]{tidy_url()}}. Here \code{query = "keep"} is the default;
+\code{\link[=tidy_url]{tidy_url()}}: \code{params_keep = "id"} gives \code{id} alone, and
+\code{query = "drop_trackers"} all but known trackers. By default all stay;
 \item \code{sort_params}, \code{empty_param_handling}, \code{params_case_sensitive} and
 \code{decode_plus}, explained in \link{rurl_options};
 \item \code{scheme_acceptance}, to read web, ftp and file addresses only.

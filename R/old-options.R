@@ -108,7 +108,7 @@
     dots, fn, .shown_options(fn), rare, names(does),
     .TIDY_INSTEAD[c("scheme_policy", "scheme_relative_handling", "standard")]
   )
-  dots <- dots[!vapply(dots, is.null, NA)]
+  dots <- .with_whole_words(dots[!vapply(dots, is.null, NA)])
   does <- does[names(does) %in% names(dots)]
   named <- .named_options(fn, c(own, beside))
   if ("stop" %in% does) {
@@ -129,6 +129,27 @@
   }
   dots <- .with_new_names(dots)
   c(own[setdiff(names(own), names(dots))], dots)
+}
+
+# `dots` with the value of each older option as the whole word that it stands
+# for: `match.arg()` takes "i" for "infer", and the advice depends on the word.
+.with_whole_words <- function(dots) {
+  can <- c(.OPTIONS[vapply(.OPTIONS, is.character, NA)], list(
+    source = .OPTIONS$tld_source, form = c("source", "normalized"),
+    path_normalisation = .OPTIONS$path_normalization
+  ))
+  for (name in intersect(names(dots), names(can))) {
+    value <- .first_choice(dots[[name]], can[[name]])
+    whole <- if (is.character(value) && length(value) == 1L) {
+      pmatch(value, can[[name]])
+    }
+    dots[[name]] <- if (length(whole) == 1L && !is.na(whole)) {
+      can[[name]][[whole]]
+    } else {
+      value
+    }
+  }
+  dots
 }
 
 # The arguments among `own` that the call gives a value of its own, as far as
@@ -288,16 +309,29 @@
     ))
   }
   if (.is_word(word, c("allow", "drop"))) {
+    idle <- .idle_with(dots, c(
+      "params_keep", "params_drop", "params_case_sensitive", "sort_params",
+      "empty_param_handling", "decode_plus"
+    ))
     return(paste0(
       "In place of `query_handling`, use `query = \"drop\"`",
-      if (keeps || drops) " without a list of parameters", "."
+      if (length(idle) > 0L) paste(" without", idle), "."
     ))
   }
+  idle <- .idle_with(
+    dots, c("params_keep", "params_drop", "params_case_sensitive")
+  )
   paste0(
-    "Leave `query_handling`",
-    if (keeps || drops) " and the lists of parameters",
+    "Leave ", paste(c("`query_handling`", idle), collapse = " and "),
     " out: every parameter stays then."
   )
+}
+
+# Those of `options` that the call names, for the advice: they have nothing left
+# to do beside the new option, which stops on them.
+.idle_with <- function(dots, options) {
+  idle <- intersect(options, names(dots))
+  if (length(idle) > 0L) paste0("`", idle, "`", collapse = " and ")
 }
 
 .form_advice <- function(dots, own) {
@@ -375,6 +409,11 @@
 # of the call that `fn` still takes.
 .replacing_call <- function(fn, asked, kept) {
   names(asked) <- sub("^path_normal.*", "path_normalization", names(asked))
+  if (.is_word(asked[["protocol_handling"]], "none")) {
+    # NA for a scheme that the URL doesn't have, so none is supplied.
+    asked[["protocol_handling"]] <- NULL
+    kept[["missing_scheme"]] <- NULL
+  }
   case <- asked[["case_handling"]]
   dots_kept <- c("none", "collapse_slashes")
   as_written <- c(
@@ -463,7 +502,7 @@
     dots, "resolve_url", "url_standard", character(),
     c("form", "output", cleaning)
   )
-  dots <- dots[!vapply(dots, is.null, NA)]
+  dots <- .with_whole_words(dots[!vapply(dots, is.null, NA)])
   output <- dots[["output"]]
   clean <- .is_word(output, "clean")
   if (!clean && !is.null(output) && !.is_word(output, "serialized") &&

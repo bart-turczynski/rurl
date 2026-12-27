@@ -509,7 +509,8 @@ get_path <- function(url,
 #' @param url A character vector of URLs, or a factor.
 #' @param ... Options you will rarely need, by their full name:
 #'   * `query`, `params_keep` and `params_drop` choose the parameters, as in
-#'     [tidy_url()]. Here `query = "keep"` is the default;
+#'     [tidy_url()]: `params_keep = "id"` gives `id` alone, and
+#'     `query = "drop_trackers"` all but known trackers. By default all stay;
 #'   * `sort_params`, `empty_param_handling`, `params_case_sensitive` and
 #'     `decode_plus`, explained in [rurl_options];
 #'   * `scheme_acceptance`, to read web, ftp and file addresses only.
@@ -1431,7 +1432,7 @@ get_scheme_class <- function(url, ..., missing_scheme = NULL,
 #' query_param_summary(urls, level = "value")
 #'
 #' # What would go if you also dropped "id"?
-#' query_param_summary(urls, params_drop = "id")
+#' query_param_summary(urls, query = "drop_trackers", params_drop = "id")
 query_param_summary <- function(urls,
                                 level = c("param", "value"),
                                 params_keep = NULL,

@@ -651,6 +651,7 @@
 resolve_url <- function(relative_or_absolute, base_url, ...,
                         url_standard = "whatwg") {
   dots <- list(...)
+  form <- match.arg(dots[["form"]], c("source", "normalized"))
   named <- !identical(url_standard, "whatwg")
   .check_resolve_dots(dots, if (named) list(url_standard = url_standard))
   url_standard <- .validate_url_standard(url_standard)
@@ -660,7 +661,6 @@ resolve_url <- function(relative_or_absolute, base_url, ...,
   }
   # serialize_url() is length-preserving and returns NA for an NA element, so
   # the unresolvable rows stay NA.
-  form <- if (is.null(dots[["form"]])) "source" else dots[["form"]]
   serialize_url(
     .resolve_operands_raw(ops, url_standard), url_standard = url_standard,
     form = form

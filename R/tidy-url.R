@@ -595,13 +595,24 @@ tidy_url <- function(url,
 }
 
 .as_r_code <- function(x) {
+  if (length(x) == 0L) {
+    return("character()")
+  }
   code <- toString(vapply(x, .r_string, ""))
   if (length(x) > 1L) paste0("c(", code, ")") else code
 }
 
+# What stands for itself in no string of R code. The backslash goes first.
+.R_ESCAPES <- c(
+  "\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\r" = "\\r", "\t" = "\\t"
+)
+
 # `x` as a string of R code. The code has to work when it is copied, so in a
 # session that isn't UTF-8 a letter beyond ASCII stands there as `\U{e9}`.
 .r_string <- function(x) {
+  for (i in seq_along(.R_ESCAPES)) {
+    x <- gsub(names(.R_ESCAPES)[[i]], .R_ESCAPES[[i]], x, fixed = TRUE)
+  }
   if (!l10n_info()[["UTF-8"]]) {
     code <- utf8ToInt(x)
     x <- paste(
