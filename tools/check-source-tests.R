@@ -18,6 +18,8 @@
 #   test-url-join.R                 the VD-001 row of the deferral register
 #   test-stringi-bool-key-query.R   the migrated R/ files call no boolean or
 #                                   replacement stringi function
+#   test-vignette-checked.R         runs the function that
+#                                   vignettes/url-standard.Rmd offers to copy
 #
 # POSITIVE: it fails unless every file named below exists and ran at least
 # one passing expectation, with no failure, no error and no skip.
@@ -25,7 +27,8 @@
 FILES <- c(
   "test-uts46-transcription-pin.R",
   "test-url-join.R",
-  "test-stringi-bool-key-query.R"
+  "test-stringi-bool-key-query.R",
+  "test-vignette-checked.R"
 )
 
 fail <- function(...) {

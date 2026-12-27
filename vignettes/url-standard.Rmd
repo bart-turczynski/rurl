@@ -139,7 +139,7 @@ So check the address under the default standard, and then download the string th
 # The string to download if the address is on `domain`, or NA.
 checked <- function(url, domain) {
   allowed <- get_scheme(url) %in% c("http", "https") &
-    get_domain(url) %in% domain
+    !is.na(get_domain(url)) & get_domain(url) %in% domain
   ifelse(allowed, serialize_url(url), NA)
 }
 
@@ -148,6 +148,7 @@ checked(
     "https://files.example.com/a.csv",
     "https://example.com@evil.example/a.csv",
     "http://example.com\\@evil.example/a.csv",
+    "http://169.254.169.254/latest/meta-data/",
     "example.com/a.csv"
   ),
   domain = "example.com"
@@ -155,7 +156,9 @@ checked(
 ```
 
 `get_domain()` accepts every subdomain. To allow one host only, compare
-`get_host()`. An address without a scheme gives `NA`. Put `http://` in front of it
+`get_host()`. An IP address has no domain, so it gives `NA`. Write `domain` as
+`get_domain()` does, in lower case and in the `xn--` form: `"xn--bcher-kva.de"`, not
+`"bücher.de"`. An address without a scheme gives `NA`. Put `http://` in front of it
 before you call `checked()`.
 
 If you pass the string to the `curl` program, add its option `-g`. Without it,

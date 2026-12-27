@@ -108,6 +108,7 @@ gate_locale_tests:
   - tests/testthat/test-row-facts.R
   - tests/testthat/test-tidy-url.R
   - tests/testthat/test-url-standard-empty-label.R
+  - tests/testthat/test-vignette-checked.R
   - tests/testthat/test-whatwg-ace-label-mixed-host.R
 
 # test-strings-base.R and test-invalid-utf8-batch.R switch LC_CTYPE to
@@ -140,6 +141,8 @@ allowed_skips:
     why: test-url-join.R reads design/work/url-v3/registers/; tools/check-source-tests.R runs it
   - reason: package sources not available
     why: test-stringi-bool-key-query.R reads R/; tools/check-source-tests.R runs it
+  - reason: the vignette is not available
+    why: test-vignette-checked.R reads vignettes/, which a check without built vignettes lacks; tools/check-source-tests.R runs it
 
 # The top-level .md files the pkgdown site publishes; every other one (the
 # agent files among them) is moved out before build_site() (SEOR-wqxhftpv).
