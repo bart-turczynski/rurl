@@ -124,18 +124,38 @@
   all(grepl("^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$", labels))
 }
 
-# RFC 5321 address-literal body (surrounding brackets already stripped): IPv4
-# dotted-quad or an "IPv6:"-tagged literal. Bounded, not a full validator. The
-# dots separate the four numbers and never end them, which strsplit() alone does
-# not see (section 4.1.3, #115).
+# RFC 5321 address-literal body (surrounding brackets already stripped), section
+# 4.1.3: an IPv4 dotted-quad, or an IPv6 address behind the tag "IPv6:", which
+# ABNF reads in any letter case (RFC 5234 section 2.3).
 .email_valid_address_literal <- function(inner) {
-  if (startsWith(inner, "IPv6:")) {
-    v6 <- substring(inner, 6L, .Machine$integer.max)
-    return(grepl(":", v6, fixed = TRUE) && grepl("^[0-9A-Fa-f:.]+$", v6))
+  if (.bytes_detect(inner, "^[Ii][Pp][Vv]6:")) {
+    return(.email_valid_ipv6(.bytes_cut(inner, 6L, .Machine$integer.max)))
   }
-  oct <- .bytes_split_fixed(inner, ".", keep_trailing_empty = TRUE)[[1L]]
+  .email_valid_ipv4(inner)
+}
+
+# `Snum 3("." Snum)`: four numbers up to 255, zeros in front allowed. The dots
+# separate them and never end them, which strsplit() alone does not see (#115).
+.email_valid_ipv4 <- function(x) {
+  oct <- .bytes_split_fixed(x, ".", keep_trailing_empty = TRUE)[[1L]]
   length(oct) == 4L && all(grepl("^[0-9]{1,3}$", oct)) &&
-    all(suppressWarnings(as.integer(oct)) <= 255L)
+    all(as.integer(oct) <= 255L)
+}
+
+# `IPv6-addr` differs from the address in a URL (`.web_ipv6_valid()`) in two
+# points. An IPv4 tail may have zeros in front, and "::" stands for two groups
+# at least, so that no more than six are written beside it (#119).
+.email_valid_ipv6 <- function(x) {
+  tail <- .bytes_cut(x, .last_byte_index(x, ":") + 1L, .Machine$integer.max)
+  if (grepl(".", tail, fixed = TRUE)) {
+    if (!.email_valid_ipv4(tail)) {
+      return(FALSE)
+    }
+    x <- paste0(.bytes_cut(x, 1L, .last_byte_index(x, ":")), "0:0")
+  }
+  groups <- .bytes_split_fixed(x, ":", keep_trailing_empty = TRUE)[[1L]]
+  .web_ipv6_valid(x) &&
+    (!grepl("::", x, fixed = TRUE) || sum(nzchar(groups)) <= 6L)
 }
 
 # --- The provenance-preserving lexer -----------------------------------------

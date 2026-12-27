@@ -91,6 +91,40 @@ test_that("a dot at the end is not part of an IPv4 address literal (#115)", {
   }
 })
 
+test_that("an IPv6 address literal follows the grammar of RFC 5321 (#119)", {
+  form <- function(address) {
+    r <- get_mailto_recipients(
+      sprintf("mailto:a@[%s]", address), smtp_wire = TRUE
+    )
+    expect_identical(
+      r$smtp_domain_wire_form == "address-literal",
+      r$smtp_mailbox_rhs_syntax_form == "address-literal"
+    )
+    r$smtp_mailbox_rhs_syntax_form
+  }
+  # The examples of RFC 5321 section 4.1.3 and RFC 4291 section 2.2, then the
+  # rest of the grammar: any letter case, zeros before a number of the IPv4
+  # part, and at most six groups beside "::".
+  valid <- c(
+    "IPv6:2001:db8::1", "IPv6:ABCD:EF01:2345:6789:ABCD:EF01:2345:6789",
+    "IPv6:2001:DB8:0:0:8:800:200C:417A", "IPv6:2001:DB8::8:800:200C:417A",
+    "IPv6:FF01::101", "IPv6:::1", "IPv6:::", "IPv6:0:0:0:0:0:0:13.1.68.3",
+    "IPv6:0:0:0:0:0:FFFF:129.144.52.38", "IPv6:::13.1.68.3",
+    "IPv6:::FFFF:129.144.52.38",
+    "ipv6:::1", "IPv6:::192.000.002.001", "IPv6:1:2:3:4:5:6::",
+    "IPv6:1:2:3::4:5:6", "IPv6:1:2:3:4::192.0.2.1"
+  )
+  expect_identical(form(valid), rep("address-literal", length(valid)))
+  wrong <- c(
+    "IPv6:::192.0.2.1.", "IPv6:::1.", "IPv6::::::::", "IPv6:", "IPv6:1",
+    "IPv6:::256.0.2.1", "IPv6:::192.0.2", "IPv6:::12345", "IPv6:::g",
+    "IPv6:1:2:3:4:5:6:7", "IPv6:1:2:3:4:5:6:7:8:9", "IPv6:1::2::3",
+    "IPv6:1:2:3:4:5:6:7::", "IPv6:1:2:3:4:5::192.0.2.1", "IPv6:192.0.2.1",
+    "IPv6:1:2:3:4:5:6:7:192.0.2.1", "IPv5:::1", "::1"
+  )
+  expect_identical(form(wrong), rep("invalid", length(wrong)))
+})
+
 test_that("a recipient with no structural @ is invalid, not indeterminate", {
   r <- get_mailto_recipients("mailto:noatsign", scheme_acceptance = "general")
   expect_identical(nrow(r), 1L)
