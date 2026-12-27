@@ -469,15 +469,37 @@
     if (any(hw)) {
       final_host[hw] <- paste0("www.", .www_bare_host(raw_host[hw]))
     }
-    if (any(no_www)) {
-      final_host[no_www] <- paste0("www.", raw_host[no_www])
-    }
+    final_host[no_www] <- .add_www_vec(raw_host[no_www], engine, tld_source)
   } else if (www_handling == "if_no_subdomain") {
     final_host[elig] <- .apply_www_if_no_subdomain_vec(
       raw_host[elig], engine, tld_source
     )
   }
   final_host
+}
+
+# Hosts with a "www." in front, where it names no other site: a host whose
+# registered domain would change stays as it is. The rule `*.kobe.jp` makes
+# `www.kobe.jp` a public suffix, and `www.co.uk` is a domain of its own, not a
+# part of `co.uk` (#143). `tld_source` decides, so that "icann" gives
+# `github.io` its `www.` (#93). "private" knows no `co.uk`, so the whole list
+# decides there.
+.add_www_vec <- function(host, engine, tld_source) {
+  if (length(host) == 0L) {
+    return(host)
+  }
+  with_www <- paste0("www.", host)
+  domain <- function(x) {
+    out <- .psl_suffix_extract(
+      .psl_annotation_host_vec(x),
+      if (identical(tld_source, "icann")) "icann" else "all", engine
+    )$registrable_domain
+    out[is.na(out)] <- ""
+    out
+  }
+  same <- domain(host) == domain(with_www)
+  host[same] <- with_www[same]
+  host
 }
 
 # Hosts without any `www.` in front, but for the one that belongs to the
@@ -547,7 +569,7 @@
 
   result <- candidate_host
   add_www <- !no_derived_domain & host_equals_domain & !cand_has_www
-  result[add_www] <- paste0("www.", candidate_host[add_www])
+  result[add_www] <- .add_www_vec(candidate_host[add_www], engine, tld_source)
   result
 }
 

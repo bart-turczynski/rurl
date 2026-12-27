@@ -213,6 +213,7 @@
 - After `pslr::psl_use()`, domains, suffixes and the parse status of cached URLs now follow the new list, where the installed `pslr` has `psl_identity()` (#65).
 - A parameter, an address or a column called `NA` is told apart from a missing value on every supported version of R (#142).
 - `srsltid`, `_ga` and `hsa_*` count as known trackers: `query = "drop_trackers"` and `query_handling = "filter"` drop them, and `tidy_url()` no longer names them in its message (#120).
+- `www_handling` adds no `www.` where that names another site: `http://kobe.jp/` stays, since `www.kobe.jp` is a public suffix (#143).
 
 ### Breaking changes
 
