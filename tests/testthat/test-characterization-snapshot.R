@@ -33,6 +33,12 @@
   do.call(rbind, parts)
 }
 
+# pslr up to 1.2.2 has no registrable domain for a host with a "-" at either end
+# of a label; later versions have one. The snapshot can hold one answer only, so
+# these rows stay out of it, and the test after it checks them.
+.hyphen_edge_hosts <- c("https://-example.com/" = "-example.com",
+                        "https://example-.com/" = "example-.com")
+
 test_that("safe_parse_urls() output matches characterization snapshot", {
   urls <- parse_corpus_urls()
   combos <- parse_corpus_combos()
@@ -43,7 +49,48 @@ test_that("safe_parse_urls() output matches characterization snapshot", {
   combos <- lapply(combos, function(x) c(x, list(scheme_policy = "infer")))
   result <- .build_characterization_frame(urls, combos)
   expect_equal(nrow(result), length(urls) * length(combos))
+  edge <- result$original_url %in% names(.hyphen_edge_hosts)
+  expect_identical(sum(edge), length(.hyphen_edge_hosts) * length(combos))
+  result <- result[!edge, ]
+  rownames(result) <- NULL
   expect_snapshot_value(result, style = "json2")
+})
+
+test_that("a host with a hyphen at the edge of a label follows pslr", {
+  urls <- names(.hyphen_edge_hosts)
+  hosts <- unname(.hyphen_edge_hosts)
+  found <- !is.na(pslr::registrable_domain(hosts, unknown = "na"))
+  # Either version of pslr answers both hosts alike.
+  expect_true(all(found) || !any(found))
+
+  combos <- parse_corpus_combos()
+  for (name in names(combos)) {
+    res <- do.call(safe_parse_urls,
+                   c(list(urls, scheme_policy = "infer"), combos[[name]]))
+    # The host is valid (WHATWG URL 3.3), whatever pslr says about its domain.
+    expect_identical(res$scheme, c("https", "https"), info = name)
+    expect_identical(res$host, hosts, info = name)
+    expect_identical(res$path, c("/", "/"), info = name)
+    expect_identical(res$is_ip_host, c(FALSE, FALSE), info = name)
+    # "com" is on the ICANN part of the list, not on the private one.
+    listed <- found & !identical(combos[[name]]$tld_source, "private")
+    for (col in c("domain", "domain_ascii", "domain_unicode")) {
+      expect_identical(res[[col]], ifelse(listed, hosts, NA_character_),
+                       info = paste(name, col))
+    }
+    for (col in c("tld", "tld_ascii", "tld_unicode")) {
+      expect_identical(res[[col]], ifelse(listed, "com", NA_character_),
+                       info = paste(name, col))
+    }
+    expect_identical(res$parse_status,
+                     ifelse(listed, "ok", "warning-invalid-tld"), info = name)
+  }
+
+  # `www.` goes in front of a registrable domain only.
+  added <- safe_parse_urls(urls, www_handling = "if_no_subdomain")
+  expect_identical(added$clean_url,
+                   paste0("https://", ifelse(found, "www.", ""), hosts, "/"))
+  expect_identical(safe_parse_urls(urls)$clean_url, urls)
 })
 
 test_that("safe_parse_urls() agrees row-for-row with safe_parse_url()", {
