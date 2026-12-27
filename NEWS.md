@@ -214,9 +214,19 @@
 - A parameter, an address or a column called `NA` is told apart from a missing value on every supported version of R (#142).
 - `srsltid`, `_ga` and `hsa_*` count as known trackers: `query = "drop_trackers"` and `query_handling = "filter"` drop them, and `tidy_url()` no longer names them in its message (#120).
 - `www_handling` adds no `www.` where that names another site: `http://kobe.jp/` stays, since `www.kobe.jp` is a public suffix (#143).
-- `get_mailto_recipients()` checks an IPv6 literal against the whole grammar: `[IPv6:::1.]` and `[IPv6:1::2::3]` are `invalid`, not an `address-literal`; 3.1.0 took them (RFC 5321 §4.1.3) (#119).
-- Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` map a percent-encoded host first: `b%C3%9Ccher.de` gives `xn--bcher-kva.de`, as `domain` does; 3.1.0 gave `xn--bcher-2pa.de` (UTS #46 §4) (#118).
-- Under `"rfc3986"`, `check_hosts()` and `get_url_diagnostics()` judge the name that a percent-encoded host holds: `b%C3%BCcher.de` no longer gets `domain-std3-violation` (RFC 3986 §3.2.2) (#118).
+- `get_mailto_recipients()` checks an IPv6 literal against the whole grammar: `[IPv6:::1.]` and `[IPv6:1::2::3]` are `invalid`, not an `address-literal` (RFC 5321 §4.1.3) (#119).
+- Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` map a percent-encoded host first: `b%C3%9Ccher.de` gives `xn--bcher-kva.de`, as `domain` does (UTS #46 §4) (#118).
+- Under `"rfc3986"`, `check_hosts()` and `get_url_diagnostics()` judge the name that a percent-encoded host holds: `b%C3%BCcher.de` gets no `domain-std3-violation` (RFC 3986 §3.2.2) (#118).
+- Every function that takes a vector of URLs reads a factor by its labels, and a logical column of nothing but `NA` as missing URLs (#137).
+- `http://com/` has the status `"warning-public-suffix"`, as `http://co.uk/` has, and `"known"` in `layer3_annotation_state` (#137).
+- Under `"rfc3986"` with `scheme_acceptance = "web"`, a URL refused for its missing host, such as `http:example.com`, has no parts: `safe_parse_url()` gives `NULL` (RFC 9110 §4.2.1) (#137).
+- `get_url_diagnostics()` judges the resolved path and leaves opaque ones alone: `data:,a/%2e%2e/b` has no `encoded-dot-segment`. `ws://e.com/#` has a fragment (WHATWG URL §4.4) (#137).
+- `get_mailto_recipients()` calls a domain in brackets `"invalid"` unless all between them is printable ASCII (RFC 6068 §2) (#137).
+- `check_hosts()` stops at a name in `rules` that is no rule, and `rules = NULL` means all five (#137).
+- `url_profile()` lists every option that you add: `url_profile("seo", scheme_policy = "infer")` shows `scheme_policy` (#137).
+- A wrong value of an option is an error with the option's name in `get_query()`, `get_subdomain()`, `query_param_summary()` and the joins, whose errors all have the class `rurl_url_join_error` (#137).
+- `path_normalization = NULL` means the default, as `NULL` does for the other options (#137).
+- `params_keep` and `params_drop` patterns with several `*` take time in proportion to the length of the name (#137).
 
 ### Breaking changes
 

@@ -204,10 +204,18 @@
 # (ICU's `$` also matches before a final line terminator, ICU's `.` stops at
 # CR, LF, U+0085, U+2028 and U+2029, and PCRE's at LF only). The result reads
 # the same in PCRE and in ICU, so both arms of .param_matches() take it.
+#
+# Every '*' but the last goes with the fixed part behind it into an atomic
+# group, `(?>(?s:.*?)part)`: the part is found at the first place that has it,
+# and that place is final. The first place is as good as any later one, and
+# giving nothing back keeps the time linear in the name, whatever the pattern.
 .glob_to_regex <- function(glob) {
   escaped <- .bytes_replace(glob, "([!-)+-/:-@\\[-\\^`{-~])", "\\\\\\1",
                             all = TRUE)
-  escaped <- .bytes_replace(escaped, "*", "(?s:.*)", all = TRUE, fixed = TRUE)
+  escaped <- .bytes_replace(escaped, "\\*+", "*", all = TRUE)
+  escaped <- .bytes_replace(escaped, "\\*([^*]+)(?=\\*)", "(?>(?s:.*?)\\1)",
+                            all = TRUE)
+  escaped <- .bytes_replace(escaped, "\\*([^*]*)\\z", "(?s:.*)\\1")
   paste0("^", escaped, "\\z")
 }
 

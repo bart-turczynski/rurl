@@ -167,7 +167,7 @@ tidy_url <- function(url,
     denylist_source = rule$denylist_source, missing_scheme = missing_scheme,
     url_standard = url_standard
   )
-  .check_character_url(url)
+  url <- .url_vector(url)
 
   cols <- ._parse_urls_cached(url, opts)
   tidy <- cols$clean_url

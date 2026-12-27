@@ -553,6 +553,20 @@
   .new_url_key(value, policy, reason)
 }
 
+# `match.arg()` with the error class that `?url_join` promises. The message names
+# the option by the name of the argument.
+.url_join_choice <- function(value, choices) {
+  option <- as.character(substitute(value))
+  .catch_error(match.arg(value, choices), function(e) {
+    .url_join_abort(
+      paste0(
+        "`", option, "` must be one of ", toString(dQuote(choices, FALSE)), "."
+      ),
+      "rurl_url_join_input_error"
+    )
+  })
+}
+
 # --- the engine --------------------------------------------------------------
 
 # All six operations. One function because they differ ONLY in which index pairs
@@ -582,10 +596,10 @@
                            warnings = "allow",
                            engine = NULL) {
   type <- match.arg(type, .URL_JOIN_TYPES)
-  relationship <- match.arg(relationship, .URL_JOIN_RELATIONSHIPS)
-  multiple <- match.arg(multiple, .URL_JOIN_MULTIPLE)
-  invalid <- match.arg(invalid, .URL_JOIN_INVALID)
-  warnings <- match.arg(warnings, .URL_JOIN_WARNINGS)
+  relationship <- .url_join_choice(relationship, .URL_JOIN_RELATIONSHIPS)
+  multiple <- .url_join_choice(multiple, .URL_JOIN_MULTIPLE)
+  invalid <- .url_join_choice(invalid, .URL_JOIN_INVALID)
+  warnings <- .url_join_choice(warnings, .URL_JOIN_WARNINGS)
 
   if (!is.data.frame(x) || !is.data.frame(y)) {
     .url_join_abort("`x` and `y` must be data frames.",

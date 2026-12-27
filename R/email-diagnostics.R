@@ -392,7 +392,11 @@
     return("invalid")
   }
   if (startsWith(dec, "[") && endsWith(dec, "]")) {
-    return("bracketed-domain")
+    # RFC 6068 section 2: "[" *dtext-no-obs "]", printable ASCII without the
+    # brackets and the backslash.
+    code <- utf8ToInt(substring(dec, 2L, nchar(dec) - 1L))
+    ok <- all(code %in% c(33:90, 94:126))
+    return(if (ok) "bracketed-domain" else "invalid")
   }
   if (isTRUE(.email_has_non_ascii(dec))) {
     return(if (isTRUE(.validate_idna_domain_vec(dec))) "idna2008-domain" else
@@ -663,13 +667,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
                                   scheme_acceptance = c("general", "web"),
                                   smtp_wire = FALSE,
                                   missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- unname(.url_vector(url))
   smtp_wire <- .validate_flag(smtp_wire, "smtp_wire")
   scheme_acceptance <- match.arg(scheme_acceptance)
   opts <- .parse_options(url_standard = url_standard,

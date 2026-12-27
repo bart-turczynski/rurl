@@ -23,13 +23,7 @@
 # - ...: the options that differ from their defaults, for .parse_options().
 .extract_from_urls <- function(url, field, null_value = NA_character_,
                                transform = identity, include_www = NULL, ...) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   opts <- .parse_options(...)
   if (!is.null(field) && field %in% c("host", "domain")) {
     opts$host_component <- field
@@ -571,6 +565,7 @@ get_path <- function(
       !missing(path_normalization), path_normalisation
     )
   }
+  default_norm <- missing(path_normalization) || is.null(path_normalization)
   # url_standard validation + conflict check must read missing() BEFORE the
   # match.arg() reassignments below (assignment can make missing() FALSE).
   url_standard <- .validate_url_standard(url_standard)
@@ -590,7 +585,7 @@ get_path <- function(
   }
   .check_url_standard_conflicts(url_standard, .governed_supplied(
     path_normalization =
-      if (missing(path_normalization)) NULL else match.arg(path_normalization),
+      if (default_norm) NULL else match.arg(path_normalization),
     case_handling = supplied_case
   ), clean_only = FALSE, component = "path")
   case_handling <- match.arg(case_handling)
@@ -687,8 +682,13 @@ get_query <- function(url,
   empty_param_handling <- match.arg(empty_param_handling)
   url_standard <- .validate_url_standard(url_standard)
   missing_scheme <- .missing_scheme()
+  decode <- .validate_flag(decode, "decode")
+  .check_query_options(
+    params_keep, params_drop, params_case_sensitive, decode_plus
+  )
+  sort_params <- .validate_flag(sort_params, "sort_params")
 
-  .check_character_url(url)
+  url <- .url_vector(url)
 
   if (!.query_engine_active(query_handling, sort_params, empty_param_handling,
     decode_plus)) {
@@ -703,14 +703,14 @@ get_query <- function(url,
   )
 }
 
-.check_character_url <- function(url) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+# Stop on a bad value of the options that say which parameters count as named.
+.check_query_options <- function(params_keep, params_drop,
+                                 params_case_sensitive, decode_plus) {
+  .validate_param_patterns(params_keep, "params_keep")
+  .validate_param_patterns(params_drop, "params_drop")
+  .validate_flag(params_case_sensitive, "params_case_sensitive")
+  .validate_flag(decode_plus, "decode_plus")
+  invisible(NULL)
 }
 
 .query_engine_active <- function(query_handling, sort_params,
@@ -1240,6 +1240,7 @@ get_subdomain <- function(url,
   host_encoding <- match.arg(host_encoding)
   url_standard <- .validate_url_standard(url_standard)
   missing_scheme <- .missing_scheme()
+  include_www <- .validate_flag(include_www, "include_www")
 
   # One engine pass with the deliberate subdomain profile (case = "lower" so the
   # suffix comparison is case-insensitive; host_encoding shared by host+domain),
@@ -1355,13 +1356,7 @@ get_host_type <- function(url, url_standard = "whatwg",
                           scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web"),
                           missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   url_standard <- .validate_url_standard(url_standard)
   missing_scheme <- .missing_scheme()
   opts <- .parse_options(url_standard = url_standard,
@@ -1606,13 +1601,7 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
                                 scheme_acceptance = c("general", "web"),
                                 scheme_relative_handling = "keep",
                                 missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   url_standard <- .validate_url_standard(url_standard)
   missing_scheme <- .missing_scheme()
   opts <- .parse_options(url_standard = url_standard,
@@ -1651,13 +1640,7 @@ get_scheme_class <- function(url, url_standard = "whatwg",
                              scheme_policy = c("require", "infer"),
                              scheme_acceptance = c("general", "web"),
                              missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   url_standard <- .validate_url_standard(url_standard)
   missing_scheme <- .missing_scheme()
   # As get_scheme() reads it, which would take the options passed on to it here
@@ -1730,14 +1713,10 @@ query_param_summary <- function(urls,
                                 decode_plus = FALSE) {
   level <- match.arg(level)
   empty_param_handling <- match.arg(empty_param_handling)
-
-  if (!is.character(urls)) {
-    stop(
-      "`urls` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  .check_query_options(
+    params_keep, params_drop, params_case_sensitive, decode_plus
+  )
+  urls <- .url_vector(urls, "urls")
 
   # Read the faithful raw query for every URL in one engine pass, then decompose
   # each into its ordered occurrences. would_drop is a FILTER-mode preview, so

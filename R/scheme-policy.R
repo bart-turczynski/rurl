@@ -77,13 +77,7 @@ check_schemes <- function(url,
                           scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web"),
                           missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   allowed_schemes <- .clean_allowed_schemes(allowed_schemes)
   missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)

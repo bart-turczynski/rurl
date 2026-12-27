@@ -189,7 +189,7 @@
   host_type <- .host_type_vec(a, live, opts)
   diag <- .diag_new(length(url))
   diag <- .host_shape_diagnostics(diag, a, host_type, has_authority)
-  diag <- .path_diagnostics(diag, a$raw_path, live)
+  diag <- .path_diagnostics(diag, a$raw_path, live, facts, opts)
   # The router's reading, which no other column tells (#139).
   diag <- .diag_add(
     diag, live & .scheme_was_supplied(a, opts), "scheme-inferred"
@@ -212,7 +212,9 @@
       diag, live & !facts$semantic_transform_eligible,
       "transform-skipped-ineligible-scheme"
     )
-    diag <- .websocket_diagnostics(diag, a, live, has_userinfo, opts)
+    diag <- .websocket_diagnostics(
+      diag, a, live, has_userinfo, facts$state, opts
+    )
     diag <- .scheme_diagnostics(diag, a, facts$state, general, opts)
   }
   list(host_type = host_type, diagnostics = diag)
@@ -279,20 +281,31 @@
 
 # The two facts about a percent-escape in the path, the same under both
 # standards: `encoded-reserved-path-byte` where the path keeps an escaped
-# "/", "?" or "#", and `encoded-dot-segment` where a segment is `.` or `..`
-# with a dot written `%2e`.
+# "/", "?" or "#" once its dot segments are resolved, and `encoded-dot-segment`
+# where a segment is `.` or `..` with a dot written `%2e`. The second needs a
+# path whose dot segments mean something: an opaque path has none, and a
+# reference waits for its base (`.rendered_parts_vec()`).
 #
 # Byte mode (ADR 0019). The hex digit's case is spelled as a class: the wrappers
 # refuse `(?i)`, and no non-ASCII code point folds to `e` or `f`. The end anchor
 # is `\z`: a segment that ends in U+2028 or CR is not `%2e` (WHATWG URL,
 # "single-dot URL path segment").
-.path_diagnostics <- function(diag, path, live) {
-  diag <- .diag_add(
-    diag, live & .bytes_detect(path, "%(?:2[Ff]|3[Ff]|23)"),
-    "encoded-reserved-path-byte"
-  )
+.path_diagnostics <- function(diag, path, live, facts, opts) {
+  resolves <- live & facts$path_eligible & facts$route != "reference"
+  reserved <- function(path) .bytes_detect(path, "%(?:2[Ff]|3[Ff]|23)")
+  keeps <- live & .is(reserved(path), TRUE)
+  dots <- which(keeps & resolves & .is(.bytes_detect(
+    path, "(?:\\A|/)(?:\\.|%2[Ee]){1,2}(?:/|\\z)"
+  ), TRUE))
+  if (length(dots) > 0L) {
+    keeps[dots] <- reserved(.normalize_path_vec(
+      path[dots], "keep", opts$path_normalization, "keep", "none",
+      path_identity = opts$path_identity
+    ))
+  }
+  diag <- .diag_add(diag, keeps, "encoded-reserved-path-byte")
   .diag_add(
-    diag, live & .bytes_detect(
+    diag, resolves & .bytes_detect(
       path,
       "(?:\\A|/)(?:%2[Ee]|\\.%2[Ee]|%2[Ee]\\.|%2[Ee]%2[Ee])(?:/|\\z)"
     ),
@@ -453,11 +466,11 @@
 
 # RFC 6455 section 3 forbids a fragment and a userinfo in a `ws:` or `wss:` URL.
 # Told under `whatwg` only.
-.websocket_diagnostics <- function(diag, a, live, has_userinfo, opts) {
+.websocket_diagnostics <- function(diag, a, live, has_userinfo, state, opts) {
   is_ws <- live & .is_whatwg(opts$url_standard) &
     .ascii_tolower(a$raw_scheme) %in% c("ws", "wss")
   diag <- .diag_add(
-    diag, is_ws & !is.na(a$raw_fragment), "ws-fragment-forbidden"
+    diag, is_ws & state$fragment_kind != "absent", "ws-fragment-forbidden"
   )
   .diag_add(diag, is_ws & has_userinfo, "ws-userinfo-forbidden")
 }

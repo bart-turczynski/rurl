@@ -84,10 +84,6 @@
 # `file://localhost/x` row lost its optional host and failed, and an ftp: row
 # lost `admitted-ftp`.
 #
-# `file_without_path` is TRUE for an `rfc3986` `file:` row that has no authority
-# and no absolute path (`file:p`, `file:`). RFC 8089 section 2 gives a `file:`
-# URL without `//` only the `local-path = path-absolute` form.
-#
 # `refusal` is the reason `.route_urls()` gave the row, or NA. Only "scheme"
 # reaches a layer of its own; the other reasons read as a syntax failure.
 .derive_verdict_layers_vec <- function(web_ok, final_host, is_ip_host, tld,
@@ -97,8 +93,7 @@
                                        scheme_relative_handling,
                                        scheme_acceptance = "web",
                                        is_general = NULL,
-                                       scheme_less_userinfo = NULL,
-                                       file_without_path = NULL) {
+                                       scheme_less_userinfo = NULL) {
   n <- length(final_host)
   if (is.null(is_general)) {
     is_general <- rep(FALSE, n)
@@ -106,23 +101,12 @@
   if (is.null(scheme_less_userinfo)) {
     scheme_less_userinfo <- rep(FALSE, n)
   }
-  if (is.null(file_without_path)) {
-    file_without_path <- rep(FALSE, n)
-  }
   web_ok <- rep_len(web_ok, n)
-  web_acceptance <- identical(scheme_acceptance, "web")
 
   scheme_lower <- .ascii_tolower(final_scheme)
   is_file <- web_ok & !is.na(scheme_lower) & scheme_lower == "file"
   is_general_ok <- web_ok & is_general
   host_present <- web_ok & !is.na(final_host) & final_host != ""
-  # The shapes that legitimately carry no host: a `file:` URL with a path (RFC
-  # 8089 section 2), and under general acceptance a general-routed row, an RFC
-  # rootless path (`http:h.com`) included. Web acceptance holds
-  # http(s) and ftp(s) to their own schemes, which require a host whatever the
-  # path looks like (RFC 9110 sections 4.2.1 and 4.2.2; RFC 1738 section 3.1;
-  # RUL-003, RUL-039).
-  host_optional <- (is_file & !file_without_path) | is_general_ok
 
   # --- L2 policy ------------------------------------------------------------
   # Computed BEFORE L1 because an admission rejection explains an absent parse
@@ -165,12 +149,6 @@
   # evaluated its syntax.
   layer1 <- rep("pass", n)
   layer1[!web_ok & !rejected] <- "fail"
-  # A row the parser accepted but which resolved no host, in a shape where a
-  # host is
-  # not optional, did not yield a well-formed URL of its scheme either. Under
-  # web acceptance these are the `rfc3986` rows without a host, such as
-  # `http:///p`, `http:example.com/a` and `file:p`.
-  layer1[web_ok & !host_present & !host_optional & !rejected] <- "fail"
 
   # --- L3 annotation --------------------------------------------------------
   # The registrability cascade, verbatim from the shipped one. Everything with
@@ -184,12 +162,11 @@
 
   detail <- rep("not-applicable", n)
   non_ip <- host_present & !is_ip_host & !is_file & !is_general_ok
-  detail[non_ip & !host_has_dot] <- "unknown-no-dot"
-  detail[non_ip & host_has_dot & tld_empty] <- "unknown-dot"
-  detail[non_ip & host_has_dot & !tld_empty & domain_empty] <-
-    "known-suffix-only"
-  detail[non_ip & host_has_dot & !tld_empty & !domain_empty] <-
-    "known-registrable"
+  detail[non_ip & tld_empty & !host_has_dot] <- "unknown-no-dot"
+  detail[non_ip & tld_empty & host_has_dot] <- "unknown-dot"
+  # A suffix needs no dot: `com` is one.
+  detail[non_ip & !tld_empty & domain_empty] <- "known-suffix-only"
+  detail[non_ip & !tld_empty & !domain_empty] <- "known-registrable"
 
   list(
     layer1_syntax_verdict = layer1,
@@ -279,13 +256,7 @@ get_parse_verdicts <- function(url, url_standard = "whatwg",
                                scheme_acceptance = c("general", "web"),
                                tld_source = c("all", "private", "icann"),
                                missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   opts <- .parse_options(
     url_standard = .validate_url_standard(url_standard),
     protocol_handling = protocol_handling,

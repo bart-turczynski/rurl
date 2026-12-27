@@ -53,7 +53,7 @@ test_that("an rfc3986 relative path is a reference, and no path is opaque", {
   expect_identical(got$route, c("web", "general", "web", "reference"))
   expect_identical(got$path_kind, rep("list", 4L))
   expect_identical(got$host_kind, c("present", "absent", "present", "absent"))
-  expect_false(any(got$rfc_file_bare, got$rfc_file_local))
+  expect_false(any(got$rfc_file_local))
 })
 
 test_that("web acceptance has one route for what it parses", {
@@ -70,11 +70,10 @@ test_that("web acceptance has one route for what it parses", {
     rows$semantic_transform_eligible
   ))
   # RFC 8089 section 2 admits only the absolute path among the bare shapes.
-  expect_identical(rows$rfc_file_bare, c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE))
   expect_identical(rows$rfc_file_local, c(FALSE, TRUE, rep(FALSE, 4L)))
-  # WHATWG gives every `file:` URL a host, so none is bare there.
+  # WHATWG gives every `file:` URL a host.
   expect_false(any(
-    rf_seen(url, scheme_acceptance = "web")$rows$rfc_file_bare
+    rf_seen(url, scheme_acceptance = "web")$rows$rfc_file_local
   ))
 })
 

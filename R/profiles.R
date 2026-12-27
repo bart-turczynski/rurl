@@ -86,6 +86,11 @@ url_profile <- function(profile = NULL, ...) {
       supplied["path_normalization"] <- list(alias_value)
       nms <- names(supplied)
     }
+    # NULL is the default here too, so there is nothing to override.
+    supplied <- supplied[
+      nms != "path_normalization" | !vapply(supplied, is.null, logical(1))
+    ]
+    nms <- names(supplied)
     unknown <- setdiff(nms, .PROFILE_KNOBS)
     if (length(unknown) > 0L) {
       stop(
