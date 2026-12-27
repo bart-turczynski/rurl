@@ -42,12 +42,6 @@ repos:
       # verify hook failed with "files were modified by this hook" even on a
       # green gate.
       #
-      # inst/LICENSE.psl is UPSTREAM-OWNED text (RUL-008): the Mozilla Public
-      # License 2.0 as the Public Suffix List ships it, carried verbatim under
-      # LICENSE.note. Its trailing spaces and missing final newline are the
-      # upstream bytes; a "fix" would make this copy differ from the text it
-      # claims to reproduce.
-      #
       # analysis/**/*.csv and analysis/**/run-console.txt are RECORDED
       # MEASUREMENT OUTPUT (RUL-008): what a scoring run printed and wrote,
       # committed as evidence of that run. The bytes the fixers object to ARE
@@ -70,7 +64,7 @@ repos:
       # so the fixers own their whitespace like any other source file. The
       # exception above is recorded output that happens to live under design/.
       - id: end-of-file-fixer
-        exclude: &fixer-excludes '^(\.fleet-ci/|tests/testthat/fixtures/|tests/testthat/_snaps/|inst/bench/wpt-url-cases\.json$|inst/LICENSE\.psl$|analysis/.*\.csv$|analysis/.*/run-console\.txt$|design/win-builder-logs/)'
+        exclude: &fixer-excludes '^(\.fleet-ci/|tests/testthat/fixtures/|tests/testthat/_snaps/|inst/bench/wpt-url-cases\.json$|analysis/.*\.csv$|analysis/.*/run-console\.txt$|design/win-builder-logs/)'
       - id: trailing-whitespace
         exclude: *fixer-excludes
       - id: check-merge-conflict
@@ -103,7 +97,7 @@ repos:
   #     recorded provenance for those fixtures: its notes record what was
   #     verified at pin time, so they are evidence, not prose to modernize.
   #   tests/testthat/_snaps/ -- testthat owns and rewrites those bytes.
-  #   inst/bench/wpt-url-cases.json, inst/LICENSE.psl -- upstream-owned text
+  #   inst/bench/wpt-url-cases.json -- upstream-owned text
   #     stored exactly as fetched (RUL-008), same as the fixer excludes above.
   #   analysis/**/*.csv, analysis/**/run-console.txt, design/win-builder-logs/
   #     -- recorded measurement output and check logs; editing them makes
@@ -120,7 +114,7 @@ repos:
         name: codespell (British spellings, en-GB_to_en-US; SEOR-xtmnpmae)
         args: [--builtin, en-GB_to_en-US]
         stages: [pre-commit, pre-push]
-        exclude: '^(\.fleet-ci/|man/|tests/testthat/fixtures/|tests/testthat/_snaps/|inst/bench/wpt-url-cases\.json$|inst/LICENSE\.psl$|analysis/.*\.csv$|analysis/.*/run-console\.txt$|design/win-builder-logs/|design/work/url-v3/(decisions|evidence|worklog)/|\.bestpractices\.json$)'
+        exclude: '^(\.fleet-ci/|man/|tests/testthat/fixtures/|tests/testthat/_snaps/|inst/bench/wpt-url-cases\.json$|analysis/.*\.csv$|analysis/.*/run-console\.txt$|design/win-builder-logs/|design/work/url-v3/(decisions|evidence|worklog)/|\.bestpractices\.json$)'
   - repo: local
     hooks:
       # Refuses the push when this clone's pre-push hook is not fleet-ci's,

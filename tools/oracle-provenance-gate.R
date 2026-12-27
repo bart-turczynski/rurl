@@ -81,6 +81,9 @@
 #                      that same group; and the group's
 #                      normative_dependencies_note must declare itself NEGATIVE
 #                      or POSITIVE in agreement with its entries' statuses.
+#  PV12 notices    -- inst/COPYRIGHTS, the file that goes into the package,
+#                      names every fixture that holds imported data with its
+#                      upstream and its license, and names nothing else.
 #
 # FIELD RESOLUTION (PV5). A section-2.3 field is looked up on the group first,
 # then on the fixture. That is not leniency -- it is how the record states its
@@ -211,6 +214,7 @@
 #   Rscript tools/oracle-provenance-gate.R             # verify, exit 1 on drift
 #   Rscript tools/oracle-provenance-gate.R --self-test # positive/negative
 
+COPYRIGHTS_PATH <- "inst/COPYRIGHTS"
 RECORD_PATH <- "tests/testthat/fixtures/oracle-provenance.json"
 
 # The record states 14 keys for the 11 requirement items; PV1 pins the size so
@@ -1132,6 +1136,55 @@ rule_pv11 <- function(rec) {
                        nentries, if (nentries == 1L) "y" else "ies", ngroups))
 }
 
+# The records of inst/COPYRIGHTS, one "file | source | license" per record. Only
+# the three lines that the rule compares are read; the rest is for people.
+copyright_records <- function(path) {
+  lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
+  starts <- grep("^File: ", lines)
+  vapply(seq_along(starts), function(i) {
+    last <- if (i < length(starts)) starts[[i + 1L]] - 1L else length(lines)
+    record <- lines[starts[[i]]:last]
+    first_value <- function(key) {
+      at <- grep(paste0("^", key, ": "), record, value = TRUE)
+      if (length(at)) sub(paste0("^", key, ": "), "", at[[1L]]) else "(none)"
+    }
+    paste(first_value("File"), first_value("Source"), first_value("License"),
+          sep = " | ")
+  }, character(1))
+}
+
+rule_pv12 <- function(root, rec) {
+  path <- file.path(root, COPYRIGHTS_PATH)
+  if (!file.exists(path)) {
+    return(finding("PV12", FALSE, sprintf("%s not found", COPYRIGHTS_PATH)))
+  }
+  wanted <- unlist(lapply(fixtures_of(rec), function(fx) {
+    imported <- Filter(function(g) isTRUE(g$section_2_3_applies), groups_of(fx))
+    vapply(imported, function(g) {
+      # The record says "BSD-3-Clause (who holds it)"; the notice, the name.
+      license <- sub(" .*", "", as_chr(resolve_field(g, fx, "license")))
+      paste(fixture_label(fx), as_chr(g$upstream_project), license,
+            sep = " | ")
+    }, character(1))
+  }))
+  named <- copyright_records(path)
+  unnamed <- setdiff(wanted, named)
+  unknown <- setdiff(named, wanted)
+  bad <- c(
+    if (!length(named)) "it names no file",
+    if (length(unnamed)) paste("not named:", toString(unnamed)),
+    if (length(unknown)) paste("not in the record:", toString(unknown)),
+    if (anyDuplicated(named)) "it names one source of a file twice"
+  )
+  finding("PV12", length(bad) == 0L,
+          if (length(bad)) {
+            paste0(COPYRIGHTS_PATH, ": ", paste(bad, collapse = "; "))
+          } else {
+            sprintf("%s names all %d imported source(s)", COPYRIGHTS_PATH,
+                    length(named))
+          })
+}
+
 check_oracle_provenance <- function(root = ".",
                                     record = RECORD_PATH,
                                     expected_fields = EXPECTED_FIELD_COUNT) {
@@ -1147,7 +1200,7 @@ check_oracle_provenance <- function(root = ".",
   shape <- rule_pv1(rec, expected_fields)
   if (!shape[[1L]]$ok) {
     rest <- lapply(c("PV2", "PV3", "PV4", "PV5", "PV6", "PV7", "PV8", "PV9",
-                     "PV11"),
+                     "PV11", "PV12"),
                    function(id) {
                      list(id = id, ok = FALSE,
                           detail = "not evaluated -- record shape is broken")
@@ -1157,7 +1210,7 @@ check_oracle_provenance <- function(root = ".",
   c(shape,
     rule_pv2(root, rec), rule_pv3(root, rec), rule_pv4(root, rec),
     rule_pv5(rec), rule_pv6(rec), rule_pv7(root, rec), rule_pv8(root, rec),
-    rule_pv9(rec), rule_pv11(rec))
+    rule_pv9(rec), rule_pv11(rec), rule_pv12(root, rec))
 }
 
 # ---- reporting --------------------------------------------------------------
@@ -1370,6 +1423,12 @@ self_test <- function() {
              in_fixture_provenance = "per-row source column",
              source_group_key = "source column",
              source_groups = list(in_scope, out_scope))))
+    writeLines(c("Data from others", "",
+                 paste("File:", json_rel), "Source: acme/suite",
+                 "License: BSD-3-Clause", "Note: all of it.", "",
+                 paste("File:", csv_rel), "Source: acme/suite",
+                 "License: BSD-3-Clause", "", "The text of the license"),
+               file.path(root, COPYRIGHTS_PATH))
     if (!is.null(mutate)) rec <- mutate(rec)
     jsonlite::write_json(rec, file.path(root, RECORD_PATH), auto_unbox = TRUE,
                          pretty = TRUE)
@@ -2096,6 +2155,39 @@ self_test <- function() {
     expect("PV9 stays green on the swapped record",
            identical(rule_pv9(swapped)[[1L]]$ok, TRUE))
   }
+
+  # PV12 -- the notices in the package and the record name the same data.
+  edit_notices <- function(edit) {
+    root <- mk()
+    path <- file.path(root, COPYRIGHTS_PATH)
+    writeLines(edit(readLines(path)), path)
+    root
+  }
+  pv12_fails <- function(root) {
+    identical(rule(root, "PV12"), FALSE) && identical(verdict(root), FALSE)
+  }
+  expect("PV12 fails on an imported fixture without a notice",
+         pv12_fails(edit_notices(function(x) x[-(8:10)])))
+  expect("PV12 fails on a notice for a file the record doesn't have",
+         pv12_fails(edit_notices(function(x) {
+           c(x, "File: tests/testthat/fixtures/gone.csv", "Source: acme/suite",
+             "License: BSD-3-Clause")
+         })))
+  expect("PV12 fails on another license",
+         pv12_fails(edit_notices(function(x) {
+           sub("BSD-3-Clause", "Apache-2.0", x, fixed = TRUE)
+         })))
+  expect("PV12 fails on a record without a source",
+         pv12_fails(edit_notices(function(x) x[-9L])))
+  expect("PV12 fails on a source named twice",
+         pv12_fails(edit_notices(function(x) c(x, x[8:10]))))
+  expect("PV12 fails on a file that names nothing",
+         pv12_fails(edit_notices(function(x) x[1:2])))
+  r <- mk()
+  unlink(file.path(r, COPYRIGHTS_PATH))
+  expect("PV12 fails without the file", pv12_fails(r))
+  r <- mk(set_group(2L, 2L, "section_2_3_applies", TRUE))
+  expect("PV12 fails when a group becomes an imported one", pv12_fails(r))
 
   cat(sprintf("self-test: %d passed, %d failed\n", st$pass, length(st$fail)))
   if (length(st$fail)) {

@@ -13,6 +13,7 @@ Description: A lightweight toolkit for extracting structured information from UR
     Punycode and IDNA encoding is handled by the 'punycoder' package,
     and IP address facts by the 'raddr' package.
 License: MIT + file LICENSE
+Copyright: See inst/COPYRIGHTS
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Collate:
