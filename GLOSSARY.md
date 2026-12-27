@@ -9,6 +9,10 @@ where each one lives in the code.
   built in `R/clean-url.R`.
 - **Cleaning option:** may change the clean URL but never a parsed column, such
   as `www_handling` or `query_handling`.
+- **Rare option:** one that a function takes only by name behind its `...`, such as
+  `scheme_acceptance` ([ADR 0021](design/adr/0021-one-function-per-question.md)).
+- **Old option:** a name of rurl 3.1.0 that a function no longer shows. `.OLD_OPTIONS`
+  in `R/old-options.R` says whether it stops, warns or works in silence.
 - **Rendering option:** changes how both are spelled: `host_encoding` and
   `path_encoding`.
 - **Route:** which parser owns a row: web, WHATWG file or general.

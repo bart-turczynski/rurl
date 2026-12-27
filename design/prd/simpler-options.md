@@ -1,7 +1,8 @@
 # Simpler options for rurl
 
 - **Status:** accepted by the maintainer on 2026-12-25, for rurl 4.0.0. Section 1
-  has the decisions. No package code exists yet.
+  has the decisions. Built in #105 (steps 1 to 3), #106 (steps 4 to 6) and #107;
+  [ADR 0021](../adr/0021-one-function-per-question.md) records it.
 - **Date:** 2026-12-25
 - **Issue:** rurl#57
 - **Measured on:** batch 8 of the 4.0.0 work (`7bea4f8e`), if nothing else is
@@ -9,9 +10,9 @@
   decisions: it calls the new function `clean_url()`, stops on all 55 old names
   (section 6, strict), keeps ports other than the default one, and has neither the
   messages about a dropped query or port nor the value `"add"`.
-- **Still to write:** an ADR with the decisions of section 1, and rows in
-  `design/work/url-v3/contracts/public-surface-disposition.md` and
-  `design/work/url-v3/registers/public-surface-inventory.md`.
+- **Changed since:** `query_param_summary()` takes `query`, `params_keep`,
+  `params_drop` and `missing_scheme` with the rules of `tidy_url()` (#106, comment of
+  2026-12-26). Section 5 still lists it under "No change".
 
 ## 1. The page for Bart
 

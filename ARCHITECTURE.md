@@ -33,22 +33,24 @@ a string → what to let in → read by one standard → one reading
                                                       │
           ┌───────────────┬──────────────────┬────────┴────────┐
         parts         the whole URL     a tidy label      a comparison key
-  get_host() etc.,   serialize_url()   get_clean_url(),   get_url_key(),
-  safe_parse_urls()                    clean_url          url_*_join()
+  get_host() etc.,   serialize_url(),  tidy_url(),        get_url_key(),
+  safe_parse_urls()  resolve_url()     get_clean_url()    url_*_join()
 ```
 
-- **What to let in**: `scheme_policy`, `scheme_relative_handling`,
-  `scheme_acceptance`. They decide whether a string is read at all.
+- **What to let in**: `missing_scheme` and `scheme_acceptance`, and the older
+  `scheme_policy` and `scheme_relative_handling` that the parse functions and
+  `get_clean_url()` still take. They decide whether a string is read at all.
 - **The standard**: `url_standard`, `"whatwg"` by default (ADR 0020). It alone
   decides what the parts are.
 - **Cleaning**: the options that change `clean_url` and nothing else, such as
   `www_handling`, `trailing_slash_handling`, `query_handling` and
-  `port_handling`. `get_host()`, `get_domain()` and `get_subdomain()` refuse one
-  that would change their answer. The exception is `profile = "rfc-syntax"`,
-  under which `case_handling` and `path_normalization` shape the parts too.
+  `port_handling`. The functions for one part don't take them
+  ([ADR 0021](design/adr/0021-one-function-per-question.md)). The exception is
+  `profile = "rfc-syntax"`, under which `case_handling` and `path_normalization`
+  shape the parts too.
 - **Display**: `host_encoding` and `path_encoding`. They choose between
   spellings of the same name or path, in the parts and in `clean_url`.
-- **Domain list**: `tld_source` (`source` in the accessors) and `engine`. They
+- **Domain list**: `tld_source` (`source` in `get_clean_url()`) and `engine`. They
   decide `domain`, `tld` and the status.
 
 `profile` is a name for a set of these. `serialize_url()` and `get_url_key()` take
@@ -65,7 +67,7 @@ rurl-package.R → matching.R → status-constants.R → strings-base.R →
 input-boundary.R → cache.R → time-limit.R → utils.R → percent-coding.R → inner-login.R →
 parse-state.R → query-denylist.R → domain.R → path-query.R → parse-web.R →
 parse-phases.R → route.R → clean-url.R → options.R → parse.R → tidy-url.R →
-verdicts.R → profiles.R → diagnostics.R →
+old-options.R → verdicts.R → profiles.R → diagnostics.R →
 accessors.R → email-diagnostics.R → host-policy.R → scheme-policy.R →
 resolve.R → serialize.R → format.R → url-readings.R → url-key.R →
 url-join.R → zzz.R
@@ -173,13 +175,18 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
 - **R/options.R** — the parse options (#45). `.OPTIONS` is the one table of
   them, with each option's allowed values and default; `.parse_options()` checks
   a set of values against it and adds what the standard sets. `.caller_args()`
-  reads the arguments of `safe_parse_url()`, `safe_parse_urls()` and
-  `get_clean_url()` in their own frame: the British alias, which options were
+  reads what a call of `safe_parse_url()`, `safe_parse_urls()` or
+  `get_clean_url()` names: the British alias, which options were
   supplied, the profile (`.URL_PROFILES`, `.resolve_profile()`) and the conflict
   checks (`.URL_STANDARD_PROFILES`, `.check_url_standard_conflicts()`).
   `.standard_parse_options()` gives the serializer and the key the posture of
   their standard. A new option is a row of the table and an argument of the
   functions that offer it.
+- **R/old-options.R** — the `...` of every other function that reads URLs (#106,
+  [ADR 0021](design/adr/0021-one-function-per-question.md)). `.call_options()` and
+  `.call_args()` read it: a rare option, or a name of rurl 3.1.0, which
+  `.OLD_OPTIONS` lets stop, warn or work in silence. The rest of the file writes the
+  advice that such an error or warning gives.
 - **R/tidy-url.R** — `tidy_url()` (#105): the `clean_url` of `profile = "seo"`
   through `.parse_options()`, with its own short list of options. The rare ones
   stand behind `...`, which `.checked_dots()` reads. After the parse it says
@@ -302,8 +309,7 @@ checks that — see [Gates on this file](#gates-on-this-file) below.
   whose docs call its order unspecified.
 - **R/resolve.R** — `resolve_url()`, reference resolution composed over
   `safe_parse_urls()` (ADR 0007); the merge is standard-*aware* (see Invariants).
-  It gives the resolved absolute string to `serialize_url()`, or with
-  `output = "clean"` to the cleaner.
+  It gives the resolved absolute string to `serialize_url()`.
 - **R/serialize.R** — output surface **(b)**, the full-string standard
   serializer: `serialize_url()` and `.fsss_record_vec()`, the *lossless*
   serializer-input record the two spec-exact serializers
@@ -501,7 +507,7 @@ only under `port_handling != "exclude"`.
   `url_*_join()` family keys on `get_url_key()` instead.
   `resolve_url()` returns `serialize_url()`'s full standard string (surface (b)
   — fragment and credentials preserved) under `url_standard`, `"whatwg"` by
-  default. `output = "clean"` gives `clean_url`, its result up to 3.1.0.
+  default. Up to 3.1.0 it returned `clean_url`.
   Surface (b) is the conformance substrate; surface (c) is a lossy SEO product
   and never carries a standards claim (P2.2 §1, P5.3 CLAIM-1).
 - **No output surface substitutes for another** (P2.2 §5.1). The full-string

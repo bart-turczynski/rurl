@@ -21,7 +21,7 @@ gives `NA` for one it can't read.
 
 # One tidy address per page
 
-A page is often listed under several addresses. `profile = "seo"` gives it one:
+A page is often listed under several addresses. `tidy_url()` gives it one:
 
 ```{r clean}
 urls <- c(
@@ -29,66 +29,73 @@ urls <- c(
   "https://example.com/shop/",
   "https://example.com/shop/shoes"
 )
-get_clean_url(urls, profile = "seo")
+tidy_url(urls)
 ```
 
-The profile writes `https`, and removes `www.`, a trailing slash, an index page,
-the query, the port and the `#fragment`.
+It writes `https`, and removes `www.`, a trailing slash, an index page, the query,
+the port and the `#fragment`.
 
 If your paths hold accents, add `path_encoding = "decode"`. Without it, `/café` and
 `/caf%C3%A9` stay two addresses:
 
 ```{r accents}
 u <- c("https://example.com/caf\u00e9", "https://example.com/caf%C3%A9")
-get_clean_url(u, profile = "seo")
-get_clean_url(u, profile = "seo", path_encoding = "decode")
+tidy_url(u)
+tidy_url(u, path_encoding = "decode")
 ```
 
-A cleaned address is good for a report or for grouping. It may not open the same
+A tidy address is good for a report or for grouping. It may not open the same
 page: some sites need the `www.`, the slash or the query.
 
-`get_clean_url()` returns one address per row. Wrap it in `unique()` for a list of
+`tidy_url()` returns one address per row. Wrap it in `unique()` for a list of
 pages.
 
 ## Keep a port that matters
 
 `example.com:8080` can be another site than `example.com`, for example a test
-server. The profile gives both the same address, and nothing warns you. If your
-list holds such ports, keep them:
+server. Both get the same tidy address, and a message tells you. If your list holds
+such ports, keep them:
 
 ```{r ports}
 u <- c("http://example.com/a", "http://example.com:8080/a",
        "https://example.com:443/a")
-get_clean_url(u, profile = "seo")
-get_clean_url(u, profile = "seo", port_handling = "strip_default")
+tidy_url(u)
+tidy_url(u, keep = "port")
 ```
 
-`"strip_default"` still drops a port that the scheme implies, such as `:443` on
-https. An http address that keeps its port also stays http, because such a port
-seldom answers https as well.
+A port that the scheme implies, such as `:443` on https, still goes. An http address
+that keeps its port also stays http, because such a port seldom answers https as
+well.
 
 ## Keep the query, drop the trackers
 
+Some sites choose the content of a page by a parameter. So a message tells you when
+`tidy_url()` drops one that isn't a known tracker, such as `v` here. Drop only the
+trackers:
+
 ```{r filter}
 u <- "https://www.example.com/watch/?v=abc&utm_source=news&gclid=9"
-get_clean_url(u, profile = "seo", query_handling = "filter")
+tidy_url(u)
+tidy_url(u, query = "drop_trackers")
 ```
 
-An option you name wins over the profile. `"filter"` drops known trackers. To keep
-only the parameters you list, use `"allow"`:
+`params_keep` keeps only the parameters you list, and `params_drop` drops only
+those:
 
 ```{r allow}
-get_clean_url(
-  "https://example.com/p?id=7&ref=mail&color=red",
-  profile = "seo", query_handling = "allow", params_keep = c("id", "color")
-)
+u <- "https://example.com/p?id=7&ref=mail&color=red"
+tidy_url(u, params_keep = c("id", "color"))
+tidy_url(u, params_drop = "ref")
 ```
+
+`query = "drop"` drops the whole query without a message.
 
 If you keep a query, `sort_params = TRUE` puts its parameters in order, so
 `?a=1&b=2` and `?b=2&a=1` become one.
 
 `query_param_summary()` counts the parameters in a list of addresses, which helps
-you decide. It skips addresses without a scheme:
+you decide. `would_drop` marks those that `query = "drop_trackers"` removes, and it
+takes `params_keep` and `params_drop` too, so you can try them there first:
 
 ```{r summary}
 query_param_summary(c(
@@ -104,34 +111,32 @@ query_param_summary(c(
 
 ```{r schemeless}
 u <- c("example.com/a", "//example.com/b", "https://example.com/c")
-get_clean_url(u, profile = "seo")
-get_clean_url(
-  u, profile = "seo",
-  scheme_policy = "infer", scheme_relative_handling = "https"
-)
+tidy_url(u)
+tidy_url(u, missing_scheme = "https")
 ```
 
-`scheme_policy = "infer"` is for `example.com/a`, and `scheme_relative_handling` is
-for `//example.com/b`.
+Most functions take this option, for example `get_host()` and `safe_parse_urls()`.
 
-Use them only for a list of web addresses, not for links taken from a page. There
+Use it only for a list of web addresses, not for links taken from a page. There
 `page.php?id=1` would become `https://page.php`, and `tel:123` would become
 `https://tel`. For links, see [Relative links](#relative-links).
 
-## Change one thing at a time
+## Leave a part alone
 
-`url_profile("seo")` lists what the profile sets. `?rurl_options` explains every
-option. For example, keep the trailing slash and trim subdomains:
+`keep` names the parts that stay as they are. `subdomain_levels_to_keep` trims
+subdomains, and `?rurl_options` explains the other rare options:
 
 ```{r change}
 u <- "https://www.three.two.one.example.com/path/"
-get_clean_url(u, profile = "seo", trailing_slash_handling = "none")
-get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 1)
-get_clean_url(u, profile = "seo", subdomain_levels_to_keep = 0)
+tidy_url(u, keep = c("www", "trailing_slash"))
+tidy_url(u, subdomain_levels_to_keep = 1)
+tidy_url(u, subdomain_levels_to_keep = 0)
 ```
 
-Without a profile, `get_clean_url()` keeps `http`, `www.`, slashes and index
-pages. It still drops every port, and the query of http and https addresses.
+For any other form there is `get_clean_url()`, the older function. It has an option
+for each step, and can add `www.` or a slash. Without options it keeps `http`,
+`www.`, slashes and index pages, but drops every port, and the query of http and
+https addresses, without a message.
 
 # The parts of an address
 
@@ -156,12 +161,12 @@ p[c("scheme", "host", "port", "path", "query", "parse_status")]
 The second row has no port, because 80 is what `http` uses anyway. The third is
 not an address: its parts are `NA`, and `parse_status` is `"error"`.
 
-Cleaning options change `clean_url` only. The other columns always describe the
-address you gave. If you want the host of the cleaned address, clean first:
+The parts always describe the address you gave. If you want the host of the tidy
+address, tidy it first:
 
 ```{r clean-host}
 get_host(u)
-get_host(get_clean_url(u, profile = "seo"))
+get_host(tidy_url(u, query = "drop"))
 ```
 
 ## Rows that can't be read
@@ -179,7 +184,7 @@ relative link, or has a space or another forbidden character in the host.
 
 The last row is a trap. By the standard, `example.com:8080/d` is a URL with the
 scheme `example.com`, so its status is `"ok"`. A missing host gives it away, and
-`scheme_policy = "infer"` reads it as you meant it.
+`missing_scheme = "https"` reads it as you meant it.
 
 ## Domains
 
@@ -192,11 +197,11 @@ get_subdomain(u)
 ```
 
 The list also holds suffixes that belong to companies, such as `github.io`. With
-`source = "icann"` they don't count:
+`tld_source = "icann"` they don't count:
 
 ```{r source}
 get_domain("https://user.github.io/")
-get_domain("https://user.github.io/", source = "icann")
+get_domain("https://user.github.io/", tld_source = "icann")
 ```
 
 The package pslr decides which names have a domain. Version 1.2.2 gives `NA` for
@@ -210,14 +215,14 @@ Three functions return a whole address. They answer different questions:
 u <- "https://user:pw@Example.COM:443/a/../b?q=1#frag"
 
 serialize_url(u)                   # the address, as a browser writes it
-get_clean_url(u, profile = "seo")  # the page, for a report
+tidy_url(u, query = "drop")        # the page, for a report
 format_url(u)                      # the address, to show a person
 ```
 
 - `serialize_url()` keeps everything, and only changes the spelling the way the
   standard does. Use it to store or open an address, or to compare rurl with
   another parser (see `vignette("comparing-parsers")`).
-- `get_clean_url()` removes the user name and password, and what doesn't matter for
+- `tidy_url()` removes the user name and password, and what doesn't matter for
   a report.
 - `format_url()` hides the user name and password, also those of an address inside
   another one, and shows invisible characters as codes. The result is text for people, not an address: don't parse, compare or
@@ -286,22 +291,19 @@ Rows without a scheme don't match full addresses even then. Put `https://` in fr
 of them first.
 
 To match addresses that differ in more than spelling, such as `www.` or a trailing
-slash, clean both columns first and merge on the result. Two things to watch for:
+slash, tidy both columns first and merge on the result. Two things to watch for:
 
-- `profile = "seo"` drops the query. If `?id=1` and `?id=2` are different pages, add
-  `query_handling = "filter"`, or they all match each other. It drops the port too:
+- `tidy_url()` drops the query. If `?id=1` and `?id=2` are different pages, add
+  `query = "drop_trackers"`, or they all match each other. It drops the port too:
   see [Keep a port that matters](#keep-a-port-that-matters).
-- `merge()` gives every pair, so clicks repeat if a clean address occurs twice in
+- `merge()` gives every pair, so clicks repeat if a tidy address occurs twice in
   the other table. Check with `anyDuplicated()`.
 
 `incomparables = NA` keeps unreadable rows from matching each other:
 
 ```{r join-clean}
-clean <- function(x) {
-  get_clean_url(x, profile = "seo", query_handling = "filter")
-}
-clicks$key <- clean(clicks$page)
-crawl$key <- clean(crawl$address)
+clicks$key <- tidy_url(clicks$page, query = "drop_trackers")
+crawl$key <- tidy_url(crawl$address, query = "drop_trackers")
 anyDuplicated(crawl$key)
 merge(clicks, crawl, by = "key", all.x = TRUE, incomparables = NA)
 ```

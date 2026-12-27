@@ -26,10 +26,10 @@ were asked different questions. This guide helps you rule out the second.
 | What are its parts? | `safe_parse_urls()` |
 | Is it valid? | `!is.na(serialize_url())` |
 | Do the two standards read it differently? | `url_readings()` |
-| Which page is it, for a report? | `get_clean_url()`, which no other parser has a match for |
+| Which page is it, for a report? | `tidy_url()`, which no other parser has a match for |
 
 For a comparison with a parser that follows a standard, the whole address comes
-from `serialize_url()`, not from `get_clean_url()`:
+from `serialize_url()`, not from `tidy_url()` or `get_clean_url()`:
 
 ```{r wrong-surface}
 u <- "https://User:pw@EXAMPLE.com:8080/%7Ea?q=1#f"
@@ -46,7 +46,7 @@ fragment are gone.
 | Other parser | Compare it with |
 |---|---|
 | A browser, Node's `new URL()`, or a library that says it follows the WHATWG URL Standard | the defaults |
-| A library that says it follows RFC 3986 | `standard = "rfc3986"` in `serialize_url()`, `url_standard = "rfc3986"` elsewhere |
+| A library that says it follows RFC 3986 | `url_standard = "rfc3986"` |
 | A program with rules of its own | both, side by side: see [below](#a-parser-that-follows-neither) |
 
 ## Against a WHATWG parser
@@ -102,8 +102,8 @@ Find out which one the other library returns:
 
 ```{r rfc}
 u <- "HTTP://Example.COM:80/a/./b/../%7Euser"
-serialize_url(u, standard = "rfc3986")
-serialize_url(u, standard = "rfc3986", form = "normalized")
+serialize_url(u, url_standard = "rfc3986")
+serialize_url(u, url_standard = "rfc3986", form = "normalized")
 ```
 
 The normal form has lower-case scheme and host, no `.` and `..` steps, no needless
