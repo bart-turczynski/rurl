@@ -34,7 +34,7 @@ tx_inputs <- c(
 tx_restore_defaults <- function() {
   rurl_cache_config(
     full_parse = TRUE, puny_encode = TRUE, puny_decode = TRUE,
-    max_full_parse = Inf
+    max_full_parse = .FULL_PARSE_MAX_DEFAULT
   )
   rurl_clear_caches()
 }

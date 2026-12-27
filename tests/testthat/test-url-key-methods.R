@@ -27,7 +27,7 @@ test_that("keys sort by their bytes, in every locale", {
 test_that("20,000 keys sort without comparing them in pairs", {
   id <- c(seq(2L, 20000L, 2L), seq(1L, 19999L, 2L))
   key <- get_url_key(sprintf("http://example.com/p/%06d", id))
-  took <- system.time(at <- order(key))[["elapsed"]]
+  took <- cpu_seconds(at <- order(key))
   expect_identical(id[at], seq_len(20000L))
   # A pair costs a call of `[`, and there are more than 200,000 of them.
   expect_lt(took, 5)

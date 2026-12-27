@@ -7,9 +7,13 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 # UTF-8 wherever the machine has it, except where LC_ALL=C asks for C: the
-# weekly t2-locale job runs the whole suite there (.fleet-ci.yml).
-if (Sys.getenv("LC_ALL") != "C") {
-  try(Sys.setlocale("LC_CTYPE", "en_US.UTF-8"), silent = TRUE)
+# weekly t2-locale job runs the whole suite there (.fleet-ci.yml). The test
+# processes that testthat starts read the locale from the environment.
+if (Sys.getenv("LC_ALL") != "C" &&
+      nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", "en_US.UTF-8")))) {
+  Sys.setenv(LC_CTYPE = "en_US.UTF-8")
+  # LC_ALL, where it is set, outranks LC_CTYPE.
+  if (nzchar(Sys.getenv("LC_ALL"))) Sys.setenv(LC_ALL = "en_US.UTF-8")
 }
 
 library(testthat)
