@@ -126,8 +126,13 @@ test_that("cleaning reads the name that the host ends up with", {
     )
     substr(out, 8L, nchar(out) - 1L)
   }
+  # punycoder 1.3.0 and older refuse a last label that maps to nothing. The
+  # host then has no other spelling than its own.
+  empty_last <- punycoder_keeps_empty_labels()
   # U+3002 maps to a dot, U+00AD to nothing and U+FF37 to "w".
-  suffix <- c("co.uk%E3%80%82", "kobe.jp%E3%80%82", "co.uk.%C2%AD")
+  suffix <- c(
+    "co.uk%E3%80%82", "kobe.jp%E3%80%82", if (empty_last) "co.uk.%C2%AD"
+  )
   own <- c("www2.co.uk%E3%80%82", "www.kobe%E3%80%82jp")
   apex <- c("example.com%E3%80%82", "example%E3%80%82co.uk")
   wide <- c("%EF%BC%B7ww2.example.com", "%EF%BC%B7ww.example.com")
@@ -135,7 +140,8 @@ test_that("cleaning reads the name that the host ends up with", {
     # `www.co.uk` is somebody's domain, not a part of `co.uk`.
     expect_identical(
       clean(c(suffix, own), "idna", www_handling = www),
-      c("co.uk.", "kobe.jp.", "co.uk.", "www2.co.uk.", "www.kobe.jp")
+      c("co.uk.", "kobe.jp.", if (empty_last) "co.uk.", "www2.co.uk.",
+        "www.kobe.jp")
     )
     expect_identical(clean(c(suffix, own), "keep", www_handling = www),
                      c(suffix, own))
@@ -153,12 +159,16 @@ test_that("cleaning reads the name that the host ends up with", {
   expect_identical(clean(wide, "idna", www_handling = "strip"),
                    rep("example.com", 2L))
   expect_identical(clean(wide, "keep", www_handling = "strip"), wide)
-  # Nothing is left of the first without its "www.".
   expect_identical(
-    clean(c("www.%C2%AD", "www.b%C3%9Ccher.de"), "keep",
-          www_handling = "strip"),
-    c("www.%C2%AD", "b%C3%9Ccher.de")
+    clean("www.b%C3%9Ccher.de", "keep", www_handling = "strip"),
+    "b%C3%9Ccher.de"
   )
+  if (empty_last) {
+    # Nothing would be left without the "www.".
+    expect_identical(
+      clean("www.%C2%AD", "keep", www_handling = "strip"), "www.%C2%AD"
+    )
+  }
   expect_identical(
     clean("x.a%E3%80%82b.example.com", "keep", subdomain_levels_to_keep = 2),
     "a%E3%80%82b.example.com"
@@ -186,18 +196,22 @@ test_that("an encoded name of this machine stays, and no host becomes it", {
 })
 
 test_that("domain and subdomain come from the mapped name", {
+  # The third: see the test above.
+  asked <- seq_len(if (punycoder_keeps_empty_labels()) 3L else 2L)
   host <- c(
     "a.example.com%E3%80%82", "a.b%C3%9Ccher.de", "a.example.com.%C2%AD"
-  )
+  )[asked]
   url <- paste0("http://", host, "/")
-  domain <- c("example.com.", "b\u00fccher.de", "example.com.")
+  domain <- c("example.com.", "b\u00fccher.de", "example.com.")[asked]
   expect_identical(get_domain(url, url_standard = "rfc3986"), domain)
   expect_identical(
-    get_tld(url, url_standard = "rfc3986"), c("com.", "de", "com.")
+    get_tld(url, url_standard = "rfc3986"), c("com.", "de", "com.")[asked]
   )
   expect_identical(get_host_type(url, url_standard = "rfc3986"),
-                   rep("domain", 3L))
-  expect_identical(get_subdomain(url, url_standard = "rfc3986"), rep("a", 3L))
+                   rep("domain", length(asked)))
+  expect_identical(
+    get_subdomain(url, url_standard = "rfc3986"), rep("a", length(asked))
+  )
   expect_identical(
     get_subdomain(
       paste0("http://", c(

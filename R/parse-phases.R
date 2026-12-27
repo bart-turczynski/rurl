@@ -919,15 +919,23 @@
 # decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
 # character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
 # host with an invalid label is not, nor one that is no UTF-8.
+#
+# The full stops of UTS #46 section 4 step 1 become dots first. Up to 1.3.0
+# punycoder reads a "." at the end as the root, but not a U+3002 there.
 .whatwg_domain_to_ascii <- function(host) {
-  out <- .normalize_without_dns_length(host)
+  normalize <- function(x) {
+    .normalize_without_dns_length(
+      .bytes_replace(x, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE)
+    )
+  }
+  out <- normalize(host)
   mixed <- .bytes_detect(host, .NON_ASCII_BYTE)
   asked <- which(!is.na(host) & (mixed | is.na(out)) & validUTF8(host))
   if (length(asked) > 0L) {
     read <- .decode_mapped_ace_vec(host[asked])
     out[asked[read$invalid & mixed[asked]]] <- NA_character_
     again <- is.na(out[asked]) & read$host != host[asked]
-    out[asked[again]] <- .normalize_without_dns_length(read$host[again])
+    out[asked[again]] <- normalize(read$host[again])
   }
   out[!is.na(out) & out == ""] <- NA_character_
   out
