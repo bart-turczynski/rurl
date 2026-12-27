@@ -164,6 +164,21 @@ get_parse_status <- function(url,
 #' it. The fragment, user name and password are always removed. The query of
 #' http and https URLs and the port are removed unless you ask for them.
 #'
+#' Some addresses hold a user name and a password that the standard doesn't read
+#' as such:
+#'
+#' * Behind a scheme such as `jdbc:` or `view-source:`, they are removed from the
+#'   address inside: `jdbc:postgresql://user:pw@db.example/x` becomes
+#'   `jdbc:postgresql://db.example/x`.
+#' * `user:pw@host.example/x` gives `NA`. The standard reads `user` as the
+#'   scheme, so no address is left to show. An `@` stays after `mailto:`,
+#'   `sip:`, `sips:`, `xmpp:`, `acct:`, `im:`, `pres:`, `mid:`, `cid:`, `news:`,
+#'   `data:` and `javascript:`, where it is part of the address or just text. So
+#'   does a password in it, such as in `sip:jane:pw@host.example`.
+#' * In the path or query of another URL they stay, as in
+#'   `http://a.example/https://user:pw@b.example/`, because the clean URL would
+#'   name another page without them. [format_url()] hides them there too.
+#'
 #' Some steps never change where a URL leads: lower case in the host, resolved
 #' `..` steps, no `:443` on https. Others are a guess about the site: https, no
 #' `www.`, no trailing slash, no index page, no query, no `:8080`. Different
@@ -1047,8 +1062,11 @@ get_user <- function(url, protocol_handling = "keep",
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a password are escaped. `NA` for a URL without a password
 #'   or one that can't be read.
+#'
+#'   `user:pw@host.example` has no password here: the standard reads `user` as
+#'   the scheme and the rest as a path.
 #' @seealso [get_user()], [get_userinfo()]. [format_url()] hides the password of
-#'   a URL you want to show.
+#'   a URL you want to show, also in `user:pw@host.example`.
 #' @export
 #' @examples
 #' get_password("ftp://user:password@ftp.example.com/file.txt")

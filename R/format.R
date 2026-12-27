@@ -332,6 +332,36 @@
   .mark_host_utf8(out)
 }
 
+# What stands in the place of a login, with its "@".
+.FORMAT_REDACTED <- "<redacted>@"
+
+# `.format_escape()` with the token in the place of every match of `login`. The
+# parts around a match are escaped one by one, since E1 would escape the token's
+# own `<` and `>`.
+.format_hiding_logins <- function(x, login, delims = .FORMAT_DELIMITERS) {
+  at <- which(.detects(x, login))
+  if (length(at) == 0L) {
+    return(.format_escape(x, delims))
+  }
+  found <- gregexpr(login, x[at], perl = TRUE, useBytes = TRUE)
+  shown <- vapply(seq_along(at), function(i) {
+    first <- as.integer(found[[i]])
+    after <- first + attr(found[[i]], "match.length")
+    # Cut from the bytes: every `substring()` would read the whole text again.
+    bytes <- charToRaw(x[at[i]])
+    from <- c(1L, after)
+    size <- c(first, length(bytes) + 1L) - from
+    parts <- vapply(seq_along(from), function(j) {
+      rawToChar(bytes[from[j] - 1L + seq_len(size[j])])
+    }, "")
+    paste(.format_escape(parts, delims), collapse = .FORMAT_REDACTED)
+  }, "")
+  x[at] <- NA_character_
+  out <- .format_escape(x, delims)
+  out[at] <- shown
+  .mark_host_utf8(out)
+}
+
 # --- Host: both spellings ----------------------------------------------------
 
 # The display spelling is the Unicode (IDNA) form of the host the WHATWG parse
@@ -381,7 +411,12 @@
 #'
 #' What it changes:
 #'
-#' * The user name and password are hidden.
+#' * The user name and password are hidden behind `<redacted>@`. So are those of
+#'   an address inside the URL, as in `jdbc:postgresql://user:pw@db.example/x`
+#'   or `?next=https://user:pw@b.example/`, and the password in
+#'   `user:pw@host.example`, where the standard reads `user` as the scheme.
+#'   What stands behind `mailto:`, `sip:` and [a few others][get_clean_url]
+#'   stays: `sip:jane:pw@host.example` shows its password.
 #' * Characters that nobody can see show as codes such as `<U+202E>`: invisible
 #'   ones, line breaks, unusual blanks such as the no-break space, and those
 #'   that turn the reading direction. Some emoji end in one, `<U+FE0F>`.
@@ -407,6 +442,7 @@
 #'
 #' @examples
 #' format_url("https://user:pw@example.com/caf%C3%A9")
+#' format_url("jdbc:postgresql://user:pw@db.example/x")
 #'
 #' # Both spellings of an international host.
 #' format_url("https://xn--mnchen-3ya.de/p")
@@ -458,7 +494,7 @@ format_url <- function(url, engine = NULL) {
   # derived from it, so it is fixed-width whatever the input held and leaks
   # neither the password's presence nor any length.
   userinfo <- slice(rec$userinfo)
-  cred <- ifelse(is.na(userinfo), "", "<redacted>@")
+  cred <- ifelse(is.na(userinfo), "", .FORMAT_REDACTED)
 
   # `syntactic_port`, not `port`: the record's `port` has already had WHATWG's
   # default-port elision applied, and elision is NORMALIZATION -- surface (b)'s
@@ -468,14 +504,23 @@ format_url <- function(url, engine = NULL) {
 
   hosts <- .format_host_pair(slice(rec$host), host_kind, scheme)
 
-  body <- .format_escape(path)
+  # The parse reports no login of an address inside this one, but a reader would
+  # see it (R/inner-login.R). At the start of an opaque path it is cut off here,
+  # and the token stands for it.
+  front <- path_kind == "opaque" & .has_front_login(scheme, path)
+  path[front] <- .bytes_replace(path[front], .FRONT_LOGIN, "")
+  body <- .format_hiding_logins(path, .INNER_LOGIN)
   body[is.na(body)] <- ""
+  body[front] <- paste0(.FORMAT_REDACTED, body[front])
   query <- .format_suffix(
-    "?", .format_escape(slice(rec$query), .FORMAT_QUERY_DELIMITERS),
+    "?", .format_hiding_logins(
+      slice(rec$query), .INNER_LOGIN_IN_QUERY, .FORMAT_QUERY_DELIMITERS
+    ),
     slice(rec$query_kind)
   )
   fragment <- .format_suffix(
-    "#", .format_escape(slice(rec$fragment)), slice(rec$fragment_kind)
+    "#", .format_hiding_logins(slice(rec$fragment), .INNER_LOGIN),
+    slice(rec$fragment_kind)
   )
 
   # Assembly mirrors `.serialize_whatwg_full_vec()`'s three branches, so a URL

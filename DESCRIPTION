@@ -24,6 +24,7 @@ Collate:
     'time-limit.R'
     'utils.R'
     'percent-coding.R'
+    'inner-login.R'
     'parse-state.R'
     'query-denylist.R'
     'domain.R'

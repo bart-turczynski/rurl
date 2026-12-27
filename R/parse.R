@@ -119,8 +119,9 @@
 #'   `"rfc-syntax"` reads by RFC 3986 and changes nothing. An option you name
 #'   wins over the profile. [url_profile()] lists what a profile sets.
 #' @param credential_handling **Cleaning.** A user name or password in the URL
-#'   (`https://user:pw@example.com/`) never appears in the clean URL. `"strip"`
+#'   (`https://user:pw@example.com/`) doesn't appear in the clean URL. `"strip"`
 #'   (default) removes it. `"reject"` gives `NA` for such a URL.
+#'   [get_clean_url()] says which special addresses keep one.
 #' @param missing_scheme **What to let in.** For URLs without a scheme.
 #'   `"https"` or `"http"` reads `example.com/a` and `//example.com/a` as if
 #'   that scheme stood in front of them. `NULL` (default) leaves them as they

@@ -40,6 +40,9 @@
   if (identical(opts$credential_handling, "reject")) {
     build <- build & !a$authority_userinfo
   }
+  hidden <- .drop_opaque_logins(a, facts, opts)
+  build <- build & !hidden$refuse
+  a$raw_path <- hidden$path
   # The filter reads every row's query, whether or not the row is written with
   # it, so a pattern that cannot be compiled stops the call on any of them.
   cols <- c(a[.CLEAN_URL_COLUMNS], list(
@@ -61,6 +64,30 @@
     )
   }
   out
+}
+
+# The paths without the login of an address inside an opaque path (ADR 0017 row
+# 12, R/inner-login.R), and the rows that have no clean URL: under `"reject"`
+# every one with such a login, and always one that starts with it. The "scheme"
+# of `u:p@h/x` is the user name, so no address is left to write. The login of an
+# address in a path or query of its own stays: without it, the clean URL would
+# name another page.
+.drop_opaque_logins <- function(a, facts, opts) {
+  path <- a$raw_path
+  refuse <- rep(FALSE, length(path))
+  at <- which(facts$route == "general")
+  if (length(at) > 0L) {
+    state <- facts$state[c("path_kind", "rfc_path_form")]
+    at <- at[.is_opaque_path(a$raw_scheme, state)[at]]
+  }
+  if (length(at) > 0L) {
+    refuse[at] <- .has_front_login(a$raw_scheme[at], path[at])
+    if (identical(opts$credential_handling, "reject")) {
+      refuse[at] <- refuse[at] | .detects(path[at], .INNER_LOGIN)
+    }
+    path[at] <- .bytes_replace(path[at], .INNER_LOGIN, "", all = TRUE)
+  }
+  list(path = path, refuse = refuse)
 }
 
 # The case rule the clean URL follows: under `whatwg`, a value the caller set

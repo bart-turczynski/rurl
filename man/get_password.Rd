@@ -49,6 +49,9 @@ those too is an error, and it wins over a profile.}
 A character vector, never decoded: under WHATWG, characters that
 don't belong in a password are escaped. \code{NA} for a URL without a password
 or one that can't be read.
+
+\code{user:pw@host.example} has no password here: the standard reads \code{user} as
+the scheme and the rest as a path.
 }
 \description{
 The password in a URL such as \verb{ftp://user:password@example.com/}.
@@ -58,5 +61,5 @@ get_password("ftp://user:password@ftp.example.com/file.txt")
 }
 \seealso{
 \code{\link[=get_user]{get_user()}}, \code{\link[=get_userinfo]{get_userinfo()}}. \code{\link[=format_url]{format_url()}} hides the password of
-a URL you want to show.
+a URL you want to show, also in \code{user:pw@host.example}.
 }
