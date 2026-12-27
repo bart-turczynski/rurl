@@ -35,10 +35,12 @@ test_that("query_param_summary() checks its options", {
 })
 
 test_that("url_profile() shows every option that the call adds", {
+  knobs <- setdiff(.PROFILE_KNOBS, names(.URL_STANDARD_PROFILES$whatwg))
   for (profile in .url_profile_choices) {
-    for (knob in setdiff(.PROFILE_KNOBS, names(.URL_STANDARD_PROFILES$whatwg))) {
+    for (knob in knobs) {
       value <- if (knob == "url_standard") "whatwg" else .OPTIONS[[knob]][[2L]]
-      got <- do.call(url_profile, c(profile, stats::setNames(list(value), knob)))
+      added <- stats::setNames(list(value), knob)
+      got <- do.call(url_profile, c(profile, added))
       expect_true(got$customized, info = paste(profile, knob))
       expect_identical(got[[knob]], value, info = paste(profile, knob))
     }

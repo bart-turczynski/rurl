@@ -61,8 +61,8 @@ test_that("the known cases, on every route that shows a decoded host", {
 })
 
 test_that("other characters are still decoded", {
-  # U+FF41 maps to the letter a (#118), U+226E is the same character after NFKC, and
-  # U+2044 is a slash to the eye alone: UTS #46 maps it to itself.
+  # U+FF41 maps to the letter a (#118), U+226E is the same character after NFKC,
+  # and U+2044 is a slash to the eye alone: UTS #46 maps it to itself.
   hosts <- c("b%C3%BCcher.test", "%EF%BD%81.test", "a%E2%81%84b.test")
   urls <- paste0("http://", hosts, "/")
   expect_identical(

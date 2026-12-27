@@ -553,8 +553,8 @@
   .new_url_key(value, policy, reason)
 }
 
-# `match.arg()` with the error class that `?url_join` promises. The message names
-# the option by the name of the argument.
+# `match.arg()` with the error class that `?url_join` promises. The message
+# names the option by the name of the argument.
 .url_join_choice <- function(value, choices) {
   option <- as.character(substitute(value))
   .catch_error(match.arg(value, choices), function(e) {

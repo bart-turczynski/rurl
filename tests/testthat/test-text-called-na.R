@@ -39,7 +39,7 @@ test_that("a parameter called \"NA\" is listed beside an accented one", {
   expect_identical(
     lists[[1L]], stats::setNames(list("1", "2"), c("NA", "\u00e9"))
   )
-  expect_identical(names(lists[[2L]]), c("\u00e9", "NA"))
+  expect_named(lists[[2L]], c("\u00e9", "NA"))
 
   by_name <- query_param_summary(urls)
   expect_identical(by_name$param, c("NA", "\u00e9"))

@@ -36,8 +36,8 @@
   # Google Merchant Center's auto-tagging, on links in free product listings:
   # https://support.google.com/merchants/answer/15191080
   "srsltid",
-  # Google Analytics, on links between two sites of one owner:
-  # https://developers.google.com/analytics/devguides/collection/analyticsjs/linker
+  # Google Analytics, on links between two sites of one owner: "Linker" in
+  # https://developers.google.com/analytics/devguides/collection/analyticsjs
   "_ga",
   "fbclid",  # Meta / Facebook
   "msclkid", # Microsoft / Bing
