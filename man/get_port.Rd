@@ -14,7 +14,7 @@ get_port(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it

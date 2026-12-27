@@ -124,18 +124,38 @@
   all(grepl("^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$", labels))
 }
 
-# RFC 5321 address-literal body (surrounding brackets already stripped): IPv4
-# dotted-quad or an "IPv6:"-tagged literal. Bounded, not a full validator. The
-# dots separate the four numbers and never end them, which strsplit() alone does
-# not see (section 4.1.3, #115).
+# RFC 5321 address-literal body (surrounding brackets already stripped), section
+# 4.1.3: an IPv4 dotted-quad, or an IPv6 address behind the tag "IPv6:", which
+# ABNF reads in any letter case (RFC 5234 section 2.3).
 .email_valid_address_literal <- function(inner) {
-  if (startsWith(inner, "IPv6:")) {
-    v6 <- substring(inner, 6L, .Machine$integer.max)
-    return(grepl(":", v6, fixed = TRUE) && grepl("^[0-9A-Fa-f:.]+$", v6))
+  if (.bytes_detect(inner, "^[Ii][Pp][Vv]6:")) {
+    return(.email_valid_ipv6(.bytes_cut(inner, 6L, .Machine$integer.max)))
   }
-  oct <- .bytes_split_fixed(inner, ".", keep_trailing_empty = TRUE)[[1L]]
+  .email_valid_ipv4(inner)
+}
+
+# `Snum 3("." Snum)`: four numbers up to 255, zeros in front allowed. The dots
+# separate them and never end them, which strsplit() alone does not see (#115).
+.email_valid_ipv4 <- function(x) {
+  oct <- .bytes_split_fixed(x, ".", keep_trailing_empty = TRUE)[[1L]]
   length(oct) == 4L && all(grepl("^[0-9]{1,3}$", oct)) &&
-    all(suppressWarnings(as.integer(oct)) <= 255L)
+    all(as.integer(oct) <= 255L)
+}
+
+# `IPv6-addr` differs from the address in a URL (`.web_ipv6_valid()`) in two
+# points. An IPv4 tail may have zeros in front, and "::" stands for two groups
+# at least, so that no more than six are written beside it (#119).
+.email_valid_ipv6 <- function(x) {
+  tail <- .bytes_cut(x, .last_byte_index(x, ":") + 1L, .Machine$integer.max)
+  if (grepl(".", tail, fixed = TRUE)) {
+    if (!.email_valid_ipv4(tail)) {
+      return(FALSE)
+    }
+    x <- paste0(.bytes_cut(x, 1L, .last_byte_index(x, ":")), "0:0")
+  }
+  groups <- .bytes_split_fixed(x, ":", keep_trailing_empty = TRUE)[[1L]]
+  .web_ipv6_valid(x) &&
+    (!grepl("::", x, fixed = TRUE) || sum(nzchar(groups)) <= 6L)
 }
 
 # --- The provenance-preserving lexer -----------------------------------------
@@ -372,7 +392,11 @@
     return("invalid")
   }
   if (startsWith(dec, "[") && endsWith(dec, "]")) {
-    return("bracketed-domain")
+    # RFC 6068 section 2: "[" *dtext-no-obs "]", printable ASCII without the
+    # brackets and the backslash.
+    code <- utf8ToInt(substring(dec, 2L, nchar(dec) - 1L))
+    ok <- all(code %in% c(33:90, 94:126))
+    return(if (ok) "bracketed-domain" else "invalid")
   }
   if (isTRUE(.email_has_non_ascii(dec))) {
     return(if (isTRUE(.validate_idna_domain_vec(dec))) "idna2008-domain" else
@@ -547,9 +571,9 @@
 #'   \code{\link{get_domain}} and \code{\link{get_host_type}} report none for
 #'   it. Its recipients, each one's local-part and domain, are read here.
 #'
-#' @param url A character vector of URLs. Non-\code{mailto:} URLs (and, under
-#'   \code{scheme_acceptance = "web"}, all \code{mailto:} URLs, which the web
-#'   allowlist does not accept) contribute no rows.
+#' @param url A character vector of URLs, or a factor. Non-\code{mailto:} URLs
+#'   (and, under \code{scheme_acceptance = "web"}, all \code{mailto:} URLs,
+#'   which the web allowlist does not accept) contribute no rows.
 #' @param url_standard Standard profile passed to the general parser. A
 #'   \code{mailto:} path is opaque, so this does not affect the recipient
 #'   classification; it decides \code{parse_status} and
@@ -643,13 +667,7 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
                                   scheme_acceptance = c("general", "web"),
                                   smtp_wire = FALSE,
                                   missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- unname(.url_vector(url))
   smtp_wire <- .validate_flag(smtp_wire, "smtp_wire")
   scheme_acceptance <- match.arg(scheme_acceptance)
   opts <- .parse_options(url_standard = url_standard,

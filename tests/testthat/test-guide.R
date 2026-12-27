@@ -156,7 +156,12 @@ test_that("the closure follows Depends, Imports, LinkingTo, not Suggests", {
 })
 
 test_that("an empty CRAN index fails loudly instead of shrinking the audit", {
-  empty <- utils::available.packages(repos = character())
+  empty <- matrix(
+    character(0),
+    nrow = 0L,
+    ncol = 2L,
+    dimnames = list(NULL, c("Package", "Version"))
+  )
   expect_error(
     guide_check_index(empty, c(CRAN = "https://cran.example")),
     "Could not read the CRAN package index from https://cran.example"

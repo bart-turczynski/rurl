@@ -919,15 +919,23 @@
 # decoded (#99): punycoder's decoder refuses one whose basic part holds an ASCII
 # character such as "_", which RFC 3492 and UTS #46 section 4 step 4 accept. A
 # host with an invalid label is not, nor one that is no UTF-8.
+#
+# The full stops of UTS #46 section 4 step 1 become dots first. Up to 1.3.0
+# punycoder reads a "." at the end as the root, but not a U+3002 there.
 .whatwg_domain_to_ascii <- function(host) {
-  out <- .normalize_without_dns_length(host)
+  normalize <- function(x) {
+    .normalize_without_dns_length(
+      .bytes_replace(x, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE)
+    )
+  }
+  out <- normalize(host)
   mixed <- .bytes_detect(host, .NON_ASCII_BYTE)
   asked <- which(!is.na(host) & (mixed | is.na(out)) & validUTF8(host))
   if (length(asked) > 0L) {
     read <- .decode_mapped_ace_vec(host[asked])
     out[asked[read$invalid & mixed[asked]]] <- NA_character_
     again <- is.na(out[asked]) & read$host != host[asked]
-    out[asked[again]] <- .normalize_without_dns_length(read$host[again])
+    out[asked[again]] <- normalize(read$host[again])
   }
   out[!is.na(out) & out == ""] <- NA_character_
   out
@@ -2152,14 +2160,15 @@
 # mirroring get_host(): "unicode" decodes IDNs, "idna" emits ASCII A-labels, and
 # "keep" follows each input host's own spelling (ASCII if it is an A-label).
 #
-# The PSL is queried on the ANNOTATION candidate (above), never on the identity
-# host -- the two differ only for a percent-encoded `rfc3986` reg-name.
+# The PSL is queried on the name a host stands for (`.lookup_name_vec()`), never
+# on the identity host -- the two differ only for a percent-encoded `rfc3986`
+# reg-name.
 .derive_domain_tld_vec <- function(final_host, is_ip_host, tld_source,
                                    host_encoding = "keep", engine = NULL) {
   n <- length(final_host)
   domain <- rep(NA_character_, n)
   tld <- rep(NA_character_, n)
-  annot_host <- .psl_annotation_host_vec(final_host)
+  annot_host <- .lookup_name_vec(final_host)
   elig <- !is_ip_host & !is.na(annot_host) & annot_host != ""
   if (!any(elig)) {
     return(list(domain = domain, tld = tld))
@@ -2251,26 +2260,62 @@
   src <- subset
   held <- rep(FALSE, length(subset))
   if (identical(url_standard, "rfc3986")) {
-    subset <- .rfc_host_decode_for_presentation(subset)
+    subset <- .finished_name_vec(subset)
     held <- is.na(subset)
-    subset[held] <- src[held]
-  }
-  todo <- !held
-  if (!any(todo)) {
-    host_for_clean[elig] <- src
-    return(host_for_clean)
   }
   if (host_encoding == "idna") {
-    encoded <- .normalize_and_punycode_vec(subset[todo])
-    keep_orig <- is.na(encoded)
-    encoded[keep_orig] <- src[todo][keep_orig]
-    subset[todo] <- encoded
+    # A name that was mapped is in its ASCII form.
+    todo <- !held & !.bytes_detect(src, "%[89A-Fa-f]") &
+      !.bytes_detect(src, .NON_ASCII_BYTE)
+    subset[todo] <- .normalize_and_punycode_vec(subset[todo])
+    held <- is.na(subset)
   } else {
+    todo <- !held
     subset[todo] <- .host_to_unicode_vec(subset[todo], src[todo])
   }
+  subset[held] <- src[held]
   host_for_clean[elig] <- subset
   host_for_clean
 }
+
+# The one name that an `rfc3986` host with percent-encoded UTF-8 stands for, in
+# ASCII, or NA for a host that has no other spelling than its own (RUL-046). UTS
+# #46 section 4 maps a name before it encodes it (#118): a capital turns small
+# and `U+3002` becomes a dot. Only a decoded host holds anything to map. A name
+# that maps to a character no `rfc3986` host may hold, such as `"`, or to an
+# address, such as `127.0.0.1`, would be no host or another one.
+.finished_name_vec <- function(host) {
+  name <- .rfc_host_decode_for_presentation(host)
+  mapped <- which(.bytes_detect(name, .NON_ASCII_BYTE))
+  ascii <- .whatwg_domain_to_ascii(name[mapped])
+  ascii[!.bytes_detect(ascii, .RFC3986_REG_NAME) |
+          .host_ends_in_number_vec(ascii)] <- NA_character_
+  name[mapped] <- ascii
+  name
+}
+
+# The name of each host to ask the Public Suffix List about, and to compare with
+# another name: the one that every form of the host ends up with, so that
+# `domain`, the clean host and its `www.` speak of one site. A host with
+# triplets that has no finished name is never spelled in another way, so its
+# decoded characters do.
+.lookup_name_vec <- function(hosts) {
+  at <- which(.bytes_detect(hosts, "%", fixed = TRUE))
+  if (length(at) == 0L) {
+    return(hosts)
+  }
+  decoded <- .psl_annotation_host_vec(hosts[at])
+  name <- .finished_name_vec(hosts[at])
+  # In Unicode, unless the host spells an `xn--` label itself.
+  dotted <- .bytes_replace(decoded, .UTS46_FULL_STOP_VARIANTS, ".", all = TRUE)
+  text <- which(!is.na(name) & !.host_is_ace_vec(dotted))
+  name[text] <- .host_to_unicode_vec(name[text], name[text])
+  hosts[at] <- ifelse(is.na(name), decoded, name)
+  hosts
+}
+
+# A `reg-name` of RFC 3986 section 3.2.2 that is not empty and has no triplet.
+.RFC3986_REG_NAME <- "\\A[A-Za-z0-9._~!$&'()*+,;=-]+\\z"
 
 # The `rfc3986` host decode ahead of the IDNA / Unicode presentation
 # (RURL-rhwcrezl). A reserved character and its triplet name different URIs
@@ -2279,13 +2324,10 @@
 # (`.path_decode_readable_one()`, RURL-eokizmdi): unreserved triplets and runs
 # of well-formed non-ASCII UTF-8. Every other triplet stays as written, and a
 # host that still holds one comes back NA, for the caller to keep its source
-# spelling. So does a host whose decode gives a label with the ACE prefix and
-# a non-ASCII code point (`xn--zz%C3%BC`): that is no A-label, and IDNA would
-# prefix it a second time (`xn--xn--zz-8ya`). So does one whose decode gives a
-# character that maps to a delimiter (`.UTS46_DELIMITER_LOOKALIKES`, #112). It
-# used to decode every triplet with `utils::URLdecode()`, so `a%2Fb` presented
-# as `a/b` (host `a`, path `/b/` on re-parse), `%25` as a lone `%` and
-# `hello%00` as `hello`.
+# spelling. So does one whose decode gives a character that maps to a delimiter
+# (`.UTS46_DELIMITER_LOOKALIKES`, #112). It used to decode every triplet with
+# `utils::URLdecode()`, so `a%2Fb` presented as `a/b` (host `a`, path `/b/` on
+# re-parse), `%25` as a lone `%` and `hello%00` as `hello`.
 .rfc_host_decode_for_presentation <- function(host) {
   pct <- !is.na(host) & grepl("%[0-9A-Fa-f]{2}", host, perl = TRUE)
   if (!any(pct)) {
@@ -2295,7 +2337,6 @@
     USE.NAMES = FALSE
   )
   held <- grepl("%[0-9A-Fa-f]{2}", dec, perl = TRUE) |
-    grepl("(?:^|\\.)[Xx][Nn]--[^.]*[^\\x00-\\x7F]", dec, perl = TRUE) |
     .holds_delimiter_lookalike(dec)
   dec[held] <- NA_character_
   host[pct] <- dec

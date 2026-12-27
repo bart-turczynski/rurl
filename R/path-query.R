@@ -428,14 +428,14 @@
 }
 
 # Group parallel key/value vectors into a named list, one entry per distinct
-# key (first-seen order), each holding its values in occurrence order. split()
-# over a factor with first-seen levels keeps each group's original order, so
+# key (first-seen order), each holding its values in occurrence order, so
 # repeated keys collect their values exactly as a c() accumulation would.
 # Shared by ._parse_query_string() and get_query()'s filtered list output.
 .group_query_pairs <- function(keys, values) {
-  first_seen <- keys[!duplicated(keys)]
-  grouped <- split(values, factor(keys, levels = first_seen))
-  lapply(grouped, unname)
+  values <- unname(values)
+  grouped <- lapply(.places_of_each(keys), function(at) values[at])
+  names(grouped) <- unique(keys)
+  grouped
 }
 
 # Percent-decode a character vector in one vectorized .pct_unescape() call,

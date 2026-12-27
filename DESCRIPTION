@@ -17,6 +17,7 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Collate:
     'rurl-package.R'
+    'matching.R'
     'status-constants.R'
     'strings-base.R'
     'input-boundary.R'

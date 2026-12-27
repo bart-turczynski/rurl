@@ -191,7 +191,7 @@
 #' It looks only at how the host is written. `TRUE` doesn't mean that the site
 #' exists or is safe. How the URL is read doesn't change either.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param rule One of:
 #'   * `"web"` (default): could be a web server: an IP address, or a name of
 #'     letters, digits and hyphens. No hyphen at the start or end of a label, at
@@ -223,13 +223,7 @@ is_valid_host <- function(url,
                           scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web"),
                           missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   rule <- match.arg(rule)
   missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)
@@ -250,7 +244,7 @@ is_valid_host <- function(url,
 #' say so. If you check hosts before a download, see "Check the URL you
 #' download" in `vignette("url-standard")`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param rules The rules to test, by default all five. [is_valid_host()]
 #'   explains them.
 #' @inheritParams safe_parse_url
@@ -277,14 +271,8 @@ check_hosts <- function(url,
                         scheme_policy = c("require", "infer"),
                         scheme_acceptance = c("general", "web"),
                         missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
-  rules <- match.arg(rules, .HOST_POLICY_RULES, several.ok = TRUE)
+  url <- .url_vector(url)
+  rules <- .validate_host_rules(rules)
   missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)
   scheme_acceptance <- match.arg(scheme_acceptance)
@@ -309,4 +297,27 @@ check_hosts <- function(url,
   # Assigning a length-n list makes `reasons` a proper list-column.
   out$reasons <- g$reasons
   out
+}
+
+# The names in `rules`, spelled in full, or an error if one is no rule:
+# `match.arg(several.ok = TRUE)` leaves such a name out. NULL means all rules.
+.validate_host_rules <- function(rules) {
+  if (is.null(rules)) {
+    return(.HOST_POLICY_RULES)
+  }
+  at <- if (is.character(rules)) {
+    pmatch(rules, .HOST_POLICY_RULES, duplicates.ok = TRUE)
+  }
+  if (length(at) == 0L || anyNA(at)) {
+    wrong <- rules[is.na(at)]
+    stop(
+      "`rules` takes ", toString(dQuote(.HOST_POLICY_RULES, FALSE)),
+      if (length(wrong) > 0L && is.character(rules)) {
+        paste0(", not ", toString(dQuote(wrong, FALSE)))
+      },
+      ".",
+      call. = FALSE
+    )
+  }
+  .HOST_POLICY_RULES[at]
 }

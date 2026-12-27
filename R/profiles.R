@@ -76,6 +76,17 @@ url_profile <- function(profile = NULL, ...) {
         call. = FALSE
       )
     }
+    if (anyDuplicated(nms) > 0L) {
+      stop(
+        "url_profile() takes each override once, and `",
+        nms[[anyDuplicated(nms)]], "` comes twice.",
+        call. = FALSE
+      )
+    }
+    # NULL is the default of both spellings, so there is nothing to override.
+    path <- nms %in% c("path_normalization", "path_normalisation")
+    supplied <- supplied[!path | !vapply(supplied, is.null, logical(1))]
+    nms <- names(supplied)
     # The British alias `path_normalisation` (SEOR-oytkybis) is accepted and
     # resolved to its US name before the knob-name check.
     if ("path_normalisation" %in% nms) {

@@ -31,6 +31,27 @@
   )
 }
 
+# The `url` argument of a function that takes a vector of strings: as given, a
+# factor as its labels, and a logical vector of nothing but NA, which is how R
+# reads an empty column of a file, as missing strings. Anything else, such as a
+# parsed object, is an error. `arg` is what the function calls the argument.
+.url_vector <- function(url, arg = "url") {
+  if (is.character(url)) {
+    return(url)
+  }
+  if (is.factor(url)) {
+    return(as.character(url))
+  }
+  if (is.logical(url) && all(is.na(url))) {
+    return(rep(NA_character_, length(url)))
+  }
+  stop(
+    "`", arg, "` must be a character vector of URL strings; ",
+    "pass the URL, not a parsed object.",
+    call. = FALSE
+  )
+}
+
 # Neutralize bytes-marked input to NA before it can reach any string operation.
 #
 # `Encoding(x) <- "bytes"` is R's declaration that a value is NOT text, and

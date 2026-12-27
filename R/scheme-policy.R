@@ -32,7 +32,7 @@
 #' The function reports and doesn't judge. Whether `scp:` is fine depends on
 #' what you do with the URL.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param allowed_schemes The schemes you accept, such as `c("http", "https")`.
 #'   Letter case doesn't matter. It adds the column `allowed`.
 #' @inheritParams safe_parse_url
@@ -77,13 +77,7 @@ check_schemes <- function(url,
                           scheme_policy = c("require", "infer"),
                           scheme_acceptance = c("general", "web"),
                           missing_scheme = NULL) {
-  if (!is.character(url)) {
-    stop(
-      "`url` must be a character vector of URL strings; ",
-      "pass the URL, not a parsed object.",
-      call. = FALSE
-    )
-  }
+  url <- .url_vector(url)
   allowed_schemes <- .clean_allowed_schemes(allowed_schemes)
   missing_scheme <- .missing_scheme()
   scheme_policy <- match.arg(scheme_policy)

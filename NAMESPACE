@@ -3,6 +3,7 @@
 S3method("[",rurl_url_key)
 S3method("[<-",rurl_url_key)
 S3method(as.character,rurl_url_key)
+S3method(as.data.frame,rurl_url_key)
 S3method(c,rurl_url_key)
 S3method(format,rurl_url_key)
 S3method(print,rurl_url_key)

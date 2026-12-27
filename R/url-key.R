@@ -512,6 +512,13 @@ xtfrm.rurl_url_key <- function(x) {
   match(v, sort(unique(v), method = "radix"))
 }
 
+# As a column of `data.frame()`. The default method takes a vector with a class
+# of its own in newer versions of R only.
+#' @export
+as.data.frame.rurl_url_key <- function(x, ...) {
+  as.data.frame.vector(x, ...)
+}
+
 #' @export
 print.rurl_url_key <- function(x, ...) {
   cat(sprintf(

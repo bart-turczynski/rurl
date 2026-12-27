@@ -38,14 +38,15 @@ test_that("a number in the path of a hostless URL is not its host", {
     expect_identical(cold$host, none)
     expect_identical(cold$domain, none)
     expect_identical(cold$tld, none)
-    expect_identical(cold$is_ip_host, rep(FALSE, length(wh_urls)))
-    expect_identical(cold$path, wh_paths)
 
     general <- wh_parse(wh_urls, "general")
+    expect_identical(general$path, wh_paths)
+    expect_identical(general$is_ip_host, rep(FALSE, length(wh_urls)))
     same <- c("host", "domain", "tld", "is_ip_host", "path")
-    expect_identical(cold[same], general[same])
+    expect_identical(cold[wh_file, same], general[wh_file, same])
     # `file:` needs no host. Web acceptance refuses the other schemes without
-    # one (RFC 9110 section 4.2.1, RUL-003), and a refused row has no clean_url.
+    # one (RFC 9110 section 4.2.1, RUL-003), and a refused row has no parts.
+    expect_identical(cold$path, ifelse(wh_file, wh_paths, NA))
     expect_identical(cold$parse_status, ifelse(wh_file, "ok", "error"))
     expect_identical(cold$clean_url,
                      ifelse(wh_file, general$clean_url, NA_character_))
@@ -86,9 +87,11 @@ test_that("the recorded state of a hostless URL agrees with its host", {
       kind <- ifelse(grepl("//", wh_urls, fixed = TRUE), "empty", "absent")
       expect_identical(row$final_host, ifelse(kind == "empty", "", NA),
                        info = pass)
-      expect_identical(state$host_kind, kind, info = pass)
-      expect_identical(state$authority_delimiter_present, kind == "empty",
-                       info = pass)
+      # A row that was refused has no state (`.pack_parse_state()`).
+      expect_identical(row$null_row, !wh_file, info = pass)
+      expect_identical(state$host_kind, ifelse(wh_file, kind, NA), info = pass)
+      expect_identical(state$authority_delimiter_present,
+                       ifelse(wh_file, TRUE, NA), info = pass)
     }
   })
 })

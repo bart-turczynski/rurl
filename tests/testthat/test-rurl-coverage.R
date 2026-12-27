@@ -286,7 +286,7 @@ test_that("derive_parse_status coerces NA host-has-dot to no-TLD warning", {
     .bytes_detect = function(x, pattern, fixed = FALSE) {
       caller <- deparse(sys.call(-1L)[[1L]])
       if (identical(caller, ".derive_verdict_layers_vec") &&
-        identical(x, "example.com") && identical(pattern, ".") && fixed) {
+        identical(x, "example.notatld") && identical(pattern, ".") && fixed) {
         return(NA)
       }
       orig(x, pattern, fixed = fixed)
@@ -294,7 +294,7 @@ test_that("derive_parse_status coerces NA host-has-dot to no-TLD warning", {
   )
 
   rurl_clear_caches()
-  res <- safe_parse_url("example.com", scheme_policy = "infer")
+  res <- safe_parse_url("example.notatld", scheme_policy = "infer")
   expect_equal(res$parse_status, rurl:::.STATUS_WARN_NO_TLD)
 })
 

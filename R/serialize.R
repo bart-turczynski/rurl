@@ -534,7 +534,7 @@
 #' address. Use [resolve_url()] if you know the page they were found on, and
 #' `missing_scheme` if somebody just left out the `https://`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param url_standard `"whatwg"` (default) or `"rfc3986"`.
 #' @param form For RFC 3986 only: `"source"` (default) or `"normalized"`, as
 #'   "The spellings" describes. It is ignored for WHATWG, which has one

@@ -71,7 +71,7 @@
 #'   `suppressMessages(tidy_url(x), classes = "rurl_port_dropped")` hides that
 #'   message and nothing else. The class of the first is `rurl_query_dropped`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param ... Options you will rarely need, by their full name. [rurl_options]
 #'   explains them:
 #'   * for the address: `subdomain_levels_to_keep`, `case_handling`,
@@ -167,7 +167,7 @@ tidy_url <- function(url,
     denylist_source = rule$denylist_source, missing_scheme = missing_scheme,
     url_standard = url_standard
   )
-  .check_character_url(url)
+  url <- .url_vector(url)
 
   cols <- ._parse_urls_cached(url, opts)
   tidy <- cols$clean_url

@@ -7,7 +7,7 @@
 url_readings(url)
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 }
 \value{
 A data frame with one row per element of \code{url} and these character

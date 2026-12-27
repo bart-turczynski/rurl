@@ -463,9 +463,8 @@ test_that("web policy suppresses clean URLs for invalid file: rows", {
   # An error row has no canonical spelling to emit. This also covers the
   # RFC-normalized empty-path edge: "file:." must not become "file://".
   expect_true(all(is.na(parsed$clean_url)))
-  # The path column still reports what was read: the guard suppresses only the
-  # reassembled key, it does not discard the parse facts.
-  expect_identical(parsed$path, c("C:/W", "etc/passwd", ""))
+  # A refused row has no parts, the path included.
+  expect_identical(parsed$path, rep(NA_character_, 3L))
   # The default whatwg file state reads each as a path with an empty host, so
   # the rows parse and clean_url is their serialization (no authority made).
   w <- safe_parse_urls(offenders)
@@ -509,7 +508,7 @@ test_that("a colon before any slash in a host-less file: path", {
   ))
   expect_identical(parsed$parse_status, rep("error", length(u)))
   expect_true(all(is.na(parsed$clean_url)))
-  expect_identical(parsed$path, c("C:/x", "C:x", "a:/x", "ab:cd", "1:2"))
+  expect_true(all(is.na(parsed$path)))
   # The RFC 3986 recipe reads each as `path-rootless`, verbatim.
   g <- safe_parse_urls(
     u, url_standard = "rfc3986", scheme_policy = "require",

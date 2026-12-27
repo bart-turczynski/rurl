@@ -117,7 +117,7 @@
 # Validate `subdomain_levels_to_keep`: NULL or a whole number, zero or more.
 .validate_subdomain_levels <- function(x) {
   valid <- is.null(x) || (
-    is.numeric(x) && length(x) == 1L && !is.na(x) && x >= 0 && x %% 1 == 0
+    is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 0 && x %% 1 == 0
   )
   if (!valid) {
     stop(
@@ -412,6 +412,11 @@
   args <- list()
   # The alias counts as supplied, exactly as the US spelling does.
   alias <- value("path_normalisation")
+  if ("path_normalization" %in% supplied &&
+        is.null(value("path_normalization"))) {
+    # NULL is the default, as it is under the other spelling.
+    supplied <- setdiff(supplied, "path_normalization")
+  }
   if (!is.null(alias)) {
     args$path_normalization <- .resolve_path_normalisation_alias(
       "path_normalization" %in% supplied, alias
@@ -624,8 +629,8 @@
 
 # Resolve a profile to its final knob->value bundle. `supplied` is a named list
 # of knobs the caller EXPLICITLY supplied (already resolved to canonical
-# spellings); for each such knob that the bundle also sets, the caller's value
-# OVERRIDES the profile (iron rule) and the resolution is marked `customized`.
+# spellings); each of them OVERRIDES the profile's value (iron rule) or joins
+# the bundle, and the resolution is marked `customized`.
 #
 # `http_with_port`: whether an http URL that shows a port stays http, although
 # the bundle says https (RUL-045, #107). A port that served http seldom serves
@@ -671,10 +676,7 @@
       bundle$scheme_relative_handling <- "keep"
     }
   }
-  overrides <- supplied[intersect(names(supplied), names(bundle))]
-  for (knob in names(overrides)) {
-    bundle[[knob]] <- overrides[[knob]]
-  }
+  bundle[names(supplied)] <- supplied
   if (!is.null(bundle$scheme_relative_handling)) {
     bundle$scheme_relative_handling <- .resolve_scheme_relative(
       bundle$scheme_relative_handling, bundle$url_standard
@@ -686,7 +688,7 @@
     confined = confined,
     http_with_port = identical(bundle$protocol_handling, "https") &&
       is.null(supplied$protocol_handling),
-    customized = length(overrides) > 0L
+    customized = length(supplied) > 0L
   )
 }
 
@@ -930,12 +932,16 @@
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {
     dots$path_normalization <- .resolve_path_normalisation_alias(
-      "path_normalization" %in% names(dots), dots$path_normalisation
+      !is.null(dots$path_normalization), dots$path_normalisation
     )
   }
   url_standard <- .validate_url_standard(dots$url_standard)
   governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
-  supplied <- .resolve_governed_values(dots[intersect(names(dots), governed)])
+  supplied <- dots[intersect(names(dots), governed)]
+  # NULL is the default.
+  supplied <- .resolve_governed_values(
+    supplied[!vapply(supplied, is.null, logical(1))]
+  )
   if (!is.null(profile)) {
     # A value outside the choice set is left for safe_parse_urls() to refuse:
     # no profile offers it, so the conflict message would be false.

@@ -142,27 +142,23 @@ rurl_cache_config <- function(full_parse = NULL,
                               puny_encode = NULL,
                               puny_decode = NULL,
                               max_full_parse = NULL) {
-  if (!is.null(full_parse)) {
-    .rurl_config$full_parse_enabled <-
-      .cache_flag_or_stop(full_parse, "full_parse")
-  }
-  if (!is.null(puny_encode)) {
-    .rurl_config$puny_encode_enabled <-
-      .cache_flag_or_stop(puny_encode, "puny_encode")
-  }
-  if (!is.null(puny_decode)) {
-    .rurl_config$puny_decode_enabled <-
-      .cache_flag_or_stop(puny_decode, "puny_decode")
-  }
-  if (!is.null(max_full_parse)) {
-    .rurl_config$full_parse_max <- .validate_max_full_parse(max_full_parse)
-  }
+  given <- Filter(Negate(is.null), list(
+    full_parse_enabled = .cache_flag_or_stop(full_parse, "full_parse"),
+    puny_encode_enabled = .cache_flag_or_stop(puny_encode, "puny_encode"),
+    puny_decode_enabled = .cache_flag_or_stop(puny_decode, "puny_decode"),
+    full_parse_max = .validate_max_full_parse(max_full_parse)
+  ))
+  # Every value is valid here, so a call sets all it names or nothing.
+  list2env(given, envir = .rurl_config)
   invisible(rurl_cache_info())
 }
 
 # Validate a single enable/disable flag, returning it or stopping with the
-# field-named error used by rurl_cache_config().
+# field-named error used by rurl_cache_config(). NULL means not given.
 .cache_flag_or_stop <- function(value, name) {
+  if (is.null(value)) {
+    return(NULL)
+  }
   if (!is.logical(value) || length(value) != 1L || is.na(value)) {
     stop(
       sprintf("%s must be a single non-NA logical (TRUE or FALSE).", name),
@@ -172,8 +168,12 @@ rurl_cache_config <- function(full_parse = NULL,
   value
 }
 
-# Validate the full_parse cache bound: a single integer >= 1, or Inf.
+# Validate the full_parse cache bound: a single integer >= 1, or Inf. NULL means
+# not given.
 .validate_max_full_parse <- function(max_full_parse) {
+  if (is.null(max_full_parse)) {
+    return(NULL)
+  }
   invalid <- !is.numeric(max_full_parse) ||
     length(max_full_parse) != 1L ||
     is.na(max_full_parse) ||

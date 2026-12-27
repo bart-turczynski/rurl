@@ -105,7 +105,10 @@ test_that("rfc3986 reads EVERY 0-slash remainder as path-rootless", {
     res <- safe_parse_urls(urls, url_standard = "rfc3986",
                            scheme_acceptance = posture)
     expect_true(all(is.na(res$host)), info = posture)
-    expect_identical(res$path, want, info = posture)
+    # Web acceptance refuses a URL without a host (RFC 9110 section 4.2.1), and
+    # a refused row has no parts.
+    seen <- if (posture == "general") want else rep(NA_character_, length(urls))
+    expect_identical(res$path, seen, info = posture)
   }
 })
 
@@ -281,12 +284,15 @@ test_that("rfc3986 empty authority does not duplicate host into path", {
 
   # The accessors report the same GRAMMAR on every acceptance posture -- one
   # selector must not mean two parses. `scheme_acceptance` still decides whether
-  # the row is ADMITTED, which is a different question and stays its own axis.
+  # the row is ADMITTED, which is a different question and stays its own axis: a
+  # row that web acceptance refuses has no parts.
   for (posture in c("web", "general")) {
     res <- safe_parse_urls(urls, url_standard = "rfc3986",
                            scheme_acceptance = posture)
     expect_true(all(is.na(res$host)))
-    expect_identical(res$path, c("/evil.com", "/evil.com"))
+    expect_identical(
+      res$path, rep(if (posture == "general") "/evil.com" else NA_character_, 2)
+    )
   }
 })
 
@@ -542,8 +548,7 @@ test_that("the default accepts the userinfo charset as whatwg does", {
   # ADR 0020 D4: the default (and NULL) is whatwg, which percent-encodes a
   # space or C0 control in the userinfo instead of rejecting the row.
   soh <- rawToChar(as.raw(1L))
-  u <- c("http://a b@host/", paste0("http://a", soh, "b@host/"),
-         "http://u:pw@h/")
+  u <- c("http://a b@h/", paste0("http://a", soh, "b@h/"), "http://u:pw@h/")
   res <- safe_parse_urls(u)
   expect_identical(res, safe_parse_urls(u, url_standard = "whatwg"))
   expect_identical(res$parse_status[1:2], rep("warning-no-tld", 2L))

@@ -30,9 +30,10 @@
 #'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
-#'   `"add"` adds it to every host, and `"if_no_subdomain"` adds it to a bare
-#'   domain such as `example.com` only. A `www.` that belongs to the registered
-#'   domain, as in `www.de`, always stays.
+#'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as
+#'   `example.com` only. A `www.` that belongs to the registered domain, as in
+#'   `www.de`, always stays, and none is added where it would name another
+#'   site, as in front of `co.uk`.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count. `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
@@ -259,7 +260,7 @@ safe_parse_url <- function(url,
 #'
 #' @inheritSection safe_parse_url Which options matter
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL and the columns `original_url`,
 #'   `scheme`, `host`, `port`, `path`, `query`, `fragment`, `user`, `password`,
@@ -537,6 +538,9 @@ safe_parse_urls <- function(url,
 ._safe_parse_url_scalar <- function(url, opts) {
   # Early return for invalid input (never cached, matching the historical
   # scalar pipeline that returned NULL for these before touching the cache).
+  if (is.factor(url)) {
+    url <- as.character(url)
+  }
   if (is.na(url) || !is.character(url)) {
     return(NULL)
   }
@@ -757,6 +761,21 @@ safe_parse_urls <- function(url,
   out
 }
 
+# Which rows lack the host that web acceptance asks of them under `rfc3986`.
+# It holds http(s) and ftp(s) to their own schemes, which require a host
+# whatever the path looks like (RFC 9110 sections 4.2.1 and 4.2.2; RFC 1738
+# section 3.1; RUL-003, RUL-039). A `file:` URL without `//` has only the
+# `local-path = path-absolute` form (RFC 8089 section 2), so `file:p` is none.
+.lacks_required_host <- function(scheme, host, path, opts) {
+  if (.is_whatwg(opts$url_standard) ||
+        identical(opts$scheme_acceptance, "general")) {
+    return(rep(FALSE, length(host)))
+  }
+  file <- .is(.ascii_tolower(scheme), "file") &
+    (!is.na(host) | .is(startsWith(path, "/"), TRUE))
+  (is.na(host) | host == "") & !file
+}
+
 # Stage A (vector): the option-INDEPENDENT parse core (RURL-dkwrebdt). Runs the
 # expensive, presentation-independent phases -- the routing and the parse (1 and
 # 2, behind `.read_components()` in R/route.R), final-scheme policy
@@ -827,7 +846,8 @@ safe_parse_urls <- function(url,
   # WHATWG-fatal reject whatever `scheme_acceptance` is (#35).
   model_host[general_route] <- raw_host[general_route]
   is_ip_host[general_route] <- is_ip_pre_model[general_route]
-  null_row <- null_row | (model$fatal & !general_route)
+  null_row <- null_row | (model$fatal & !general_route) |
+    .lacks_required_host(raw_scheme, model_host, row$path, opts)
 
   # PSL facts describe the parsed host. Even a leading www may be part
   # of the registered domain (www.com), so Phase 6 runs in Stage B only.
@@ -854,7 +874,7 @@ safe_parse_urls <- function(url,
   dt_unicode <- .derive_domain_tld_vec(
     psl_host, is_ip_host, opts$tld_source, "unicode", opts$engine
   )
-  host_is_ace <- .host_is_ace_vec(psl_host)
+  host_is_ace <- .host_is_ace_vec(.lookup_name_vec(psl_host))
 
   # The state the owning parser knew (`.pack_parse_state()`). The web parser and
   # the WHATWG `file:` one leave the host's kind to the host as the model
@@ -982,8 +1002,7 @@ safe_parse_urls <- function(url,
     # which made the verdict layers not actually the locus that decided the
     # status. It is an L2 policy note, so it is an input to the
     # layers and reaches the status only through pi (RURL-pnprjiis).
-    scheme_less_userinfo = a$scheme_less_userinfo,
-    file_without_path = facts$rfc_file_bare & !facts$rfc_file_local
+    scheme_less_userinfo = a$scheme_less_userinfo
   )
   parse_status <- .project_parse_status_vec(verdicts)
 

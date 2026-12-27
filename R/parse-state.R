@@ -1686,11 +1686,10 @@
 #   - path_eligible, host_transform_eligible, semantic_transform_eligible: the
 #     masks of `.stage_b_eligibility()` (ADR 0012 D2). Index-page and
 #     trailing-slash handling follow the last one.
-#   - rfc_file_bare: an `rfc3986` `file:` row under web acceptance written
-#     without `//` (`file:/p`). The host is NA only then: `file:///p` has the
-#     empty one (RFC 3986 section 3.2.2).
-#   - rfc_file_local: the bare rows whose path is absolute, the only bare shape
-#     RFC 8089 section 2 admits (#37).
+#   - rfc_file_local: an `rfc3986` `file:` row under web acceptance written
+#     without `//` (`file:/p`), whose path is absolute (RFC 8089 section 2,
+#     #37). The host is NA only then: `file:///p` has the empty one (RFC 3986
+#     section 3.2.2).
 #   - state: `.unpack_parse_state()` of the rows (#32), or NULL under web
 #     acceptance, whose clean URL needs none.
 .row_facts_vec <- function(a, web_ok, opts) {
@@ -1721,7 +1720,7 @@
       "general", a$raw_scheme, opts$url_standard,
       path_kind = path_kind, host_kind = host_kind, is_ip_host = a$is_ip_host
     ),
-    list(rfc_file_bare = none, rfc_file_local = none, state = state)
+    list(rfc_file_local = none, state = state)
   )
 }
 
@@ -1743,9 +1742,9 @@
 # The facts under web acceptance; see `.row_facts_vec()`.
 .row_facts_web <- function(a, web_ok, opts) {
   n <- length(web_ok)
-  bare <- rep(FALSE, n)
+  local <- rep(FALSE, n)
   if (identical(opts$url_standard, "rfc3986")) {
-    bare <- web_ok & !is.na(a$raw_scheme) & is.na(a$final_host) &
+    local <- web_ok & !is.na(a$raw_scheme) & is.na(a$final_host) &
       .ascii_tolower(a$raw_scheme) == "file"
   }
   path_kind <- rep("list", n)
@@ -1762,8 +1761,7 @@
     ),
     eligible,
     list(
-      rfc_file_bare = bare,
-      rfc_file_local = bare & !is.na(a$raw_path) & startsWith(a$raw_path, "/"),
+      rfc_file_local = local,
       state = NULL
     )
   )

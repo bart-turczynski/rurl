@@ -35,7 +35,7 @@ get_clean_url(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
@@ -45,16 +45,17 @@ that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, sta
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds it to a bare
-domain such as \code{example.com} only. A \code{www.} that belongs to the registered
-domain, as in \code{www.de}, always stays.}
+\code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare domain such as
+\code{example.com} only. A \code{www.} that belongs to the registered domain, as in
+\code{www.de}, always stays, and none is added where it would name another
+site, as in front of \code{co.uk}.}
 
 \item{source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
-It matters here only for a host without a domain under it, from which
-\code{subdomain_levels_to_keep} removes nothing and to which
-\code{www_handling = "if_no_subdomain"} adds no \code{www.}.}
+It decides here which domain a host belongs to, so what
+\code{subdomain_levels_to_keep} removes and where \code{www_handling} adds \code{www.}:
+\code{github.io} gets one with \code{"icann"} only.}
 
 \item{case_handling}{\strong{Cleaning.} The letter case of the clean URL.
 \code{"lower_host"} (default) writes the scheme and host in lower case and

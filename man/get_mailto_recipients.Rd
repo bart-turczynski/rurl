@@ -14,9 +14,9 @@ get_mailto_recipients(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs. Non-\code{mailto:} URLs (and, under
-\code{scheme_acceptance = "web"}, all \code{mailto:} URLs, which the web
-allowlist does not accept) contribute no rows.}
+\item{url}{A character vector of URLs, or a factor. Non-\code{mailto:} URLs
+(and, under \code{scheme_acceptance = "web"}, all \code{mailto:} URLs,
+which the web allowlist does not accept) contribute no rows.}
 
 \item{url_standard}{Standard profile passed to the general parser. A
 \code{mailto:} path is opaque, so this does not affect the recipient
