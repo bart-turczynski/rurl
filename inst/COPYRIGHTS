@@ -41,16 +41,6 @@ The Public Suffix List is not bundled. rurl reads it through the pslr package.
 --------------------------------------------------------------------------------
 web-platform-tests/wpt: the 3-Clause BSD License
 
-Copyright (c) web-platform-tests contributors, 3-Clause BSD
-License; the notice is reproduced below.
-
-Public-suffix data is not bundled: it is consulted through the 'pslr' package.
-inst/LICENSE.psl carries the Mozilla Public License 2.0 text for the Public
-Suffix List that earlier releases shipped.
-
---------------------------------------------------------------------------------
-The 3-Clause BSD License (inst/bench/wpt-url-cases.json)
-
 Copyright (c) web-platform-tests contributors
 
 Redistribution and use in source and binary forms, with or without

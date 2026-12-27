@@ -52,7 +52,7 @@ likely to affect you, and **most of them give no error and no warning**. Only th
 | cleaning options, then a part such as `$scheme` or `$path` | the part is cleaned | only `clean_url` is cleaned | take the part from `clean_url` |
 | `resolve_url(link, page)` | a cleaned address | the whole address | `get_clean_url()` around it |
 | `get_query(x, params_keep = "id")` | the list is ignored | only `id` stays | leave the list out |
-| `http://example.com:8080/a` with `profile = "seo"` | `https://example.com:8080/a` | `https://example.com/a` | `port_handling = "strip_default"` |
+| `http://example.com:8080/a` with `profile = "seo"` | `https://example.com:8080/a` | `https://example.com/a` | `port_handling = "strip_default"`, `protocol_handling = "https"` |
 | `canonical_join()` | joins by clean URL | gone | `url_left_join()` and its siblings, or `merge()` |
 | `?sale=100%&city=rome`, a stray `%` | `City=rome` | `city=rome` | nothing, but remake stored results |
 
@@ -125,13 +125,15 @@ changed(
 ```
 
 If you used the status to find addresses with a mistake, look at the text as well.
-This finds what a browser would have to repair in a web address, and `ttps:`, which is
-read as a scheme of its own:
+This finds most of what a browser would have to repair in a web address, and `ttps:`,
+which is read as a scheme of its own:
 
 ```{r broken}
 x <- c("https://example.com/a", "https://example.com/a b", "https:/example.com/p",
-       "https://user:p@ss@example.com/", "ttps://example.com/")
-grepl("\\s", x) | !grepl("^(https?|ftps?)://[^/@]*(@[^/@]+)?(/|$)", x)
+       "https://example.com\\a", "https://user:p@ss@example.com/",
+       "ttps://example.com/")
+grepl("[[:space:]\\\\]", x) |
+  !grepl("^(https?|ftps?)://[^/?#@]*(@[^/?#@]+)?([/?#]|$)", x, ignore.case = TRUE)
 ```
 
 # Other schemes are read now
@@ -370,8 +372,9 @@ merge(visits, costs, by = "page", incomparables = NA)
 ```
 
 Options such as `www_handling`, which you gave to `canonical_join()`, now go to
-`get_clean_url()`, and so does
-`scheme_policy = "infer"` if your URLs need it. Four things differ:
+`get_clean_url()`. If your URLs lack a scheme, give it `scheme_policy = "infer"`, and
+`scheme_relative_handling = "http"` for those such as `//example.com/a`. Five things
+differ:
 
 * If a page occurs several times in a table, `merge()` gives every pair.
   `canonical_join()` took the first row unless you set `collision = "all"`.
@@ -380,6 +383,8 @@ Options such as `www_handling`, which you gave to `canonical_join()`, now go to
   `join_parse_status = "ok_or_warning"`.
 * The columns have other names: `page`, `URL.x` and `URL.y` for `JoinKey`, `visits` and
   `costs`, and `visits` and `cost` without `_A` and `_B`.
+* The clean URLs themselves have changed, as this page shows, so other rows can match:
+  `/a/../b` and `/b` are one page now.
 * `merge()` sorts the rows by the clean URL. `canonical_join()` kept the order of the
   first table.
 
@@ -457,6 +462,12 @@ changed(
   c('get_query("https://example.com/?")',
     'NA',
     'test for both'),
+  c('get_fragment("https://example.com/#")',
+    'NA',
+    'test for both'),
+  c('names(get_mailto_recipients("mailto:jane@example.com"))[3]',
+    'mailto_local_part_form',
+    'take the columns by name: there are new ones'),
   c('get_query("https://example.com/?k=YQ==", format = "list")[[1]]$k',
     'YQ=',
     'nothing: 3.1.0 lost an `=` at the end'),
@@ -513,8 +524,8 @@ affected <- function(url) {
     repaired = grepl("\\S\\s+\\S|^[a-z]+:/?[^/]|@.*@|\\\\", url) & !is.na(get_host(url)),
     letters = grepl("[^ -~]", url),
     escapes = grepl("%(?![0-9A-F]{2})", url, perl = TRUE),
-    dots = grepl("/\\.\\.?(/|$|[?#])", url),
-    port = grepl("^[a-z]+://[^/?#]*:(80|443)?([/?#]|$)", url),
+    dots = grepl("/(\\.|%2e){1,2}(/|$|[?#])", url, ignore.case = TRUE),
+    port = grepl("^[A-Za-z]+://[^/?#]*:(80|443)?([/?#]|$)", url),
     ftp = !is.na(scheme) & scheme %in% c("ftp", "ftps")
   )
   data.frame(url = url, change = apply(marks, 1, function(row) {

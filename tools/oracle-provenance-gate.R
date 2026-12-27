@@ -83,7 +83,8 @@
 #                      or POSITIVE in agreement with its entries' statuses.
 #  PV12 notices    -- inst/COPYRIGHTS, the file that goes into the package,
 #                      names every fixture that holds imported data with its
-#                      upstream and its license, and names nothing else.
+#                      upstream and its license, and names nothing else. It has
+#                      a section with the license text for each upstream.
 #
 # FIELD RESOLUTION (PV5). A section-2.3 field is looked up on the group first,
 # then on the fixture. That is not leniency -- it is how the record states its
@@ -1144,13 +1145,38 @@ copyright_records <- function(path) {
   vapply(seq_along(starts), function(i) {
     last <- if (i < length(starts)) starts[[i + 1L]] - 1L else length(lines)
     record <- lines[starts[[i]]:last]
-    first_value <- function(key) {
+    one_value <- function(key) {
       at <- grep(paste0("^", key, ": "), record, value = TRUE)
-      if (length(at)) sub(paste0("^", key, ": "), "", at[[1L]]) else "(none)"
+      if (length(at) == 1L) {
+        sub(paste0("^", key, ": "), "", at)
+      } else {
+        sprintf("(%d values)", length(at))
+      }
     }
-    paste(first_value("File"), first_value("Source"), first_value("License"),
+    paste(one_value("File"), one_value("Source"), one_value("License"),
           sep = " | ")
   }, character(1))
+}
+
+# The upstreams of `wanted` whose section, a heading "<upstream>: <license>"
+# below a line of dashes, doesn't hold the text of the license.
+upstreams_without_text <- function(path, wanted) {
+  opening <- c(
+    `BSD-3-Clause` = "Redistribution and use in source and binary forms",
+    `Apache-2.0` = "TERMS AND CONDITIONS FOR USE, REPRODUCTION"
+  )
+  lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
+  sections <- split(lines, cumsum(grepl("^-{20,}$", lines)))
+  parts <- unique(sub("^[^|]* [|] ", "", wanted))
+  held <- vapply(strsplit(parts, " | ", fixed = TRUE), function(p) {
+    mine <- Filter(function(x) {
+      length(x) > 1L && startsWith(x[[2L]], paste0(p[[1L]], ": "))
+    }, sections)
+    length(p) == 2L && length(mine) == 1L && p[[2L]] %in% names(opening) &&
+      any(grepl(opening[[p[[2L]]]], mine[[1L]], fixed = TRUE)) &&
+      any(grepl("^ *Copyright .*[A-Za-z]", mine[[1L]]))
+  }, logical(1))
+  parts[!held]
 }
 
 rule_pv12 <- function(root, rec) {
@@ -1170,11 +1196,13 @@ rule_pv12 <- function(root, rec) {
   named <- copyright_records(path)
   unnamed <- setdiff(wanted, named)
   unknown <- setdiff(named, wanted)
+  untold <- upstreams_without_text(path, wanted)
   bad <- c(
     if (!length(named)) "it names no file",
     if (length(unnamed)) paste("not named:", toString(unnamed)),
     if (length(unknown)) paste("not in the record:", toString(unknown)),
-    if (anyDuplicated(named)) "it names one source of a file twice"
+    if (anyDuplicated(named)) "it names one source of a file twice",
+    if (length(untold)) paste("no license text:", toString(untold))
   )
   finding("PV12", length(bad) == 0L,
           if (length(bad)) {
@@ -1427,7 +1455,10 @@ self_test <- function() {
                  paste("File:", json_rel), "Source: acme/suite",
                  "License: BSD-3-Clause", "Note: all of it.", "",
                  paste("File:", csv_rel), "Source: acme/suite",
-                 "License: BSD-3-Clause", "", "The text of the license"),
+                 "License: BSD-3-Clause", "", strrep("-", 80L),
+                 "acme/suite: the 3-Clause BSD License", "",
+                 "Copyright (c) acme contributors", "",
+                 "Redistribution and use in source and binary forms, with or"),
                file.path(root, COPYRIGHTS_PATH))
     if (!is.null(mutate)) rec <- mutate(rec)
     jsonlite::write_json(rec, file.path(root, RECORD_PATH), auto_unbox = TRUE,
@@ -2170,8 +2201,8 @@ self_test <- function() {
          pv12_fails(edit_notices(function(x) x[-(8:10)])))
   expect("PV12 fails on a notice for a file the record doesn't have",
          pv12_fails(edit_notices(function(x) {
-           c(x, "File: tests/testthat/fixtures/gone.csv", "Source: acme/suite",
-             "License: BSD-3-Clause")
+           append(x, c("File: tests/testthat/fixtures/gone.csv",
+                       "Source: acme/suite", "License: BSD-3-Clause"), 10L)
          })))
   expect("PV12 fails on another license",
          pv12_fails(edit_notices(function(x) {
@@ -2180,7 +2211,17 @@ self_test <- function() {
   expect("PV12 fails on a record without a source",
          pv12_fails(edit_notices(function(x) x[-9L])))
   expect("PV12 fails on a source named twice",
-         pv12_fails(edit_notices(function(x) c(x, x[8:10]))))
+         pv12_fails(edit_notices(function(x) append(x, x[8:10], 10L))))
+  expect("PV12 fails on a second license in a record",
+         pv12_fails(edit_notices(function(x) {
+           append(x, "License: MIT", 10L)
+         })))
+  expect("PV12 fails without the text of a license",
+         pv12_fails(edit_notices(function(x) x[-length(x)])))
+  expect("PV12 fails without the line that says who holds the copyright",
+         pv12_fails(edit_notices(function(x) {
+           x[!startsWith(x, "Copyright")]
+         })))
   expect("PV12 fails on a file that names nothing",
          pv12_fails(edit_notices(function(x) x[1:2])))
   r <- mk()

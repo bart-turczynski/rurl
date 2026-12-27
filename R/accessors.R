@@ -236,7 +236,8 @@ get_parse_status <- function(url,
 #'   every scheme, `mailto:` and `tel:` included. `"web"` reads only http,
 #'   https, ftp, ftps and file, and refuses the rest. The cleaning options for
 #'   `www.`, subdomains, the trailing slash, the index page and the query, which
-#'   otherwise work on http and https only, then work on all five.
+#'   otherwise work on http and https only, then work on all five. WHATWG reads
+#'   no domain in an ftps URL, so its `www.` and subdomains stay.
 #' @param engine **Domain list.** `NULL` (default) uses the current Public
 #'   Suffix List of \pkg{pslr}. Pass a `pslr::psl_engine()` to use another list.
 #'   An engine works only in the R process that made it.

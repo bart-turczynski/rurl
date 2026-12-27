@@ -147,7 +147,8 @@ it as \verb{http://example.com/a}.}
 every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
 https, ftp, ftps and file, and refuses the rest. The cleaning options for
 \code{www.}, subdomains, the trailing slash, the index page and the query, which
-otherwise work on http and https only, then work on all five.}
+otherwise work on http and https only, then work on all five. WHATWG reads
+no domain in an ftps URL, so its \code{www.} and subdomains stay.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
