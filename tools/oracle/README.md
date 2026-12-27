@@ -730,15 +730,14 @@ So it now has an owner, deriving from pinned bytes only:
 
 | Group | Rows graded | Of those, deviating | Derived from |
 | --- | --- | --- | --- |
-| `wpt-urltestdata` | 202 | 16 | upstream's own `failure: true` at the pin |
-| `ada-extra-urltestdata` | 14 | 1 | the pin, or the **second anchor** on a drift-ledgered row |
+| `wpt-urltestdata` | 202 | 0 | upstream's own `failure: true` at the pin |
+| `ada-extra-urltestdata` | 14 | 0 | the pin, or the **second anchor** on a drift-ledgered row |
 | `ada-verifydnslength` | 0 | 0 | nothing to grade — all 17 are `aligned`, so the column is NA |
 
-Both floors are "at least", so the corpus may grow but may not drain: dropping
-`ada-003`'s value fails on the row count, and dropping `ada-020`'s (the one
-deviating row left since the 2026-10-25 re-baselining, RURL-viypghfg) fails on
-the deviating-row count too. The deviating counts were 21 and 3 before that
-re-baselining cleared five wpt and two ada cells. And a
+The floor for the graded rows is "at least", so the corpus may grow but may not
+drain: dropping `ada-003`'s value fails on the row count. No graded row deviates
+since 2026-12-27 (#132), so the floor for those is 0. The counts were 21 and 3,
+and 16 and 1 from 2026-10-25 (RURL-viypghfg) on. And a
 graded row whose expectation cannot be derived at all is a **failure**, never a
 skip — "we could not check it" must not report as "it agrees".
 

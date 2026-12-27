@@ -34,6 +34,15 @@ test_that(".onLoad initializes the memoization caches and config", {
     withr::defer(lockBinding(".rurl_cache", ns), testthat::teardown_env())
   }
 
+  withr::defer(rurl_cache_config(
+    full_parse = TRUE, puny_encode = TRUE, puny_decode = TRUE,
+    max_full_parse = .FULL_PARSE_MAX_DEFAULT
+  ))
+  rurl_cache_config(
+    full_parse = FALSE, puny_encode = FALSE, puny_decode = FALSE,
+    max_full_parse = 7
+  )
+
   rurl:::.onLoad(NULL, "rurl")
 
   # Caches are reinitialized and empty
@@ -41,10 +50,11 @@ test_that(".onLoad initializes the memoization caches and config", {
   expect_equal(ls(rurl:::.rurl_cache$puny_encode), character(0))
   expect_equal(ls(rurl:::.rurl_cache$puny_decode), character(0))
 
-  # Config restored to historical defaults
+  # A new session starts with every cache on, and a limit on the first.
   info <- rurl_cache_info()
   expect_equal(info$cache, c("full_parse", "puny_encode", "puny_decode"))
   expect_true(all(info$enabled))
+  expect_identical(info$max_entries, c(100000, Inf, Inf))
 })
 
 # --- ASCII-safe cache keys (RURL-thwdukrr) -----------------------------------

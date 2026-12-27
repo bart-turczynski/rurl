@@ -148,7 +148,7 @@ test_that("character accessors preserve length over mixed-validity input", {
 # analog: the whole clean_url, byte for byte.
 test_that("clean_url is byte-exact for an IDN host", {
   u <- "https://bucher.example/p"
-  expect_identical(charToRaw(get_clean_url(u)), charToRaw(get_clean_url(u)))
+  expect_identical(charToRaw(get_clean_url(u)), charToRaw(u))
 
   idn <- "https://bücher.example/p"
   ascii <- get_clean_url(idn, host_encoding = "idna")
