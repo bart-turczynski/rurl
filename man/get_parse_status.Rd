@@ -6,67 +6,32 @@
 \usage{
 get_parse_status(
   url,
-  protocol_handling = "keep",
-  www_handling = "none",
-  subdomain_levels_to_keep = NULL,
-  tld_source = c("all", "private", "icann"),
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
-  url_standard = "whatwg",
+  ...,
   missing_scheme = NULL,
-  source = NULL
+  tld_source = c("all", "private", "icann"),
+  url_standard = "whatwg"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
-effect in a function that doesn't return one. \code{"keep"} (default) leaves it
-as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
-URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
+\item{...}{Rarely needed: \code{scheme_acceptance}, by its full name. \code{"web"}
+reads only http, https, ftp, ftps and file. See \link{rurl_options}.}
 
-\item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
-ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
-\code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare domain such as
-\code{example.com} only. A \code{www.} that belongs to the registered domain, as in
-\code{www.de}, always stays, and none is added where it would name another
-site, as in front of \code{co.uk}.}
-
-\item{subdomain_levels_to_keep}{\strong{Cleaning.} How many subdomains the clean
-URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
-\code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
-front is not counted; \code{www_handling} decides about it.}
+\item{missing_scheme}{For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
 
 \item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
 \code{"private"} (those of companies, such as \code{github.io}).
 A host with another suffix gets a warning.}
 
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
+\item{url_standard}{\code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
 \code{"whatwg"}. See \code{vignette("url-standard")}.}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
-\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
-that scheme stood in front of them. \code{NULL} (default) leaves them as they
-are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
-
-\item{source}{The old name of \code{tld_source}.}
 }
 \value{
 A character vector:
@@ -79,7 +44,7 @@ accept the name, as pslr 1.2.2 with the \verb{_} of \code{my_shop.example.com}.
 \code{"warning-public-suffix"}: the host is itself a suffix, such as \code{co.uk}.
 The URL is read in all three cases.
 \item \code{"warning-userinfo"}: a string such as \code{user@example.com}, read with
-\code{scheme_policy = "infer"}.
+\code{missing_scheme}.
 \item \code{"error"}: could not be read.
 }
 }
@@ -93,14 +58,14 @@ in a known suffix.
 
 \code{example.com:8080/a} has the status \code{"ok"}, because by the standard it is a
 URL with the scheme \code{example.com}. Look for a missing host too, or set
-\code{scheme_policy = "infer"}, which reads it as \verb{http://example.com:8080/a}.
+\code{missing_scheme = "http"}, which reads it as \verb{http://example.com:8080/a}.
 }
 \examples{
 get_parse_status(c("https://example.com/", "http://localhost/", "not a url"))
 
 # No scheme: an error, unless you say how to read it.
 get_parse_status("example.com/a")
-get_parse_status("example.com/a", scheme_policy = "infer")
+get_parse_status("example.com/a", missing_scheme = "http")
 }
 \seealso{
 \code{\link[=get_parse_verdicts]{get_parse_verdicts()}}, \code{\link[=safe_parse_urls]{safe_parse_urls()}}

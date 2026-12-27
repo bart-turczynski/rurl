@@ -39,7 +39,7 @@ test_that("presence follows each standard's preprocessing", {
     get_query("https://example.com/?\t", url_standard = "whatwg"), ""
   )
   # A scheme-less web input and a general-scheme URL.
-  expect_identical(get_query("example.com/?", scheme_policy = "infer"), "")
+  expect_identical(get_query("example.com/?", missing_scheme = "http"), "")
   expect_identical(
     get_query("mailto:x?", scheme_acceptance = "general",
               url_standard = "rfc3986"),
@@ -56,7 +56,7 @@ test_that("the filtering path reads an empty query as empty", {
         c("", NA), info = paste(std, dec)
       )
       expect_identical(
-        get_query(u, query_handling = "filter", decode = dec,
+        get_query(u, query = "drop_trackers", decode = dec,
                   url_standard = std),
         c("", NA), info = paste(std, dec)
       )
@@ -65,7 +65,7 @@ test_that("the filtering path reads an empty query as empty", {
     # an absent one.
     for (dec in c(TRUE, FALSE)) {
       expect_identical(
-        get_query(c("https://example.com/?a", u), query_handling = "drop",
+        get_query(c("https://example.com/?a", u), query = "drop",
                   decode = dec, url_standard = std),
         c("", "", NA), info = paste(std, dec)
       )
@@ -73,7 +73,7 @@ test_that("the filtering path reads an empty query as empty", {
     # A query emptied by filtering keeps its earlier result.
     expect_identical(
       get_query("https://example.com/?utm_source=x",
-                query_handling = "filter", url_standard = std),
+                query = "drop_trackers", url_standard = std),
       "", info = std
     )
   }
@@ -87,7 +87,7 @@ test_that("the list form is unchanged: an empty list for both", {
       info = std
     )
     expect_identical(
-      get_query(u, format = "list", query_handling = "filter",
+      get_query(u, format = "list", query = "drop_trackers",
                 url_standard = std),
       list(list(), list()), info = std
     )

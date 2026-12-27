@@ -37,6 +37,7 @@ Collate:
     'options.R'
     'parse.R'
     'tidy-url.R'
+    'old-options.R'
     'verdicts.R'
     'profiles.R'
     'diagnostics.R'

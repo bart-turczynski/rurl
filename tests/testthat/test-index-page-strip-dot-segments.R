@@ -54,9 +54,9 @@ test_that("no stripped path escapes above the document root", {
   # The dial shapes clean_url only: the path column is the parsed path, dot
   # segments resolved by the WHATWG path state (RURL-sudxboym).
   expect_identical(
-    get_path("http://example.com/a/b/../../../index.html",
+    safe_parse_urls("http://example.com/a/b/../../../index.html",
       index_page_handling = "strip"
-    ),
+    )$path,
     "/index.html"
   )
 })

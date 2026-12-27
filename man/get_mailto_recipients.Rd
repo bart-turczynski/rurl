@@ -6,17 +6,29 @@
 \usage{
 get_mailto_recipients(
   url,
-  url_standard = "rfc3986",
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
+  ...,
   smtp_wire = FALSE,
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  url_standard = "rfc3986"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor. Non-\code{mailto:} URLs
 (and, under \code{scheme_acceptance = "web"}, all \code{mailto:} URLs,
 which the web allowlist does not accept) contribute no rows.}
+
+\item{...}{Rarely needed: \code{scheme_acceptance}, by its full name. See
+\code{\link{rurl_options}}.}
+
+\item{smtp_wire}{Logical; when \code{TRUE}, compute the opt-in SMTP
+wire-projection columns (see the corresponding section). Defaults to
+\code{FALSE}.}
+
+\item{missing_scheme}{For URLs without a scheme.
+\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
+that scheme stood in front of them. \code{NULL} (default) leaves them as they
+are, and most functions give \code{NA} for them. Use it for a list of web
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
 
 \item{url_standard}{Standard profile passed to the general parser. A
 \code{mailto:} path is opaque, so this does not affect the recipient
@@ -25,29 +37,6 @@ classification; it decides \code{parse_status} and
 syntax RFC 6068 builds on; \code{NULL} means \code{"whatwg"}, as it does
 everywhere else, so \code{url_standard = NULL} is not the same as omitting
 the argument here.}
-
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{smtp_wire}{Logical; when \code{TRUE}, compute the opt-in SMTP
-wire-projection columns (see the corresponding section). Defaults to
-\code{FALSE}.}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
-\code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
-that scheme stood in front of them. \code{NULL} (default) leaves them as they
-are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
 }
 \value{
 A \code{data.frame} (always, including for length-1 or all-empty
@@ -152,7 +141,7 @@ No DNS resolution or deliverability check is performed.
 recipients, for diagnosis. Each row says whether the URL itself parsed:
 \code{parse_status} is the URL's \code{\link{safe_parse_urls}} status and
 \code{url_diagnostics} its \code{\link{get_url_diagnostics}} tokens,
-under the same \code{url_standard}, \code{scheme_policy} and
+under the same \code{url_standard}, \code{missing_scheme} and
 \code{scheme_acceptance}. Under \code{"rfc3986"}, \code{mailto:a@bücher.de}
 yields a recipient whose domain is \code{"idna2008-domain"}, with
 \code{parse_status} \code{"error"} and the token
@@ -197,15 +186,10 @@ it. Its recipients, each one's local-part and domain, are read here.
 }
 
 \examples{
-get_mailto_recipients("mailto:jane@example.com",
-  scheme_acceptance = "general")
-get_mailto_recipients(
-  "mailto:a@example.com,\"b,c\"@example.org",
-  scheme_acceptance = "general"
-)
+get_mailto_recipients("mailto:jane@example.com")
+get_mailto_recipients("mailto:a@example.com,\"b,c\"@example.org")
 # opt-in SMTP wire-projection facts
-get_mailto_recipients("mailto:a@xn--mnchen-3ya.de",
-  scheme_acceptance = "general", smtp_wire = TRUE)
+get_mailto_recipients("mailto:a@xn--mnchen-3ya.de", smtp_wire = TRUE)
 }
 \seealso{
 \code{\link{get_url_diagnostics}}, \code{\link{safe_parse_url}}

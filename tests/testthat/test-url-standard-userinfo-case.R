@@ -73,7 +73,7 @@ test_that("whatwg: the general route already keeps the triplet as written", {
 test_that("whatwg: serialize_url() keeps the triplet as written", {
   u <- userinfo_case_cases$url
   expect_identical(
-    serialize_url(u, standard = "whatwg"),
+    serialize_url(u, url_standard = "whatwg"),
     c(
       "http://a%7fb:c%c3d@a.com/", "http://a%7fb@a.com/",
       "http://u:p%7f@a.com/", "http://a%7Fb:c%C3d@a.com/",

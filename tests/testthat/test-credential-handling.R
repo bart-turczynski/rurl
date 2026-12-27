@@ -130,7 +130,7 @@ test_that("the identity surfaces do not move under reject", {
   # as before, on the same rows the clean surface now refuses.
   cred_rows <- at(urls, "user_only", "user_password", "host_looking_userinfo")
   for (std in named_standards) {
-    ser <- serialize_url(cred_rows, standard = std)
+    ser <- serialize_url(cred_rows, url_standard = std)
     expect_true(all(grepl("@", ser, fixed = TRUE)), info = std)
   }
   # userinfo is excluded from web-resource identity: the key of a credential

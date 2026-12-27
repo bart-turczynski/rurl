@@ -59,7 +59,7 @@ test_that("every column and accessor that shows the Unicode host agrees", {
     safe_parse_url(url, host_encoding = "unicode")$host, "xn--evil-.test"
   )
   expect_identical(
-    resolve_url("/b", url, host_encoding = "unicode", output = "clean"),
+    resolve_clean("/b", url, host_encoding = "unicode"),
     "http://xn--evil-.test/b"
   )
 })

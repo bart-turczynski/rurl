@@ -125,7 +125,7 @@ test_that("without a selector the default whatwg path_encoding holds",
       get_path("http://ex.com/%41%42", path_encoding = "decode"), "/AB"
     )
     expect_identical(
-      get_path("http://ex.com/a/../b", path_normalization = "dot_segments"),
+      get_path("http://ex.com/a/../b"),
       "/b"
     )
   }
@@ -162,12 +162,12 @@ test_that("rfc3986 source form keeps the authority-only URI distinguishable", {
   # used to serialize to the trailing-slash spelling.
   expect_identical(
     serialize_url(c("https://example.com", "https://example.com/"),
-                  standard = "rfc3986", form = "source"),
+                  url_standard = "rfc3986", form = "source"),
     c("https://example.com", "https://example.com/")
   )
   expect_identical(
     serialize_url(c("http://a.com?q", "http://a.com#f", "http://a.com:8080"),
-                  standard = "rfc3986", form = "source"),
+                  url_standard = "rfc3986", form = "source"),
     c("http://a.com?q", "http://a.com#f", "http://a.com:8080")
   )
 })
@@ -180,13 +180,13 @@ test_that("rfc3986 normalized form restores the sec 6.2.3 '/' path", {
   expect_identical(
     serialize_url(c("https://example.com", "https://example.com/",
                     "http://a.com?q", "foo://h"),
-                  standard = "rfc3986", form = "normalized"),
+                  url_standard = "rfc3986", form = "normalized"),
     c("https://example.com/", "https://example.com/",
       "http://a.com/?q", "foo://h/")
   )
   # No authority means no sec 6.2.3 sentence to apply: the path stays empty.
   expect_identical(
-    serialize_url("mailto:", standard = "rfc3986", form = "normalized"),
+    serialize_url("mailto:", url_standard = "rfc3986", form = "normalized"),
     "mailto:"
   )
 })
@@ -194,7 +194,7 @@ test_that("rfc3986 normalized form restores the sec 6.2.3 '/' path", {
 test_that("whatwg and the no-selector default keep the '/' path", {
   urls <- c("https://example.com", "http://a.com?q", "http://a.com:8080")
   expect_identical(
-    serialize_url(urls, standard = "whatwg"),
+    serialize_url(urls, url_standard = "whatwg"),
     c("https://example.com/", "http://a.com/?q", "http://a.com:8080/")
   )
   expect_identical(

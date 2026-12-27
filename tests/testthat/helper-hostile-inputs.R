@@ -122,7 +122,7 @@ hi_selector_args <- function(entry, std) {
     url_standard = ,
     dots = stats::setNames(value, "url_standard"),
     standard = stats::setNames(value, "standard"),
-    policy = list(policy = url_key_policy(standard = value[[1L]])),
+    policy = list(policy = url_key_policy(url_standard = value[[1L]])),
     none = list()
   )
 }

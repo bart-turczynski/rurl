@@ -143,7 +143,7 @@ test_that("WHATWG default and unicode presentations map the host", {
   for (spelling in list(urls, paste0("https://", mapped, "/p"),
     paste0("https://", idna, "/p"))) {
     expect_identical(
-      serialize_url(spelling, standard = "whatwg"),
+      serialize_url(spelling, url_standard = "whatwg"),
       paste0("https://", idna, "/p")
     )
     expect_identical(
@@ -185,7 +185,7 @@ test_that("WHATWG default presentation keeps an ACE spelling as ACE", {
     get_host(u, url_standard = "whatwg", host_encoding = "idna"),
     "xn--bcher-kva.example"
   )
-  expect_identical(serialize_url(u, standard = "whatwg"), u)
+  expect_identical(serialize_url(u, url_standard = "whatwg"), u)
 })
 
 # RURL-ofortppo (RUL-034). WHATWG URL Standard, host parser: "Let asciiDomain
@@ -227,7 +227,7 @@ test_that("WHATWG keep returns the ASCII host the host parser records", {
   expect_identical(safe_parse_urls(urls, url_standard = "whatwg")$host, keep)
   # The host the serializer writes is the same host.
   expect_identical(
-    serialize_url(urls, standard = "whatwg"),
+    serialize_url(urls, url_standard = "whatwg"),
     paste0("http://", ascii, "/")
   )
   # clean_url carries it too (ADR 0017 D2 row 7 licenses Unicode only under
@@ -440,7 +440,7 @@ test_that("WHATWG serializes an IPv6 literal that ends in `::`", {
   )
   # The serialized URL and the match key follow the host.
   expect_identical(
-    serialize_url("http://[1:2:3:4:5:6:7::]/a", standard = "whatwg"),
+    serialize_url("http://[1:2:3:4:5:6:7::]/a", url_standard = "whatwg"),
     "http://[1:2:3:4:5:6:7:0]/a"
   )
   expect_identical(
@@ -586,7 +586,7 @@ test_that("rfc3986 admits any well-formed host triplet, kept encoded", {
   expect_identical(r$host, paste0("ho", hosts, "st"))
   # Surface (b) round-trips the source spelling.
   expect_identical(
-    serialize_url(urls, standard = "rfc3986", form = "source"),
+    serialize_url(urls, url_standard = "rfc3986", form = "source"),
     paste0("http://ho", hosts, "st/")
   )
 
@@ -612,21 +612,21 @@ test_that("rfc3986 admits any well-formed host triplet, kept encoded", {
     c("ho%2fst", "ho%6fst", "ho%00st")
   )
   expect_identical(
-    serialize_url(mixed, standard = "rfc3986", form = "source"), mixed
+    serialize_url(mixed, url_standard = "rfc3986", form = "source"), mixed
   )
   expect_identical(
-    serialize_url(mixed, standard = "rfc3986", form = "normalized"),
+    serialize_url(mixed, url_standard = "rfc3986", form = "normalized"),
     c("http://ho%2Fst/", "http://hoost/", "http://ho%00st/")
   )
   # S6.2.2.1 has a SECOND sentence -- the host is case-insensitive and
   # normalizes to lowercase -- so an `unreserved` triplet decoding to uppercase
   # normalizes twice: "%41" -> "A" -> "a". Both still leave `source` untouched.
   expect_identical(
-    serialize_url("http://ho%41st/", standard = "rfc3986", form = "source"),
+    serialize_url("http://ho%41st/", url_standard = "rfc3986", form = "source"),
     "http://ho%41st/"
   )
   expect_identical(
-    serialize_url("http://ho%41st/", standard = "rfc3986",
+    serialize_url("http://ho%41st/", url_standard = "rfc3986",
       form = "normalized"),
     "http://hoast/"
   )
@@ -788,7 +788,7 @@ test_that("whatwg fails a file: host that maps to a forbidden code point", {
   expect_identical(get_parse_status(bad), rep("error", length(bad)))
   expect_true(all(is.na(get_url_key(bad, url_key_policy("whatwg")))))
   expect_identical(
-    resolve_url("//\uff1a/x", "file://base.test/a", output = "serialized"),
+    resolve_url("//\uff1a/x", "file://base.test/a"),
     NA_character_
   )
 

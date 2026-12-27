@@ -22,7 +22,7 @@ test_that("decode keeps reserved triplets in the query (the audit call)", {
 
 test_that("decode keeps reserved triplets on the filtering path", {
   expect_identical(
-    get_query("http://h/?a=%26b&c=1", query_handling = "filter"),
+    get_query("http://h/?a=%26b&c=1", query = "drop_trackers"),
     "a=%26b&c=1"
   )
   expect_identical(
@@ -31,7 +31,7 @@ test_that("decode keeps reserved triplets on the filtering path", {
   )
   # decode_plus still turns '+' into a space; %2B stays encoded.
   expect_identical(
-    get_query("http://h/?a=x+y%2Bz", query_handling = "filter",
+    get_query("http://h/?a=x+y%2Bz", query = "drop_trackers",
               decode_plus = TRUE),
     "a=x y%2Bz"
   )
@@ -41,7 +41,7 @@ test_that("default and filtering paths agree on a reserved triplet", {
   u <- "http://h/?a=%26b&c=%3D"
   expect_identical(
     get_query(u),
-    get_query(u, query_handling = "filter", sort_params = TRUE)
+    get_query(u, query = "drop_trackers", sort_params = TRUE)
   )
   expect_identical(get_query(u), "a=%26b&c=%3D")
 })
@@ -132,7 +132,7 @@ test_that("format = 'list' still decodes every triplet but %00", {
 
 test_that("decode_plus turns '+' into a space and keeps %20", {
   expect_identical(
-    get_query("http://h/?a=x+y%20z", query_handling = "filter",
+    get_query("http://h/?a=x+y%20z", query = "drop_trackers",
               decode_plus = TRUE),
     "a=x y%20z"
   )

@@ -402,7 +402,7 @@ for (pn in names(profiles)) {
     "%s\t%s\t%s\t%s\t%s\t%s\t%s", pn, labels,
     each(get_parse_status, corpus, url_standard = us),
     each(get_host, corpus, url_standard = us),
-    each(serialize_url, corpus, standard = us),
+    each(serialize_url, corpus, url_standard = us),
     each(get_domain, corpus, url_standard = us),
     each(get_tld, corpus, url_standard = us)
   ))

@@ -44,7 +44,8 @@ test_that("whatwg: a bracketed host with no tail or a :port tail parses", {
     expect_identical(p$port, cases$port, info = lab)
     expect_true(all(p$is_ip_host), info = lab)
   }
-  expect_identical(serialize_url(cases$input, standard = "whatwg"), cases$href)
+  expect_identical(serialize_url(cases$input, url_standard = "whatwg"),
+                   cases$href)
   expect_identical(
     get_host_type(
       cases$input, url_standard = "whatwg", scheme_acceptance = "general"
@@ -66,7 +67,8 @@ test_that("whatwg: bracketed hosts that already fail stay failed", {
   expect_true(all(is.na(p$host)))
   expect_true(all(is.na(p$clean_url)))
   expect_identical(
-    serialize_url(urls, standard = "whatwg"), rep(NA_character_, length(urls))
+    serialize_url(urls, url_standard = "whatwg"),
+    rep(NA_character_, length(urls))
   )
 })
 
@@ -91,16 +93,16 @@ test_that("rfc3986: a tail after the IP-literal is a grammar failure", {
   }
   for (form in c("source", "normalized")) {
     expect_identical(
-      serialize_url(bad, standard = "rfc3986", form = form),
+      serialize_url(bad, url_standard = "rfc3986", form = form),
       rep(NA_character_, length(bad)),
       info = form
     )
   }
   # The source form writes the empty port's ":" back (RFC 3986 section 5.3,
   # RUL-035); the normalized form drops it (section 3.2.3).
-  expect_identical(serialize_url(good, standard = "rfc3986"), good)
+  expect_identical(serialize_url(good, url_standard = "rfc3986"), good)
   expect_identical(
-    serialize_url(good, standard = "rfc3986", form = "normalized"),
+    serialize_url(good, url_standard = "rfc3986", form = "normalized"),
     c("foo://[::1]:80/", "foo://[::1]/", "foo://[::1]/", "foo://[::1]/")
   )
 })
@@ -128,7 +130,7 @@ test_that("file: the RFC 8089 overlay's bracket tails do not move", {
   )
   for (std in c("whatwg", "rfc3986")) {
     expect_identical(
-      serialize_url(bad, standard = std), rep(NA_character_, length(bad)),
+      serialize_url(bad, url_standard = std), rep(NA_character_, length(bad)),
       info = std
     )
   }
@@ -138,12 +140,12 @@ test_that("file: the RFC 8089 overlay's bracket tails do not move", {
   expect_identical(
     c(w$parse_status, w$host, w$path), c("ok", "[::1]", "/x")
   )
-  expect_identical(serialize_url(bs, standard = "whatwg"), "file://[::1]/x")
+  expect_identical(serialize_url(bs, url_standard = "whatwg"), "file://[::1]/x")
   expect_identical(safe_parse_urls(bs), w)
   expect_identical(
     safe_parse_urls(bs, url_standard = "rfc3986")$parse_status, "error"
   )
-  expect_identical(serialize_url(bs, standard = "rfc3986"), NA_character_)
+  expect_identical(serialize_url(bs, url_standard = "rfc3986"), NA_character_)
 })
 
 test_that("explicit web acceptance: a non-special bracket tail is rejected", {
@@ -191,13 +193,14 @@ test_that("whatwg: text after the ] of a non-special host fails the parse", {
     expect_identical(p[-1L], t[-1L], info = lab)
   }
   expect_identical(
-    serialize_url(urls, standard = "whatwg"), rep(NA_character_, length(urls))
+    serialize_url(urls, url_standard = "whatwg"),
+    rep(NA_character_, length(urls))
   )
   expect_identical(
     get_host_type(urls, url_standard = "whatwg", scheme_acceptance = "general"),
     rep(NA_character_, length(urls))
   )
-  policy <- url_key_policy(standard = "whatwg")
+  policy <- url_key_policy(url_standard = "whatwg")
   expect_identical(
     unclass(get_url_key(urls, policy)), unclass(get_url_key(twin, policy))
   )
@@ -209,7 +212,7 @@ test_that("whatwg: a tailed row fails alone; its neighbors keep their values", {
   expect_identical(p$parse_status, c("ok", "error", "ok", "ok"))
   expect_identical(p$host, c("[::1]", NA, "[::1]", "h"))
   expect_identical(
-    serialize_url(mixed, standard = "whatwg"),
+    serialize_url(mixed, url_standard = "whatwg"),
     c("foo://[::1]/a", NA_character_, "foo://[::1]:8080/b", "foo://h/")
   )
 })

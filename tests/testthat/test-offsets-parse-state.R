@@ -207,12 +207,15 @@ test_that("serialize_url: the authority slice after multibyte text", {
          NA, "http://xn--h-bga/", "http://[::1]:8/", NA,
          "http://%F0%9F%98%80@h/",
          "http://%C3%A9:%E6%97%A5@xn--h-bga/p?q#f")
-  expect_identical(serialize_url(s, "whatwg", "source"), w)
-  expect_identical(serialize_url(s, "whatwg", "normalized"), w)
+  expect_identical(serialize_url(s, url_standard = "whatwg", form = "source"),
+                   w)
+  expect_identical(serialize_url(s, url_standard = "whatwg",
+                                 form = "normalized"), w)
   # rfc3986: every multibyte row is a parse error (RUL-030; RFC 3986 S2,
   # S2.5, S3.2.2), so only the ASCII rows serialize.
   r <- c(NA, "http://u@h/", NA, NA, NA, "http://[::1]:8/", NA, NA, NA)
-  expect_identical(serialize_url(s, "rfc3986", "source"), r)
+  expect_identical(serialize_url(s, url_standard = "rfc3986", form = "source"),
+                   r)
 })
 
 test_that("get_url_key: multibyte userinfo and a leading mark", {

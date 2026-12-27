@@ -6,63 +6,38 @@
 \usage{
 get_parse_verdicts(
   url,
-  url_standard = "whatwg",
-  protocol_handling = c("keep", "none", "strip", "http", "https"),
-  scheme_relative_handling = c("keep", "http", "https", "error"),
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
+  ...,
+  missing_scheme = NULL,
   tld_source = c("all", "private", "icann"),
-  missing_scheme = NULL
+  url_standard = "whatwg"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
-browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
-\code{"whatwg"}. See \code{vignette("url-standard")}.}
+\item{...}{Rarely needed: \code{scheme_acceptance}, by its full name. \code{"web"}
+reads only http, https, ftp, ftps and file. See \link{rurl_options}.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
-effect in a function that doesn't return one. \code{"keep"} (default) leaves it
-as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
-URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
-
-\item{scheme_relative_handling}{\strong{What to let in.} How to read
-\verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
-\code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
-\code{"error"} refuses it under both standards.}
-
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
-count. \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or
-\code{"private"} (those of companies, such as \code{github.io}).}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\item{missing_scheme}{For URLs without a scheme.
 \code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
 that scheme stood in front of them. \code{NULL} (default) leaves them as they
 are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
+
+\item{tld_source}{Which suffixes of the Public Suffix List count: \code{"all"}
+(default), \code{"icann"} (public ones such as \code{co.uk}) or \code{"private"} (those of
+companies, such as \code{github.io}).}
+
+\item{url_standard}{\code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
 A data frame with one row per URL and three character columns:
 \itemize{
 \item \code{layer1_syntax_verdict}: \code{"fail"} if the string could not be read, else
 \code{"pass"}. A URL that \code{scheme_acceptance} kept out also says \code{"pass"}, so
-look at the next column too. A \verb{//host} string that
-\code{scheme_relative_handling} refuses says \code{"fail"}.
+look at the next column too.
 \item \code{layer2_policy_verdict}: \code{"rejected-scheme"} if \code{scheme_acceptance} kept
 it out.
 Otherwise \code{"admitted"}, \code{"admitted-ftp"} (ftp and ftps),

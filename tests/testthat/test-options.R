@@ -56,14 +56,21 @@ opt_public <- setdiff(
 )
 
 test_that("the three functions offer every option, with one default", {
-  for (f in list(safe_parse_url, safe_parse_urls, get_clean_url)) {
-    args <- setdiff(names(formals(f)), "missing_scheme")
-    expect_setequal(sub("^source$", "tld_source", args),
-                    c("url", opt_public, "profile", "path_normalisation"))
-    for (name in opt_public) {
-      arg <- if (name %in% args) name else "source"
-      expect_identical(eval(formals(f)[[arg]])[1L],
-                       rurl:::.option_default(name)[1L], label = name)
+  args <- names(formals(get_clean_url))
+  expect_setequal(sub("^source$", "tld_source", args),
+                  c("url", opt_public, "profile", "path_normalisation"))
+  for (name in opt_public) {
+    arg <- if (name %in% args) name else "source"
+    expect_identical(eval(formals(get_clean_url)[[arg]])[1L],
+                     rurl:::.option_default(name)[1L], label = name)
+    # The parse functions read all but two of them behind `...`.
+    default <- list(rurl:::.option_default(name)[1L])
+    # Naming a part of the standard is an error beside another value (#62).
+    if (name == "path_normalization") default <- list("dot_segments")
+    names(default) <- name
+    for (f in list(safe_parse_url, safe_parse_urls)) {
+      expect_identical(do.call(f, c(list(opt_url), default)), f(opt_url),
+                       label = name)
     }
   }
 })
@@ -101,33 +108,6 @@ test_that("the three functions agree on two options", {
   )
 })
 
-test_that("unread arguments are evaluated in the function's own order", {
-  # So the first of two that fail, or warn, does not depend on `.OPTIONS`.
-  fails <- function(why) stop(why)
-  for (f in list(safe_parse_url, safe_parse_urls, get_clean_url)) {
-    expect_error(f(opt_url, host_encoding = fails("later"),
-                   subdomain_levels_to_keep = fails("first")), "first")
-  }
-  expect_error(get_clean_url(fails("no url"), profile = "seo",
-                             case_handling = "keep"), "no url")
-})
-
-test_that("an accessor evaluates nothing after the option that fails", {
-  read <- new.env()
-  note <- function(name, value) {
-    read$names <- c(read$names, name)
-    value
-  }
-  expect_error(get_user(opt_url, scheme_policy = note("policy", "infer"),
-                        protocol_handling = note("protocol", "bad")), "'arg'")
-  expect_identical(read$names, "protocol")
-  expect_error(
-    get_parse_verdicts(opt_url, url_standard = "bad",
-                       protocol_handling = "bad"),
-    "keep.+none.+strip"
-  )
-})
-
 test_that("an argument a wrapper passes on counts as its caller gave it", {
   # `case_handling = "keep"` conflicts with the standard, if it is supplied. A
   # wrapper's own default is a value like any other.
@@ -139,9 +119,6 @@ test_that("an argument a wrapper passes on counts as its caller gave it", {
     expect_error(through(), "governs `case_handling`")
     expect_error(twice("keep"), "governs `case_handling`")
     expect_no_error(twice("lower_host", host_encoding = "idna"))
-    # An argument it left out is missing in the function too.
-    left_out <- function(case) f(opt_url, case_handling = case)
-    expect_error(left_out(), "\"case\" is missing")
     # A supplied option overrides the profile's.
     seo <- function(www) f(opt_url, www_handling = www, profile = "seo")
     out <- seo("none")

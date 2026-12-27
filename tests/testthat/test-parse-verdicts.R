@@ -41,10 +41,13 @@ test_that("each shipped parse_status value maps to its owning layer", {
 
   for (case in cases) {
     std <- if (is.null(case$standard)) "whatwg" else case$standard
+    # `scheme_policy` leaves the `//` rows without a scheme.
+    parsed <- safe_parse_urls(case$url, url_standard = std,
+                              scheme_acceptance = "web",
+                              scheme_policy = "infer")
     v <- get_parse_verdicts(case$url, url_standard = std,
                             scheme_acceptance = "web", scheme_policy = "infer")
-    status <- get_parse_status(case$url, url_standard = std,
-                            scheme_acceptance = "web", scheme_policy = "infer")
+    status <- parsed$parse_status
     expect_identical(status, case$status, info = case$url)
     expect_identical(v$layer1_syntax_verdict, case$l1, info = case$url)
     expect_identical(v$layer2_policy_verdict, case$l2, info = case$url)
@@ -76,9 +79,9 @@ test_that("a special scheme without a host is a failure, not a policy (#64)", {
   # `ftps` is not special: these are valid URLs that hold no host, and web
   # acceptance declines them, as it does `ws:` and `mailto:`.
   valid <- c("ftps:h.com/x", "ftps:/h", "ftps:", "ftps:?q", "mailto:a@b.c")
-  for (policy in c("require", "infer")) {
+  for (scheme in list(NULL, "http")) {
     web <- function(urls) {
-      answer(urls, scheme_acceptance = "web", scheme_policy = policy)
+      answer(urls, scheme_acceptance = "web", missing_scheme = scheme)
     }
     expect_identical(unique(web(bare)), "error fail admitted")
     expect_identical(unique(web(valid)), "error pass rejected-scheme")
@@ -87,7 +90,7 @@ test_that("a special scheme without a host is a failure, not a policy (#64)", {
                      rep("error pass rejected-scheme", 2L))
     expect_identical(
       unique(answer(bare, scheme_acceptance = "general",
-                    scheme_policy = policy)),
+                    missing_scheme = scheme)),
       "error fail admitted"
     )
   }

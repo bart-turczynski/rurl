@@ -13,7 +13,8 @@ test_that("WHATWG maps long Unicode, ASCII and mixed hosts to ASCII", {
   parsed <- safe_parse_urls(urls, profile = "whatwg")
   expect_identical(parsed$host, expected)
   expect_identical(
-    serialize_url(urls, standard = "whatwg"), paste0("http://", expected, "/")
+    serialize_url(urls, url_standard = "whatwg"),
+    paste0("http://", expected, "/")
   )
   expect_identical(
     get_parse_status(urls[1L], url_standard = "rfc3986"), "error"

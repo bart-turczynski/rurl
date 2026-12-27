@@ -351,7 +351,7 @@ test_that("the RFC 3986 path encoder handles empty and multi-segment paths", {
 })
 
 test_that("getters return NA on parse failures", {
-  expect_true(is.na(get_domain("http://127.0.0.1", source = "icann")))
+  expect_true(is.na(get_domain("http://127.0.0.1", tld_source = "icann")))
   expect_true(is.na(get_query("mailto:x@example.com")))
   expect_equal(get_query("mailto:x@example.com", format = "list")[[1]], list())
   expect_true(is.na(get_fragment("mailto:x@example.com")))
@@ -392,7 +392,7 @@ test_that("get_domain returns NA for ip hosts in non-all source", {
   testthat::local_mocked_bindings(
     safe_parse_url = function(url, ...) list(is_ip_host = TRUE)
   )
-  expect_true(is.na(get_domain("http://127.0.0.1", source = "icann")))
+  expect_true(is.na(get_domain("http://127.0.0.1", tld_source = "icann")))
 })
 
 test_that("get_subdomain handles edge cases and formats", {
@@ -437,7 +437,7 @@ test_that("get_subdomain handles edge cases and formats", {
 
   res_labels <- get_subdomain(
     "http://www.blog.example.co.uk",
-    source = "all",
+    tld_source = "all",
     format = "labels"
   )
   expect_type(res_labels, "list")
@@ -459,7 +459,7 @@ test_that("get_subdomain with non-all source uses the parsed domain", {
 
   res_labels <- get_subdomain(
     "http://blog.example.co.uk",
-    source = "icann",
+    tld_source = "icann",
     format = "labels"
   )
   expect_type(res_labels, "list")
@@ -471,7 +471,7 @@ test_that("get_subdomain returns NA when domain is missing", {
   # suffix strip has nothing to match and the subdomain is NA. (Previously
   # mocked safe_parse_url; accessors now route through the vector engine.)
   expect_true(
-    is.na(get_subdomain("http://foo.example.invalidtldxyz", source = "all"))
+    is.na(get_subdomain("http://foo.example.invalidtldxyz", tld_source = "all"))
   )
 })
 
@@ -511,5 +511,5 @@ test_that("get_subdomain uses safe_parse_url values defensively", {
       )
     }
   )
-  expect_true(is.na(get_subdomain("http://example.com", source = "icann")))
+  expect_true(is.na(get_subdomain("http://example.com", tld_source = "icann")))
 })

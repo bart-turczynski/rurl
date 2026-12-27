@@ -5,25 +5,24 @@ test_that("resolve_url() pairs links and bases only where the lengths fit", {
   links <- c("a", "b", "c", "d", "e")
   bases <- c("http://x.test/", "http://y.test/", "http://z.test/")
   for (standard in c("whatwg", "rfc3986")) {
-    for (output in c("serialized", "clean")) {
-      expect_error(
-        resolve_url(links, bases, standard, output),
-        "5 links and 3 base URLs", fixed = TRUE
-      )
-      # Six and three fit R's own rule, and are still two tables.
-      expect_error(
-        resolve_url(c(links, "f"), bases, standard, output),
-        "6 links and 3 base URLs", fixed = TRUE
-      )
-      expect_error(
-        resolve_url(links[1:2], bases, standard, output),
-        "2 links and 3 base URLs", fixed = TRUE
-      )
-    }
-    expect_identical(resolve_url(links, bases[[1L]], standard),
+    expect_error(
+      resolve_url(links, bases, url_standard = standard),
+      "5 links and 3 base URLs", fixed = TRUE
+    )
+    # Six and three fit R's own rule, and are still two tables.
+    expect_error(
+      resolve_url(c(links, "f"), bases, url_standard = standard),
+      "6 links and 3 base URLs", fixed = TRUE
+    )
+    expect_error(
+      resolve_url(links[1:2], bases, url_standard = standard),
+      "2 links and 3 base URLs", fixed = TRUE
+    )
+    expect_identical(resolve_url(links, bases[[1L]], url_standard = standard),
                      paste0("http://x.test/", links))
-    expect_identical(resolve_url("a", bases, standard), paste0(bases, "a"))
-    expect_identical(resolve_url(links[1:3], bases, standard),
+    expect_identical(resolve_url("a", bases, url_standard = standard),
+                     paste0(bases, "a"))
+    expect_identical(resolve_url(links[1:3], bases, url_standard = standard),
                      paste0(bases, links[1:3]))
   }
   # An empty argument gives an empty result, whatever the other holds.
@@ -58,15 +57,20 @@ test_that("an element that isn't one string gives NA", {
   odd <- list("a", NULL, NA, character(0), c("b", "c"), 5, quote(b), list("b"))
   for (standard in c("whatwg", "rfc3986")) {
     expect_identical(
-      resolve_url(odd, page, standard),
+      resolve_url(odd, page, url_standard = standard),
       c("http://h.example/d/a", rep(NA_character_, length(odd) - 1L))
     )
-    expect_identical(resolve_url("a", list(page, NULL, NA, 5), standard),
-                     c("http://h.example/d/a", NA, NA, NA))
+    expect_identical(
+      resolve_url("a", list(page, NULL, NA, 5), url_standard = standard),
+      c("http://h.example/d/a", NA, NA, NA)
+    )
     # A page that nobody knows is no base, but a full URL needs none.
-    expect_identical(resolve_url("http://x.test/", list(NULL), standard),
-                     "http://x.test/")
-    expect_identical(resolve_url(1:2, page, standard), c(NA_character_, NA))
+    expect_identical(
+      resolve_url("http://x.test/", list(NULL), url_standard = standard),
+      "http://x.test/"
+    )
+    expect_identical(resolve_url(1:2, page, url_standard = standard),
+                     c(NA_character_, NA))
   }
   # A date with time is a list of its parts, one of which is the time zone.
   for (time in list(as.POSIXlt("2024-01-01", tz = "UTC"), Sys.time(),

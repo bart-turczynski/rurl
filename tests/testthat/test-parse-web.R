@@ -191,7 +191,8 @@ test_that("the port axis follows the selector, losslessly", {
                    "error")
   expect_identical(suppressWarnings(safe_parse_urls(u)$parse_status), "error")
   # Lossless both ways: the port survives the source round-trip.
-  expect_identical(serialize_url(u, standard = "rfc3986", form = "source"), u)
+  expect_identical(serialize_url(u, url_standard = "rfc3986", form = "source"),
+                   u)
 })
 
 test_that("a port above 2^31 - 1 fails every rfc3986 route, with a token", {

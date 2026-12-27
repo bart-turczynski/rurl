@@ -83,7 +83,8 @@ test_that("get_scheme_class validates input and length-0", {
   )
   expect_error(get_scheme_class(123), "must be a character vector")
   expect_error(
-    get_scheme_class("http://ex.com/", "bogus"), "url_standard must be"
+    get_scheme_class("http://ex.com/", url_standard = "bogus"),
+    "url_standard must be"
   )
 })
 

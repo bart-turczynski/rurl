@@ -49,10 +49,11 @@ test_that("RFC HTTP query handling includes hostless URLs (ADR 0012 D2)", {
   p <- safe_parse_urls(x, url_standard = "rfc3986", query_handling = "filter")
   expect_identical(p$clean_url, c("http:/p", "https:p?id=1", x[3:5]))
   expect_identical(p$query[1:2], c("utm_source=x", "id=1&utm_source=x"))
-  expect_identical(serialize_url(x, standard = "rfc3986"), x)
+  expect_identical(serialize_url(x, url_standard = "rfc3986"), x)
   expect_identical(safe_parse_url("http://?", profile = "rfc-syntax")$clean_url,
                    "http://")
-  expect_identical(serialize_url("http://?", standard = "rfc3986"), "http://?")
+  expect_identical(serialize_url("http://?", url_standard = "rfc3986"),
+                   "http://?")
 })
 
 test_that("general admission protects WebSocket endpoints (ADR 0012 D2)", {
@@ -95,7 +96,7 @@ test_that("general admission is the default across the parse surface", {
     expect_identical(get_parse_status(x, url_standard = std),
                      parsed$parse_status)
     expect_identical(get_clean_url(x, url_standard = std), parsed$clean_url)
-    expect_identical(serialize_url(x, standard = std), x)
+    expect_identical(serialize_url(x, url_standard = std), x)
     expect_identical(get_parse_status(x, url_standard = std,
                                       scheme_acceptance = "web"),
                      rep("error", length(x)))

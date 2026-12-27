@@ -226,7 +226,7 @@ test_that("WPT base-relative rows resolve to the standard's own `href`", {
     function(i) rurl:::.resolve_raw_vec(input[[i]], base[[i]], "whatwg"),
     character(1)
   )
-  got <- serialize_url(resolved, standard = "whatwg")
+  got <- serialize_url(resolved, url_standard = "whatwg")
 
   # A rejected row (NA) differs just as much as a wrongly-spelled one.
   differs <- is.na(got) | got != href

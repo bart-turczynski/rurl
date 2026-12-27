@@ -18,7 +18,7 @@ test_that("whatwg skips every separator in front of an assumed host", {
     got <- safe_parse_urls(as_rows, scheme_relative_handling = scheme)
     # The resolver takes the same states; the absolute URL has them behind it.
     absolute <- resolve_url(
-      as_rows, paste0(scheme, "://base.test/x"), output = "serialized"
+      as_rows, paste0(scheme, "://base.test/x")
     )
     want <- safe_parse_urls(absolute)
     expect_identical(got$parse_status, rep("ok", 16L), label = scheme)

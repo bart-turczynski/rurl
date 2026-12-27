@@ -3,16 +3,15 @@
 # The WHATWG URL Standard's path state removes `.` and `..` segments and
 # nothing else, and RFC 3986 section 5.2.4 removes only a `.` or `..` that is
 # a whole segment. A segment that starts with U+FEFF (the byte-order mark) is
-# an ordinary segment under both. Every `whatwg` `output = "serialized"`
-# expected value below is `new URL(ref, base).href` in Node 26; the `clean`
-# outputs and the raw resolver values are rurl's own spellings of the same
-# URL, not Node hrefs.
+# an ordinary segment under both. Every `whatwg`
+# expected value below is `new URL(ref, base).href` in Node 26; the raw
+# resolver values are rurl's own spellings of the same URL, not Node hrefs.
 
 bom <- "\ufeff"
 zwsp <- "\u200b"
 
 whatwg_ser <- function(ref, base) {
-  resolve_url(ref, base, url_standard = "whatwg", output = "serialized")
+  resolve_url(ref, base, url_standard = "whatwg")
 }
 
 # --- Pins: behavior the fix must not move ------------------------------------
@@ -23,9 +22,9 @@ test_that("whatwg: a mark-led file: reference against a file: base keeps it", {
   expect_identical(whatwg_ser(paste0("file:", bom, "/./b"), "file:///y"),
                    "file:///%EF%BB%BF/b")
   expect_identical(
-    resolve_url(paste0("file:", bom, "/./b"), "file:///y",
-                url_standard = "whatwg", output = "clean"),
-    "file:///\ufeff/b"
+    resolve_clean(paste0("file:", bom, "/./b"), "file:///y",
+                url_standard = "whatwg"),
+    "file:///%EF%BB%BF/b"
   )
   expect_identical(whatwg_ser(paste0("file:", bom, "/./b"), "file://h/y"),
                    "file://h/%EF%BB%BF/b")
@@ -37,9 +36,9 @@ test_that("whatwg: the U+200B and http: twins already keep the code point", {
   expect_identical(whatwg_ser(paste0("file:", zwsp, "/./b"), "http://h/y"),
                    "file:///%E2%80%8B/b")
   expect_identical(
-    resolve_url(paste0("file:", zwsp, "/./b"), "http://h/y",
-                url_standard = "whatwg", output = "clean"),
-    "file:///\u200b/b"
+    resolve_clean(paste0("file:", zwsp, "/./b"), "http://h/y",
+                url_standard = "whatwg"),
+    "file:///%E2%80%8B/b"
   )
   expect_identical(whatwg_ser(paste0("file:", zwsp, "../x"), "http://h/y"),
                    "file:///%E2%80%8B../x")
@@ -75,7 +74,7 @@ test_that("RFC 3986 dot removal of ordinary segments does not move", {
 
 test_that("rfc3986 negative controls do not move", {
   rfc_ser <- function(ref, base) {
-    resolve_url(ref, base, url_standard = "rfc3986", output = "serialized")
+    resolve_url(ref, base, url_standard = "rfc3986")
   }
   # Section 5.2.2: a scheme-bearing reference's path is dot-removed as is.
   expect_identical(rfc_ser("foo:a/./b/../c", "http://h/y"), "foo:a/c")
@@ -86,10 +85,9 @@ test_that("rfc3986 negative controls do not move", {
                    NA_character_)
   expect_identical(rfc_ser("foo:/\ufeff/./b", "http://h/y"), NA_character_)
   # The default and NULL are "whatwg" (ADR 0020).
-  expect_identical(resolve_url("a/./b/../c", "http://h/y",
-                               output = "clean"), "http://h/a/c")
-  expect_identical(resolve_url("a/./b/../c", "http://h/y", url_standard = NULL,
-                               output = "clean"),
+  expect_identical(resolve_clean("a/./b/../c", "http://h/y"), "http://h/a/c")
+  expect_identical(resolve_clean("a/./b/../c", "http://h/y",
+                                 url_standard = NULL),
                    "http://h/a/c")
 })
 
@@ -116,11 +114,11 @@ test_that("whatwg: a mark-led file: reference keeps it whatever the base", {
                        row[[3L]], label = paste("U+200B", row[[1L]], base))
     }
   }
-  # The unencoded form keeps the mark as written.
+  # Cleaning the address changes nothing of it.
   expect_identical(
-    resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
-                url_standard = "whatwg", output = "clean"),
-    "file:///\ufeff/b"
+    resolve_clean(paste0("file:", bom, "/./b"), "http://h/y",
+                url_standard = "whatwg"),
+    "file:///%EF%BB%BF/b"
   )
   # The resolver hands the path to the whatwg re-parse as written
   # (RURL-rdkewxlx); the re-parse's path state removes the dot segment.
@@ -150,7 +148,7 @@ test_that("RFC 3986 dot removal keeps a mark-led first segment", {
 
 test_that("rfc3986: a mark-led reference is a parse error", {
   rfc_ser <- function(ref, base) {
-    resolve_url(ref, base, url_standard = "rfc3986", output = "serialized")
+    resolve_url(ref, base, url_standard = "rfc3986")
   }
   # These resolved with the mark kept (section 5.2.2 / 5.2.3). Under RUL-030
   # (owner ruling 2026-10-12, RURL-pntbujzc) the raw U+FEFF is a parse error
@@ -172,12 +170,11 @@ test_that("the default reads a mark-led file: reference as whatwg", {
   # default and NULL are "whatwg", pinned above.
   for (std in list(NULL, "whatwg")) {
     expect_identical(
-      resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
-                  url_standard = std, output = "clean"),
-      "file:///\ufeff/b"
+      resolve_clean(paste0("file:", bom, "/./b"), "http://h/y",
+                  url_standard = std),
+      "file:///%EF%BB%BF/b"
     )
   }
-  expect_identical(resolve_url(paste0("file:", bom, "/./b"), "http://h/y",
-                               output = "clean"),
-                   "file:///\ufeff/b")
+  expect_identical(resolve_clean(paste0("file:", bom, "/./b"), "http://h/y"),
+                   "file:///%EF%BB%BF/b")
 })

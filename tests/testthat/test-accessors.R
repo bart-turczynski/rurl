@@ -110,13 +110,10 @@ test_that("get_domain works with subdomains", {
   expect_equal(unname(get_domain("http://localhost")), NA_character_)
 })
 
-test_that("get_scheme returns the parsed scheme under any protocol_handling", {
-  # protocol_handling only presents the scheme in clean_url (ADR 0010,
-  # With inference enabled a bare host parses as http under every value.
+test_that("get_scheme returns the scheme that the URL has or gets", {
   expect_equal(unname(get_scheme("https://x.com")), "https")
-  expect_equal(get_scheme("x.com", "http", scheme_policy = "infer"), "http")
-  expect_equal(get_scheme("x.com", "none", scheme_policy = "infer"), "http")
-  expect_equal(unname(get_scheme("http://x.com", "https")), "http")
+  expect_equal(get_scheme("x.com", missing_scheme = "http"), "http")
+  expect_equal(get_scheme("x.com", missing_scheme = "https"), "https")
 })
 
 test_that("get_parse_status returns 'ok' or 'error'", {
@@ -175,7 +172,7 @@ test_that("a network-path reference needs a base under WHATWG only", {
   expect_null(safe_parse_url(x))
   expect_identical(get_parse_status(x), "error")
   expect_identical(
-    resolve_url(x, "https://other.org/", output = "clean"),
+    resolve_clean(x, "https://other.org/"),
     "https://example.com/path"
   )
   res <- safe_parse_url(x, url_standard = "rfc3986")
@@ -272,20 +269,6 @@ test_that("get_host extracts host or returns NA", {
   expect_true(is.na(get_host("not a url")))
 })
 
-test_that("get_host respects case_handling", {
-  # The host is a parsed component that url_standard governs (ADR 0020 D4a):
-  # "upper" cannot be confined to clean_url here, so it errors; "lower" folds
-  # the host as "lower_host" does.
-  expect_error(
-    get_host("http://Example.Com", case_handling = "upper"),
-    "governs `case_handling`"
-  )
-  expect_equal(
-    unname(get_host("http://Example.Com", case_handling = "lower")),
-    "example.com"
-  )
-})
-
 test_that("get_path extracts path or returns NA", {
   expect_equal(unname(get_path("http://example.com/test")), "/test")
   expect_equal(unname(get_path("https://x.org/hello/world")), "/hello/world")
@@ -295,13 +278,6 @@ test_that("get_path extracts path or returns NA", {
   expect_true(is.na(get_path("mailto:user@example.com",
                              scheme_acceptance = "web")))
   expect_true(is.na(get_path("not a url")))
-})
-
-test_that("get_path respects case_handling", {
-  expect_equal(
-    unname(get_path("http://example.com/MyPath", case_handling = "keep")),
-    "/MyPath"
-  )
 })
 
 test_that("get_query returns string or parsed list", {
@@ -339,36 +315,29 @@ test_that("get_query defaults reproduce the faithful raw-query edges", {
   )
 })
 
-test_that("get_query filter mode drops trackers and keeps contentful params", {
+test_that("get_query() without the trackers keeps the other parameters", {
   expect_equal(
     unname(get_query(
       "http://e.com/?utm_source=nl&id=42&fbclid=xyz",
-      query_handling = "filter"
+      query = "drop_trackers"
     )),
     "id=42"
   )
-  # params_drop extends the denylist; params_keep rescues over it.
+  # params_drop goes beside the built-in list.
   expect_equal(
     unname(get_query(
       "http://e.com/?keepme=1&junk=2",
-      query_handling = "filter", params_drop = "junk"
+      query = "drop_trackers", params_drop = "junk"
     )),
     "keepme=1"
   )
-  expect_equal(
-    unname(get_query(
-      "http://e.com/?utm_source=nl&id=42",
-      query_handling = "filter", params_keep = "utm_source"
-    )),
-    "utm_source=nl&id=42"
-  )
 })
 
-test_that("get_query allow mode keeps only params_keep matches", {
+test_that("get_query() with params_keep keeps only those parameters", {
   expect_equal(
     unname(get_query(
       "http://e.com/?a=1&id=2&b=3",
-      query_handling = "allow", params_keep = "id"
+      params_keep = "id"
     )),
     "id=2"
   )
@@ -376,50 +345,40 @@ test_that("get_query allow mode keeps only params_keep matches", {
   expect_equal(
     unname(get_query(
       "http://e.com/?p_a=1&p_b=2&q=3",
-      query_handling = "allow", params_keep = "p_*"
+      params_keep = "p_*"
     )),
     "p_a=1&p_b=2"
   )
   # No match -> empty query, but a present query is "" (not NA).
   expect_equal(
     unname(get_query(
-      "http://e.com/?a=1", query_handling = "allow", params_keep = "zzz"
+      "http://e.com/?a=1", params_keep = "zzz"
     )),
     ""
   )
 })
 
-test_that("get_query drop mode empties the query but preserves the NA row", {
+test_that("query = \"drop\" empties the query; without one it stays NA", {
   expect_equal(
-    unname(get_query("http://e.com/?a=1&b=2", query_handling = "drop")),
+    unname(get_query("http://e.com/?a=1&b=2", query = "drop")),
     ""
   )
-  expect_true(is.na(get_query("http://e.com/nopath", query_handling = "drop")))
+  expect_true(is.na(get_query("http://e.com/nopath", query = "drop")))
   expect_equal(
-    get_query("http://e.com/?a=1", query_handling = "drop", format = "list"),
+    get_query("http://e.com/?a=1", query = "drop", format = "list"),
     list(list())
   )
 })
 
-test_that("get_query drop-empty rescues via params_keep", {
+test_that("an empty parameter goes, also where params_keep names it", {
   expect_equal(
     unname(get_query("http://e.com/?a=&b=2", empty_param_handling = "drop")),
     "b=2"
   )
-  # In filter mode params_keep rescues an empty param over empty-dropping.
+  # params_keep says which ones may stay; an empty one of those still goes.
   expect_equal(
     unname(get_query(
       "http://e.com/?ref=&b=2",
-      query_handling = "filter",
-      empty_param_handling = "drop", params_keep = "ref"
-    )),
-    "ref=&b=2"
-  )
-  # In allow mode params_keep is inclusion-only: an allowed empty still drops.
-  expect_equal(
-    unname(get_query(
-      "http://e.com/?ref=&b=2",
-      query_handling = "allow",
       empty_param_handling = "drop", params_keep = c("ref", "b")
     )),
     "b=2"
@@ -453,12 +412,12 @@ test_that("get_query decode = FALSE gives a parameter as it stands (#134)", {
   )
   # %26 inside a value stays encoded under decode = TRUE (RURL-utkkuuaz).
   expect_equal(
-    unname(get_query("http://e.com/?a=x%26y", query_handling = "filter")),
+    unname(get_query("http://e.com/?a=x%26y", query = "drop_trackers")),
     "a=x%26y"
   )
   expect_equal(
     unname(get_query(
-      "http://e.com/?a=x%26y", query_handling = "filter", decode = FALSE
+      "http://e.com/?a=x%26y", query = "drop_trackers", decode = FALSE
     )),
     "a=x%26y"
   )
@@ -469,17 +428,17 @@ test_that("get_query passes opaque tokens through byte-for-byte", {
   # default whatwg record keeps the two characters after a `%` that starts no
   # triplet as written (WHATWG query state; RUL-026).
   expect_equal(
-    unname(get_query("http://e.com/?a=%zz", query_handling = "filter")),
+    unname(get_query("http://e.com/?a=%zz", query = "drop_trackers")),
     "a=%zz"
   )
   expect_equal(
     unname(get_query(
-      "http://e.com/?a=%zz", query_handling = "filter", decode = FALSE
+      "http://e.com/?a=%zz", query = "drop_trackers", decode = FALSE
     )),
     "a=%zz"
   )
   expect_equal(
-    unname(get_query("http://e.com/?a=50%", query_handling = "filter")),
+    unname(get_query("http://e.com/?a=50%", query = "drop_trackers")),
     "a=50%"
   )
 })
@@ -517,12 +476,12 @@ test_that("get_query decode_plus converts '+' to space in values only", {
   )
 })
 
-test_that("get_query filter mode works for format = 'list'", {
+test_that("a query without the trackers works for format = 'list'", {
   # Multi-valued surviving param expands; grouping preserves order.
   expect_equal(
     get_query(
       "http://e.com/?utm_source=x&id=1&id=2",
-      query_handling = "filter", format = "list"
+      query = "drop_trackers", format = "list"
     )[[1]],
     list(id = c("1", "2"))
   )
@@ -538,7 +497,7 @@ test_that("get_query filter mode works for format = 'list'", {
   expect_equal(
     get_query(
       "http://e.com/?utm_source=x",
-      query_handling = "filter", format = "list"
+      query = "drop_trackers", format = "list"
     )[[1]],
     list()
   )
@@ -551,7 +510,7 @@ test_that("get_query is vectorized across the engine path", {
     "http://e.com/?fbclid=y"
   )
   expect_equal(
-    unname(get_query(urls, query_handling = "filter")),
+    unname(get_query(urls, query = "drop_trackers")),
     c("id=1", NA, "")
   )
 })
@@ -569,15 +528,15 @@ test_that("get_fragment, get_port, get_user, get_password, get_userinfo work", {
 
 test_that("get_domain respects PSL source options", {
   expect_equal(
-    unname(get_domain("http://sub.blogspot.com", source = "all")),
+    unname(get_domain("http://sub.blogspot.com", tld_source = "all")),
     "sub.blogspot.com"
   )
   expect_equal(
-    unname(get_domain("http://sub.blogspot.com", source = "private")),
+    unname(get_domain("http://sub.blogspot.com", tld_source = "private")),
     "sub.blogspot.com"
   )
   expect_equal(
-    unname(get_domain("http://sub.blogspot.com", source = "icann")),
+    unname(get_domain("http://sub.blogspot.com", tld_source = "icann")),
     "blogspot.com"
   )
 })
@@ -659,51 +618,53 @@ test_that("get_tld matches correct TLDs across sources", {
 
   # Blogspot (private)
   expect_identical(
-    unname(get_tld("https://sub.blogspot.com", source = "all")),
+    unname(get_tld("https://sub.blogspot.com", tld_source = "all")),
     "blogspot.com"
   )
   expect_identical(
-    unname(get_tld("https://sub.blogspot.com", source = "private")),
+    unname(get_tld("https://sub.blogspot.com", tld_source = "private")),
     "blogspot.com"
   )
-  expect_identical(get_tld("https://sub.blogspot.com", source = "icann"), "com")
+  expect_identical(get_tld("https://sub.blogspot.com", tld_source = "icann"),
+                   "com")
 
   # Wordpress (not a PSL private domain)
-  expect_identical(get_tld("https://sub.wordpress.com", source = "all"), "com")
+  expect_identical(get_tld("https://sub.wordpress.com", tld_source = "all"),
+                   "com")
   expect_identical(
-    unname(get_tld("https://sub.wordpress.com", source = "private")),
+    unname(get_tld("https://sub.wordpress.com", tld_source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("https://sub.wordpress.com", source = "icann")),
+    unname(get_tld("https://sub.wordpress.com", tld_source = "icann")),
     "com"
   )
 
   # Warszawa.pl (ICANN only)
   expect_identical(
-    unname(get_tld("https://sub.warszawa.pl", source = "all")),
+    unname(get_tld("https://sub.warszawa.pl", tld_source = "all")),
     "warszawa.pl"
   )
   expect_identical(
-    unname(get_tld("https://sub.warszawa.pl", source = "private")),
+    unname(get_tld("https://sub.warszawa.pl", tld_source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("https://sub.warszawa.pl", source = "icann")),
+    unname(get_tld("https://sub.warszawa.pl", tld_source = "icann")),
     "warszawa.pl"
   )
 
   # Deep subdomains
   expect_identical(
-    unname(get_tld("https://sub.sub.warszawa.pl", source = "all")),
+    unname(get_tld("https://sub.sub.warszawa.pl", tld_source = "all")),
     "warszawa.pl"
   )
   expect_identical(
-    unname(get_tld("https://sub.sub.warszawa.pl", source = "private")),
+    unname(get_tld("https://sub.sub.warszawa.pl", tld_source = "private")),
     NA_character_
   )
   expect_identical(
-    unname(get_tld("https://sub.sub.warszawa.pl", source = "icann")),
+    unname(get_tld("https://sub.sub.warszawa.pl", tld_source = "icann")),
     "warszawa.pl"
   )
 })
@@ -1380,7 +1341,7 @@ test_that("get_query() reaches the WHATWG query spelling", {
   # The axis threads through the filtering engine too, not just the fast path.
   expect_identical(
     get_query("http://example.com/?utm_source=n&id=4\"2",
-      query_handling = "filter", decode = FALSE, url_standard = "whatwg"
+      query = "drop_trackers", decode = FALSE, url_standard = "whatwg"
     ),
     "id=4%222"
   )
@@ -1434,22 +1395,22 @@ test_that("the new axes leave the default output byte-identical", {
   # (NULL reads as the default "whatwg", ADR 0020).
   expect_identical(
     get_password(urls),
-    get_password(urls, scheme_policy = "infer", scheme_acceptance = "web",
+    get_password(urls, missing_scheme = "http", scheme_acceptance = "web",
       url_standard = NULL)
   )
   expect_identical(
     get_port(urls),
-    get_port(urls, scheme_policy = "infer", scheme_acceptance = "web",
+    get_port(urls, missing_scheme = "http", scheme_acceptance = "web",
       url_standard = NULL)
   )
   expect_identical(
     get_fragment(urls),
-    get_fragment(urls, scheme_policy = "infer", scheme_acceptance = "web",
+    get_fragment(urls, missing_scheme = "http", scheme_acceptance = "web",
       url_standard = NULL)
   )
   expect_identical(
     get_query(urls, decode = FALSE),
-    get_query(urls, decode = FALSE, scheme_policy = "infer",
+    get_query(urls, decode = FALSE, missing_scheme = "http",
       scheme_acceptance = "web", url_standard = NULL)
   )
 })

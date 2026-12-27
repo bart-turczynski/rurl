@@ -69,19 +69,19 @@ test_that("a general-scheme password and host keep their tails", {
 test_that("a WHATWG password keeps its tail through serialize_url()", {
   skip_long_on_cran()
   url <- paste0("http://u:", tail_z, "@h.example/")
-  expect_identical(serialize_url(url, standard = "whatwg"), url)
+  expect_identical(serialize_url(url, url_standard = "whatwg"), url)
 })
 
 test_that("resolve_url() keeps the tail of a long file path", {
   skip_long_on_cran()
   expect_identical(
-    resolve_url(paste0("/", tail_z), "file:///C:/a/b", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean(paste0("/", tail_z), "file:///C:/a/b",
+                  url_standard = "whatwg"),
     paste0("file:///C:/", tail_z)
   )
   expect_identical(
-    resolve_url(sprintf("../%s", tail_z), "file:///a/b",
-                url_standard = "whatwg", output = "clean"),
+    resolve_clean(sprintf("../%s", tail_z), "file:///a/b",
+                url_standard = "whatwg"),
     paste0("file:///", tail_z)
   )
 })

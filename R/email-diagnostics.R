@@ -534,7 +534,7 @@
 #'   recipients, for diagnosis. Each row says whether the URL itself parsed:
 #'   \code{parse_status} is the URL's \code{\link{safe_parse_urls}} status and
 #'   \code{url_diagnostics} its \code{\link{get_url_diagnostics}} tokens,
-#'   under the same \code{url_standard}, \code{scheme_policy} and
+#'   under the same \code{url_standard}, \code{missing_scheme} and
 #'   \code{scheme_acceptance}. Under \code{"rfc3986"}, \code{mailto:a@bücher.de}
 #'   yields a recipient whose domain is \code{"idna2008-domain"}, with
 #'   \code{parse_status} \code{"error"} and the token
@@ -574,6 +574,8 @@
 #' @param url A character vector of URLs, or a factor. Non-\code{mailto:} URLs
 #'   (and, under \code{scheme_acceptance = "web"}, all \code{mailto:} URLs,
 #'   which the web allowlist does not accept) contribute no rows.
+#' @param ... Rarely needed: \code{scheme_acceptance}, by its full name. See
+#'   \code{\link{rurl_options}}.
 #' @param url_standard Standard profile passed to the general parser. A
 #'   \code{mailto:} path is opaque, so this does not affect the recipient
 #'   classification; it decides \code{parse_status} and
@@ -653,26 +655,21 @@
 #' @seealso \code{\link{get_url_diagnostics}}, \code{\link{safe_parse_url}}
 #' @export
 #' @examples
-#' get_mailto_recipients("mailto:jane@example.com",
-#'   scheme_acceptance = "general")
-#' get_mailto_recipients(
-#'   "mailto:a@example.com,\"b,c\"@example.org",
-#'   scheme_acceptance = "general"
-#' )
+#' get_mailto_recipients("mailto:jane@example.com")
+#' get_mailto_recipients("mailto:a@example.com,\"b,c\"@example.org")
 #' # opt-in SMTP wire-projection facts
-#' get_mailto_recipients("mailto:a@xn--mnchen-3ya.de",
-#'   scheme_acceptance = "general", smtp_wire = TRUE)
-get_mailto_recipients <- function(url, url_standard = "rfc3986",
-                                  scheme_policy = c("require", "infer"),
-                                  scheme_acceptance = c("general", "web"),
+#' get_mailto_recipients("mailto:a@xn--mnchen-3ya.de", smtp_wire = TRUE)
+get_mailto_recipients <- function(url,
+                                  ...,
                                   smtp_wire = FALSE,
-                                  missing_scheme = NULL) {
-  url <- unname(.url_vector(url))
+                                  missing_scheme = NULL,
+                                  url_standard = "rfc3986") {
   smtp_wire <- .validate_flag(smtp_wire, "smtp_wire")
-  scheme_acceptance <- match.arg(scheme_acceptance)
-  opts <- .parse_options(url_standard = url_standard,
-    missing_scheme = .missing_scheme(),
-    scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
+  opts <- .call_options(
+    "get_mailto_recipients", list(...), missing_scheme = missing_scheme,
+    url_standard = url_standard
+  )
+  url <- unname(.url_vector(url))
 
   empty <- data.frame(
     url = character(0),
@@ -725,9 +722,8 @@ get_mailto_recipients <- function(url, url_standard = "rfc3986",
   verdict <- rep(NA_character_, length(url))
   diags <- vector("list", length(url))
   if (length(mailto_idx) > 0L) {
-    verdict[mailto_idx] <- get_parse_status(url[mailto_idx],
-      url_standard = opts$url_standard, scheme_policy = opts$scheme_policy,
-      scheme_acceptance = opts$scheme_acceptance
+    verdict[mailto_idx] <- .extract_from_urls(
+      url[mailto_idx], "parse_status", opts, null_value = "error"
     )
     diags[mailto_idx] <- ._url_metadata_vec(url[mailto_idx], opts)$diagnostics
   }

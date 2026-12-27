@@ -33,10 +33,10 @@ test_that("an @ behind a backslash that ends the host is flagged", {
 test_that("a scheme rurl supplies is flagged as a written one is", {
   bare <- c("good.com\\@evil.com/", "good.com:80\\@evil.com/",
             "u@good.com\\@evil.com")
-  expect_flag(bare, TRUE, scheme_policy = "infer")
-  expect_flag("good.com\\x@y/..", TRUE, scheme_policy = "infer")
+  expect_flag(bare, TRUE, missing_scheme = "http")
+  expect_flag("good.com\\x@y/..", TRUE, missing_scheme = "http")
   expect_flag(c("//good.com\\@evil.com/", "//good.com:81\\@evil.com/"), TRUE,
-              scheme_relative_handling = "https")
+              missing_scheme = "https")
   # No scheme, so no URL and no host.
   expect_flag(c(bare[[1L]], "//good.com\\@evil.com/"), FALSE)
 })

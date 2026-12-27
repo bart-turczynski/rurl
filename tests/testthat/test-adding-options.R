@@ -62,14 +62,6 @@ test_that("an error names \"add\", and an old default list still works", {
   expect_identical(wrapper(add_urls), safe_parse_urls(add_urls))
   expect_identical(wrapper(add_urls, "keep"),
                    safe_parse_urls(add_urls, www_handling = "add"))
-
-  # get_path() has a list of its own. There the option changes nothing.
-  for (word in list("add", "keep", "k", c("none", "keep", "strip"))) {
-    expect_identical(
-      get_path(add_urls, trailing_slash_handling = word), get_path(add_urls)
-    )
-  }
-  expect_error(get_path(add_urls, trailing_slash_handling = "always"), "add")
 })
 
 test_that("url_profile() gives back the word that the call used", {

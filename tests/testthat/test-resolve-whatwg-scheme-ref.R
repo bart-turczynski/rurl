@@ -5,15 +5,14 @@
 # it, and the reference's own path goes through "path state" (special and
 # hierarchical paths: `.` and `..` segments, "shorten a URL's path") or
 # "opaque path state" (no dot handling at all). Every `whatwg`
-# `output = "serialized"` expected value below is `new URL(ref, base).href` in
-# Node 26; the `clean` outputs and the raw resolver values are rurl's own
-# spellings, not Node hrefs.
+# expected value below is `new URL(ref, base).href` in Node 26; the cleaned
+# and the raw resolver values are rurl's own spellings, not Node hrefs.
 
 whatwg_ser <- function(ref, base) {
-  resolve_url(ref, base, url_standard = "whatwg", output = "serialized")
+  resolve_url(ref, base, url_standard = "whatwg")
 }
 rfc_ser <- function(ref, base) {
-  resolve_url(ref, base, url_standard = "rfc3986", output = "serialized")
+  resolve_url(ref, base, url_standard = "rfc3986")
 }
 
 # --- Pins: behavior the fix must not move ------------------------------------
@@ -26,8 +25,8 @@ test_that("whatwg: a hierarchical scheme-bearing reference loses its dots", {
                    "http://h2/b")
   expect_identical(whatwg_ser("ws://h2/a/../b", "http://h/y"), "ws://h2/b")
   expect_identical(
-    resolve_url("https://h2/a/./b/../c", "http://h/y", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("https://h2/a/./b/../c", "http://h/y",
+                  url_standard = "whatwg"),
     "https://h2/a/c"
   )
   # A non-special scheme whose path starts with `/` is not opaque.
@@ -47,8 +46,8 @@ test_that("whatwg: the base's own special scheme stays relative", {
   expect_identical(whatwg_ser("HTTP:../x", "http://h/a/b"), "http://h/x")
   expect_identical(whatwg_ser("https:./a/../x", "https://h/a/b"),
                    "https://h/a/x")
-  expect_identical(resolve_url("http:../x", "http://h/a/b",
-                               url_standard = "whatwg", output = "clean"),
+  expect_identical(resolve_clean("http:../x", "http://h/a/b",
+                               url_standard = "whatwg"),
                    "http://h/x")
   # `file:` against a `file:` base keeps its drive letter.
   expect_identical(whatwg_ser("file:/C:/../x", "file:///y"), "file:///C:/x")
@@ -89,19 +88,16 @@ test_that("the default and NULL resolve a scheme-bearing reference as whatwg", {
   )
   for (row in rows) {
     want <- whatwg_ser(row[[1L]], row[[2L]])
-    expect_identical(resolve_url(row[[1L]], row[[2L]], output = "serialized"),
+    expect_identical(resolve_url(row[[1L]], row[[2L]]),
                      want, label = row[[1L]])
     expect_identical(
-      resolve_url(row[[1L]], row[[2L]], url_standard = NULL,
-                  output = "serialized"),
+      resolve_url(row[[1L]], row[[2L]], url_standard = NULL),
       want, label = paste("NULL", row[[1L]])
     )
   }
-  expect_identical(resolve_url("https://h2/a/./b/../c", "http://h/y",
-                               output = "clean"),
+  expect_identical(resolve_clean("https://h2/a/./b/../c", "http://h/y"),
                    "https://h2/a/c")
-  expect_identical(resolve_url("http:../x", "http://h/a/b",
-                               output = "clean"), "http://h/x")
+  expect_identical(resolve_clean("http:../x", "http://h/a/b"), "http://h/x")
 })
 
 # --- Conformance: the reference is read without the base ----------------------
@@ -142,8 +138,7 @@ test_that("whatwg: a file: reference against another base keeps its drive", {
   expect_identical(whatwg_ser("file:/C:/../x", "http://h/y"),
                    whatwg_ser("file:/C:/../x", "file:///y"))
   expect_identical(
-    resolve_url("file:/C:/../x", "http://h/y", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("file:/C:/../x", "http://h/y", url_standard = "whatwg"),
     "file:///C:/x"
   )
 })
@@ -159,8 +154,7 @@ test_that("whatwg: a special scheme without `//` keeps its host", {
   expect_identical(whatwg_ser("http:/../x", "https://h/y"), "http://../x")
   expect_identical(whatwg_ser("https:..", "http://h/y"), "https://../")
   expect_identical(
-    resolve_url("http:/a/../b", "https://h/y", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("http:/a/../b", "https://h/y", url_standard = "whatwg"),
     "http://a/b"
   )
 })
@@ -175,12 +169,12 @@ test_that("whatwg: resolving a scheme-bearing reference equals parsing it", {
   )
   for (ref in refs) {
     expect_identical(whatwg_ser(ref, "foo://h/y"),
-                     serialize_url(ref, standard = "whatwg"), label = ref)
+                     serialize_url(ref, url_standard = "whatwg"), label = ref)
   }
   # `https:` against an `https:` base is the one relative row.
   for (ref in setdiff(refs, "https://h2/a/./b/../c")) {
     expect_identical(whatwg_ser(ref, "https://h/y"),
-                     serialize_url(ref, standard = "whatwg"), label = ref)
+                     serialize_url(ref, url_standard = "whatwg"), label = ref)
   }
 })
 
@@ -191,16 +185,16 @@ test_that("whatwg: a scheme-bearing reference cleans to its own clean_url", {
   refs <- c("foo:/a/../b", "foo://h/a/../b", "foo:a/../b", "http:/a/../b")
   for (ref in refs) {
     expect_identical(
-      resolve_url(ref, "https://h/y", url_standard = "whatwg",
-                  scheme_acceptance = "general", output = "clean"),
+      resolve_clean(ref, "https://h/y", url_standard = "whatwg",
+                  scheme_acceptance = "general"),
       safe_parse_url(ref, url_standard = "whatwg",
                      scheme_acceptance = "general")$clean_url,
       label = ref
     )
   }
   expect_identical(
-    resolve_url("foo:/a/../b", "http://h/y", url_standard = "whatwg",
-                scheme_acceptance = "general", output = "clean"),
+    resolve_clean("foo:/a/../b", "http://h/y", url_standard = "whatwg",
+                scheme_acceptance = "general"),
     "foo:/b"
   )
 })

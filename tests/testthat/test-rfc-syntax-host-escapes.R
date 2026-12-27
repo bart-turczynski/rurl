@@ -11,16 +11,17 @@ test_that("rfc-syntax keeps host triplets on both parser routes", {
     expect_identical(safe_parse_url(x[i], profile = "rfc-syntax")$host,
                      hosts[i])
   }
-  expect_identical(serialize_url(x, standard = "rfc3986", form = "source"), x)
+  expect_identical(serialize_url(x, url_standard = "rfc3986", form = "source"),
+                   x)
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "normalized"),
+    serialize_url(x, url_standard = "rfc3986", form = "normalized"),
     c("https://a/", "https://%2F/", "foo://a/", "https://a/",
       "https://c%7C/", "https://n.pr.e.gg/")
   )
-  key <- get_url_key(x, url_key_policy(standard = "rfc3986"))
+  key <- get_url_key(x, url_key_policy(url_standard = "rfc3986"))
   expect_false(anyNA(key[c(1, 4)]))
   expect_false(identical(key[1], key[4]))
-  browser_key <- get_url_key(x, url_key_policy(standard = "whatwg"))
+  browser_key <- get_url_key(x, url_key_policy(url_standard = "whatwg"))
   expect_identical(browser_key[1], browser_key[4])
   expect_identical(
     safe_parse_urls(x, profile = "whatwg")$host,
@@ -42,7 +43,8 @@ test_that("host escapes stay inside the authority and survive cache hits", {
   expect_identical(p$path[1], "/a%61")
   expect_identical(p$query[1], "x=%61")
   expect_identical(p$fragment[1], "%61")
-  expect_identical(serialize_url(x, standard = "rfc3986", form = "source"), x)
+  expect_identical(serialize_url(x, url_standard = "rfc3986", form = "source"),
+                   x)
   expect_identical(
     safe_parse_urls(x, profile = "rfc-syntax", scheme_acceptance = "web")$host,
     hosts

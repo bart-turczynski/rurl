@@ -66,26 +66,20 @@ test_that("invalid url_standard values error clearly", {
   expect_silent(safe_parse_url("http://ex.com/", url_standard = "whatwg"))
 })
 
-# --- Positional-argument backward-compatibility (hard CRAN constraint)
+# --- Options without their name
 
-test_that("a positional 2nd arg still binds to the historical parameter", {
-  # safe_parse_url()'s 2nd positional is protocol_handling; "none" must NOT
-  # present a scheme for a scheme-less host in clean_url, proving url_standard
-  # did not steal slot 2. (The `scheme` column is the parse, `http`, under
-  # every protocol_handling: RURL-uxkksgtu.)
-  p <- safe_parse_url("example.com", "none", scheme_policy = "infer")
+test_that("an option has to be named, but in get_clean_url()", {
+  # get_clean_url() keeps its argument list, whose second one is
+  # protocol_handling. The others read a value without a name as a mistake
+  # (#106).
   expect_identical(
-    p$clean_url, safe_parse_url("example.com", protocol_handling = "none",
-                                scheme_policy = "infer")$clean_url
+    get_clean_url("example.com", "none", scheme_policy = "infer"),
+    "example.com/"
   )
-  expect_identical(p$clean_url,
-                   "example.com/")
-
-  # get_host()'s 2nd positional is likewise protocol_handling.
-  expect_identical(
-    get_host("example.com", "none"),
-    get_host("example.com", protocol_handling = "none")
-  )
+  for (f in list(safe_parse_url, safe_parse_urls, get_host, serialize_url)) {
+    expect_error(f("http://example.com", "none"),
+                 "Write the name of every option", fixed = TRUE)
+  }
 })
 
 # --- Conflict matrix (final matrix, direct args)
@@ -222,6 +216,6 @@ test_that("get_path()/get_clean_url() enforce the conflict matrix", {
   expect_silent(get_clean_url(u, url_standard = "whatwg"))
   # Accepted value passes through the accessor.
   expect_silent(
-    get_path(u, url_standard = "rfc3986", path_normalization = "dot_segments")
+    get_path(u, url_standard = "rfc3986")
   )
 })

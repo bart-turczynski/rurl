@@ -23,19 +23,25 @@ test_that("a leading U+FEFF keeps its answers beside any other URL", {
   calls <- list(
     verdicts = get_parse_verdicts, status = get_parse_status,
     parse = safe_parse_urls, hosts = check_hosts, schemes = check_schemes,
-    diagnostics = get_url_diagnostics, clean = get_clean_url
+    diagnostics = get_url_diagnostics,
+    clean = function(url, ..., missing_scheme = NULL) {
+      policy <- if (is.null(missing_scheme)) "require" else "infer"
+      get_clean_url(url, ..., scheme_policy = policy)
+    }
   )
   rows <- function(x, i) if (is.data.frame(x)) lapply(x, `[`, i) else x[i]
   settings <- expand.grid(
     url_standard = c("whatwg", "rfc3986"),
-    scheme_policy = c("require", "infer"),
+    missing_scheme = c(NA, "http"),
     stringsAsFactors = FALSE
   )
+  # NA stands for an option that is left out.
+  named <- function(row) as.list(row)[!is.na(row)]
   for (s in seq_len(nrow(settings))) {
     for (name in names(calls)) {
       ask <- function(urls) {
         rurl_clear_caches()
-        out <- do.call(calls[[name]], c(list(urls), as.list(settings[s, ])))
+        out <- do.call(calls[[name]], c(list(urls), named(settings[s, ])))
         # One URL gives its codes, more than one a list of them.
         if (name == "diagnostics" && length(urls) == 1L) list(out) else out
       }

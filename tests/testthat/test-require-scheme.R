@@ -66,8 +66,8 @@ test_that("a scheme is never inferred by default", {
     expect_identical(h$host[c(1, 3)], rep("example.com", 2))
     expect_identical(h$host[2], if (std == "whatwg") "0.0.48.57" else "12345")
     expect_identical(h$path[3], "/path")
-    expect_true(all(is.na(serialize_url(x[1:3], standard = std))))
-    expect_false(anyNA(get_url_key(x[1:3], url_key_policy(standard = std))))
+    expect_true(all(is.na(serialize_url(x[1:3], url_standard = std))))
+    expect_false(anyNA(get_url_key(x[1:3], url_key_policy(url_standard = std))))
   }
 })
 
@@ -93,7 +93,7 @@ test_that("RFC references retain their path until resolution", {
   expect_identical(get_path(u, url_standard = "rfc3986"), sub("[?#].*", "", u))
   expect_identical(safe_parse_url("", url_standard = "rfc3986")$path, "")
   expect_null(safe_parse_url(""))
-  expect_true(all(is.na(serialize_url(u, standard = "rfc3986"))))
+  expect_true(all(is.na(serialize_url(u, url_standard = "rfc3986"))))
   expect_identical(get_parse_status(u, scheme_acceptance = "web",
                                     url_standard = "rfc3986"),
                    rep("error", length(u)))
@@ -108,7 +108,7 @@ test_that("web admission rejects numeric scheme payloads at the policy layer", {
                      c(rep("rejected-scheme", 3), "admitted"))
     expect_identical(get_host(x[3], url_standard = std,
                               scheme_acceptance = "web",
-                              scheme_policy = "infer"), "example.com")
+                              missing_scheme = "http"), "example.com")
   }
 })
 
@@ -134,19 +134,19 @@ test_that("the port limit applies only to actual authorities", {
   }
   x <- c(u, "127.0.0.1:2147483648/", "example.com:2147483648/%zz")
   expect_identical(get_parse_status(x, url_standard = "rfc3986",
-                                    scheme_policy = "infer",
+                                    missing_scheme = "http",
                                     scheme_acceptance = "web"),
                    rep("error", length(x)))
   d <- get_url_diagnostics(x, url_standard = "rfc3986",
-                           scheme_policy = "infer", scheme_acceptance = "web")
+                           missing_scheme = "http", scheme_acceptance = "web")
   expect_identical(d[1:2], rep(list("port-out-of-integer-range"), 2))
   expect_length(d[[3]], 0L)
   bad <- c("1host:2147483648/", "1host:0/", "user@host:2147483648",
            "user@host:0")
   expect_identical(get_parse_status(bad, url_standard = "rfc3986",
-                                    scheme_policy = "infer"),
+                                    missing_scheme = "http"),
                    rep("error", length(bad)))
   expect_identical(get_url_diagnostics(bad, url_standard = "rfc3986",
-                                       scheme_policy = "infer"),
+                                       missing_scheme = "http"),
                    rep(list(character()), length(bad)))
 })

@@ -54,8 +54,9 @@ ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 cold_resolve <- function(ref, base, args) {
   rurl_clear_caches()
   on.exit(rurl_clear_caches(), add = TRUE)
-  args <- utils::modifyList(list(output = "clean"), args, keep.null = TRUE)
-  do.call(resolve_url, c(list(ref, base), args))
+  whole <- isTRUE(args$whole)
+  args$whole <- NULL
+  do.call(if (whole) resolve_url else resolve_clean, c(list(ref, base), args))
 }
 
 # Rows: an absolute reference carrying 0x9F (the CP1252 split); a relative
@@ -75,12 +76,12 @@ latin1_bases <- c(
 )
 
 # The UTF-8 twin's value on every arm. `query_handling = "keep"` so the clean
-# surface shows the query row; output = "serialized" needs a named standard.
+# surface shows the query row; `whole` asks for the address before that.
 # The clean host is the ASCII host the WHATWG host parser records under the
 # default host_encoding = "keep" (RUL-034).
 clean_twin <- c(
-  "http://h.com/\u009f", "http://b.com/h\u00fc.com/p",
-  "http://b.com/a?q=%C3%BC", "http://xn--b-eha.com/\u009f/p"
+  "http://h.com/%C2%9F", "http://b.com/h%C3%BC.com/p",
+  "http://b.com/a?q=%C3%BC", "http://xn--b-eha.com/%C2%9F/p"
 )
 arms <- list(
   "default clean" = list(
@@ -96,7 +97,7 @@ arms <- list(
     twin = rep(NA_character_, 4L)
   ),
   "rfc3986 serialized" = list(
-    args = list(url_standard = "rfc3986", output = "serialized"),
+    args = list(url_standard = "rfc3986", whole = TRUE),
     twin = rep(NA_character_, 4L)
   ),
   "whatwg clean" = list(
@@ -104,7 +105,7 @@ arms <- list(
     twin = clean_twin
   ),
   "whatwg serialized" = list(
-    args = list(url_standard = "whatwg", output = "serialized"),
+    args = list(url_standard = "whatwg", whole = TRUE),
     twin = c(
       "http://h.com/%C2%9F", "http://b.com/h%C3%BC.com/p",
       "http://b.com/a?q=%C3%BC#%C3%BC", "http://xn--b-eha.com/%C2%9F/p"
@@ -198,16 +199,16 @@ test_that("default witness: latin1 0x9F reads as U+009F in a UTF-8 locale", {
     for (args in list(list(), list(url_standard = NULL))) {
       expect_bytes(
         cold_resolve(latin1_refs[1], latin1_bases[1], args),
-        "http://h.com/\u009f", "NULL"
+        "http://h.com/%C2%9F", "NULL"
       )
     }
     # rfc3986 reads the same U+009F and rejects it as raw non-ASCII (RFC
     # 3986 sections 2, 2.5; RUL-030, RURL-pntbujzc).
-    for (out in c("clean", "serialized")) {
+    for (whole in c(FALSE, TRUE)) {
       expect_identical(
         cold_resolve(latin1_refs[1], latin1_bases[1],
-                     list(url_standard = "rfc3986", output = out)),
-        NA_character_, label = paste("rfc3986", out)
+                     list(url_standard = "rfc3986", whole = whole)),
+        NA_character_, label = paste("rfc3986", whole)
       )
     }
   })
@@ -219,7 +220,7 @@ test_that("default witness: latin1 0xFC merges as U+00FC in the C locale", {
                       list(url_standard = "whatwg"))) {
       expect_bytes(
         cold_resolve(latin1_refs[2], latin1_bases[2], args),
-        "http://b.com/h\u00fc.com/p", paste(args, collapse = " ")
+        "http://b.com/h%C3%BC.com/p", paste(args, collapse = " ")
       )
     }
     # rfc3986 rejects the raw U+00FC (RFC 3986 sections 2, 2.5; RUL-030,

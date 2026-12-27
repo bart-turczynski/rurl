@@ -63,7 +63,7 @@ test_that("a time limit passes through where a query is decoded", {
   local({
     local_mocked_bindings(.path_decode_readable_one = tl_out)
     expect_time_limit(get_query(u))
-    expect_time_limit(get_query(u, query_handling = "filter"))
+    expect_time_limit(get_query(u, query = "drop_trackers"))
   })
   local_mocked_bindings(.pct_unescape = tl_out)
   expect_time_limit(get_query(u, format = "list"))
@@ -76,8 +76,6 @@ test_that("a time limit passes through a change of letter case", {
 })
 
 test_that("a time limit passes through the checks of the options", {
-  governed <- with_base(.resolve_governed_values, match.arg = tl_out)
-  expect_time_limit(governed(list(case_handling = "lower")))
   one <- with_base(.option_value, match.arg = tl_out)
   expect_time_limit(one("case_handling", "low"))
 })

@@ -5,15 +5,16 @@
 # and RFC 3986 section 6.2.3 sanctions no trailing-slash or index-page
 # equivalence, so `/dir` and `/dir/` are different paths in both.
 
-test_that("get_path() returns the parsed path under either dial", {
+test_that("the path column is the parsed path under either dial", {
+  path <- function(...) safe_parse_urls(...)$path
   for (std in c("whatwg", "rfc3986")) {
     got <- c(
-      get_path("https://example.com/dir/file.txt",
-               trailing_slash_handling = "keep", url_standard = std),
-      get_path("https://example.com/dir/",
-               trailing_slash_handling = "strip", url_standard = std),
-      get_path("https://example.com/foo/index.html",
-               index_page_handling = "strip", url_standard = std)
+      path("https://example.com/dir/file.txt",
+           trailing_slash_handling = "keep", url_standard = std),
+      path("https://example.com/dir/",
+           trailing_slash_handling = "strip", url_standard = std),
+      path("https://example.com/foo/index.html",
+           index_page_handling = "strip", url_standard = std)
     )
     expect_identical(got, c("/dir/file.txt", "/dir/", "/foo/index.html"),
                      info = std)

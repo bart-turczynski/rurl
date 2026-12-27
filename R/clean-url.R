@@ -335,8 +335,6 @@
 # is rendered. Only the web route has one to clean: the HTTP(S) rows with a DNS
 # host under `general` acceptance, and those of every accepted scheme under
 # `web`, but for an opaque `ftps:` host (ADR 0012 D2; ADR 0017 D2 row 4; #70).
-# This step is all of the clean URL that `get_host()`, `get_domain()` and
-# `get_subdomain()` ever need (`.check_host_cleaning()`, R/accessors.R).
 .cleaned_host_vec <- function(a, facts, opts) {
   host <- a$final_host
   at <- facts$route == "web" & facts$host_transform_eligible &

@@ -322,11 +322,10 @@ test_that("the names on the most URLs come first, then the first ones", {
     "To hide this message: query = \"drop\".\n"
   ))
   expect_match(told(tidy_url(many[1:6])), "d, e and 1 other.", fixed = TRUE)
-  # The counting function reads full addresses only.
   bare <- sub("https://", "", many, fixed = TRUE)
   expect_match(
     told(tidy_url(bare, missing_scheme = "https")), paste0(
-      "\nquery_param_summary(serialize_url(x, missing_scheme = \"https\")) ",
+      "\nquery_param_summary(x, missing_scheme = \"https\") ",
       "counts all parameters.\n"
     ), fixed = TRUE
   )

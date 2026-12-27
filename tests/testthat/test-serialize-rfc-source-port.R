@@ -11,7 +11,7 @@ test_that("rfc3986 source form keeps the port as written", {
     "http://example.com:0000/"
   )
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "source"), x
+    serialize_url(x, url_standard = "rfc3986", form = "source"), x
   )
 })
 
@@ -21,14 +21,14 @@ test_that("rfc3986 source form keeps the port spelling in other authorities", {
     "foo://u@h:/p", "HTTP://Example.COM:0080/a/../%7e", "http://h:65535/"
   )
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "source"), x
+    serialize_url(x, url_standard = "rfc3986", form = "source"), x
   )
 })
 
 test_that("rfc3986 source form controls stay as written", {
   x <- c("http://example.com:8080/", "HTTP://Example.COM/a/../%7e")
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "source"), x
+    serialize_url(x, url_standard = "rfc3986", form = "source"), x
   )
 })
 
@@ -38,14 +38,14 @@ test_that("the normalized form and whatwg still render the parsed port", {
     "http://example.com:0000/", "foo://host:0080/"
   )
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "normalized"),
+    serialize_url(x, url_standard = "rfc3986", form = "normalized"),
     c(
       "http://example.com/", "http://example.com/", "foo://host/",
       "http://example.com:0/", "foo://host:80/"
     )
   )
   expect_identical(
-    serialize_url(x, standard = "whatwg"),
+    serialize_url(x, url_standard = "whatwg"),
     c(
       "http://example.com/", "http://example.com/", "foo://host/",
       "http://example.com:0/", "foo://host:80/"
@@ -79,11 +79,13 @@ test_that("an undecodable port byte loses its own row only", {
   expect_false(anyNA(good))
   surfaces <- list(
     source = list(
-      f = function() serialize_url(x, "rfc3986", "source"),
+      f = function() serialize_url(x, url_standard = "rfc3986",
+                                   form = "source"),
       want = c("http://h:080/a", NA, NA, "http://h/b")
     ),
     normalized = list(
-      f = function() serialize_url(x, "rfc3986", "normalized"),
+      f = function() serialize_url(x, url_standard = "rfc3986",
+                                   form = "normalized"),
       want = c("http://h/a", NA, NA, "http://h/b")
     ),
     key = list(

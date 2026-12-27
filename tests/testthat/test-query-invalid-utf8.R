@@ -109,12 +109,12 @@ for (loc in names(ctypes)) {
           expect_identical(cu, c(solo, rep(NA_character_, length(bad))),
                            info = what)
         }
-        for (qh in c("keep", "filter", "allow")) {
+        for (qh in c("keep", "drop_trackers")) {
           rurl_clear_caches()
           q <- get_query(c(good, bad), url_standard = "rfc3986",
-                         query_handling = qh, format = "list")
+                         query = qh, format = "list")
           expect_identical(q[[1L]], get_query(good, url_standard = "rfc3986",
-                                              query_handling = qh,
+                                              query = qh,
                                               format = "list")[[1L]],
                            info = paste(mk, qh))
           expect_length(q, 1L + length(bad))

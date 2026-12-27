@@ -38,8 +38,9 @@ pnh_none <- matrix(c(
 test_that("dot removal never turns a path into an authority", {
   url <- pnh_none[, 1L]
   got <- cbind(
-    url, serialize_url(url), serialize_url(url, "rfc3986", "source"),
-    serialize_url(url, "rfc3986", "normalized"),
+    url, serialize_url(url),
+    serialize_url(url, url_standard = "rfc3986", form = "source"),
+    serialize_url(url, url_standard = "rfc3986", form = "normalized"),
     get_clean_url(url), get_clean_url(url, url_standard = "rfc3986")
   )
   expect_identical(unname(got), pnh_none)
@@ -53,19 +54,22 @@ test_that("dot removal never turns a path into an authority", {
 test_that("an empty authority that was written stays, and stays empty", {
   url <- c("foo://", "foo:///p", "foo:////h", "file:///p")
   for (out in list(serialize_url(url), format_url(url), get_clean_url(url),
-                   serialize_url(url, "rfc3986", "source"),
+                   serialize_url(url, url_standard = "rfc3986",
+                                 form = "source"),
                    get_clean_url(url, url_standard = "rfc3986"))) {
     expect_identical(out, url)
     expect_identical(pnh_authority(out), rep("", 4L))
   }
   # Section 6.2.3 gives an empty path after an authority a "/".
-  expect_identical(serialize_url(url, "rfc3986", "normalized"),
+  expect_identical(serialize_url(url, url_standard = "rfc3986",
+                                 form = "normalized"),
                    c("foo:///", url[-1L]))
   # A "//" that dot removal leaves behind an authority is path data.
   dots <- c("foo:///..//h", "foo://h/..//p", "file:///..//p")
   want <- c("foo:////h", "foo://h//p", "file:////p")
   expect_identical(serialize_url(dots), want)
-  expect_identical(serialize_url(dots, "rfc3986", "normalized"), want)
+  expect_identical(serialize_url(dots, url_standard = "rfc3986",
+                                 form = "normalized"), want)
   expect_identical(format_url(dots), want)
   expect_identical(get_clean_url(dots), want)
   expect_identical(get_clean_url(dots, url_standard = "rfc3986"), want)
@@ -75,8 +79,8 @@ test_that("a bare file: path names no host", {
   url <- c("file:/..//h/p", "file:/a/..//", "file:/.//h", "file:/p")
   # RFC 3986: no authority was written, so none is written back.
   for (out in list(
-    serialize_url(url, "rfc3986", "source"),
-    serialize_url(url, "rfc3986", "normalized"),
+    serialize_url(url, url_standard = "rfc3986", form = "source"),
+    serialize_url(url, url_standard = "rfc3986", form = "normalized"),
     get_clean_url(url, url_standard = "rfc3986"),
     get_clean_url(url, url_standard = "rfc3986", scheme_acceptance = "web")
   )) {
@@ -153,8 +157,8 @@ test_that("no option set makes a path name a host under rfc3986", {
   )))
   rows <- pnh_outputs(
     pnh_grid, sets, list(query_handling = "keep"),
-    list(serialize_url(pnh_grid, "rfc3986", "source"),
-         serialize_url(pnh_grid, "rfc3986", "normalized"))
+    list(serialize_url(pnh_grid, url_standard = "rfc3986", form = "source"),
+         serialize_url(pnh_grid, url_standard = "rfc3986", form = "normalized"))
   )
   expect_identical(pnh_gained(rows), character())
   expect_identical(pnh_host_found(rows, url_standard = "rfc3986"), character())

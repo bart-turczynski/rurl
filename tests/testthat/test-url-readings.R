@@ -62,7 +62,7 @@ test_that("each reading is what the existing functions return", {
   expect_gt(length(url), 300L)
   got <- url_readings(url)
   for (std in c("whatwg", "rfc3986")) {
-    address <- serialize_url(url, standard = std)
+    address <- serialize_url(url, url_standard = std)
     host <- get_host(url, url_standard = std)
     expect_identical(got[[paste0(std, "_url")]], address)
     expect_identical(

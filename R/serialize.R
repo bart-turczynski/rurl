@@ -510,7 +510,7 @@
 #'
 #' Use it to store, open or download a URL, and to compare rurl with another
 #' parser. JavaScript's `new URL(x).href` gives the same string. For a tidy
-#' address in a report use [get_clean_url()], and to show a URL to a person use
+#' address in a report use [tidy_url()], and to show a URL to a person use
 #' [format_url()], which hides the password.
 #'
 #' There are no options for cleaning. `serialise_url()` is the same function.
@@ -539,13 +539,12 @@
 #' @param form For RFC 3986 only: `"source"` (default) or `"normalized"`, as
 #'   "The spellings" describes. It is ignored for WHATWG, which has one
 #'   spelling.
-#' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
-#'   copy of the Public Suffix List. It doesn't change the result.
+#' @param ... Rarely needed: `engine`, by its full name. It is accepted, but
+#'   doesn't change the result.
 #' @param missing_scheme `"https"` or `"http"` reads `example.com/x` and
 #'   `//example.com/x` as if that scheme stood in front of them. `NULL`
 #'   (default) gives `NA` for them. Use it for a list of web addresses only:
 #'   `tel:123` would become the host `tel` with the port 123.
-#' @param standard The old name of `url_standard`.
 #'
 #' @return A character vector. `NA` for a string the standard rejects, and for a
 #'   URL without a scheme unless `missing_scheme` supplies one.
@@ -557,8 +556,8 @@
 #' @examples
 #' serialize_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 #'
-#' # A clean URL is something else.
-#' get_clean_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
+#' # A tidy address is something else.
+#' tidy_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 #'
 #' # RFC 3986, as written and normalized.
 #' u <- "HTTP://Example.COM:80/a/../%7Euser"
@@ -571,15 +570,17 @@
 #'
 #' @export
 serialize_url <- function(url,
-                          url_standard = "whatwg",
+                          ...,
                           form = c("source", "normalized"),
-                          engine = NULL,
                           missing_scheme = NULL,
-                          standard = NULL) {
-  standard <- .named_standard()
+                          url_standard = "whatwg") {
+  dots <- list(...)
+  standard <- .named_standard(
+    "serialize_url", dots, url_standard, !missing(url_standard)
+  )
   form <- match.arg(form)
   opts <- .standard_parse_options(
-    standard, .validate_engine(engine),
+    standard, .validate_engine(dots[["engine"]]),
     missing_scheme = .validate_missing_scheme(missing_scheme)
   )
 

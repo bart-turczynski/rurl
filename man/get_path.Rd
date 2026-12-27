@@ -6,66 +6,31 @@
 \usage{
 get_path(
   url,
-  protocol_handling = "keep",
-  case_handling = c("lower_host", "keep", "lower", "upper"),
-  trailing_slash_handling = c("none", "add", "strip"),
-  index_page_handling = c("keep", "strip"),
-  path_normalization = c("none", "collapse_slashes", "dot_segments", "both"),
+  ...,
+  missing_scheme = NULL,
   path_encoding = c("keep", "encode", "decode"),
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
-  url_standard = "whatwg",
-  path_normalisation = NULL,
-  missing_scheme = NULL
+  url_standard = "whatwg"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
-effect in a function that doesn't return one. \code{"keep"} (default) leaves it
-as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
-URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
+\item{...}{Rarely needed: \code{scheme_acceptance}, by its full name. \code{"web"}
+reads only http, https, ftp, ftps and file. See \link{rurl_options}.}
 
-\item{case_handling}{The path always keeps its letter case, so \code{"lower_host"}
-(default) and \code{"keep"} are the same, and the other values are an error.}
-
-\item{trailing_slash_handling, index_page_handling}{Accepted, but without
-effect here: \verb{/dir} and \verb{/dir/} are two paths. \code{\link[=get_clean_url]{get_clean_url()}} can remove
-a slash or an index page.}
-
-\item{path_normalization, path_normalisation}{The steps \code{.} and \code{..} are
-always resolved, and only \code{"dot_segments"} is accepted. For a path in lower
-case or without repeated slashes, see \code{\link[=get_clean_url]{get_clean_url()}}.}
-
-\item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
-(default) leaves them. \code{"decode"} makes the path readable, except where
-that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and
-spaces in the clean URL too.}
-
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
-browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
-\code{"whatwg"}. See \code{vignette("url-standard")}.}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\item{missing_scheme}{For URLs without a scheme.
 \code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
 that scheme stood in front of them. \code{NULL} (default) leaves them as they
 are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
+
+\item{path_encoding}{How to write escapes in the path. \code{"keep"} (default)
+leaves them. \code{"decode"} makes the path readable, except where that would
+change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and spaces.}
+
+\item{url_standard}{\code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
 A character vector. Characters that don't belong in a path are

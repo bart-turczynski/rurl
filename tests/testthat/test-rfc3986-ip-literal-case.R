@@ -52,10 +52,10 @@ test_that("the host as written and the source form keep the capitals", {
   url <- paste0("http://", literal, "/")
   expect_identical(safe_parse_urls(url, profile = "rfc-syntax")$host, literal)
   expect_identical(
-    serialize_url(url, standard = "rfc3986", form = "source"), url
+    serialize_url(url, url_standard = "rfc3986", form = "source"), url
   )
   expect_identical(
-    serialize_url(url, standard = "rfc3986", form = "normalized"),
+    serialize_url(url, url_standard = "rfc3986", form = "normalized"),
     paste0("http://", lower, "/")
   )
 })

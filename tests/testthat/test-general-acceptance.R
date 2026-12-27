@@ -113,7 +113,7 @@ test_that("general-routed clean_url still drops credentials, port, fragment", {
   # guard test-serialize-url.R states for the web branch, stated here for the
   # general one.
   expect_identical(
-    serialize_url(ins, standard = "whatwg", form = "source"), ins
+    serialize_url(ins, url_standard = "whatwg", form = "source"), ins
   )
 })
 
@@ -198,8 +198,7 @@ test_that("a mailto: with a real // authority keeps the host it parsed", {
   # recipient decomposition must NOT run over its path -- doing so overwrote the
   # parsed host with NA (there is no addr-spec in `/pathname`) and left a row
   # presenting a port with no host. WPT expects hostname `example.com` here.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
 
   d <- do.call(safe_parse_urls, c(
     list(c("mailto://example.com:8080/pathname?search#hash",
@@ -237,8 +236,7 @@ test_that("tab/LF/CR are stripped for non-special schemes too", {
   # handed
   # the raw string: a tab was percent-encoded into the host and an LF was
   # rejected outright.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   u <- c("foo://ho\tst/", "foo://ho\nst/", "foo://ho\rst/", "foo://host/")
   d <- do.call(safe_parse_urls, c(list(u), args))
 
@@ -268,8 +266,7 @@ test_that("an opaque path is percent-encoded with the C0-control set", {
   # the `pathname` getter returns -- is already encoded. rurl carried the
   # payload verbatim; only `clean_url` was encoded, so the `path` column and the
   # serialized URL disagreed.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   d <- do.call(safe_parse_urls, c(list(c(
     "wow:￿", "non-special:￿y", "non-special:x/￿y"
   )), args))
@@ -296,8 +293,7 @@ test_that("a space before the ?/# ending an opaque path becomes %20", {
   # that ends an opaque path, and leaves every other space literal, so that a
   # trailing space survives a re-parse (which strips trailing spaces). Only the
   # LAST space of a run is affected.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   d <- do.call(safe_parse_urls, c(list(c(
     "non-special:opaque  ?hi", "non-special:opaque  #hi",
     "non-special:opaque  x?hi", "non-special:opaque  x#hi"
@@ -322,8 +318,7 @@ test_that("VT and FF in a general-routed input no longer break decomposition", {
   # row failed to decompose -- surfacing as a parse error rather than a host
   # with a percent-encoded control. WHATWG strips only tab/LF/CR; VT and FF
   # reach the C0 encoder.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   d <- do.call(safe_parse_urls, c(list(c(
     "sc://a\vb/", "sc://a\fb/", "sc:pa\vth"
   )), args))
@@ -349,8 +344,7 @@ test_that("IPv6 hosts are WHATWG-serialized for non-special schemes too", {
   # lowercase hex, no dotted-quad tail) is scheme-independent -- the host parser
   # runs it for any scheme with an authority. rurl wired it on the Phase 5b
   # special-scheme branch only, so non-special hosts kept their input spelling.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   u <- c("non-special://[1:2:0:0:5:0:0:0]/", "non-special://[1:2:0:0:0:0:0:3]/",
          "non-special://[0:0:0:0:0:0:0:0]/", "non-special://[::127.0.0.1]/",
          "non-special://[ABCD::1]/", "non-special://[1:2:3:4:5:6:7:8]/")
@@ -395,8 +389,7 @@ test_that("an opaque payload ending in :<digits> still parses", {
   # urn:ietf:rfc, port 2648", never reached the opaque parser, and fell through
   # to the web path that rejects `urn:`. Every opaque payload whose last
   # colon-separated segment was numeric was unparseable.
-  args <- list(url_standard = "whatwg", scheme_policy = "require",
-               scheme_acceptance = "general")
+  args <- list(url_standard = "whatwg", scheme_acceptance = "general")
   u <- c("urn:ietf:rfc:2648", "urn:a:1", "sc:x:80", "sc:x:80/p",
          "urn:a:abc", "tel:+1-234")
   d <- do.call(safe_parse_urls, c(list(u), args))
@@ -423,7 +416,7 @@ test_that("the :<digits> opaque payload parses under EVERY selector", {
   # `url_standard = "whatwg"`. The surviving site is reached only under the
   # rfc3986 selector, so every one of those rows still errored there while this
   # file stayed green. Vary the selector, not just the input.
-  args <- list(scheme_policy = "require", scheme_acceptance = "general")
+  args <- list(scheme_acceptance = "general")
   u <- c("urn:ietf:rfc:2648", "urn:a:1", "sc:x:80", "sc:x:80/p",
          "urn:a:abc", "tel:+1-234")
   want <- c("ietf:rfc:2648", "a:1", "x:80", "x:80/p", "a:abc", "+1-234")

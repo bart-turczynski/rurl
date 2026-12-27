@@ -232,7 +232,7 @@ test_that("whatwg step 1: a U+FEFF is neither stripped nor a strip fact", {
   expect_identical(s$control_char_stripped,
                    c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE))
   expect_identical(
-    serialize_url(u, standard = "whatwg"),
+    serialize_url(u, url_standard = "whatwg"),
     c(NA, NA, "http://h/", NA, "http://h/%20%EF%BB%BF", NA)
   )
   d <- get_url_diagnostics(u, url_standard = "whatwg")

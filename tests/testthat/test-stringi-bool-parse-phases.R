@@ -289,7 +289,8 @@ test_that("the Phase-1 host:port test reads the true end", {
   expect_identical(out$scheme, c("h", NA, NA, NA))
   expect_identical(out$parse_status, c("ok", "error", "error", "error"))
   expect_identical(
-    get_url_diagnostics(hp[-1L], "rfc3986", scheme_acceptance = "general"),
+    get_url_diagnostics(hp[-1L], url_standard = "rfc3986",
+                        scheme_acceptance = "general"),
     rep(list("unicode-outside-rfc3986-uri"), 3L)
   )
 })

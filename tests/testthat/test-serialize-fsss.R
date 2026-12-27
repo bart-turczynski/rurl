@@ -102,13 +102,16 @@ test_that("the FSSS takes no presentation dial", {
   # Not a style check: passing `port_handling` or `trailing_slash_handling`
   # must be impossible, because surface (b) is identity and those dials are
   # surface (c)/(d). If someone widens the signature, this fails.
-  # `missing_scheme` is about reading the input; `standard` is the old name of
-  # `url_standard`.
+  # `missing_scheme` is about reading the input, and so are the two names that
+  # `...` takes.
+  expect_error(serialize_url("http://h/", port_handling = "keep"),
+               "`port_handling` is not an option of serialize_url()",
+               fixed = TRUE)
   expect_named(formals(rurl:::.serialize_whatwg_full_vec), "rec")
   expect_named(formals(rurl:::.serialize_rfc_full_vec), c("rec", "form"))
   expect_named(
     formals(serialize_url),
-    c("url", "url_standard", "form", "engine", "missing_scheme", "standard")
+    c("url", "...", "form", "missing_scheme", "url_standard")
   )
 })
 
@@ -360,11 +363,11 @@ test_that("the RFC source posture reproduces its input through the web route", {
     "http://h"
   )
   expect_identical(
-    serialize_url(web_corpus, standard = "rfc3986", form = "source"),
+    serialize_url(web_corpus, url_standard = "rfc3986", form = "source"),
     web_corpus
   )
   expect_identical(
-    serialize_url(web_corpus[c(1L, 4L, 6L)], standard = "rfc3986",
+    serialize_url(web_corpus[c(1L, 4L, 6L)], url_standard = "rfc3986",
                   form = "normalized"),
     c("http://h/p?q=%7Ca#f%7Ca", "http://example.com/",
       "https://u:p@h:8443/P?Q=%2Fa#F%2F")

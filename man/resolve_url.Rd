@@ -4,14 +4,7 @@
 \alias{resolve_url}
 \title{Turn relative links into full URLs}
 \usage{
-resolve_url(
-  relative_or_absolute,
-  base_url,
-  url_standard = "whatwg",
-  output = c("serialized", "clean"),
-  form = c("source", "normalized"),
-  ...
-)
+resolve_url(relative_or_absolute, base_url, ..., url_standard = "whatwg")
 }
 \arguments{
 \item{relative_or_absolute}{A character vector of links: \code{"../b"}, \code{"?q=1"},
@@ -20,18 +13,9 @@ resolve_url(
 \item{base_url}{The page the links are on: one URL for all, or one for each.
 Any other number of URLs is an error, except beside a single link.}
 
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) or \code{"rfc3986"}.}
+\item{...}{Nothing. It makes you write the name of the next option.}
 
-\item{output}{\code{"serialized"} (default), the whole address, or \code{"clean"}, a
-cleaned one without the query, the port, the user name, the password and
-the \verb{#} part.}
-
-\item{form}{For the whole address under RFC 3986: \code{"source"} (default) or
-\code{"normalized"}. See \code{\link[=serialize_url]{serialize_url()}}.}
-
-\item{...}{For \code{output = "clean"} only: \code{profile} and any option of
-\code{\link[=safe_parse_urls]{safe_parse_urls()}}, such as \code{query_handling}. \link{rurl_options} explains
-them.}
+\item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 }
 \value{
 A character vector without names, as long as the longer argument.

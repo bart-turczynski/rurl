@@ -48,12 +48,12 @@ ctypes <- list(C = FALSE, `en_US.UTF-8` = TRUE)
 cold_resolve <- function(ref, base, url_standard) {
   rurl_clear_caches()
   on.exit(rurl_clear_caches(), add = TRUE)
-  resolve_url(ref, base, url_standard = url_standard, output = "clean")
+  resolve_clean(ref, base, url_standard = url_standard)
 }
 
 # Swap U+200B for U+FEFF, octet for octet; NA stays NA.
 swap_mark <- function(x) {
-  gsub("​", "﻿", x, fixed = TRUE, useBytes = TRUE)
+  gsub("%E2%80%8B", "%EF%BB%BF", x, fixed = TRUE, useBytes = TRUE)
 }
 
 base <- "http://h/d/"
@@ -71,7 +71,7 @@ for (ct in names(ctypes)) {
           if (identical(std, "rfc3986")) {
             c(NA_character_, NA_character_)
           } else {
-            c("http://h/d/﻿a", "http://h/d/​a")
+            c("http://h/d/%EF%BB%BFa", "http://h/d/%E2%80%8Ba")
           },
           label = paste(label, "reference")
         )
@@ -95,13 +95,13 @@ for (ct in names(ctypes)) {
 
       expect_bytes(
         cold_resolve(c(zw_ref, mid_ref, zw_abs), base, "whatwg"),
-        c("http://h/d/​a�", "http://h/d/a﻿�",
-          "http://h/d/​http://x/�"),
+        c("http://h/d/%E2%80%8Ba%EF%BF%BD", "http://h/d/a%EF%BB%BF%EF%BF%BD",
+          "http://h/d/%E2%80%8Bhttp://x/%EF%BF%BD"),
         label = paste(ct, "whatwg references")
       )
       expect_bytes(
         cold_resolve("a", c(zw_base, mid_base), "whatwg"),
-        c(NA_character_, "http://h/﻿d/a"),
+        c(NA_character_, "http://h/%EF%BB%BFd/a"),
         label = paste(ct, "whatwg bases")
       )
       expect_bytes(
@@ -168,7 +168,7 @@ for (ct in names(ctypes)) {
       }
       expect_bytes(
         cold_resolve(octets(bom, 0x61, 0xff), base, "whatwg"),
-        "http://h/d/﻿a�",
+        "http://h/d/%EF%BB%BFa%EF%BF%BD",
         label = paste(ct, "the reported reference row")
       )
       expect_bytes(
@@ -183,8 +183,8 @@ for (ct in names(ctypes)) {
           c(octets(bom, 0x61, 0xff), "b", octets(0x63, 0xff), "﻿d", NA),
           base, "whatwg"
         ),
-        c("http://h/d/﻿a�", "http://h/d/b", "http://h/d/c�",
-          "http://h/d/﻿d", NA_character_),
+        c("http://h/d/%EF%BB%BFa%EF%BF%BD", "http://h/d/b",
+          "http://h/d/c%EF%BF%BD", "http://h/d/%EF%BB%BFd", NA_character_),
         label = paste(ct, "a mixed vector")
       )
     })

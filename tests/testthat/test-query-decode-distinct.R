@@ -40,9 +40,9 @@ qd_urls <- function() {
 
 qd_profiles <- list(
   list(),
-  list(query_handling = "drop"),
-  list(query_handling = "filter"),
-  list(query_handling = "allow", params_keep = "a"),
+  list(query = "drop"),
+  list(query = "drop_trackers"),
+  list(params_keep = "a"),
   list(sort_params = TRUE),
   list(empty_param_handling = "drop"),
   list(decode_plus = TRUE)
@@ -154,7 +154,7 @@ test_that("each distinct query is decoded once", {
     seen$calls <- 0L
     local({
       local_mocked_bindings(
-        .query_surviving_pairs = count(".query_surviving_pairs"),
+        .surviving_pairs = count(".surviving_pairs"),
         .package = "rurl"
       )
       get_query(urls, format = format, sort_params = TRUE)

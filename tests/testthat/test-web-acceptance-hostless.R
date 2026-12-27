@@ -109,8 +109,8 @@ test_that("a written numeric host is still the host under web acceptance", {
 test_that("a hostless URL shares no identity with the host in its path", {
   hostless <- "file:////127.1/a"
   hosted <- "file://127.1//127.1/a"
-  expect_identical(serialize_url(hostless, standard = "rfc3986"), hostless)
-  rfc <- url_key_policy(standard = "rfc3986")
+  expect_identical(serialize_url(hostless, url_standard = "rfc3986"), hostless)
+  rfc <- url_key_policy(url_standard = "rfc3986")
   expect_false(get_url_key(hostless, policy = rfc) ==
                  get_url_key(hosted, policy = rfc))
   expect_false(anyDuplicated(get_clean_url(
@@ -223,8 +223,8 @@ test_that("diagnostics, state, keys and joins agree on a bare file path", {
     expect_identical(state$host_kind, c("absent", "empty"))
     expect_identical(state$rfc_path_form, c("absolute", "abempty"))
   }
-  expect_identical(serialize_url(urls, standard = "rfc3986"), urls)
-  keys <- get_url_key(urls, policy = url_key_policy(standard = "rfc3986"))
+  expect_identical(serialize_url(urls, url_standard = "rfc3986"), urls)
+  keys <- get_url_key(urls, policy = url_key_policy(url_standard = "rfc3986"))
   expect_false(keys[[1L]] == keys[[2L]])
 })
 

@@ -20,7 +20,7 @@
 # because the vocabulary had none -- and both move identically.
 
 ipv6_tokens <- function(url, url_standard, scheme_acceptance = "web") {
-  toks <- get_url_diagnostics(url, url_standard,
+  toks <- get_url_diagnostics(url, url_standard = url_standard,
     scheme_acceptance = scheme_acceptance
   )
   if (!is.list(toks)) toks <- list(toks)
@@ -213,7 +213,7 @@ test_that("the parse record does not move; the default is whatwg", {
     c("[0:00::0:1]", "[::ffff:127.0.0.1]", "[2001:0:0:0:0:0:0:1]")
   )
   for (std in c("whatwg", "rfc3986")) {
-    expect_identical(get_host_type(urls, std), rep("ipv6", 3L))
+    expect_identical(get_host_type(urls, url_standard = std), rep("ipv6", 3L))
   }
   # The default, and NULL, read as whatwg (ADR 0020 D4).
   expect_identical(get_url_diagnostics(urls),

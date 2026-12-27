@@ -390,7 +390,7 @@ test_that("path_encoding = 'keep' does not depend on a sibling component", {
   # The serializer is unmoved throughout: rendering the full encode set is its
   # job, and it did it before and after.
   expect_identical(
-    serialize_url("http://h.com/a<b?k= v", standard = "whatwg"),
+    serialize_url("http://h.com/a<b?k= v", url_standard = "whatwg"),
     "http://h.com/a%3Cb?k=%20v"
   )
 })

@@ -181,7 +181,7 @@ test_that("bare defaults parse mailto without erroring (RURL-usbeqbcb)", {
   expect_identical(
     r,
     get_mailto_recipients("mailto:jane@example.com",
-      scheme_policy = "infer", scheme_acceptance = "general")
+      missing_scheme = "http", scheme_acceptance = "general")
   )
 })
 

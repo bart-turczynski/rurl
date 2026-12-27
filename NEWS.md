@@ -9,7 +9,7 @@
 - Under the new default, hosts are UTS-46 mapped, `%2e` dot segments resolve, triplets keep their hex case, and a backslash separates path segments under a special scheme.
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
 - WHATWG parsing and ACE diagnostics use the 16384-octet A-label limit when punycoder offers its extended profile (WHATWG URL, domain to ASCII) (#14).
-- `scheme_policy` now defaults to `"require"`. WHATWG rejects bare hosts without a base. RFC 3986 reads them as paths. Use `"infer"` to prepend HTTP (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
+- `scheme_policy` now defaults to `"require"`: a bare host is an error under WHATWG and a path under RFC 3986. `missing_scheme = "http"` reads it as before (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
 - Under `"rfc3986"` with inference off, web admission checks the scheme in numeric forms such as `file:1234` and `tel:1234` (RFC 3986 §3.1).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.
@@ -17,10 +17,9 @@
 - Under general admission, non-HTTP(S) URLs retain empty query delimiters and root slashes. RFC FTPS hosts honor `host_encoding` alongside their domains (RFC 3986 §3.2.2).
 - A dotted decimal opaque host such as `ssh://127.0.0.1/` no longer counts as IPv4 under WHATWG (WHATWG URL §3.5).
 - Under the new default, WHATWG percent-encode sets apply to query, fragment and userinfo, a default port is `NA`, edge C0 controls and spaces are stripped, and tabs and newlines anywhere.
-- Under the new default, `file:` URLs follow the WHATWG `file:` states and `resolve_url()` the WHATWG reference rules; `resolve_url(output = "serialized")` no longer needs `url_standard`.
+- Under the new default, `file:` URLs follow the WHATWG `file:` states, and `resolve_url()` the WHATWG reference rules (WHATWG URL §4.4).
 - Under `"whatwg"`, explicit `case_handling` or `path_normalization = "both"` shapes only `clean_url`; `case_handling = "keep"`, `path_normalization = "none"` and `"collapse_slashes"` are errors (ADR 0020).
-- `www_handling` and `subdomain_levels_to_keep` affect only `clean_url`. `get_host()`, `get_domain()` and `get_subdomain()` error if cleaning would change their result (WHATWG URL host parser, RFC 3986 §3.2.2) (#5).
-- `get_host()` and `get_path()` error on a `case_handling` value that would change the returned component, under both standards.
+- `www_handling` and `subdomain_levels_to_keep` affect only `clean_url`, no longer the host, domain and subdomain (WHATWG URL host parser, RFC 3986 §3.2.2) (#5).
 - `profile = "rfc-syntax"` paths keep a percent-triplet's hex case (`/%7e` stays `/%7e`), so `get_clean_url()` no longer equates `%2f` and `%2F` there.
 - With `profile = "rfc-syntax"`, `host` preserves percent escapes and their hex case. Escaped numeric hosts now give `is_ip_host = FALSE` (RFC 3986 §§3.2.2, 6.2.2) (#28).
 - An explicit `url_standard = NULL` beside a `profile` overrides the bundle's standard as `"whatwg"` does.
@@ -73,7 +72,7 @@
 - Under `"whatwg"` with `scheme_acceptance = "web"` (the `seo` profile), an `ftps:` URL reads as under `"general"`: opaque host, no domain, a missing path stays empty (WHATWG URL §3.5) (#70).
 - Under `"whatwg"`, `clean_url` percent-encodes a space or control character in a `file:` path, as in an `http:` one: `file://h/a ?q` lost the space when parsed again (WHATWG URL §4.4) (#70).
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `ftps:///h` and `ftps:80/x` give the verdicts of `ftps:h.com/x`: valid syntax, scheme not admitted (WHATWG URL §4.4) (#66).
-- `serialize_url(standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
+- `serialize_url(url_standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
 - Under `"whatwg"`, a percent-encoded U+3002, U+FF0E or U+FF61 in a host is a full stop, as its raw spelling is (UTS #46 §4) (`RURL-esztpdhx`).
 - Under `"whatwg"`, `www_handling` and `subdomain_levels_to_keep` act on the UTS-46 mapped host, so a fullwidth or mark-led `www` counts as `www` (`RURL-fobwctml`).
 - Under its `whatwg` policy, `get_url_key()` keys path and query as the standard serializes them, so `http://h/p{` and `http://h/p%7B` share a key (`RURL-ommuyaqi`).
@@ -81,7 +80,7 @@
 - A leading U+FEFF in a host or path is now data in `case_handling`, `subdomain_levels_to_keep`, `www_handling` and `get_subdomain()`, as U+200B already was (`RURL-opwjlnla`).
 - `get_url_key()`, `resolve_url()` under `"whatwg"` and `host_encoding = "unicode"` under `"rfc3986"` keep a leading U+FEFF instead of dropping it as a byte-order mark (`RURL-dquaxcaz`).
 - Under `url_standard = "rfc3986"` with `scheme_acceptance = "general"`, `path_normalization` now governs `clean_url` too: `foo:/a/../b` cleans to `foo:/b` (RFC 3986 §6.2.2.3) (`RURL-rwlrcvnh`).
-- `serialize_url(standard = "rfc3986", form = "normalized")` removes dot segments from rootless paths too (`foo:a/../b` gives `foo:/b`), but never leaves an authority-less path starting `//` (RFC 3986 §5.2.4, §3.3) (`RURL-yvaapvkg`).
+- `serialize_url(url_standard = "rfc3986", form = "normalized")` removes dot segments from rootless paths too (`foo:a/../b` gives `foo:/b`), but never leaves an authority-less path starting `//` (RFC 3986 §5.2.4, §3.3) (`RURL-yvaapvkg`).
 - Under `url_standard = "rfc3986"`, `path_encoding`, `trailing_slash_handling` and `index_page_handling` keep a U+FEFF that starts the path instead of adding a leading `/` (RFC 3986 §3.3) (`RURL-zxnxczsw`).
 - A latin1-marked input now parses as its UTF-8 twin under every `url_standard`, where it gave lone octets, parse errors or call-order-dependent results (RFC 3986 §2.5) (`RURL-buemdwcq`).
 - Under `url_standard = "whatwg"` with `scheme_acceptance = "general"`, a non-special hierarchical URL's `clean_url` drops the `.` and `..` segments its `path` drops: `foo:/a/../b` cleans to `foo:/b` (`RURL-lzsjlxgu`).
@@ -108,15 +107,12 @@
 - `url_key_policy()` and `get_url_key()` now carry key version 2: no key minted by rurl 3.1.0 matches a new one under either policy, so regenerate persisted keys from their URLs (`RURL-rntskojq`).
 - New `url_readings()` shows how the WHATWG URL Standard and RFC 3986 read each URL, side by side, and says whether they name different hosts (#55).
 - `get_url_diagnostics()` gains `host-depends-on-parser`: under `"whatwg"`, an `@` follows the `\` that ends the host, so curl can read another host: `http://good.com\@evil.com/` (#77).
-- `get_url_diagnostics()` takes `scheme_relative_handling`, so it can report on `//host` input (#77).
 - `check_schemes()` and `get_url_diagnostics()` give the code `scheme-inferred` when an option such as `missing_scheme` supplied the scheme (#139).
 - `get_url_diagnostics()` reports `ipv6-non-canonical` and `ipv6-embedded-ipv4`, which also join `check_hosts()`'s `reasons`; rurl now imports raddr (>= 0.1.2) (`RURL-dxwsksor`).
 - For a host with an empty label, `get_url_diagnostics()` and `check_hosts()` depend on punycoder: its `-v3` profile also reports hyphen, STD3 and length defects, and parses `http://café..com/` under `"whatwg"` (UTS #46 §4.2) (`RURL-tsmevksk`).
 - `rurl` now requires R >= 4.1.0 (was 4.0.0), as its dependency `pslr` already did (`SEOR-nxycpzlk`).
 - On R 4.1, `url_standard = "whatwg"` writes an IPv6 host with the shortest hexadecimal pieces (`[::7f00:1]`, not `[::7f00:0001]`) (WHATWG IPv6 serializer) (`SEOR-nxycpzlk`).
 - `check_schemes()` lowercases `allowed_schemes` as ASCII, so `"FILE"` admits `file:` URLs under a Turkish or Azeri locale (`SEOR-rxxuzhmc`).
-- `resolve_url(output = "clean")` now resolves under the standard its `profile` selects, as it already parsed; an explicit `url_standard` still overrides the profile's (`RURL-nwujwmft`).
-- `resolve_url(output = "clean")` with `profile = "rfc-syntax"` beside an explicit `url_standard = "rfc3986"` accepts any `path_normalization` or `case_handling`, as `safe_parse_url()` does (`RURL-frwyfdhp`).
 - WHATWG percent-encoding in `serialize_url()`, `safe_parse_urls()` and `get_url_key()` runs once per call, about 20 to 40 times faster; long runs of bytes to escape parse faster too (`RURL-khcicsca`).
 - Rows above about 10 MB no longer read userinfo as the host, keep `:port` on the host, or skip the trailing C0-or-space trim (`RURL-atlidhyh`).
 - Multi-megabyte rows no longer warn "PCRE error 'match limit exceeded'", and finding the last `@` or `:` is no longer quadratic in the number of matches (`RURL-rweowcfz`).
@@ -130,7 +126,7 @@
 - `protocol_handling = "none"` no longer adds `http://` to a scheme-less `host:port` input such as `example.com:8080/a` in `clean_url` (WHATWG URL, scheme state) (`RURL-ndwnalfe`).
 - `trailing_slash_handling` and `index_page_handling` now shape only `clean_url`; the `path` column and `get_path()` keep the parsed path (WHATWG URL, path state; RFC 3986 §6.2.3) (`RURL-sudxboym`).
 - Under `url_standard = "whatwg"`, `port_handling = "keep"` shapes only `clean_url`; the `port` column stays `NA` for a default port, as `get_port()` reports (WHATWG URL, port state) (`RURL-eglhowqo`).
-- `serialize_url(standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).
+- `serialize_url(url_standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).
 - Under `"rfc3986"`, a port above 2147483647 is a parse error on every scheme, reported as `port-out-of-integer-range`; the `port` column is an integer (RFC 3986 §3.2.3; RUL-036) (`RURL-halyfkxf`).
 - Under `"rfc3986"` with `scheme_acceptance = "web"`, a number in a hostless URL's path is no longer its `host`: `file:////127.1/a` has none, `http:////127.1/a` now fails (RFC 3986 §3.2, RFC 9110 §4.2.1) (#35).
 - URLs with `.` or `..` path segments, `%2e` included, parse and serialize faster, most of all when the path has very many segments (#30).
@@ -188,12 +184,17 @@
 - `profile = "seo"` drops every port, so `example.com:8080`, which can be another site, becomes `example.com`; keep it with `port_handling = "strip_default"`, and http stays http beside it (#107).
 - New argument `missing_scheme`: `"https"` or `"http"` reads `example.com/a` and `//example.com/a` alike, in `safe_parse_urls()`, `serialize_url()` and most `get_*()` and `check_*()` functions, but not in `get_clean_url()` or `get_url_key()` (#105).
 - `www_handling` and `trailing_slash_handling` take `"add"`, a new name for `"keep"`: it adds a `www.` or a slash where one is missing. `"keep"` still works (#105).
-- `resolve_url()` now returns the whole address, with its query, port, user name, password and `#` part. Up to 3.1.0 it cleaned the result; for that use `tidy_url(resolve_url(link, page))` (#105).
-- `resolve_url()` stops at a cleaning option such as `profile`, which has nothing to change there. Clean the result with `tidy_url()` or `get_clean_url()` (#105).
+- `resolve_url()` now returns the whole address, with its query, port, user name, password and `#` part. Up to 3.1.0 it cleaned the result; for that use `get_clean_url(resolve_url(link, page))` (#105).
+- `resolve_url()` takes no option that cleans, and `output = "clean"` is an error. `form = "normalized"` moves to `serialize_url()` and works here with a warning until 5.0.0 (#106).
 - `resolve_url()` stops at, say, 5 links and 3 base URLs, where it used bases again, and gives `NA` for an element that isn't a string, such as `NULL` or a number (#125).
-- `url_standard` now works in `serialize_url()` and `url_key_policy()`, and `tld_source` in `get_domain()`, `get_subdomain()`, `get_tld()` and `get_parse_status()`; the old names `standard` and `source` still do (#105).
+- One name for one thing: `url_standard` replaces `standard` in `serialize_url()` and `url_key_policy()`, and `tld_source` replaces `source` in `get_domain()`, `get_subdomain()`, `get_tld()` and `get_parse_status()` (#106).
+- Outside `get_clean_url()`, `safe_parse_url()` and `safe_parse_urls()`, most old option names give a warning with the call to write instead, and stop working in 5.0.0; see "Old names" in `?rurl_options` (#106).
+- An option that can't change the answer is an error that says what to write, such as `www_handling` in `get_host()` or `trailing_slash_handling` in `get_path()` (#106).
+- Options need their full name: `safe_parse_urls(x, "https")` and `get_host(x, url_std = "rfc3986")` are errors. Only `get_clean_url()` still takes them by position (#106).
+- `get_query()` and `query_param_summary()` choose parameters as `tidy_url()` does, with `query`, `params_keep` and `params_drop`; `query_param_summary()` also takes `missing_scheme` (#106).
+- `params_keep = "id"` alone now keeps only `id` in `get_query()`, which ignored it, and in `query_param_summary()`, where it spared `id` from the trackers (#106).
 - `subdomain_levels_to_keep` keeps the dot at the end of a host: `shop.h.com.` becomes `h.com.`; it became `h.com`, another host, in 3.1.0 too (WHATWG URL §3.1) (#92).
-- `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow `source`: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
+- `subdomain_levels_to_keep` and `www_handling = "if_no_subdomain"` follow the domain list: with `"icann"`, `a.user.github.io` is cut to `github.io`; 3.1.0 cut it to `user.github.io` (#93).
 - Under `"rfc3986"`, both options read a percent-encoded suffix too, as `domain` does: `http://h.%D1%80%D1%84/` gets its `www.`; 3.1.0 left such hosts alone (RFC 3986 §3.2.2) (#109).
 - URL keys and joins take `file:/x`, `file:x` and `file:///x` as one URL under `"whatwg"`, and ignore `:21` under ftp, `:80` under ws and `:443` under wss (WHATWG URL §4.6) (#89).
 - `www_handling` leaves `www.` on a host that is a public suffix itself, such as `www.kobe.jp`: `kobe.jp` is another site (#136).

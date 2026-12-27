@@ -151,7 +151,7 @@ test_that("an assumed scheme reads the empty-authority shapes as whatwg does", {
 # The comparison key. Its rfc3986 posture is the `rfc-syntax` bundle, so it
 # reads `//` rows under "keep"; its whatwg posture rejects them.
 srel_key <- function(x, standard) {
-  get_url_key(x, policy = url_key_policy(standard = standard))
+  get_url_key(x, policy = url_key_policy(url_standard = standard))
 }
 srel_same <- function(a, b, standard = "rfc3986") {
   k <- as.character(unclass(srel_key(c(a, b), standard)))
@@ -186,9 +186,10 @@ test_that("whatwg keys refuse every // row", {
 test_that("serialize_url() gives NA for every // row, both standards", {
   x <- c(srel_hosts, srel_empty)
   na <- rep(NA_character_, length(x))
-  expect_identical(serialize_url(x, "rfc3986"), na)
-  expect_identical(serialize_url(x, "rfc3986", form = "normalized"), na)
-  expect_identical(serialize_url(x, "whatwg"), na)
+  expect_identical(serialize_url(x, url_standard = "rfc3986"), na)
+  expect_identical(serialize_url(x, url_standard = "rfc3986",
+                                 form = "normalized"), na)
+  expect_identical(serialize_url(x, url_standard = "whatwg"), na)
 })
 
 # --- the fix ----------------------------------------------------------------
@@ -267,7 +268,7 @@ test_that("///p and //p key apart under the rfc3986 key policy", {
 test_that("the record gives a // row no scheme and its leading // delimiter", {
   x <- c("//p", "///p", "//h.com/a?q", "//")
   key_opts <- rurl:::.url_key_parse_options(
-    url_key_policy(standard = "rfc3986")
+    url_key_policy(url_standard = "rfc3986")
   )
   for (opts in list(NULL, key_opts)) {
     rec <- rurl:::.fsss_record_vec(x, "rfc3986", NULL, opts = opts)
@@ -365,7 +366,7 @@ test_that("the rfc3986 key and serializer read // rows under keep", {
   # The key's rfc3986 posture is the rfc-syntax bundle, so a caller's
   # "http"/"https" choice never reaches it.
   key_opts <- rurl:::.url_key_parse_options(
-    url_key_policy(standard = "rfc3986")
+    url_key_policy(url_standard = "rfc3986")
   )
   expect_identical(key_opts$scheme_relative_handling, "keep")
   k <- srel_key(c("///p", "//p", "////p", "//u@/p", "//:80/x"), "rfc3986")
@@ -383,5 +384,6 @@ test_that("the rfc3986 key and serializer read // rows under keep", {
     ))
   )
   x <- c(srel_hosts, srel_empty)
-  expect_identical(serialize_url(x, "rfc3986"), rep(NA_character_, 11L))
+  expect_identical(serialize_url(x, url_standard = "rfc3986"),
+                   rep(NA_character_, 11L))
 })

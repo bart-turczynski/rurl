@@ -48,7 +48,8 @@ test_that("whatwg file: a valid IPv6 literal serializes in WHATWG form", {
   expect_identical(parsed$parse_status, rep("ok", nrow(cases)))
   expect_identical(parsed$host, cases$host)
   expect_true(all(parsed$is_ip_host))
-  expect_identical(serialize_url(cases$input, standard = "whatwg"), cases$href)
+  expect_identical(serialize_url(cases$input, url_standard = "whatwg"),
+                   cases$href)
 })
 
 test_that("whatwg file: an invalid IPv6 literal fails the parse", {
@@ -77,7 +78,7 @@ test_that("whatwg file: an invalid IPv6 literal fails the parse", {
     expect_identical(f[cols], h[cols], info = lab)
   }
   expect_identical(
-    serialize_url(file_urls, standard = "whatwg"),
+    serialize_url(file_urls, url_standard = "whatwg"),
     rep(NA_character_, length(inner))
   )
   # One bad row fails alone; its neighbors keep their values.
@@ -85,7 +86,7 @@ test_that("whatwg file: an invalid IPv6 literal fails the parse", {
   m <- safe_parse_urls(mixed, url_standard = "whatwg")
   expect_identical(m$parse_status, c("ok", "error", "ok"))
   expect_identical(
-    serialize_url(mixed, standard = "whatwg"),
+    serialize_url(mixed, url_standard = "whatwg"),
     c("file://[::1]/a", NA_character_, "file:///b")
   )
 })
@@ -100,7 +101,8 @@ test_that("whatwg http: rejects the invalid IPv6 literals", {
   expect_true(all(is.na(parsed$host)))
   expect_true(all(is.na(parsed$clean_url)))
   expect_identical(
-    serialize_url(urls, standard = "whatwg"), rep(NA_character_, length(urls))
+    serialize_url(urls, url_standard = "whatwg"),
+    rep(NA_character_, length(urls))
   )
 })
 
@@ -123,7 +125,8 @@ test_that("whatwg file: malformed bracketed hosts that already fail stay so", {
   expect_true(all(is.na(parsed$host)))
   expect_true(all(is.na(parsed$clean_url)))
   expect_identical(
-    serialize_url(urls, standard = "whatwg"), rep(NA_character_, length(urls))
+    serialize_url(urls, url_standard = "whatwg"),
+    rep(NA_character_, length(urls))
   )
 })
 
@@ -151,7 +154,8 @@ test_that("rfc3986 does not move for file: IPv6 literals", {
     expect_identical(g$clean_url, good, info = lab)
   }
   expect_identical(
-    serialize_url(bad, standard = "rfc3986"), rep(NA_character_, length(bad))
+    serialize_url(bad, url_standard = "rfc3986"),
+    rep(NA_character_, length(bad))
   )
-  expect_identical(serialize_url(good, standard = "rfc3986"), good)
+  expect_identical(serialize_url(good, url_standard = "rfc3986"), good)
 })

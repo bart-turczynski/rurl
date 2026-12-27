@@ -3,16 +3,17 @@
 
 test_that(".extract_from_urls pulls a single field and returns unnamed", {
   urls <- c("http://example.com/p", "https://sub.example.org")
-  res <- rurl:::.extract_from_urls(urls, "host")
+  res <- rurl:::.extract_from_urls(urls, "host", .parse_options())
   expect_type(res, "character")
   expect_equal(res, c("example.com", "sub.example.org"))
   expect_null(names(res))
 })
 
 test_that(".extract_from_urls returns null_value for unparseable URLs", {
-  expect_true(is.na(rurl:::.extract_from_urls("not a url", "host")))
+  opts <- .parse_options()
+  expect_true(is.na(rurl:::.extract_from_urls("not a url", "host", opts)))
   expect_equal(
-    rurl:::.extract_from_urls("not a url", "parse_status",
+    rurl:::.extract_from_urls("not a url", "parse_status", opts,
       null_value = "error"
     ),
     "error"
@@ -21,6 +22,7 @@ test_that(".extract_from_urls returns null_value for unparseable URLs", {
 
 test_that(".extract_from_urls applies null_value and transform (port path)", {
   res <- rurl:::.extract_from_urls("http://example.com:8080/", "port",
+    .parse_options(),
     null_value = NA_integer_, transform = as.integer
   )
   expect_type(res, "integer")
@@ -29,6 +31,7 @@ test_that(".extract_from_urls applies null_value and transform (port path)", {
 
 test_that(".extract_from_urls with field=NULL hands over the parsed list", {
   res <- rurl:::.extract_from_urls("http://u:p@example.com", NULL,
+    .parse_options(),
     transform = function(parsed) rurl:::.if_null(parsed$user, NA_character_)
   )
   expect_equal(unname(res), "u")
@@ -71,10 +74,10 @@ test_that("get_subdomain preserves string and labels return shapes", {
 
 test_that("get_domain source variants route through the shared helper", {
   expect_equal(
-    unname(get_domain("http://a.b.example.co.uk", source = "all")),
+    unname(get_domain("http://a.b.example.co.uk", tld_source = "all")),
     "example.co.uk"
   )
-  expect_true(is.na(get_domain("http://192.168.0.1", source = "icann")))
+  expect_true(is.na(get_domain("http://192.168.0.1", tld_source = "icann")))
 })
 
 test_that(".if_null treats only NULL as missing", {

@@ -164,9 +164,8 @@ test_that("names on a standard do not change profile resolution", {
 
 test_that("profile conflicts precede empty results", {
   expect_error(
-    resolve_url(character(), "https://ex.com/", prof = "rfc-syntax",
-                url_standard = "whatwg", path_normalisation = "none",
-                output = "clean"),
+    resolve_clean(character(), "https://ex.com/", profile = "rfc-syntax",
+                  url_standard = "whatwg", path_normalisation = "none"),
     "governs `path_normalization`"
   )
 })

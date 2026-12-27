@@ -84,7 +84,7 @@ test_that("whatwg reads every IPv4 number radix and short form as an address", {
       get_host_type(ipv4_url(h), url_standard = "whatwg"), "ipv4", info = h
     )
     expect_identical(
-      serialize_url(ipv4_url(h), standard = "whatwg"),
+      serialize_url(ipv4_url(h), url_standard = "whatwg"),
       paste0("http://", want, "/"), info = h
     )
   }
@@ -150,7 +150,7 @@ test_that("a WHATWG IPv4 failure leaves no host, type, clean URL or href", {
     expect_true(is.na(get_host(u, url_standard = "whatwg")), info = h)
     expect_true(is.na(get_host_type(u, url_standard = "whatwg")), info = h)
     expect_true(is.na(get_clean_url(u, url_standard = "whatwg")), info = h)
-    expect_true(is.na(serialize_url(u, standard = "whatwg")), info = h)
+    expect_true(is.na(serialize_url(u, url_standard = "whatwg")), info = h)
   }
 })
 

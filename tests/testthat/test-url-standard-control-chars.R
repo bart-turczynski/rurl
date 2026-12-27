@@ -203,11 +203,11 @@ test_that("whatwg finds no scheme after a leading U+FEFF", {
   for (r in rest) {
     u <- paste0(BOM, r)
     expect_null(safe_parse_url(u, profile = "whatwg"), info = r)
-    for (pol in c("infer", "require")) {
+    for (pol in list("http", NULL)) {
       expect_identical(
-        is.na(get_host(u, url_standard = "whatwg", scheme_policy = pol)),
+        is.na(get_host(u, url_standard = "whatwg", missing_scheme = pol)),
         is.na(get_host(paste0(E_ACUTE, r),
-          url_standard = "whatwg", scheme_policy = pol
+          url_standard = "whatwg", missing_scheme = pol
         )),
         info = paste(pol, r)
       )
@@ -219,7 +219,7 @@ test_that("whatwg finds no scheme after a leading U+FEFF", {
     u <- paste0(BOM, r)
     expect_null(safe_parse_url(u, profile = "whatwg"), info = r)
     expect_true(is.na(get_host(u,
-      url_standard = "whatwg", scheme_policy = "require",
+      url_standard = "whatwg",
       scheme_acceptance = "general"
     )), info = r)
   }
@@ -238,11 +238,11 @@ test_that("step 1 keeps a leading U+FEFF and what follows it", {
   # scheme inference reads the row as a host, where UTS #46 maps the mark away.
   u <- paste0(BOM, "a.com/p", " ", TAB)
   expect_identical(
-    unname(get_host(u, url_standard = "whatwg", scheme_policy = "infer")),
+    unname(get_host(u, url_standard = "whatwg", missing_scheme = "http")),
     "a.com"
   )
   expect_true("leading-trailing-stripped" %in%
-    get_url_diagnostics(u, url_standard = "whatwg", scheme_policy = "infer"))
+    get_url_diagnostics(u, url_standard = "whatwg", missing_scheme = "http"))
 })
 
 test_that("no WHATWG rewrite reads past a leading U+FEFF", {
@@ -315,7 +315,8 @@ test_that("a WHATWG file: host led by U+FEFF parses like its U+200B twin", {
   # empty host and "file://<U+FEFF>C:" a drive letter. "[::1]" after the mark
   # is no IPv6 literal, and "[" is a forbidden domain code point.
   expect_identical(
-    serialize_url(paste0("file://", BOM, "localhost/p"), standard = "whatwg"),
+    serialize_url(paste0("file://", BOM, "localhost/p"),
+                  url_standard = "whatwg"),
     "file:///p"
   )
   for (rest in c("", "?q", "/p", "C:", "[::1]/p", "C:/p", "host:80/p")) {
@@ -578,7 +579,7 @@ test_that("a WHATWG file: path led by U+FEFF keeps the mark", {
   expect_identical(
     serialize_url(
       paste0("file:", BOM, c("p", "/p", "", "\\p", "?q")),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     c(
       "file:///%EF%BB%BFp", "file:///%EF%BB%BF/p", "file:///%EF%BB%BF",
@@ -590,7 +591,7 @@ test_that("a WHATWG file: path led by U+FEFF keeps the mark", {
   expect_identical(
     serialize_url(
       paste0("file:", BOM, c(BOM, "", ""), c("p", "C|/x", "/C:/../x")),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     c("file:///%EF%BB%BF%EF%BB%BFp", "file:///%EF%BB%BFC|/x",
       "file:///%EF%BB%BF/x")
@@ -602,7 +603,7 @@ test_that("a WHATWG file: path led by U+FEFF keeps the mark", {
   expect_identical(
     serialize_url(
       paste0("file:", rep(c(BOM, ZWSP), each = 2L), c("C:/x", "\\C:/x")),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     c(
       "file:///%EF%BB%BFC:/x", "file:///%EF%BB%BF/C:/x",
@@ -621,7 +622,8 @@ test_that("a WHATWG file: path led by U+FEFF keeps the mark", {
   }
   # The U+200B twin keeps its mark.
   expect_identical(
-    serialize_url(paste0("file:", ZWSP, c("p", "/p", "")), standard = "whatwg"),
+    serialize_url(paste0("file:", ZWSP, c("p", "/p", "")),
+                  url_standard = "whatwg"),
     c("file:///%E2%80%8Bp", "file:///%E2%80%8B/p", "file:///%E2%80%8B")
   )
   # A mark after a leading "/" or "\" was always kept, and is not a Windows
@@ -629,14 +631,14 @@ test_that("a WHATWG file: path led by U+FEFF keeps the mark", {
   expect_identical(
     serialize_url(
       paste0("file:", c("/", "\\", "/"), BOM, c("p", "p", "C|/x")),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     c("file:///%EF%BB%BFp", "file:///%EF%BB%BFp", "file:///%EF%BB%BFC|/x")
   )
   # Host-less paths without the mark.
   expect_identical(
     serialize_url(c("file:p", "file:/p", "file:\\p", "file:"),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     c("file:///p", "file:///p", "file:///p", "file:///")
   )

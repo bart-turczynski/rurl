@@ -38,8 +38,8 @@ urls <- c(
   "https://www.Example.co.uk/Blog/index.html?utm_source=nl&id=7#top",
   "http://sub.example.com:8080/a/./b/../c"
 )
-get_clean_url(urls, profile = "seo")
-get_clean_url(urls, profile = "seo", query_handling = "filter")
+tidy_url(urls)
+tidy_url(urls, query = "drop_trackers")
 
 get_domain(urls)
 safe_parse_urls(urls)[c("scheme", "host", "port", "path")]

@@ -596,6 +596,9 @@
     dec_key, .compile_param_matcher(params_keep, params_case_sensitive)
   )
 
+  if (identical(query_handling, "drop")) {
+    return(rep(FALSE, n))
+  }
   if (identical(query_handling, "keep")) {
     surv <- rep(TRUE, n)
     if (drop_empty) surv <- surv & !is_empty
@@ -657,8 +660,7 @@
 # order: as written, or stably sorted by decoded key. The columns are those of
 # ._query_occurrences() without the decision; NULL when there is no query or
 # nothing survives. Shared by ._filter_query_params() (as written) and
-# get_query() (decoded / list render). Callers must handle
-# query_handling = "drop" themselves (it never reaches here).
+# get_query() (decoded / list render).
 ._query_surviving_pairs <- function(query,
                                     query_handling,
                                     params_keep,

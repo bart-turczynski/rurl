@@ -22,13 +22,12 @@ test_that("a valid base resolves every reference kind under every selector", {
   for (s in list(NULL, "whatwg", "rfc3986")) {
     label <- if (is.null(s)) "NULL" else s
     expect_identical(
-      resolve_url(refs, valid_base, url_standard = s,
-                  output = "clean"), valid_out,
+      resolve_clean(refs, valid_base, url_standard = s), valid_out,
       label = paste("clean", label)
     )
     if (!is.null(s)) {
       expect_identical(
-        resolve_url(refs, valid_base, url_standard = s, output = "serialized"),
+        resolve_url(refs, valid_base, url_standard = s),
         valid_out,
         label = paste("serialized", label)
       )
@@ -44,7 +43,7 @@ test_that("a non-ASCII valid base resolves under NULL and whatwg", {
   )
   for (s in list(NULL, "whatwg")) {
     expect_identical(
-      resolve_url(refs, base, url_standard = s, output = "clean"), out,
+      resolve_clean(refs, base, url_standard = s), out,
       label = if (is.null(s)) "NULL" else s
     )
   }
@@ -52,16 +51,16 @@ test_that("a non-ASCII valid base resolves under NULL and whatwg", {
   # sections 2, 2.5; RUL-030, RURL-pntbujzc), so it is a refused base: only
   # the absolute reference resolves. Its percent-encoded twin is a base.
   expect_identical(
-    resolve_url(refs, base, url_standard = "rfc3986", output = "clean"),
+    resolve_clean(refs, base, url_standard = "rfc3986"),
     c(NA, NA, NA, "https://z.com/q")
   )
   expect_identical(
-    resolve_url(refs, "http://example.com/caf%C3%A9",
-                url_standard = "rfc3986", output = "clean"),
+    resolve_clean(refs, "http://example.com/caf%C3%A9",
+                url_standard = "rfc3986"),
     out
   )
   expect_identical(
-    resolve_url("", base, url_standard = "whatwg", output = "serialized"),
+    resolve_url("", base, url_standard = "whatwg"),
     "http://example.com/caf%C3%A9"
   )
 })
@@ -75,7 +74,7 @@ test_that("a base the standard accepts is a base even when `web` refuses it", {
   )
   for (s in c("whatwg", "rfc3986")) {
     expect_identical(
-      resolve_url(refs, "non-spec:/p", url_standard = s, output = "serialized"),
+      resolve_url(refs, "non-spec:/p", url_standard = s),
       out,
       label = s
     )
@@ -85,7 +84,7 @@ test_that("a base the standard accepts is a base even when `web` refuses it", {
 test_that("rfc3986: a port above 65535 does not refuse the base", {
   base <- "http://example.com:99999/cafe"
   expect_identical(
-    resolve_url(refs, base, url_standard = "rfc3986", output = "serialized"),
+    resolve_url(refs, base, url_standard = "rfc3986"),
     c(
       "http://example.com:99999/g", "http://o.com/y",
       "http://example.com:99999/p", "https://z.com/q"
@@ -98,12 +97,10 @@ test_that("the default and NULL refuse a base the WHATWG parser fails", {
   # failing base before it reads the input, so every row is NA.
   for (base in c("http://exa mple.com/a", "http://example.com:99999/cafe")) {
     expect_identical(get_parse_status(base), "error")
-    expect_identical(resolve_url(refs, base,
-                                 output = "clean"), rep(NA_character_, 4L),
+    expect_identical(resolve_clean(refs, base), rep(NA_character_, 4L),
                      label = base)
     expect_identical(
-      resolve_url(refs, base, url_standard = NULL,
-                  output = "clean"), rep(NA_character_, 4L),
+      resolve_clean(refs, base, url_standard = NULL), rep(NA_character_, 4L),
       label = base
     )
   }
@@ -113,13 +110,12 @@ test_that("recycling: scalar base over refs, base vector over scalar ref", {
   for (s in list(NULL, "whatwg", "rfc3986")) {
     label <- if (is.null(s)) "NULL" else s
     expect_identical(
-      resolve_url(refs, valid_base, url_standard = s,
-                  output = "clean"), valid_out,
+      resolve_clean(refs, valid_base, url_standard = s), valid_out,
       label = label
     )
     expect_identical(
-      resolve_url("g", c(valid_base, "http://h.org/x/y", valid_base),
-                  url_standard = s, output = "clean"),
+      resolve_clean("g", c(valid_base, "http://h.org/x/y", valid_base),
+                  url_standard = s),
       c("http://example.com/a/g", "http://h.org/x/g", "http://example.com/a/g"),
       label = label
     )
@@ -127,13 +123,11 @@ test_that("recycling: scalar base over refs, base vector over scalar ref", {
   # The default (whatwg), mixed vector: the refused base fails only its own
   # row, the absolute reference included.
   expect_identical(
-    resolve_url("g", c(valid_base, "http://exa mple.com/a", valid_base),
-                output = "clean"),
+    resolve_clean("g", c(valid_base, "http://exa mple.com/a", valid_base)),
     c("http://example.com/a/g", NA, "http://example.com/a/g")
   )
   expect_identical(
-    resolve_url("//o.com/y", c(valid_base, "http://exa mple.com/a"),
-                output = "clean"),
+    resolve_clean("//o.com/y", c(valid_base, "http://exa mple.com/a")),
     c("http://o.com/y", NA)
   )
 })
@@ -151,7 +145,7 @@ test_that("every WPT base-relative row resolves through the public surface", {
   field <- function(k) vapply(rows, function(x) x[[k]], character(1))
   got <- resolve_url(
     field("input"), field("base"),
-    url_standard = "whatwg", output = "serialized"
+    url_standard = "whatwg"
   )
   expect_identical(got, field("href"))
 })
@@ -178,14 +172,14 @@ frag_bad <- "https://example.org/##link" # RFC 3986: `#` is not in fragment
 
 test_that("whatwg: a refused base makes every row NA, absolute included", {
   for (base in c(ws_bad, port_bad, "http://exa mple.com/café")) {
-    expect_true(is.na(serialize_url(base, standard = "whatwg")))
+    expect_true(is.na(serialize_url(base, url_standard = "whatwg")))
     expect_identical(
-      resolve_url(refs, base, url_standard = "whatwg", output = "clean"),
+      resolve_clean(refs, base, url_standard = "whatwg"),
       rep(NA_character_, 4L),
       label = base
     )
     expect_identical(
-      resolve_url(refs, base, url_standard = "whatwg", output = "serialized"),
+      resolve_url(refs, base, url_standard = "whatwg"),
       rep(NA_character_, 4L),
       label = base
     )
@@ -195,20 +189,19 @@ test_that("whatwg: a refused base makes every row NA, absolute included", {
 test_that("rfc3986: a refused base fails relative rows, not absolute ones", {
   out <- c(NA, NA, NA, "https://z.com/q")
   for (base in c(ws_bad, frag_bad, "http://exa mple.com/café")) {
-    expect_true(is.na(serialize_url(base, standard = "rfc3986")))
+    expect_true(is.na(serialize_url(base, url_standard = "rfc3986")))
     expect_identical(
-      resolve_url(refs, base, url_standard = "rfc3986",
-                  output = "clean"), out, label = base
+      resolve_clean(refs, base, url_standard = "rfc3986"), out, label = base
     )
     expect_identical(
-      resolve_url(refs, base, url_standard = "rfc3986", output = "serialized"),
+      resolve_url(refs, base, url_standard = "rfc3986"),
       out,
       label = base
     )
   }
   for (r in c("?q", "#f", "")) {
     expect_identical(
-      resolve_url(r, ws_bad, url_standard = "rfc3986", output = "serialized"),
+      resolve_url(r, ws_bad, url_standard = "rfc3986"),
       NA_character_,
       label = r
     )
@@ -221,17 +214,15 @@ test_that("the standards disagree on the base, so the rows do", {
   # RFC 3986 base (`port = *DIGIT`). Each stays a base where its standard says
   # so.
   expect_identical(
-    resolve_url("#link", frag_bad, url_standard = "whatwg",
-                output = "serialized"),
+    resolve_url("#link", frag_bad, url_standard = "whatwg"),
     "https://example.org/#link"
   )
   expect_identical(
-    resolve_url("g", port_bad, url_standard = "rfc3986",
-                output = "serialized"),
+    resolve_url("g", port_bad, url_standard = "rfc3986"),
     "http://example.com:99999/g"
   )
   expect_identical(
-    resolve_url("g", port_bad, url_standard = "whatwg", output = "serialized"),
+    resolve_url("g", port_bad, url_standard = "whatwg"),
     NA_character_
   )
 })
@@ -239,51 +230,47 @@ test_that("the standards disagree on the base, so the rows do", {
 test_that("a refused base fails its own row only (vector base)", {
   bases <- c(valid_base, ws_bad, valid_base, port_bad)
   expect_identical(
-    resolve_url("g", bases, url_standard = "whatwg", output = "clean"),
+    resolve_clean("g", bases, url_standard = "whatwg"),
     c("http://example.com/a/g", NA, "http://example.com/a/g", NA)
   )
   expect_identical(
-    resolve_url("https://z.com/q", bases, url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("https://z.com/q", bases, url_standard = "whatwg"),
     c("https://z.com/q", NA, "https://z.com/q", NA)
   )
   expect_identical(
-    resolve_url("g", bases, url_standard = "rfc3986", output = "clean"),
+    resolve_clean("g", bases, url_standard = "rfc3986"),
     c("http://example.com/a/g", NA, "http://example.com/a/g",
       "http://example.com/g")
   )
   expect_identical(
-    resolve_url("https://z.com/q", bases, url_standard = "rfc3986",
-                output = "clean"),
+    resolve_clean("https://z.com/q", bases, url_standard = "rfc3986"),
     rep("https://z.com/q", 4L)
   )
   # Paired vectors: each row is judged on its own base.
   expect_identical(
-    resolve_url(refs, c(ws_bad, valid_base, valid_base, ws_bad),
-                url_standard = "rfc3986", output = "clean"),
+    resolve_clean(refs, c(ws_bad, valid_base, valid_base, ws_bad),
+                url_standard = "rfc3986"),
     c(NA, "http://o.com/y", "http://example.com/p", "https://z.com/q")
   )
   expect_identical(
-    resolve_url(refs, c(ws_bad, valid_base, valid_base, ws_bad),
-                url_standard = "whatwg", output = "clean"),
+    resolve_clean(refs, c(ws_bad, valid_base, valid_base, ws_bad),
+                url_standard = "whatwg"),
     c(NA, "http://o.com/y", "http://example.com/p", NA)
   )
 })
 
 test_that("a recycled scalar refused base fails every row it reaches", {
   expect_identical(
-    resolve_url(refs, ws_bad, url_standard = "whatwg",
-                output = "clean"), rep(NA_character_, 4L)
+    resolve_clean(refs, ws_bad, url_standard = "whatwg"), rep(NA_character_, 4L)
   )
   expect_identical(
-    resolve_url(refs, ws_bad, url_standard = "rfc3986", output = "clean"),
+    resolve_clean(refs, ws_bad, url_standard = "rfc3986"),
     c(NA, NA, NA, "https://z.com/q")
   )
   # ...and a scalar valid base over the same refs is untouched.
   for (s in c("whatwg", "rfc3986")) {
     expect_identical(
-      resolve_url(refs, valid_base, url_standard = s,
-                  output = "clean"), valid_out, label = s
+      resolve_clean(refs, valid_base, url_standard = s), valid_out, label = s
     )
   }
 })
@@ -291,8 +278,7 @@ test_that("a recycled scalar refused base fails every row it reaches", {
 test_that("an NA base is no base, not a failing one", {
   for (s in c("whatwg", "rfc3986")) {
     expect_identical(
-      resolve_url(c("https://z.com/q", "g"), NA_character_, url_standard = s,
-                  output = "clean"),
+      resolve_clean(c("https://z.com/q", "g"), NA_character_, url_standard = s),
       c("https://z.com/q", NA),
       label = s
     )
@@ -302,9 +288,9 @@ test_that("an NA base is no base, not a failing one", {
 test_that("`...` acceptance options do not change which base is refused", {
   for (s in c("whatwg", "rfc3986")) {
     expect_identical(
-      resolve_url(refs, ws_bad, url_standard = s,
-                  scheme_acceptance = "general", output = "clean"),
-      resolve_url(refs, ws_bad, url_standard = s, output = "clean"),
+      resolve_clean(refs, ws_bad, url_standard = s,
+                  scheme_acceptance = "general"),
+      resolve_clean(refs, ws_bad, url_standard = s),
       label = s
     )
   }
@@ -320,8 +306,9 @@ test_that("each distinct base is parsed once, not once per row", {
   })
   bases <- rep_len(c(valid_base, ws_bad), 1000L)
   resolve_url(rep_len(c("g", "https://z.com/q"), 1000L), bases,
-              url_standard = "whatwg", output = "clean")
-  expect_length(seen$calls, 1L)
+              url_standard = "whatwg")
+  # One call for the bases, one that writes the results.
+  expect_length(seen$calls, 2L)
   expect_identical(seen$calls[[1L]], c(valid_base, ws_bad))
 })
 
@@ -331,19 +318,16 @@ test_that("whatwg: an empty or scheme-less base makes an absolute ref NA", {
   # base, so the absolute reference still resolves against it.
   for (b in c("", "example.com", "/a", "//h/p")) {
     expect_identical(
-      resolve_url("https://z.com/q", b, url_standard = "whatwg",
-                  output = "clean"),
+      resolve_clean("https://z.com/q", b, url_standard = "whatwg"),
       NA_character_, label = b
     )
   }
   expect_identical(
-    resolve_url("https://z.com/q", NA_character_, url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("https://z.com/q", NA_character_, url_standard = "whatwg"),
     "https://z.com/q"
   )
   expect_identical(
-    resolve_url("https://z.com/q", "", url_standard = "rfc3986",
-                output = "clean"),
+    resolve_clean("https://z.com/q", "", url_standard = "rfc3986"),
     "https://z.com/q"
   )
 })

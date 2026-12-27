@@ -243,23 +243,14 @@ ib_export_pins <- c(
   "get_url_key rfc3986 1 url" = "45a9a90a2d9908c298236048ad1c4e3c",
   "query_param_summary none 1 urls" = "07833a06dd1855a5a5497ca218720135",
   "resolve_url NULL 1 relative_or_absolute" =
-    "a965ed18bc2ec85e8ce62e868b5baee1",
-  "resolve_url NULL 1 base_url" = "54b866598ba78d36c6c4215a411f3adf",
-  "resolve_url NULL 2 relative_or_absolute" =
     "4066e92c245f802e7bf7122aad4202e7",
-  "resolve_url NULL 2 base_url" = "7d3f7d59cea2e3e9916e8fe57ecaba06",
+  "resolve_url NULL 1 base_url" = "7d3f7d59cea2e3e9916e8fe57ecaba06",
   "resolve_url whatwg 1 relative_or_absolute" =
-    "a965ed18bc2ec85e8ce62e868b5baee1",
-  "resolve_url whatwg 1 base_url" = "54b866598ba78d36c6c4215a411f3adf",
-  "resolve_url whatwg 2 relative_or_absolute" =
     "4066e92c245f802e7bf7122aad4202e7",
-  "resolve_url whatwg 2 base_url" = "7d3f7d59cea2e3e9916e8fe57ecaba06",
+  "resolve_url whatwg 1 base_url" = "7d3f7d59cea2e3e9916e8fe57ecaba06",
   "resolve_url rfc3986 1 relative_or_absolute" =
-    "0fd7665de5cd1bc123bae03872a8b329",
-  "resolve_url rfc3986 1 base_url" = "f81964af84b0cabd3b34c92b121a6914",
-  "resolve_url rfc3986 2 relative_or_absolute" =
     "5b00ec80f41c9b025f8eea66fe5afb67",
-  "resolve_url rfc3986 2 base_url" = "3c993dce6e676623848add577b60204a",
+  "resolve_url rfc3986 1 base_url" = "3c993dce6e676623848add577b60204a",
   "url_inner_join whatwg 1 x" = "af20ab08aaafe0b15ab1a925a97527c4",
   "url_inner_join whatwg 1 y" = "0659ca240ef9d3345518fc18f7238bc5",
   "url_inner_join rfc3986 1 x" = "af20ab08aaafe0b15ab1a925a97527c4",
@@ -310,9 +301,9 @@ ib_selectors <- list(omitted = "omitted", `NULL` = NULL, whatwg = "whatwg",
                      rfc3986 = "rfc3986")
 ib_resolve <- function(ref, base, sel, ...) {
   if (identical(sel, "omitted")) {
-    resolve_url(ref, base, output = "clean", ...)
+    resolve_clean(ref, base, ...)
   } else {
-    resolve_url(ref, base, url_standard = sel, output = "clean", ...)
+    resolve_clean(ref, base, url_standard = sel, ...)
   }
 }
 
@@ -340,7 +331,7 @@ ib_resolve <- function(ref, base, sel, ...) {
 #
 # Signature. Inputs: a reference or base that is bytes-marked, or not valid
 # UTF-8 once unmarked bytes are read as UTF-8. Options: resolve_url() under any
-# url_standard and either output. Output: that row's element only; every other
+# url_standard. Output: that row's element only; every other
 # row is unchanged. Per arm: rfc3986 had all three defects; there a bytes or
 # undecodable operand
 # gives NA (an absolute reference still resolves without the base), as its
@@ -360,7 +351,7 @@ test_that("resolve_url(): an undecodable reference reads as its parser does", {
       expect_true(got$ok, label = paste(s, loc))
       want <- switch(s,
         rfc3986 = c(NA, "http://b.com/g"),
-        c("http://b.com/h\ufffd.com", "http://b.com/g")
+        c("http://b.com/h%EF%BF%BD.com", "http://b.com/g")
       )
       expect_identical(got$value, want, label = paste(s, loc))
     }
@@ -379,7 +370,7 @@ test_that("resolve_url(): an undecodable path octet in a reference", {
       expect_true(got$ok, label = lab)
       want <- switch(s,
         rfc3986 = NA_character_,
-        "http://example.com/caf\ufffd"
+        "http://example.com/caf%EF%BF%BD"
       )
       expect_identical(got$value, want, label = lab)
     }
@@ -400,8 +391,7 @@ test_that("resolve_url(): a bytes-marked base is no base", {
     }
     for (s in c("whatwg", "rfc3986")) {
       got <- hi_in_ctype(loc, resolve_url(
-        "g", c(ib_bytes_base, "http://h.com/a"), url_standard = s,
-        output = "serialized"
+        "g", c(ib_bytes_base, "http://h.com/a"), url_standard = s
       ))
       expect_identical(got, c(NA, "http://h.com/g"), label = paste(s, loc))
     }
@@ -438,11 +428,11 @@ test_that("a bytes-marked row is refused, not thrown, at every entry point", {
   good <- "http://u@h.example.com/p?q=v#f"
   b <- ib_str("http://h.example.com/p", 0xfc, mark = "bytes")
   for (s in c("whatwg", "rfc3986")) {
-    ser <- serialize_url(c(good, b, good), standard = s)
+    ser <- serialize_url(c(good, b, good), url_standard = s)
     expect_identical(ser[2L], NA_character_, label = s)
     expect_identical(ser[c(1L, 3L)],
-                     rep(serialize_url(good, standard = s), 2L), label = s)
-    k <- get_url_key(c(good, b), url_key_policy(standard = s))
+                     rep(serialize_url(good, url_standard = s), 2L), label = s)
+    k <- get_url_key(c(good, b), url_key_policy(url_standard = s))
     expect_identical(attr(k, "keyability"), c("ok", "invalid-parse"),
                      label = s)
     expect_identical(get_host_type(c(good, b), url_standard = s),
@@ -591,12 +581,13 @@ test_that("resolve_url(): whatwg reads an undecodable operand as U+FFFD", {
   abs_ref <- ib_str("http://h.com/caf", 0xe9)
   for (loc in c(ib_utf8, "C")) {
     got <- hi_in_ctype(loc, expect_no_warning(resolve_url(
-      abs_ref, "http://b.com/", url_standard = "whatwg", output = "serialized"
+      abs_ref, "http://b.com/", url_standard = "whatwg"
     )))
     expect_identical(got, "http://h.com/caf%EF%BF%BD", label = loc)
     # The parse seam reads the same octet the same way.
     expect_identical(
-      hi_in_ctype(loc, serialize_url(abs_ref, "whatwg")), got, label = loc
+      hi_in_ctype(loc, serialize_url(abs_ref, url_standard = "whatwg")), got,
+      label = loc
     )
   }
 })

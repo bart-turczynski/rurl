@@ -137,7 +137,7 @@ test_that("every warning counts for `warnings`, whatever its name (#113)", {
     d <- data.frame(url = c(.warning_urls[[name]], "http://a.com/"), id = 1:2)
     # The join reads a URL without a scheme, as its keys do.
     expect_identical(
-      get_parse_status(d$url, scheme_policy = "infer"), c(name, "ok")
+      get_parse_status(d$url, missing_scheme = "http"), c(name, "ok")
     )
     expect_identical(url_semi_join(d, d, by = "url")$id, 1:2, info = name)
     expect_identical(

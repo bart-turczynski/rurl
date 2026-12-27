@@ -73,9 +73,15 @@ test_that("a flag that is no single TRUE or FALSE is an error by its name", {
   for (option in c("decode", "sort_params", "params_case_sensitive",
                    "decode_plus")) {
     for (value in list(NA, "yes", c(TRUE, FALSE), NULL)) {
-      args <- c(list(url), stats::setNames(list(value), option))
-      expect_error(do.call(get_query, args),
-                   paste(option, "must be a single logical"))
+      args <- c(list(url, query = "drop_trackers"),
+                stats::setNames(list(value), option))
+      if (option != "decode" && is.null(value)) {
+        # For an option behind `...`, NULL is the default.
+        expect_identical(do.call(get_query, args), "a=1")
+      } else {
+        expect_error(do.call(get_query, args),
+                     paste(option, "must be a single logical"))
+      }
     }
   }
   for (option in c("params_keep", "params_drop")) {
@@ -106,11 +112,10 @@ test_that("path_normalization = NULL is the default", {
   expect_identical(safe_parse_urls(url, path_normalization = NULL,
                                    profile = "seo"),
                    safe_parse_urls(url, profile = "seo"))
-  expect_identical(get_path(url, path_normalization = NULL), get_path(url))
   expect_identical(tidy_url(url, path_normalization = NULL), tidy_url(url))
   expect_identical(
-    resolve_url("c", url, output = "clean", path_normalization = NULL),
-    resolve_url("c", url, output = "clean")
+    resolve_clean("c", url, path_normalization = NULL),
+    resolve_clean("c", url)
   )
   expect_identical(url_profile("seo", path_normalization = NULL),
                    url_profile("seo"))

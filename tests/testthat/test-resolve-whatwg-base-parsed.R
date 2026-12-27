@@ -24,43 +24,38 @@ respelled <- list(
 
 test_that("pin: rfc3986 reads a respelled base as written", {
   expect_identical(
-    resolve_url("g", "http:\\\\a\\b\\c", url_standard = "rfc3986",
-                output = "serialized"),
+    resolve_url("g", "http:\\\\a\\b\\c", url_standard = "rfc3986"),
     NA_character_
   )
   expect_identical(
-    resolve_url("g", "http:x", url_standard = "rfc3986",
-                output = "serialized"),
+    resolve_url("g", "http:x", url_standard = "rfc3986"),
     "http:g"
   )
   # The default reads it as whatwg does.
-  expect_identical(resolve_url("g", "http:x", output = "clean"), "http://x/g")
-  expect_identical(resolve_url("g", "http:x", url_standard = NULL,
-                               output = "clean"),
+  expect_identical(resolve_clean("g", "http:x"), "http://x/g")
+  expect_identical(resolve_clean("g", "http:x", url_standard = NULL),
                    "http://x/g")
 })
 
-test_that("pin: a re-encoded base keeps its path spelling, host in ASCII", {
-  # The path keeps its spelling; the host is the ASCII host the host parser
+test_that("a base outside ASCII is written in ASCII, host and path", {
+  # The path is percent-encoded; the host is the ASCII host the host parser
   # records under the default host_encoding = "keep" (RUL-034), and
   # "unicode" renders it as written.
   expect_identical(
-    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg",
-                output = "clean"),
-    "http://xn--bcher-kva.de/ä/g"
+    resolve_clean("g", "http://bücher.de/ä/b", url_standard = "whatwg"),
+    "http://xn--bcher-kva.de/%C3%A4/g"
   )
   expect_identical(
-    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg",
-                host_encoding = "unicode", output = "clean"),
-    "http://bücher.de/ä/g"
+    resolve_clean("g", "http://bücher.de/ä/b", url_standard = "whatwg",
+                host_encoding = "unicode"),
+    "http://bücher.de/%C3%A4/g"
   )
   expect_identical(
-    resolve_url("g", "http://a/é/c", url_standard = "whatwg", output = "clean"),
-    "http://a/é/g"
+    resolve_clean("g", "http://a/é/c", url_standard = "whatwg"),
+    "http://a/%C3%A9/g"
   )
   expect_identical(
-    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg",
-                output = "serialized"),
+    resolve_url("g", "http://bücher.de/ä/b", url_standard = "whatwg"),
     "http://xn--bcher-kva.de/%C3%A4/g"
   )
 })
@@ -68,18 +63,16 @@ test_that("pin: a re-encoded base keeps its path spelling, host in ASCII", {
 test_that("whatwg merges against the base its parser produced", {
   for (row in respelled) {
     expect_identical(
-      resolve_url(row$ref, row$base, url_standard = "whatwg",
-                  output = "serialized"),
+      resolve_url(row$ref, row$base, url_standard = "whatwg"),
       row$want, info = paste(row$base, row$ref)
     )
   }
   expect_identical(
-    resolve_url("g", "http:\\\\a\\b\\c", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("g", "http:\\\\a\\b\\c", url_standard = "whatwg"),
     "http://a/b/g"
   )
   expect_identical(
-    resolve_url("g", "http:x", profile = "whatwg", output = "clean"),
+    resolve_clean("g", "http:x", profile = "whatwg"),
     "http://x/g"
   )
 })
@@ -87,15 +80,14 @@ test_that("whatwg merges against the base its parser produced", {
 test_that("a respelled base resolves the same in a vector of rows", {
   bases <- c("http://a/b/c", "http:\\\\a\\b\\c", NA, "http:x", "http://a/b/c")
   expect_identical(
-    resolve_url("g", bases, url_standard = "whatwg", output = "serialized"),
+    resolve_url("g", bases, url_standard = "whatwg"),
     c("http://a/b/g", "http://a/b/g", NA, "http://x/g", "http://a/b/g")
   )
 })
 
 test_that("a row that moves takes the parsed spelling of a Unicode base", {
   expect_identical(
-    resolve_url("g", "http:\\\\bücher.de\\ä\\b", url_standard = "whatwg",
-                output = "clean"),
+    resolve_clean("g", "http:\\\\bücher.de\\ä\\b", url_standard = "whatwg"),
     "http://xn--bcher-kva.de/%C3%A4/g"
   )
 })

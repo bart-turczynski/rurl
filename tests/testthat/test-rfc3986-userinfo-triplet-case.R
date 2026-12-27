@@ -50,7 +50,7 @@ test_that("rfc3986: the source form writes the userinfo as written", {
   expect_identical(
     serialize_url(
       c(rfc_ui_url, "ftp://a%7fb:c%c3d@h/", "sc://a%7fb:c%c3d@h/"),
-      standard = "rfc3986"
+      url_standard = "rfc3986"
     ),
     c("http://a%7fb:c%c3d@h/", "ftp://a%7fb:c%c3d@h/", "sc://a%7fb:c%c3d@h/")
   )
@@ -60,7 +60,7 @@ test_that("rfc3986: the normalized form still folds the userinfo", {
   expect_identical(
     serialize_url(
       c(rfc_ui_url, "ftp://a%7fb:c%c3d@h/", "sc://a%7fb:c%c3d@h/"),
-      standard = "rfc3986", form = "normalized"
+      url_standard = "rfc3986", form = "normalized"
     ),
     c("http://a%7Fb:c%C3d@h/", "ftp://a%7Fb:c%C3d@h/", "sc://a%7Fb:c%C3d@h/")
   )
@@ -138,7 +138,7 @@ test_that("rfc3986: the record agrees with the general route and source", {
   )
   expect_identical(rep(web$user, 2L), gen$user)
   expect_identical(rep(web$password, 2L), gen$password)
-  src <- serialize_url(rfc_ui_url, standard = "rfc3986")
+  src <- serialize_url(rfc_ui_url, url_standard = "rfc3986")
   expect_identical(
     src, paste0("http://", web$user, ":", web$password, "@h/")
   )

@@ -94,14 +94,7 @@
 # Returns `host` (the parsed host, for display), `host_type`, `rules` (one
 # logical vector per rule, NA where there is no host to judge) and `reasons`
 # (the evidence, one character vector per URL).
-.gather_host_policy <- function(url, url_standard, scheme_policy,
-                                scheme_acceptance, missing_scheme) {
-  opts <- .parse_options(
-    url_standard = url_standard,
-    missing_scheme = missing_scheme,
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance
-  )
+.gather_host_policy <- function(url, opts) {
   rows <- .cached_rows(url, opts)
   a <- rows$columns
   facts <- .row_facts_vec(a, !a$null_row, opts)
@@ -203,6 +196,8 @@
 #'   * `"seo"`: `"web"` and `"registrable"` together, and nothing odd about how
 #'     the host is written.
 #'   * `"url"`: the standard found a host. The loosest rule.
+#' @param ... Rarely needed: `scheme_acceptance`, by its full name. `"web"`
+#'   reads only http, https, ftp, ftps and file. See [rurl_options].
 #' @inheritParams safe_parse_url
 #' @return A logical vector. `NA` for a URL without a host or one that can't be
 #'   read.
@@ -219,20 +214,15 @@
 #' is_valid_host(u, rule = "registrable")
 is_valid_host <- function(url,
                           rule = c("web", "dns", "registrable", "seo", "url"),
-                          url_standard = "whatwg",
-                          scheme_policy = c("require", "infer"),
-                          scheme_acceptance = c("general", "web"),
-                          missing_scheme = NULL) {
-  url <- .url_vector(url)
+                          ...,
+                          missing_scheme = NULL,
+                          url_standard = "whatwg") {
   rule <- match.arg(rule)
-  missing_scheme <- .missing_scheme()
-  scheme_policy <- match.arg(scheme_policy)
-  scheme_acceptance <- match.arg(scheme_acceptance)
-  url_standard <- .validate_url_standard(url_standard)
-  policy <- .gather_host_policy(
-    url, url_standard, scheme_policy, scheme_acceptance, missing_scheme
+  opts <- .call_options(
+    "is_valid_host", list(...), missing_scheme = missing_scheme,
+    url_standard = url_standard
   )
-  policy$rules[[rule]]
+  .gather_host_policy(.url_vector(url), opts)$rules[[rule]]
 }
 
 #' Check the hosts in a list of URLs
@@ -247,6 +237,8 @@ is_valid_host <- function(url,
 #' @param url A character vector of URLs, or a factor.
 #' @param rules The rules to test, by default all five. [is_valid_host()]
 #'   explains them.
+#' @param ... Rarely needed: `scheme_acceptance`, by its full name. `"web"`
+#'   reads only http, https, ftp, ftps and file. See [rurl_options].
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL:
 #'   * `url`: the input.
@@ -267,20 +259,17 @@ is_valid_host <- function(url,
 #' check_hosts(urls, rules = c("web", "dns"))
 check_hosts <- function(url,
                         rules = c("url", "dns", "web", "registrable", "seo"),
-                        url_standard = "whatwg",
-                        scheme_policy = c("require", "infer"),
-                        scheme_acceptance = c("general", "web"),
-                        missing_scheme = NULL) {
-  url <- .url_vector(url)
+                        ...,
+                        missing_scheme = NULL,
+                        url_standard = "whatwg") {
   rules <- .validate_host_rules(rules)
-  missing_scheme <- .missing_scheme()
-  scheme_policy <- match.arg(scheme_policy)
-  scheme_acceptance <- match.arg(scheme_acceptance)
-  url_standard <- .validate_url_standard(url_standard)
-
-  g <- .gather_host_policy(
-    url, url_standard, scheme_policy, scheme_acceptance, missing_scheme
+  opts <- .call_options(
+    "check_hosts", list(...), missing_scheme = missing_scheme,
+    url_standard = url_standard
   )
+  url <- .url_vector(url)
+
+  g <- .gather_host_policy(url, opts)
   out <- data.frame(
     url = url,
     host = g$host,

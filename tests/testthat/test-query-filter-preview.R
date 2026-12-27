@@ -1,16 +1,23 @@
-# query_param_summary() previews what query_handling = "filter" removes from
-# clean_url, so the two must agree on every occurrence (#48). Only public
-# functions are used: the clean URL's own query, summarized, lists what stayed.
+# query_param_summary() previews what tidy_url(), get_query() and
+# get_clean_url(query_handling = "filter") remove, so they must agree on every
+# occurrence (#48, #106). Only public functions are used: the tidy URL's own
+# query, summarized, lists what stayed.
 
-qfp_dials <- list(
+qfp_trackers <- list(
   default = list(),
   case = list(params_case_sensitive = TRUE),
-  drop = list(params_drop = c("a*", "B")),
-  keep = list(params_keep = c("utm_source", "e*"), params_drop = "c"),
   empty = list(empty_param_handling = "drop"),
-  empty_keep = list(empty_param_handling = "drop", params_keep = "ref"),
-  plus = list(decode_plus = TRUE),
-  plus_drop = list(decode_plus = TRUE, params_drop = c("c d", "c+d"))
+  plus = list(decode_plus = TRUE)
+)
+qfp_dials <- c(
+  lapply(qfp_trackers, c, list(query = "drop_trackers")),
+  list(
+    drop = list(params_drop = c("a*", "B")),
+    drop_more = list(params_drop = c("a*", "B"), query = "drop_trackers"),
+    keep = list(params_keep = c("utm_source", "e*")),
+    empty_keep = list(empty_param_handling = "drop", params_keep = "ref"),
+    plus_drop = list(decode_plus = TRUE, params_drop = c("c d", "c+d"))
+  )
 )
 
 qfp_queries <- c(
@@ -35,7 +42,14 @@ qfp_kept <- function(url, dials) {
   out[!out$would_drop, c("param", "value", "n")]
 }
 
-test_that("the preview keeps exactly what clean_url keeps", {
+# The canonical query of `url` that get_clean_url() leaves, "" for none.
+qfp_clean_query <- function(url, dials) {
+  clean <- do.call(get_clean_url,
+                   c(list(url, query_handling = "filter"), dials))
+  if (grepl("?", clean, fixed = TRUE)) sub("^[^?]*\\?", "", clean) else ""
+}
+
+test_that("the preview keeps exactly what the tidy URL keeps", {
   dropped <- kept <- 0L
   for (d in names(qfp_dials)) {
     dials <- qfp_dials[[d]]
@@ -48,10 +62,8 @@ test_that("the preview keeps exactly what clean_url keeps", {
       dropped <- dropped + sum(total$would_drop)
       kept <- kept + nrow(preview)
       for (sorted in c(FALSE, TRUE)) {
-        clean <- do.call(get_clean_url, c(
-          list(url, query_handling = "filter", sort_params = sorted), dials
-        ))
-        # The clean URL's query is canonical, so it is read back undropped.
+        clean <- do.call(tidy_url, c(list(url, sort_params = sorted), dials))
+        # The tidy URL's query is canonical, so it is read back undropped.
         left <- query_param_summary(clean, level = "value")
         left <- left[c("param", "value", "n")]
         want <- preview
@@ -73,7 +85,7 @@ test_that("get_query() keeps the same occurrences in both formats", {
     for (q in qfp_queries) {
       url <- paste0("http://h.com/?", q)
       want <- qfp_kept(url, dials)
-      args <- c(list(url, query_handling = "filter"), dials)
+      args <- c(list(url), dials)
       listed <- do.call(get_query, c(args, list(format = "list")))[[1L]]
       expect_identical(
         listed,
@@ -86,11 +98,15 @@ test_that("get_query() keeps the same occurrences in both formats", {
         info = paste(d, q)
       )
       canonical <- do.call(get_query, c(args, list(decode = FALSE)))
-      clean <- do.call(get_clean_url, args)
+      tidy <- do.call(tidy_url, args)
       expect_identical(
-        canonical, if (nrow(want) == 0L) "" else sub("^[^?]*\\?", "", clean),
+        canonical, if (nrow(want) == 0L) "" else sub("^[^?]*\\?", "", tidy),
         info = paste(d, q)
       )
+      if (d %in% names(qfp_trackers)) {
+        expect_identical(canonical, qfp_clean_query(url, qfp_trackers[[d]]),
+                         info = paste(d, q))
+      }
     }
   }
 })

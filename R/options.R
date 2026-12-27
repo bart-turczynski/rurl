@@ -2,11 +2,11 @@
 # the rules between options and `url_standard`, and the one place that turns a
 # public function's arguments into finished options (#45).
 #
-# To add an option, give it a row in `.OPTIONS` and an argument in the public
-# functions that offer it. `safe_parse_url()`, `safe_parse_urls()` and
-# `get_clean_url()` offer every row but `fixup_posture`, the last one without
-# `missing_scheme` either, and need no other change: `.caller_args()` reads
-# their arguments by the names in the table.
+# To add an option, give it a row in `.OPTIONS`, and the functions that offer it
+# a place for it: an argument, or a name behind `...` (`.RARE_OPTIONS` in
+# R/old-options.R). `safe_parse_url()` and `safe_parse_urls()` take every row
+# but `fixup_posture` and need no change. `get_clean_url()` has an argument for
+# each of them but `missing_scheme`.
 
 # --- url_standard selector (RURL-eqzkkohm) ------------------------------------
 #
@@ -139,82 +139,6 @@
   }
   # The plain word: a name or a class on `x` would go on to `identical()`.
   can[[match(x, can)]]
-}
-
-# The options that `missing_scheme` replaces: each decides about one of the two
-# strings without a scheme, `example.com/a` and `//example.com/a`.
-.MISSING_SCHEME_REPLACES <- c("scheme_policy", "scheme_relative_handling")
-
-# The valid `missing_scheme` of the public function whose frame `frame` is, or
-# an error if the call names an option it replaces beside it (#105): two answers
-# to one question. Ask before `match.arg()` writes to one of those, since
-# `missing()` then says that the caller gave it.
-.missing_scheme <- function(frame = parent.frame()) {
-  value <- .validate_missing_scheme(get("missing_scheme", envir = frame))
-  if (is.null(value)) {
-    return(NULL)
-  }
-  has <- vapply(
-    .MISSING_SCHEME_REPLACES, exists, NA, envir = frame, inherits = FALSE
-  )
-  named <- Filter(
-    function(name) !eval(call("missing", as.name(name)), frame),
-    .MISSING_SCHEME_REPLACES[has]
-  )
-  if (length(named) > 0L) {
-    stop(
-      "Use `missing_scheme` without `", named[[1L]], "`: it decides about ",
-      "`example.com/a` and `//example.com/a` alike.",
-      call. = FALSE
-    )
-  }
-  value
-}
-
-# The value of an option that has a new name, `new`, and still takes its old
-# one, `old`: both are arguments of the public function whose frame `frame` is,
-# and a call names one of them (#105).
-.renamed <- function(new, old, frame = parent.frame()) {
-  given <- function(name) !eval(call("missing", as.name(name)), frame)
-  # NULL, the default of an old name, is as good as left out beside the new one.
-  if (!given(old) || (given(new) && is.null(get(old, envir = frame)))) {
-    return(get(new, envir = frame))
-  }
-  if (given(new)) {
-    stop(
-      "`", old, "` is the old name of `", new, "`. Use `", new, "` alone.",
-      call. = FALSE
-    )
-  }
-  get(old, envir = frame)
-}
-
-# The standard that a call of serialize_url() or url_key_policy() names. NULL
-# means "whatwg" under `url_standard`, as everywhere (ADR 0020 D4). Under the
-# old name alone, `standard`, it stays an error: `match.arg()` would read it as
-# the first choice, and a string or a key is written in the standard it names
-# (RURL-ouorolhb). Both standards, the older default that a wrapper may pass on,
-# and a shortened name work as they did with `match.arg()`.
-.named_standard <- function(frame = parent.frame()) {
-  value <- .renamed("url_standard", "standard", frame)
-  if (is.null(value) && eval(quote(missing(url_standard)), frame) &&
-        !eval(quote(missing(standard)), frame)) {
-    stop(
-      "`standard` must be named; NULL is not accepted. ",
-      "Pass url_standard = \"whatwg\" or \"rfc3986\".",
-      call. = FALSE
-    )
-  }
-  if (identical(value, c("whatwg", "rfc3986"))) {
-    return("whatwg")
-  }
-  if (is.character(value) && length(value) == 1L) {
-    short <- pmatch(value, .url_standard_choices)
-    if (!is.na(short)) {
-      return(.url_standard_choices[[short]])
-    }
-  }
-  .validate_url_standard(value)
 }
 
 # --- the options --------------------------------------------------------------
@@ -387,94 +311,80 @@
   if (is.character(option)) option[[1L]] else option$default
 }
 
-# --- the arguments of a public function ---------------------------------------
+# --- the arguments of the parse functions ------------------------------------
 
-# What `.parse_options()` takes, from the arguments of the public function whose
-# frame `frame` is: the British alias, which options the caller supplied, the
-# profile and the conflict checks. The frame has an argument for every row of
-# `.OPTIONS` but `fixup_posture`, and `path_normalisation` and `profile`. Only
-# the parse functions have `missing_scheme`, which wins over a profile.
-#
-# Only the frame can tell a supplied argument from its default, so `missing()`
-# is asked there; the answer is right for an argument a wrapper passed on, too.
-# Which of two errors a call gets depends on the order here. So a caller names
-# the options it wants matched `first`, and `ready` and `before_rest` are
-# expressions of the caller's, evaluated once the alias is known and before the
-# options nobody has read yet, which follow in the function's own order.
-.caller_args <- function(frame, first = character(), ready = NULL,
-                         before_rest = NULL) {
-  formal <- names(formals(sys.function(sys.parent())))
-  formal[formal == "source"] <- "tld_source"
-  value <- function(name) eval(as.name(.arg_name(name, frame)), frame)
-  supplied <- Filter(
-    function(name) !eval(call("missing", as.name(name)), frame), .PROFILE_KNOBS
-  )
-  args <- list()
-  # The alias counts as supplied, exactly as the US spelling does.
-  alias <- value("path_normalisation")
-  if ("path_normalization" %in% supplied &&
-        is.null(value("path_normalization"))) {
-    # NULL is the default, as it is under the other spelling.
-    supplied <- setdiff(supplied, "path_normalization")
-  }
+# What `.parse_options()` takes, from `given`: the options that a call of
+# get_clean_url(), safe_parse_url() or safe_parse_urls() names, `profile` and
+# `path_normalisation` among them. Whether an option was named matters where it
+# has its default value too: it then wins over the profile.
+.caller_args <- function(given) {
+  alias <- given[["path_normalisation"]]
   if (!is.null(alias)) {
-    args$path_normalization <- .resolve_path_normalisation_alias(
-      "path_normalization" %in% supplied, alias
+    given[["path_normalization"]] <- .resolve_path_normalisation_alias(
+      !is.null(given[["path_normalization"]]), alias
     )
-    supplied <- union(supplied, "path_normalization")
   }
-  force(ready)
-  if ("missing_scheme" %in% formal) {
-    args["missing_scheme"] <- list(.missing_scheme(frame))
-  }
-  for (name in first) {
-    args[[name]] <- .option_value(name, value(name), .arg_name(name, frame))
-  }
-  args$url_standard <- .validate_url_standard(value("url_standard"))
-  profile <- .validate_profile(value("profile"))
-  # The supplied ones among `knobs`, in that order, valid and spelled in full:
-  # `path_normalization = "dot"` must compare as "dot_segments".
-  resolved <- function(knobs) {
-    knobs <- intersect(knobs, supplied)
-    names(knobs) <- knobs
-    lapply(knobs, function(name) {
-      .option_value(name, .if_null(args[[name]], value(name)))
-    })
+  # NULL is the default, under either spelling.
+  given <- given[setdiff(names(given), c(
+    "path_normalisation",
+    if (is.null(given[["path_normalization"]])) "path_normalization"
+  ))]
+  .check_missing_scheme(given)
+  profile <- .validate_profile(given[["profile"]])
+  given <- given[setdiff(names(given), "profile")]
+  # get_clean_url() calls the PSL section `source`; an error does too.
+  written <- names(given)
+  names(given)[written == "source"] <- "tld_source"
+  # The standard first, since the others are checked against it.
+  first <- names(given) == "url_standard"
+  for (i in c(which(first), which(!first))) {
+    given[i] <- list(.option_value(names(given)[[i]], given[[i]], written[[i]]))
   }
   # `.resolve_profile()` runs the same check for a profile. `path_encoding` is
   # orthogonal and never conflicts (ADR 0011).
   if (is.null(profile)) {
-    confined <- .check_url_standard_conflicts(
-      args$url_standard, resolved(names(.url_standard_governed_choices))
-    )
+    governed <- intersect(names(.url_standard_governed_choices), names(given))
+    return(.apply_clean_only(given, .check_url_standard_conflicts(
+      .validate_url_standard(given[["url_standard"]]), given[governed]
+    )))
   }
-  force(before_rest)
-  rest <- setdiff(intersect(formal, names(.OPTIONS)), names(args))
-  args[rest] <- lapply(rest, value)
-  if (is.null(profile)) {
-    return(.apply_clean_only(args, confined))
-  }
-  # The profile's own standard holds unless the caller passed one; an explicit
+  # The profile's own standard holds unless the call names one; an explicit
   # NULL is read as "whatwg" here too (ADR 0020 D4).
-  .merge_profile_args(args, .resolve_profile(profile, resolved(.PROFILE_KNOBS)))
+  .merge_profile_args(given, .resolve_profile(
+    profile, given[intersect(.PROFILE_KNOBS, names(given))]
+  ))
 }
 
-# The argument that holds an option: get_clean_url() calls the PSL section
-# `source`.
-.arg_name <- function(name, frame) {
-  source <- name == "tld_source" &&
-    exists("source", envir = frame, inherits = FALSE)
-  if (source) "source" else name
+# The arguments among `formal` that the call of the public function with the
+# frame `frame` names. Only the frame can tell one from its default, so
+# `missing()` is asked there; the answer is right for an argument that a wrapper
+# passed on, too.
+.named_args <- function(formal, frame) {
+  named <- Filter(function(name) {
+    !eval(call("missing", as.name(name)), frame)
+  }, formal)
+  names(named) <- named
+  lapply(named, function(name) eval(as.name(name), frame))
+}
+
+# The finished options of a call of safe_parse_url() or safe_parse_urls(), which
+# take every option but two behind `...`. NULL keeps the meaning it has for each
+# of them.
+.parse_function_options <- function(fn, dots, frame = parent.frame()) {
+  shown <- .shown_options(fn)
+  rare <- setdiff(
+    c(names(.OPTIONS), "profile", "path_normalisation"),
+    c("fixup_posture", shown)
+  )
+  .check_dot_names(dots, fn, shown, rare)
+  given <- c(dots, .named_args(shown, frame))
+  do.call(.parse_options, .caller_args(given))
 }
 
 # Resolve the British-spelling alias `path_normalisation` (SEOR-oytkybis).
-# Every public function that takes `path_normalization` also takes
-# `path_normalisation = NULL` behind the others, so no positional call shifts,
-# and calls this only when the alias is non-NULL, assigning the result to its
-# own `path_normalization`. `path_normalization_supplied` is the caller's
-# !missing(path_normalization) (or, across a `...` seam, whether the US name is
-# among the dots): the US formal defaults to a non-NULL choice vector, so only
-# the caller can tell whether it was passed. Supplying both spellings errors.
+# get_clean_url(), the parse functions and url_profile() take it, and call this
+# only when it is non-NULL. `path_normalization_supplied` says whether the call
+# names the US spelling as well, which is an error.
 .resolve_path_normalisation_alias <- function(path_normalization_supplied,
                                               path_normalisation) {
   if (isTRUE(path_normalization_supplied)) {
@@ -693,19 +603,14 @@
 }
 
 # Merge a resolved profile bundle into a list of arguments for .parse_options()
-# (`.caller_args()`). Bundle
-# knobs that are formals of the target overwrite their entry; `fixup_posture`
-# (browser) is threaded even though it is not a public wrapper formal; and the
-# authorized path exceptions (path_normalization / path_identity) are handed
+# (`.caller_args()`). The bundle already holds what the caller named, so its
+# knobs overwrite their entries. The authorized path exceptions
+# (path_normalization / path_identity) are handed
 # over as `profile_authorized` so they SURVIVE the url_standard profile
 # expansion inside .parse_options() (localized to the profile path).
 .merge_profile_args <- function(args, res) {
-  for (knob in intersect(names(res$opts), names(args))) {
-    args[[knob]] <- res$opts[[knob]]
-  }
-  if (!is.null(res$opts$fixup_posture)) {
-    args$fixup_posture <- res$opts$fixup_posture
-  }
+  knobs <- intersect(names(res$opts), names(.OPTIONS))
+  args[knobs] <- res$opts[knobs]
   args$http_with_port <- res$http_with_port
   # Governed knobs that passed the standard's check: what they may still change
   # is clean_url. Even an empty list means no path exception can bypass the
@@ -734,31 +639,6 @@
 .url_standard_governed_choices <- .OPTIONS[
   c("path_normalization", "case_handling")
 ]
-
-# Collect the governed knobs a caller EXPLICITLY supplied: each argument is
-# either the resolved value or NULL (not supplied). Drops the NULLs, leaving a
-# named list keyed by knob name.
-.governed_supplied <- function(...) {
-  args <- list(...)
-  args[!vapply(args, is.null, logical(1))]
-}
-
-# Resolve each supplied governed value against its public choice set so partial
-# matches compare as their canonical spelling. A value outside the set (or an
-# internal profile sentinel) is left untouched so it still registers as a
-# conflict.
-.resolve_governed_values <- function(supplied) {
-  for (knob in names(supplied)) {
-    choices <- .url_standard_governed_choices[[knob]]
-    if (!is.null(choices)) {
-      supplied[[knob]] <- .catch_error(
-        match.arg(supplied[[knob]], choices),
-        function(e) supplied[[knob]]
-      )
-    }
-  }
-  supplied
-}
 
 # Governed knob values that the `whatwg` arm confines to `clean_url`
 # (ADR 0020 D4a, RURL-mbhuhwzk). Under "whatwg" the parse record, the
@@ -820,13 +700,10 @@
 # is the escape the message names (ADR 0020 D4a); dropping `url_standard` is
 # no escape any more, because the default is "whatwg". The message also says
 # what else that profile changes, since following it can drop rows.
-# `component` names the column an accessor without a `profile` argument
-# returns (get_host(), get_path()), so the message can point at
-# `safe_parse_urls(profile = "rfc-syntax")$<component>` instead.
 # `profile` is the profile the caller named, if any: under "whatwg" the
 # message then comes from .whatwg_profile_conflict_message().
 .url_standard_conflict_error <- function(url_standard, knob, value,
-                                         component = NULL, profile = NULL,
+                                         profile = NULL,
                                          standard_supplied = TRUE) {
   if (!is.null(profile) && identical(url_standard, "whatwg")) {
     stop(
@@ -834,16 +711,7 @@
       call. = FALSE
     )
   }
-  why <- if (identical(url_standard, "whatwg") &&
-               value %in% .WHATWG_CLEAN_ONLY_VALUES[[knob]]) {
-    sprintf(
-      paste0(
-        "`%s = \"%s\"` shapes only clean_url under \"whatwg\", and this ",
-        "function returns a parsed component, not clean_url"
-      ),
-      knob, value
-    )
-  } else if (identical(url_standard, "whatwg")) {
+  why <- if (identical(url_standard, "whatwg")) {
     sprintf(
       paste0(
         "`%s = \"%s\"` would change the parsed components, not only ",
@@ -854,24 +722,17 @@
   } else {
     sprintf("the profile sets `%s`", knob)
   }
-  escape <- if (is.null(component)) {
-    "parse with profile = \"rfc-syntax\""
-  } else {
-    sprintf(
-      "use safe_parse_urls(x, profile = \"rfc-syntax\", %s = \"%s\")$%s",
-      knob, value, component
-    )
-  }
   stop(
     sprintf(
       paste0(
         "url_standard = \"%s\" governs `%s`: %s. Remove the explicit `%s` ",
-        "argument, or %s (RFC 3986 syntax with no normalization), which ",
-        "offers it. That profile also parses under url_standard = ",
-        "\"rfc3986\" with scheme_policy = \"require\" and scheme_acceptance ",
-        "= \"general\" and accepts relative references. See url_profile()."
+        "argument, or parse with profile = \"rfc-syntax\" (RFC 3986 syntax ",
+        "with no normalization), which offers it. That profile also parses ",
+        "under url_standard = \"rfc3986\" with scheme_policy = \"require\" ",
+        "and scheme_acceptance = \"general\" and accepts relative references. ",
+        "See url_profile()."
       ),
-      url_standard, knob, why, knob, escape
+      url_standard, knob, why, knob
     ),
     call. = FALSE
   )
@@ -880,17 +741,14 @@
 # Conflict check (PRD §5, D3; ADR 0020 D4a): every governed knob the caller
 # EXPLICITLY supplied must equal the value the selected profile would choose,
 # except that under "whatwg" a value in .WHATWG_CLEAN_ONLY_VALUES is accepted
-# and confined to `clean_url` when `clean_only` is TRUE (the wrapper returns
-# clean_url; get_host() and get_path() pass FALSE, since they return a
-# component). Any other value errors. `supplied` is a named list of resolved
-# governed values (from .governed_supplied()). Returns the named list of the
+# and confined to `clean_url`. Any other value errors. `supplied` is a named
+# list of valid governed values. Returns the named list of the
 # accepted clean_url-only values (empty when there are none), for the wrapper
-# to hand .parse_options() as `clean_only`. `component`, `profile` and
+# to hand .parse_options() as `clean_only`. `profile` and
 # `standard_supplied` (whether the caller named the standard) are passed through
 # to the error (see .url_standard_conflict_error()).
 .check_url_standard_conflicts <- function(url_standard, supplied,
-                                          clean_only = TRUE,
-                                          component = NULL, profile = NULL,
+                                          profile = NULL,
                                           standard_supplied = TRUE) {
   confined <- list()
   governed <- .URL_STANDARD_PROFILES[[url_standard]]
@@ -902,12 +760,12 @@
     }
     confinable <- identical(url_standard, "whatwg") &&
       value %in% .WHATWG_CLEAN_ONLY_VALUES[[knob]]
-    if (isTRUE(clean_only) && confinable) {
+    if (confinable) {
       confined[[knob]] <- value
       next
     }
-    .url_standard_conflict_error(url_standard, knob, value, component,
-                                 profile, standard_supplied)
+    .url_standard_conflict_error(url_standard, knob, value, profile,
+                                 standard_supplied)
   }
   confined
 }
@@ -924,39 +782,6 @@
   }
   args$clean_only <- confined
   args
-}
-
-# Check forwarded options before resolve_url() can return an empty result.
-# Return the standard for resolution as well.
-.check_url_standard_conflicts_dots <- function(dots, profile = NULL) {
-  # The British alias reaches the governed check under its US name.
-  if (!is.null(dots$path_normalisation)) {
-    dots$path_normalization <- .resolve_path_normalisation_alias(
-      !is.null(dots$path_normalization), dots$path_normalisation
-    )
-  }
-  url_standard <- .validate_url_standard(dots$url_standard)
-  governed <- names(.URL_STANDARD_PROFILES[[url_standard]])
-  supplied <- dots[intersect(names(dots), governed)]
-  # NULL is the default.
-  supplied <- .resolve_governed_values(
-    supplied[!vapply(supplied, is.null, logical(1))]
-  )
-  if (!is.null(profile)) {
-    # A value outside the choice set is left for safe_parse_urls() to refuse:
-    # no profile offers it, so the conflict message would be false.
-    supplied <- supplied[vapply(names(supplied), function(knob) {
-      length(supplied[[knob]]) == 1L &&
-        supplied[[knob]] %in% .url_standard_governed_choices[[knob]]
-    }, logical(1))]
-    # An omitted standard keeps the profile's; an explicit NULL is "whatwg".
-    if ("url_standard" %in% names(dots)) {
-      supplied$url_standard <- url_standard
-    }
-    return(.resolve_profile(profile, supplied)$opts$url_standard)
-  }
-  .check_url_standard_conflicts(url_standard, supplied)
-  url_standard
 }
 
 # --- the postures of the serializer and the key -------------------------------

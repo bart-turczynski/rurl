@@ -27,8 +27,8 @@
 #'   "https://www.Example.co.uk/Blog/index.html?utm_source=nl&id=7#top",
 #'   "http://sub.example.com:8080/a/./b/../c"
 #' )
-#' get_clean_url(urls, profile = "seo")
-#' get_clean_url(urls, profile = "seo", query_handling = "filter")
+#' tidy_url(urls)
+#' tidy_url(urls, query = "drop_trackers")
 #'
 #' get_domain(urls)
 #' safe_parse_urls(urls)[c("scheme", "host", "port", "path")]
@@ -42,17 +42,17 @@ NULL
 #' The options of rurl, by group
 #'
 #' [get_clean_url()], [safe_parse_urls()] and [safe_parse_url()] take the same
-#' options, and the `get_*()` functions take those that matter for their part.
-#' Most tasks need none, or only `profile = "seo"`.
+#' options. The other functions show those that matter for their question and
+#' take the rare ones by name. Most tasks need none.
 #'
 #' rurl works in three steps: it decides what to let in, reads the URL by one
 #' standard, and builds each result from that reading. The groups follow those
 #' steps.
 #'
 #' * Profile: `profile` sets several options at once.
-#' * What to let in: `missing_scheme`, `scheme_policy`,
-#'   `scheme_relative_handling` and `scheme_acceptance` decide which strings are
-#'   read at all.
+#' * What to let in: `missing_scheme` and `scheme_acceptance` decide which
+#'   strings are read at all, and so do the older `scheme_policy` and
+#'   `scheme_relative_handling`.
 #' * Standard: `url_standard` decides how a URL is read.
 #' * Cleaning: three groups, for the scheme and host, the path and the query.
 #'   They change only the clean URL.
@@ -85,12 +85,14 @@ NULL
 #'     addresses. RFC 3986 still reads the last two as a scheme and a path.
 #'     [get_clean_url()] doesn't take it, and naming one of the next two options
 #'     too is an error.}
-#'   \item{`scheme_policy`}{What to do with `example.com/a`. `"require"`
+#'   \item{`scheme_policy`}{For [get_clean_url()], [safe_parse_url()] and
+#'     [safe_parse_urls()]. What to do with `example.com/a`. `"require"`
 #'     (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 #'     path without a host. `"infer"` puts `http://` in front of a string that
 #'     looks like a host, as `missing_scheme` does. With `profile = "seo"` the
 #'     clean URL then has `https`, unless it shows a port.}
-#'   \item{`scheme_relative_handling`}{What to do with `//example.com/a`.
+#'   \item{`scheme_relative_handling`}{For the same three functions. What to do
+#'     with `//example.com/a`.
 #'     `"keep"` (default) supplies no scheme, so WHATWG refuses the string and
 #'     RFC 3986 reads the host. `"http"` and `"https"` supply that scheme, and
 #'     `"error"` refuses the string. To read a link from a page, use
@@ -104,8 +106,7 @@ NULL
 #' @section Standard:
 #' `url_standard = "whatwg"` (default) reads a URL as browsers do, and
 #' `"rfc3986"` by the older general grammar. `vignette("url-standard")` shows
-#' where they differ and helps you choose. In [serialize_url()] and
-#' [url_key_policy()] its old name `standard` also works.
+#' where they differ and helps you choose.
 #'
 #' The standard also settles the letter case of the host and the `.` and `..`
 #' steps of the path. `case_handling` and `path_normalization` can therefore
@@ -114,9 +115,9 @@ NULL
 #' `profile = "rfc-syntax"` takes all values and applies them to the parts too.
 #'
 #' @section Cleaning, scheme and host:
-#' These change `clean_url` and nothing else. [get_host()], [get_domain()] and
-#' [get_subdomain()] stop with an error if you ask them for a cleaning that
-#' would change their answer.
+#' These change the clean URL and nothing else, so the functions for one part,
+#' such as [get_host()], don't take them. For the host of the clean URL, write
+#' `get_host(get_clean_url(x, www_handling = "strip"))`.
 #'
 #' The options for `www.`, subdomains, the trailing slash, the index page and
 #' the query work on http and https URLs. With `scheme_acceptance = "web"`,
@@ -174,14 +175,22 @@ NULL
 #' }
 #'
 #' @section Cleaning, query:
+#' [tidy_url()], [get_query()] and [query_param_summary()] choose the parameters
+#' with `query`, and there `params_keep` and `params_drop` mean exactly what
+#' they list: see "The query" in [tidy_url()]. In the three functions with the
+#' older options:
 #' \describe{
-#'   \item{`query_handling`}{`"drop"` (default), `"filter"`, `"allow"` or
-#'     `"keep"`. [query_param_summary()] shows which parameters `"filter"` would
-#'     drop.}
+#'   \item{`query_handling`}{`"drop"` (default) removes the query, `"filter"`
+#'     the known trackers, `"allow"` all but the names in `params_keep`, and
+#'     `"keep"` nothing.}
 #'   \item{`params_keep`, `params_drop`}{Parameter names, where `*` stands for
 #'     any text. `params_drop` adds to the trackers that `"filter"` drops.
 #'     `params_keep` saves a name from `"filter"`, and is the whole list for
 #'     `"allow"`.}
+#' }
+#'
+#' These work the same in all of them:
+#' \describe{
 #'   \item{`params_case_sensitive`}{Whether the case of names counts in these
 #'     lists. Default `FALSE`.}
 #'   \item{`empty_param_handling`}{`"drop"` removes `?ref=`, but not a name that
@@ -221,17 +230,48 @@ NULL
 #'   \item{`tld_source`}{Which suffixes count: `"all"` (default),
 #'     `"icann"` or `"private"`. For `user.github.io` the domain is
 #'     `user.github.io` with `"all"` and `github.io` with `"icann"`. It also
-#'     decides whether the status is a warning. In [get_clean_url()] and
-#'     [get_host()] the argument is `source`, which is also its old name in
-#'     [get_domain()], [get_subdomain()], [get_tld()] and
-#'     [get_parse_status()].}
+#'     decides whether the status is a warning. In [get_clean_url()]
+#'     the argument is `source`.}
 #'   \item{`engine`}{Another Public Suffix List, from `pslr::psl_engine()`.
 #'     Create it in the R process that uses it: it can't be saved or sent to a
 #'     parallel worker.}
 #' }
 #'
-#' @seealso [get_clean_url()], [safe_parse_urls()], [url_profile()],
-#'   `vignette("getting-started")`.
+#' @section Old names:
+#' Before rurl 4.0.0 most functions had more arguments, and some had other
+#' names. [get_clean_url()], [safe_parse_url()] and [safe_parse_urls()] still
+#' take all of them. In the other functions:
+#'
+#' \describe{
+#'   \item{`scheme_policy = "infer"`}{Write `missing_scheme = "http"`, which
+#'     also reads `//example.com/a`. The old name works until rurl 5.0.0.}
+#'   \item{`scheme_relative_handling = "https"`}{Write
+#'     `missing_scheme = "https"`, which also reads `example.com/a`. The old
+#'     name works until rurl 5.0.0 in [get_scheme()], [get_url_diagnostics()]
+#'     and [get_parse_verdicts()].}
+#'   \item{`source`}{Write `tld_source`. The old name works until rurl 5.0.0,
+#'     but not in [get_host()], where it changed nothing.}
+#'   \item{`standard`}{Write `url_standard`. The old name works until rurl
+#'     5.0.0 in [serialize_url()] and [url_key_policy()].}
+#'   \item{`query_handling` in [get_query()]}{Write `query = "drop_trackers"`
+#'     for `"filter"`, and `params_keep = "id"` alone for `"allow"` with that
+#'     list. The old name works until rurl 5.0.0.}
+#'   \item{`form = "normalized"` in [resolve_url()]}{Use it in
+#'     [serialize_url()], on the result. It works until rurl 5.0.0.}
+#'   \item{`output` in [resolve_url()]}{Leave `"serialized"` out: it works until
+#'     rurl 5.0.0 and changes nothing. For `"clean"` and the cleaning options,
+#'     which are an error now, write `get_clean_url(resolve_url(link, page))`.}
+#'   \item{`protocol_handling`, `www_handling`, `case_handling` and the other
+#'     cleaning options in a function for one part}{Leave them out, or ask for
+#'     the part of the clean URL:
+#'     `get_path(get_clean_url(x, trailing_slash_handling = "strip"))`. They are
+#'     an error now.}
+#' }
+#'
+#' The warnings and errors name the call to write.
+#'
+#' @seealso [tidy_url()], [get_clean_url()], [safe_parse_urls()],
+#'   [url_profile()], `vignette("getting-started")`.
 #' @name rurl_options
 #' @examples
 #' u <- "http://www.blog.Example.com:8080/a//index.html?utm_source=x&id=7"

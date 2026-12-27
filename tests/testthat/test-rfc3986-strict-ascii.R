@@ -73,20 +73,21 @@ test_that("rfc3986: percent-encoded twins and ASCII rows keep their parse", {
   )
   expect_identical(frame(twin_rows, profile = "rfc-syntax"), general)
 
-  expect_identical(serialize_url(twin_rows, standard = "rfc3986"), c(
+  expect_identical(serialize_url(twin_rows, url_standard = "rfc3986"), c(
     "http://h.de/%C3%A4", "http://b%C3%BCcher.de/", "http://h.de/?q=%C3%A4",
     "http://h.de/#%C3%A4", "http://%C3%A4@h.de/", "foo:%C3%A4",
     "foo://%C3%A4/x", "http://example.com/a?b#c", "mailto:a@b.com",
     "file:///x"
   ))
   expect_identical(
-    serialize_url(twin_rows, standard = "rfc3986", form = "normalized"),
-    serialize_url(twin_rows, standard = "rfc3986")
+    serialize_url(twin_rows, url_standard = "rfc3986", form = "normalized"),
+    serialize_url(twin_rows, url_standard = "rfc3986")
   )
   key <- get_url_key(twin_rows, url_key_policy("rfc3986"))
   expect_identical(attr(key, "keyability"), rep("ok", 10L))
   expect_identical(
-    get_url_diagnostics(twin_rows, "rfc3986", scheme_acceptance = "general"),
+    get_url_diagnostics(twin_rows, url_standard = "rfc3986",
+                        scheme_acceptance = "general"),
     # The name behind the triplets is judged, not the triplets (RUL-046).
     list(character(0), character(0), character(0), character(0),
          character(0), "transform-skipped-ineligible-scheme",
@@ -121,7 +122,7 @@ test_that("whatwg: raw non-ASCII rows keep their parse on both routes", {
     frame(raw_rows, url_standard = "whatwg", scheme_acceptance = "general"),
     general
   )
-  expect_identical(serialize_url(raw_rows, standard = "whatwg"), c(
+  expect_identical(serialize_url(raw_rows, url_standard = "whatwg"), c(
     "http://xn--bcher-kva.de/", "http://h.de/%C3%A4", "http://h.de/?q=%C3%A4",
     "http://h.de/#%C3%A4", "http://%C3%A4@h.de/", "http://h.de/",
     "foo:%C3%A4", "foo://%C3%A4/x"
@@ -139,7 +140,7 @@ test_that("NULL and the default read raw non-ASCII rows as whatwg", {
   # rfc3986 arm's alone.
   expect_identical(
     get_parse_status(c(paste0("file:///", a_uml), file.path(hb, "p")),
-                     scheme_policy = "infer"),
+                     missing_scheme = "http"),
     c("ok", "ok")
   )
 })
@@ -178,22 +179,20 @@ test_that("rfc3986: a raw non-ASCII code point fails in every component", {
 test_that("every rfc3986 surface follows the parse error", {
   x <- c(raw_rows[c(1L, 2L, 5L)], "http://h.de/%C3%A4")
   want <- c(NA, NA, NA, "http://h.de/%C3%A4")
-  expect_identical(serialize_url(x, standard = "rfc3986"), want)
+  expect_identical(serialize_url(x, url_standard = "rfc3986"), want)
   expect_identical(
-    serialize_url(x, standard = "rfc3986", form = "normalized"), want
+    serialize_url(x, url_standard = "rfc3986", form = "normalized"), want
   )
   key <- get_url_key(x, url_key_policy("rfc3986"))
   expect_identical(attr(key, "keyability"),
                    c(rep("invalid-parse", 3L), "ok"))
   expect_identical(
-    resolve_url(c(a_uml, "x"), "http://h.de/", url_standard = "rfc3986",
-                output = "clean"),
+    resolve_clean(c(a_uml, "x"), "http://h.de/", url_standard = "rfc3986"),
     c(NA, "http://h.de/x")
   )
   # A refused base leaves a relative reference unresolved (RFC 3986 S5.1).
   expect_identical(
-    resolve_url("x", paste0("http://h.de/", a_uml), url_standard = "rfc3986",
-                output = "clean"),
+    resolve_clean("x", paste0("http://h.de/", a_uml), url_standard = "rfc3986"),
     NA_character_
   )
   expect_identical(
@@ -203,7 +202,8 @@ test_that("every rfc3986 surface follows the parse error", {
   expect_identical(unname(get_host(x, url_standard = "rfc3986")),
                    c(NA, NA, NA, "h.de"))
   expect_identical(unname(get_clean_url(x, url_standard = "rfc3986")), want)
-  expect_identical(get_host_type(x, "rfc3986"), c(NA, NA, NA, "domain"))
+  expect_identical(get_host_type(x, url_standard = "rfc3986"),
+                   c(NA, NA, NA, "domain"))
   expect_identical(
     get_parse_verdicts(x, url_standard = "rfc3986")$layer1_syntax_verdict,
     c("fail", "fail", "fail", "pass")
@@ -215,19 +215,22 @@ test_that("unicode-outside-rfc3986-uri is the rejection reason", {
   tok <- "unicode-outside-rfc3986-uri"
   # Under `general` every raw row's percent-encoded twin parses, so each
   # failed row names the non-ASCII as its reason.
-  d <- get_url_diagnostics(c(raw_rows, "http://h.de/%C3%A4"), "rfc3986",
+  d <- get_url_diagnostics(c(raw_rows, "http://h.de/%C3%A4"),
+                           url_standard = "rfc3986",
                            scheme_acceptance = "general")
   expect_identical(d[1:8], rep(list(tok), 8L))
   expect_false(tok %in% d[[9L]])
   # Under `web` the two `foo:` rows fail on their scheme too: their twins
   # (`foo:%C3%A4`, `foo://%C3%A4/x`) are errors there, so percent-encoding
   # would not rescue them and the token does not claim it would.
-  d <- get_url_diagnostics(c(raw_rows, "http://h.de/%C3%A4"), "rfc3986",
+  d <- get_url_diagnostics(c(raw_rows, "http://h.de/%C3%A4"),
+                           url_standard = "rfc3986",
                            scheme_acceptance = "web")
   expect_identical(d[1:6], rep(list(tok), 6L))
   expect_identical(d[7:9], rep(list(character(0)), 3L))
   # whatwg never reports it.
-  d <- get_url_diagnostics(raw_rows, "whatwg", scheme_acceptance = "general")
+  d <- get_url_diagnostics(raw_rows, url_standard = "whatwg",
+                           scheme_acceptance = "general")
   expect_false(any(vapply(d, function(t) {
     "unicode-outside-rfc3986-uri" %in% t
   }, logical(1L))))
@@ -249,23 +252,21 @@ test_that("the token is withheld where percent-encoding would not rescue", {
                    list(character(0), character(0)))
   sl <- paste0("b", "ü", "cher.de/p")
   expect_identical(
-    get_parse_status(c(sl, "b%C3%BCcher.de/p"), url_standard = "rfc3986",
-                     scheme_policy = "require"),
+    get_parse_status(c(sl, "b%C3%BCcher.de/p"), url_standard = "rfc3986"),
     c("error", "ok")
   )
   expect_identical(
-    get_url_diagnostics(sl, url_standard = "rfc3986",
-                        scheme_policy = "require"),
+    get_url_diagnostics(sl, url_standard = "rfc3986"),
     tok
   )
   # With explicit inference the twin also parses, as a web URL.
   expect_identical(
     get_parse_status("b%C3%BCcher.de/p", url_standard = "rfc3986",
-                     scheme_policy = "infer"), "ok"
+                     missing_scheme = "http"), "ok"
   )
   expect_identical(
     get_url_diagnostics(sl, url_standard = "rfc3986",
-                        scheme_policy = "infer"), tok
+                        missing_scheme = "http"), tok
   )
 })
 
@@ -298,20 +299,19 @@ test_that("rfc3986 resolve_url() refuses a reference outside the grammar", {
                   good_want[seq_along(bad)]),
             good_want[-seq_along(bad)])
   expect_identical(
-    resolve_url(refs, base, url_standard = "rfc3986", output = "serialized"),
+    resolve_url(refs, base, url_standard = "rfc3986"),
     want
   )
   expect_identical(
-    resolve_url(bad, base, url_standard = "rfc3986", output = "clean"),
+    resolve_clean(bad, base, url_standard = "rfc3986"),
     rep(NA_character_, length(bad))
   )
   # whatwg, the default, does not check the reference.
   expect_identical(
-    resolve_url(bad, base, url_standard = "whatwg", output = "serialized"),
+    resolve_url(bad, base, url_standard = "whatwg"),
     c("https://h.de/a/b", "http://b.de/a/b", "https://h.de/a/b",
       "http://b.de/b", "foo:/a/b", "http://b.de/a/1a:b")
   )
-  expect_identical(resolve_url(bad, base, output = "clean"),
-                   resolve_url(bad, base, url_standard = "whatwg",
-                               output = "clean"))
+  expect_identical(resolve_clean(bad, base),
+                   resolve_clean(bad, base, url_standard = "whatwg"))
 })

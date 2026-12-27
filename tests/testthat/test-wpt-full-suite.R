@@ -60,7 +60,7 @@ test_that("WPT must-fail rows are rejected under WHATWG, in every form", {
 
   # Acceptance, not serialization: the only thing a must-fail row can measure.
   for (cfg in WPT_CONFIGS[1:2]) {
-    got <- serialize_url(inp, standard = cfg[1], form = cfg[2])
+    got <- serialize_url(inp, url_standard = cfg[1], form = cfg[2])
     expect_true(all(is.na(got)))
   }
 })
@@ -72,8 +72,8 @@ test_that("acceptance does not depend on `form`", {
   for (arm in list(j$success, j$failure)) {
     inp <- wpt_field(arm, "input")
     for (std in c("whatwg", "rfc3986")) {
-      src <- serialize_url(inp, standard = std, form = "source")
-      nrm <- serialize_url(inp, standard = std, form = "normalized")
+      src <- serialize_url(inp, url_standard = std, form = "source")
+      nrm <- serialize_url(inp, url_standard = std, form = "normalized")
       expect_identical(is.na(src), is.na(nrm))
     }
   }
@@ -85,8 +85,8 @@ test_that("WHATWG has ONE serialization: source and normalized agree", {
   j <- wpt_suite()
   inp <- wpt_field(j$success, "input")
   expect_identical(
-    serialize_url(inp, standard = "whatwg", form = "source"),
-    serialize_url(inp, standard = "whatwg", form = "normalized")
+    serialize_url(inp, url_standard = "whatwg", form = "source"),
+    serialize_url(inp, url_standard = "whatwg", form = "normalized")
   )
 })
 
@@ -100,7 +100,7 @@ test_that("WPT success rows serialize to the standard's own `href`", {
   # Every success row carries the oracle; a blank would silently pass below.
   expect_true(all(nzchar(href)))
 
-  got <- serialize_url(inp, standard = "whatwg")
+  got <- serialize_url(inp, url_standard = "whatwg")
   # No success row is rejected: acceptance is total on this arm.
   expect_false(anyNA(got))
 
@@ -132,7 +132,7 @@ test_that("a host-less `file:` URL carries an EMPTY, not a null, host", {
     "file:C|/m/", "file:C||/m/", "file:/example.com/", "file:.", "file:/C|/",
     "file:", "file:?q=v", "file:#frag", "file:.//p", "file:/.//p"
   )
-  expect_identical(serialize_url(inp, standard = "whatwg"), c(
+  expect_identical(serialize_url(inp, url_standard = "whatwg"), c(
     "file:///C:/m/", "file:///C||/m/", "file:///example.com/", "file:///",
     "file:///C:/", "file:///", "file:///?q=v", "file:///#frag",
     "file:////p", "file:////p"
@@ -159,7 +159,7 @@ test_that("a host-less `file:` URL carries an EMPTY, not a null, host", {
   expect_identical(get_host("file:/example.com/", url_standard = "rfc3986"),
                    NA_character_)
   expect_identical(
-    serialize_url("file:/example.com/", standard = "rfc3986"),
+    serialize_url("file:/example.com/", url_standard = "rfc3986"),
     "file:/example.com/"
   )
 })
@@ -173,17 +173,18 @@ test_that("a rooted path starting `//` keeps its `/.` guard", {
   # the guard missed -- emitting `non-spec://` for `non-spec:/.//`.
   inp <- c("non-spec:/.//", "non-spec:/..//", "non-spec:/a/..//")
   expect_identical(
-    serialize_url(inp, standard = "whatwg"),
+    serialize_url(inp, url_standard = "whatwg"),
     rep("non-spec:/.//", 3L)
   )
   # The guarded output re-parses to itself; the unguarded one did not.
   expect_identical(
-    serialize_url(serialize_url(inp, standard = "whatwg"), standard = "whatwg"),
+    serialize_url(serialize_url(inp, url_standard = "whatwg"),
+                  url_standard = "whatwg"),
     rep("non-spec:/.//", 3L)
   )
   # Still fires where it always did, and still stays out of the way otherwise.
-  expect_identical(serialize_url("non-spec:/.//p", standard = "whatwg"),
+  expect_identical(serialize_url("non-spec:/.//p", url_standard = "whatwg"),
                    "non-spec:/.//p")
-  expect_identical(serialize_url("non-spec:/a/b", standard = "whatwg"),
+  expect_identical(serialize_url("non-spec:/a/b", url_standard = "whatwg"),
                    "non-spec:/a/b")
 })

@@ -78,12 +78,23 @@ test_that("would_drop previews FILTER mode honoring params_case_sensitive", {
 
 test_that("would_drop honors params_drop and params_keep", {
   urls <- "http://e.com/?keepme=1&junk=2&utm_source=x"
-  res <- query_param_summary(
-    urls, params_drop = "junk", params_keep = "utm_source"
+  dropped <- function(...) {
+    res <- query_param_summary(urls, ...)
+    res$param[res$would_drop]
+  }
+  expect_identical(dropped(), "utm_source")
+  # A list says it all, unless the call asks for the trackers too.
+  expect_identical(dropped(params_drop = "junk"), "junk")
+  expect_identical(
+    dropped(params_drop = "junk", query = "drop_trackers"),
+    c("junk", "utm_source")
   )
-  expect_true(res[res$param == "junk", ]$would_drop) # added to denylist
-  expect_false(res[res$param == "utm_source", ]$would_drop) # rescued
-  expect_false(res[res$param == "keepme", ]$would_drop)
+  expect_identical(
+    dropped(params_keep = "utm_source"), c("keepme", "junk")
+  )
+  expect_error(
+    dropped(params_keep = "utm_source", params_drop = "junk"), "not both"
+  )
 })
 
 test_that("empty_param_handling = 'drop' flags empty-valued params", {
@@ -91,11 +102,11 @@ test_that("empty_param_handling = 'drop' flags empty-valued params", {
   res <- query_param_summary(urls, empty_param_handling = "drop")
   expect_true(res[res$param == "ref", ]$would_drop)
   expect_false(res[res$param == "id", ]$would_drop)
-  # params_keep rescues an empty param over empty-dropping.
+  # params_keep says which ones may stay; an empty one of those still goes.
   res_keep <- query_param_summary(
     urls, empty_param_handling = "drop", params_keep = "ref"
   )
-  expect_false(res_keep[res_keep$param == "ref", ]$would_drop)
+  expect_true(res_keep[res_keep$param == "ref", ]$would_drop)
 })
 
 test_that("values are decoded before grouping; decode_plus honored", {

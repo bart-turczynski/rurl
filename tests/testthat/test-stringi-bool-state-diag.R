@@ -232,7 +232,8 @@ test_that("the source lexer strips only C0 controls and spaces at the ends", {
   # Byte-mode `\z`: the spaces before a final U+2028 / U+0085 are data.
   expect_identical(
     serialize_url(enc2utf8(c("http://h/p#f  ", "http://h/p#f \u0085",
-                             " \u0001http://u@h/ \t")), "whatwg"),
+                             " \u0001http://u@h/ \t")),
+                             url_standard = "whatwg"),
     c("http://h/p#f%20%E2%80%A8", "http://h/p#f%20%C2%85", "http://u@h/")
   )
 })

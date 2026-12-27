@@ -327,8 +327,8 @@ for (pn in names(profiles)) {
   lines <- c(lines, paste(
     pn, labels,
     each(get_parse_status, corpus, url_standard = us),
-    each(serialize_url, corpus, standard = us),
-    each(serialize_url, corpus, standard = us, form = "normalized"),
+    each(serialize_url, corpus, url_standard = us),
+    each(serialize_url, corpus, url_standard = us, form = "normalized"),
     # `path_encoding` is the orthogonal presentation axis (ADR 0011) on which a
     # respelling of the stored path becomes user-visible. The deleted
     # compensation claimed in its own comment to preserve "keep"; that claim is

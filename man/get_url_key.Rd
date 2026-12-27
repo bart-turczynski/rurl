@@ -34,7 +34,8 @@ one.
 
 Their key is \code{NA}, and \code{attr(key, "keyability")} says why: \code{"missing-input"},
 \code{"empty-input"} or \code{"invalid-parse"}. \code{example.com/a}, without a scheme, has
-a key, but \verb{//example.com/a} has one only with \code{standard = "rfc3986"}.
+a key, but \verb{//example.com/a} has one only with
+\code{url_standard = "rfc3986"}.
 
 Take care with \code{\link[=duplicated]{duplicated()}}, \code{\link[=match]{match()}} and \code{\%in\%}: base R treats all \code{NA}s
 as equal, so two unreadable strings look like duplicates. Add \code{is.na()}, as

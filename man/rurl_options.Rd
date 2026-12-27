@@ -5,8 +5,8 @@
 \title{The options of rurl, by group}
 \description{
 \code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=safe_parse_urls]{safe_parse_urls()}} and \code{\link[=safe_parse_url]{safe_parse_url()}} take the same
-options, and the \verb{get_*()} functions take those that matter for their part.
-Most tasks need none, or only \code{profile = "seo"}.
+options. The other functions show those that matter for their question and
+take the rare ones by name. Most tasks need none.
 }
 \details{
 rurl works in three steps: it decides what to let in, reads the URL by one
@@ -14,9 +14,9 @@ standard, and builds each result from that reading. The groups follow those
 steps.
 \itemize{
 \item Profile: \code{profile} sets several options at once.
-\item What to let in: \code{missing_scheme}, \code{scheme_policy},
-\code{scheme_relative_handling} and \code{scheme_acceptance} decide which strings are
-read at all.
+\item What to let in: \code{missing_scheme} and \code{scheme_acceptance} decide which
+strings are read at all, and so do the older \code{scheme_policy} and
+\code{scheme_relative_handling}.
 \item Standard: \code{url_standard} decides how a URL is read.
 \item Cleaning: three groups, for the scheme and host, the path and the query.
 They change only the clean URL.
@@ -54,12 +54,14 @@ options. It reads every string that looks like a host, \code{localhost},
 addresses. RFC 3986 still reads the last two as a scheme and a path.
 \code{\link[=get_clean_url]{get_clean_url()}} doesn't take it, and naming one of the next two options
 too is an error.}
-\item{\code{scheme_policy}}{What to do with \code{example.com/a}. \code{"require"}
+\item{\code{scheme_policy}}{For \code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=safe_parse_url]{safe_parse_url()}} and
+\code{\link[=safe_parse_urls]{safe_parse_urls()}}. What to do with \code{example.com/a}. \code{"require"}
 (default) leaves it as it is: WHATWG refuses it, and RFC 3986 reads a
 path without a host. \code{"infer"} puts \verb{http://} in front of a string that
 looks like a host, as \code{missing_scheme} does. With \code{profile = "seo"} the
 clean URL then has \code{https}, unless it shows a port.}
-\item{\code{scheme_relative_handling}}{What to do with \verb{//example.com/a}.
+\item{\code{scheme_relative_handling}}{For the same three functions. What to do
+with \verb{//example.com/a}.
 \code{"keep"} (default) supplies no scheme, so WHATWG refuses the string and
 RFC 3986 reads the host. \code{"http"} and \code{"https"} supply that scheme, and
 \code{"error"} refuses the string. To read a link from a page, use
@@ -75,8 +77,7 @@ opens a URL. Before another program does, check \code{\link[=get_scheme]{get_sch
 
 \code{url_standard = "whatwg"} (default) reads a URL as browsers do, and
 \code{"rfc3986"} by the older general grammar. \code{vignette("url-standard")} shows
-where they differ and helps you choose. In \code{\link[=serialize_url]{serialize_url()}} and
-\code{\link[=url_key_policy]{url_key_policy()}} its old name \code{standard} also works.
+where they differ and helps you choose.
 
 The standard also settles the letter case of the host and the \code{.} and \code{..}
 steps of the path. \code{case_handling} and \code{path_normalization} can therefore
@@ -87,9 +88,9 @@ Under \code{"rfc3986"} every value but the standard's own is an error.
 
 \section{Cleaning, scheme and host}{
 
-These change \code{clean_url} and nothing else. \code{\link[=get_host]{get_host()}}, \code{\link[=get_domain]{get_domain()}} and
-\code{\link[=get_subdomain]{get_subdomain()}} stop with an error if you ask them for a cleaning that
-would change their answer.
+These change the clean URL and nothing else, so the functions for one part,
+such as \code{\link[=get_host]{get_host()}}, don't take them. For the host of the clean URL, write
+\code{get_host(get_clean_url(x, www_handling = "strip"))}.
 
 The options for \code{www.}, subdomains, the trailing slash, the index page and
 the query work on http and https URLs. With \code{scheme_acceptance = "web"},
@@ -151,14 +152,22 @@ repeated slashes, and \code{"none"} does neither.}
 
 \section{Cleaning, query}{
 
+\code{\link[=tidy_url]{tidy_url()}}, \code{\link[=get_query]{get_query()}} and \code{\link[=query_param_summary]{query_param_summary()}} choose the parameters
+with \code{query}, and there \code{params_keep} and \code{params_drop} mean exactly what
+they list: see "The query" in \code{\link[=tidy_url]{tidy_url()}}. In the three functions with the
+older options:
 \describe{
-\item{\code{query_handling}}{\code{"drop"} (default), \code{"filter"}, \code{"allow"} or
-\code{"keep"}. \code{\link[=query_param_summary]{query_param_summary()}} shows which parameters \code{"filter"} would
-drop.}
+\item{\code{query_handling}}{\code{"drop"} (default) removes the query, \code{"filter"}
+the known trackers, \code{"allow"} all but the names in \code{params_keep}, and
+\code{"keep"} nothing.}
 \item{\code{params_keep}, \code{params_drop}}{Parameter names, where \code{*} stands for
 any text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
 \code{params_keep} saves a name from \code{"filter"}, and is the whole list for
 \code{"allow"}.}
+}
+
+These work the same in all of them:
+\describe{
 \item{\code{params_case_sensitive}}{Whether the case of names counts in these
 lists. Default \code{FALSE}.}
 \item{\code{empty_param_handling}}{\code{"drop"} removes \verb{?ref=}, but not a name that
@@ -202,14 +211,47 @@ to show, not a URL to read again.
 \item{\code{tld_source}}{Which suffixes count: \code{"all"} (default),
 \code{"icann"} or \code{"private"}. For \code{user.github.io} the domain is
 \code{user.github.io} with \code{"all"} and \code{github.io} with \code{"icann"}. It also
-decides whether the status is a warning. In \code{\link[=get_clean_url]{get_clean_url()}} and
-\code{\link[=get_host]{get_host()}} the argument is \code{source}, which is also its old name in
-\code{\link[=get_domain]{get_domain()}}, \code{\link[=get_subdomain]{get_subdomain()}}, \code{\link[=get_tld]{get_tld()}} and
-\code{\link[=get_parse_status]{get_parse_status()}}.}
+decides whether the status is a warning. In \code{\link[=get_clean_url]{get_clean_url()}}
+the argument is \code{source}.}
 \item{\code{engine}}{Another Public Suffix List, from \code{pslr::psl_engine()}.
 Create it in the R process that uses it: it can't be saved or sent to a
 parallel worker.}
 }
+}
+
+\section{Old names}{
+
+Before rurl 4.0.0 most functions had more arguments, and some had other
+names. \code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=safe_parse_url]{safe_parse_url()}} and \code{\link[=safe_parse_urls]{safe_parse_urls()}} still
+take all of them. In the other functions:
+
+\describe{
+\item{\code{scheme_policy = "infer"}}{Write \code{missing_scheme = "http"}, which
+also reads \verb{//example.com/a}. The old name works until rurl 5.0.0.}
+\item{\code{scheme_relative_handling = "https"}}{Write
+\code{missing_scheme = "https"}, which also reads \code{example.com/a}. The old
+name works until rurl 5.0.0 in \code{\link[=get_scheme]{get_scheme()}}, \code{\link[=get_url_diagnostics]{get_url_diagnostics()}}
+and \code{\link[=get_parse_verdicts]{get_parse_verdicts()}}.}
+\item{\code{source}}{Write \code{tld_source}. The old name works until rurl 5.0.0,
+but not in \code{\link[=get_host]{get_host()}}, where it changed nothing.}
+\item{\code{standard}}{Write \code{url_standard}. The old name works until rurl
+5.0.0 in \code{\link[=serialize_url]{serialize_url()}} and \code{\link[=url_key_policy]{url_key_policy()}}.}
+\item{\code{query_handling} in \code{\link[=get_query]{get_query()}}}{Write \code{query = "drop_trackers"}
+for \code{"filter"}, and \code{params_keep = "id"} alone for \code{"allow"} with that
+list. The old name works until rurl 5.0.0.}
+\item{\code{form = "normalized"} in \code{\link[=resolve_url]{resolve_url()}}}{Use it in
+\code{\link[=serialize_url]{serialize_url()}}, on the result. It works until rurl 5.0.0.}
+\item{\code{output} in \code{\link[=resolve_url]{resolve_url()}}}{Leave \code{"serialized"} out: it works until
+rurl 5.0.0 and changes nothing. For \code{"clean"} and the cleaning options,
+which are an error now, write \code{get_clean_url(resolve_url(link, page))}.}
+\item{\code{protocol_handling}, \code{www_handling}, \code{case_handling} and the other
+cleaning options in a function for one part}{Leave them out, or ask for
+the part of the clean URL:
+\code{get_path(get_clean_url(x, trailing_slash_handling = "strip"))}. They are
+an error now.}
+}
+
+The warnings and errors name the call to write.
 }
 
 \examples{
@@ -232,6 +274,6 @@ get_host("https://xn--mnchen-3ya.de/")
 get_host("https://xn--mnchen-3ya.de/", host_encoding = "unicode")
 }
 \seealso{
-\code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=safe_parse_urls]{safe_parse_urls()}}, \code{\link[=url_profile]{url_profile()}},
-\code{vignette("getting-started")}.
+\code{\link[=tidy_url]{tidy_url()}}, \code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=safe_parse_urls]{safe_parse_urls()}},
+\code{\link[=url_profile]{url_profile()}}, \code{vignette("getting-started")}.
 }

@@ -55,7 +55,7 @@ test_that("credential serialization is spec-exact per standard", {
     c("http://h/p", "http://u@h/p", "http://:p@h/p", "http://u:p@h/p")
   )
   # RFC 3986 has no username/password split, so every spelling survives.
-  expect_identical(serialize_url(input, standard = "rfc3986"), input)
+  expect_identical(serialize_url(input, url_standard = "rfc3986"), input)
 })
 
 # --- OUT-O3: both RFC postures are reachable ---------------------------------
@@ -66,10 +66,10 @@ test_that("the RFC source form normalizes nothing", {
   # pinned `http://...` here and so certified half of sec 6.2.2.1 as "nothing".
   input <- "HTTP://Example.COM:80/a/%7Euser/../x"
   expect_identical(
-    serialize_url(input, standard = "rfc3986", form = "source"), input
+    serialize_url(input, url_standard = "rfc3986", form = "source"), input
   )
   expect_identical(
-    serialize_url(input, standard = "rfc3986", form = "normalized"),
+    serialize_url(input, url_standard = "rfc3986", form = "normalized"),
     "http://example.com/a/x"
   )
 })
@@ -79,7 +79,7 @@ test_that("the RFC normalized form applies 6.2.2 and 6.2.3", {
   # and default-port elision, all in one row.
   expect_identical(
     serialize_url("HTTP://Example.COM:80/a/%7Euser/../x",
-                  standard = "rfc3986", form = "normalized"),
+                  url_standard = "rfc3986", form = "normalized"),
     "http://example.com/a/x"
   )
 })
@@ -98,11 +98,11 @@ test_that("serialize_url() takes no presentation argument", {
   # The guard that makes C-05 non-regressible at the PUBLIC boundary: if a
   # cleaning or presentation knob is ever added to this signature, this fails.
   # `url_standard` and `form` select which standard's serialization is wanted,
-  # and `standard` is the old name of the first; `engine` is PSL resolution and
-  # `missing_scheme` is about reading the input, not presentation.
+  # and `missing_scheme` is about reading the input, not presentation. Behind
+  # `...` stand `engine` and `standard`, the old name of `url_standard`.
   expect_named(
     formals(serialize_url),
-    c("url", "url_standard", "form", "engine", "missing_scheme", "standard")
+    c("url", "...", "form", "missing_scheme", "url_standard")
   )
 })
 
@@ -113,10 +113,10 @@ test_that("a default port is elided or kept per the standard, not per a dial", {
   )
   # RFC source keeps it; only the normalized form elides it (6.2.3).
   expect_identical(
-    serialize_url("https://h:443/", standard = "rfc3986"), "https://h:443/"
+    serialize_url("https://h:443/", url_standard = "rfc3986"), "https://h:443/"
   )
   expect_identical(
-    serialize_url("https://h:443/", standard = "rfc3986",
+    serialize_url("https://h:443/", url_standard = "rfc3986",
                   form = "normalized"),
     "https://h/"
   )
@@ -130,7 +130,7 @@ test_that("non-special schemes serialize on both standards", {
     c("mailto:a@b.com", "foo://h:80/x?#")
   )
   expect_identical(
-    serialize_url("foo://h:80/x?#", standard = "rfc3986"), "foo://h:80/x?#"
+    serialize_url("foo://h:80/x?#", url_standard = "rfc3986"), "foo://h:80/x?#"
   )
 })
 
@@ -140,7 +140,7 @@ test_that("scheme-less input is NA, not silently upgraded", {
   # it must not leak into a standard serialization.
   expect_identical(serialize_url("example.com/x"), NA_character_)
   expect_identical(
-    serialize_url("example.com/x", standard = "rfc3986"), NA_character_
+    serialize_url("example.com/x", url_standard = "rfc3986"), NA_character_
   )
 })
 
@@ -166,11 +166,12 @@ test_that("names are not data and factors parse as their labels", {
 })
 
 test_that("invalid standard or form is rejected", {
-  expect_error(serialize_url("http://h/", standard = "rfc1738"))
-  expect_error(serialize_url("http://h/", standard = "rfc3986", form = "raw"))
+  expect_error(serialize_url("http://h/", url_standard = "rfc1738"))
+  expect_error(serialize_url("http://h/", url_standard = "rfc3986",
+                             form = "raw"))
   # match.arg() partial matching applies, as it does across the rest of the API.
   expect_identical(
-    serialize_url("https://h:443/", standard = "rfc"), "https://h:443/"
+    serialize_url("https://h:443/", url_standard = "rfc"), "https://h:443/"
   )
 })
 
@@ -228,7 +229,7 @@ test_that("both named standards still serialize byte-identically", {
   )
   for (standard in c("whatwg", "rfc3986")) {
     expect_identical(
-      serialize_url(corpus, standard = standard), expected[[standard]],
+      serialize_url(corpus, url_standard = standard), expected[[standard]],
       info = standard
     )
   }
@@ -248,9 +249,9 @@ test_that("serialize_url() is idempotent on both standards", {
     "file:///c/x", "http://h/a%20b", "http://:p@h/p", "https://h/?a=1&b=2"
   )
   for (standard in c("whatwg", "rfc3986")) {
-    once <- serialize_url(corpus, standard = standard)
+    once <- serialize_url(corpus, url_standard = standard)
     expect_identical(
-      serialize_url(once, standard = standard), once,
+      serialize_url(once, url_standard = standard), once,
       info = standard
     )
   }
@@ -265,7 +266,7 @@ test_that("the RFC source form reproduces an already-conformant input", {
     "http://user:pw@example.com/a/b?q=1#f", "http://Example.COM:8080/A/B",
     "http://h/#", "http://h/?", "http://@h/p", "http://u:@h/p", "foo://h/x"
   )
-  expect_identical(serialize_url(corpus, standard = "rfc3986"), corpus)
+  expect_identical(serialize_url(corpus, url_standard = "rfc3986"), corpus)
 })
 
 test_that("the WHATWG reverse-solidus rewrite reaches the serializer surface", {
@@ -277,17 +278,17 @@ test_that("the WHATWG reverse-solidus rewrite reaches the serializer surface", {
   # Oracles are the WHATWG-reference outcomes carried by the `youarealiar` and
   # `equivocal-urls` corpus rows (CVE-2020-26291 family).
   expect_identical(
-    serialize_url("http://google.com:80\\@yahoo.com", standard = "whatwg"),
+    serialize_url("http://google.com:80\\@yahoo.com", url_standard = "whatwg"),
     "http://google.com/@yahoo.com"
   )
   expect_identical(
-    serialize_url("https://n.pr\\@e.gg", standard = "whatwg"),
+    serialize_url("https://n.pr\\@e.gg", url_standard = "whatwg"),
     "https://n.pr/@e.gg"
   )
   expect_identical(
     serialize_url(
       "http://example.com:80\\@localhost:8080/secret.txt",
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     "http://example.com/@localhost:8080/secret.txt"
   )
@@ -304,7 +305,7 @@ test_that("a backslash authority introducer still carries an authority", {
   # resolved it. WHATWG's
   # special-authority-ignore-slashes state accepts the "\"-bearing run.
   expect_identical(
-    serialize_url("https:/\\/\\/\\github.com/foo/bar", standard = "whatwg"),
+    serialize_url("https:/\\/\\/\\github.com/foo/bar", url_standard = "whatwg"),
     "https://github.com/foo/bar"
   )
   deceptive <- paste0(
@@ -312,13 +313,13 @@ test_that("a backslash authority introducer still carries an authority", {
     "\\testing\\malware\\*@letsencrypt.org"
   )
   expect_identical(
-    serialize_url(deceptive, standard = "whatwg"),
+    serialize_url(deceptive, url_standard = "whatwg"),
     "https://malware.testing.google.test/testing/malware/*@letsencrypt.org"
   )
   # RFC 3986 has no reverse-solidus mapping and admits no raw "\" in a path, so
   # it rejects outright. The rewrite must stay confined to the WHATWG standard.
   expect_true(is.na(
-    serialize_url("https:/\\/\\/\\github.com/foo/bar", standard = "rfc3986")
+    serialize_url("https:/\\/\\/\\github.com/foo/bar", url_standard = "rfc3986")
   ))
 })
 
@@ -334,7 +335,7 @@ test_that("the backslash rewrite survives a leading control character", {
     "https:/\\/\\/\\github.com/foo/bar "
   )
   expect_identical(
-    serialize_url(variants, standard = "whatwg"),
+    serialize_url(variants, url_standard = "whatwg"),
     rep("https://github.com/foo/bar", length(variants))
   )
 })
@@ -350,7 +351,7 @@ test_that("a file: URL gets no credentials from its path (#67)", {
     "file:///p@q/x", "file:///u:pw@h:8/x", "file:///p@q", "file:///p@q",
     "file:///u@h/p@q/x"
   )
-  expect_identical(serialize_url(url, standard = "whatwg"), expected)
+  expect_identical(serialize_url(url, url_standard = "whatwg"), expected)
   expect_identical(format_url(url), expected)
   expect_identical(get_path(url), sub("^file://", "", expected))
   expect_true(all(is.na(get_user(url))))

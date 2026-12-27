@@ -10,16 +10,15 @@
 # Fields:
 #   selector    How the standard reaches the export:
 #                 "url_standard"  the `url_standard` formal;
-#                 "standard"      the `standard` formal, the old name
-#                                 (serialise_url());
-#                 "policy"        `policy = url_key_policy(standard = )`;
+#                 "standard"      `standard`, its old name, behind the `...`
+#                                 of serialise_url();
+#                 "policy"        `policy = url_key_policy(url_standard = )`;
 #                 "none"          the export takes no standard.
 #   standards   The supported values, spelled as strings: "NULL" reads as
 #               "whatwg" wherever `url_standard` is a parameter (ADR 0020
 #               D4), "none" means the export takes no selector.
 #   unsupported Selector values the export rejects with an error (a
-#               `standard` or key-policy formal, which must name its
-#               standard).
+#               `standard`, which must name one).
 #   operands    The formals that carry URL strings. For a join they are the
 #               two tables' URL columns.
 #   template    "web" or "mailto": the URL shape the hostile rows are cut
@@ -105,8 +104,7 @@ capability_manifest <- list(
   get_port = cap_entry(cap_all3, "vector"),
   get_path = cap_entry(
     cap_all3, "vector",
-    options = list(list(), list(path_normalization = "dot_segments",
-                                path_encoding = "encode")),
+    options = list(list(), list(path_encoding = "encode")),
     echoes = "path"
   ),
   get_query = cap_entry(
@@ -150,36 +148,35 @@ capability_manifest <- list(
   format_url = cap_entry("none", "vector", selector = "none",
                          echoes = c("path", "query", "fragment")),
   get_url_key = cap_entry(
-    cap_named, "key", selector = "policy", unsupported = "NULL"
+    cap_named, "key", selector = "policy"
   ),
   query_param_summary = cap_entry("none", "aggregate", selector = "none",
                                   operands = "urls"),
   # --- Reference resolution: both operands are URLs ------------------------
   resolve_url = cap_entry(
-    cap_all3, "vector", operands = c("relative_or_absolute", "base_url"),
-    options = list(list(output = "clean"), list(output = "serialized"))
+    cap_all3, "vector", operands = c("relative_or_absolute", "base_url")
   ),
   # --- Joins ---------------------------------------------------------------
   # Every join reads its keys through get_url_key() or safe_parse_urls(),
   # whose entries cross every position, and a join call is costly; a join is
   # held to hostile hosts, on both of its tables.
   url_inner_join = cap_entry(cap_named, "join", selector = "policy",
-                             unsupported = "NULL", operands = c("x", "y"),
+                             operands = c("x", "y"),
                              positions = cap_join_positions),
   url_left_join = cap_entry(cap_named, "join", selector = "policy",
-                            unsupported = "NULL", operands = c("x", "y"),
+                            operands = c("x", "y"),
                             positions = cap_join_positions),
   url_right_join = cap_entry(cap_named, "join", selector = "policy",
-                             unsupported = "NULL", operands = c("x", "y"),
+                             operands = c("x", "y"),
                              positions = cap_join_positions),
   url_full_join = cap_entry(cap_named, "join", selector = "policy",
-                            unsupported = "NULL", operands = c("x", "y"),
+                            operands = c("x", "y"),
                             positions = cap_join_positions),
   url_semi_join = cap_entry(cap_named, "join", selector = "policy",
-                            unsupported = "NULL", operands = c("x", "y"),
+                            operands = c("x", "y"),
                             positions = cap_join_positions),
   url_anti_join = cap_entry(cap_named, "join", selector = "policy",
-                            unsupported = "NULL", operands = c("x", "y"),
+                            operands = c("x", "y"),
                             positions = cap_join_positions)
 )
 
