@@ -119,6 +119,22 @@ test_that("path_normalization = NULL is the default", {
     get_clean_url(url, path_normalization = "both", path_normalisation = NULL),
     get_clean_url(url, path_normalization = "both")
   )
+  expect_identical(
+    get_clean_url(url, path_normalization = NULL, path_normalisation = "both"),
+    get_clean_url(url, path_normalization = "both")
+  )
+  both <- url_profile("seo", path_normalization = "both")
+  expect_identical(url_profile("seo", path_normalization = "both",
+                               path_normalisation = NULL), both)
+  expect_identical(url_profile("seo", path_normalization = NULL,
+                               path_normalisation = "both"), both)
+})
+
+test_that("url_profile() takes each option once", {
+  expect_error(
+    url_profile("seo", query_handling = "keep", query_handling = "drop"),
+    "`query_handling` comes twice"
+  )
 })
 
 test_that("a join refuses a value it does not know with its own class", {
@@ -130,6 +146,8 @@ test_that("a join refuses a value it does not know with its own class", {
     expect_s3_class(err, "rurl_url_join_error")
     expect_match(conditionMessage(err), paste0("`", option, "` must be one of"))
   }
+  expect_error(url_inner_join(x, x, by = "u", engine = 1), "engine must be",
+               class = "rurl_url_join_input_error")
 })
 
 # --- inputs ------------------------------------------------------------------
@@ -251,7 +269,7 @@ test_that("an empty fragment is a fragment on a WebSocket URL", {
 
 # --- parameter patterns ------------------------------------------------------
 
-test_that("a pattern with several stars takes linear time", {
+test_that("a pattern with several stars is fast on a very long name", {
   names <- strrep("a", 1e5)
   for (glob in c("*a*a*a*b", "*a*b*", "*a*ab*ac*x")) {
     for (case in c(TRUE, FALSE)) {

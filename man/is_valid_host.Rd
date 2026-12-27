@@ -14,7 +14,7 @@ is_valid_host(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{rule}{One of:
 \itemize{

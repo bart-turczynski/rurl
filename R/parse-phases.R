@@ -2256,10 +2256,15 @@
   }
   # UTS #46 section 4 maps a name before it encodes it (#118): a capital turns
   # small and `U+3002` becomes a dot, so that the host is the name `domain`
-  # comes from. Only a decoded host holds anything to map.
+  # comes from. Only a decoded host holds anything to map. A name that maps to a
+  # character no `rfc3986` host may hold, such as `"`, or to an address, such as
+  # `127.0.0.1`, stays as written: it would be no host or another one.
   mapped <- !held & .bytes_detect(subset, .NON_ASCII_BYTE)
   mapped <- !is.na(mapped) & mapped
-  subset[mapped] <- .whatwg_domain_to_ascii(subset[mapped])
+  name <- .whatwg_domain_to_ascii(subset[mapped])
+  name[!.bytes_detect(name, .RFC3986_REG_NAME) |
+         .host_ends_in_number_vec(name)] <- NA_character_
+  subset[mapped] <- name
   held <- held | is.na(subset)
   todo <- !held
   if (host_encoding == "idna") {
@@ -2273,6 +2278,9 @@
   host_for_clean[elig] <- subset
   host_for_clean
 }
+
+# A `reg-name` of RFC 3986 section 3.2.2 that is not empty and has no triplet.
+.RFC3986_REG_NAME <- "\\A[A-Za-z0-9._~!$&'()*+,;=-]+\\z"
 
 # The `rfc3986` host decode ahead of the IDNA / Unicode presentation
 # (RURL-rhwcrezl). A reserved character and its triplet name different URIs

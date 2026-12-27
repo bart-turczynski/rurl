@@ -60,7 +60,7 @@
 #' URL with the scheme `example.com`. Look for a missing host too, or set
 #' `scheme_policy = "infer"`, which reads it as `http://example.com:8080/a`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
@@ -180,14 +180,14 @@ get_parse_status <- function(url,
 #' pages, and even different sites, can therefore get the same clean URL. To
 #' join or count by address without such guesses, use [get_url_key()].
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#'   It matters here only for a host without a domain under it, from which
-#'   `subdomain_levels_to_keep` removes nothing and to which
-#'   `www_handling = "if_no_subdomain"` adds no `www.`.
+#'   It decides here which domain a host belongs to, so what
+#'   `subdomain_levels_to_keep` removes and where `www_handling` adds `www.`:
+#'   `github.io` gets one with `"icann"` only.
 #' @return A character vector with one clean URL per element of `url`, in the
 #'   same order. `NA` for a URL that can't be read or is not let in. For a list
 #'   of pages without repeats, use `unique()` on it.
@@ -339,7 +339,7 @@ get_clean_url <- function(url,
 #' `https://www.blog.example.co.uk/`. The Public Suffix List says where it
 #' starts.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
@@ -404,7 +404,7 @@ get_domain <- function(url,
 #' It is always the scheme of the URL you gave. `protocol_handling` changes only
 #' the clean URL.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector, without the colon. `NA` for a URL that can't be
 #'   read or is not let in.
@@ -444,7 +444,7 @@ get_scheme <- function(url, protocol_handling = "keep",
 #' host in the original. See "Check the URL you download" in
 #' `vignette("url-standard")`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
@@ -522,7 +522,7 @@ get_host <- function(url,
 #'
 #' The part between the host and the `?`, such as `/shop/shoes`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param case_handling The path always keeps its letter case, so `"lower_host"`
 #'   (default) and `"keep"` are the same, and the other values are an error.
@@ -562,7 +562,8 @@ get_path <- function(
   # explicitly supplied below, exactly like the US spelling.
   if (!is.null(path_normalisation)) {
     path_normalization <- .resolve_path_normalisation_alias(
-      !missing(path_normalization), path_normalisation
+      !missing(path_normalization) && !is.null(path_normalization),
+      path_normalisation
     )
   }
   default_norm <- missing(path_normalization) || is.null(path_normalization)
@@ -631,7 +632,7 @@ get_path <- function(
 #' whoever wrote the URL, so escape them before you put them in a log, a page, a
 #' shell command or a database query.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param format `"string"` (default) for one string per URL, or `"list"` for a
 #'   list per URL with one element per parameter name.
@@ -961,7 +962,7 @@ get_query <- function(url,
 #' The part after the `#`. A browser uses it on the page and doesn't send it to
 #' the server.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a fragment are escaped. `""` for a URL that ends in a bare
@@ -994,7 +995,7 @@ get_fragment <- function(url, protocol_handling = "keep",
 #' `https://example.com:443/` gives `NA`, just like `https://example.com/`.
 #' Under RFC 3986 a written port is always given.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return An integer vector. `NA` for a URL without a port or one that can't be
 #'   read. Under RFC 3986 a port above 2147483647, R's largest integer, makes
@@ -1028,7 +1029,7 @@ get_port <- function(url, protocol_handling = "keep",
 #' A `mailto:` address has no user. Use [get_mailto_recipients()] to read its
 #' recipients.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a user name are escaped. `NA` for a URL without a user name
@@ -1058,7 +1059,7 @@ get_user <- function(url, protocol_handling = "keep",
 #'
 #' The password in a URL such as `ftp://user:password@example.com/`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a password are escaped. `NA` for a URL without a password
@@ -1089,7 +1090,7 @@ get_password <- function(url, protocol_handling = "keep",
 
 #' Get the user name and password together
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector: `user`, `user:password`, or `:password` for a URL
 #'   with a password and no user name. `NA` for a URL with neither, or one that
@@ -1198,7 +1199,7 @@ get_userinfo <- function(url, protocol_handling = "keep",
 #' The part of the host before the registered domain: `blog` for
 #' `https://blog.example.co.uk/`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
@@ -1282,7 +1283,7 @@ get_subdomain <- function(url,
 #' The ending under which people register names: `com`, but also `co.uk` and
 #' `github.io`. It comes from the Public Suffix List.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
@@ -1334,7 +1335,7 @@ get_tld <- function(url, tld_source = c("all", "private", "icann"),
 #' the IP address 127.0.0.1, so it is `"ipv4"` under WHATWG. RFC 3986 takes it
 #' for a name.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector:
 #'   * `"domain"`: a name with a registered domain, such as `www.example.com`.
@@ -1578,7 +1579,7 @@ get_host_type <- function(url, url_standard = "whatwg",
 #'       RFC 3986.
 #'   }
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return For one URL, a character vector of codes, empty if there are none.
 #'   For any other number of URLs, a list with such a vector for each.
@@ -1625,7 +1626,7 @@ get_url_diagnostics <- function(url, url_standard = "whatwg",
 #' These are not the schemes that `scheme_acceptance = "web"` lets in. That
 #' option takes `ftps`, which is not special, and leaves out `ws` and `wss`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A character vector, never `NA`: `"special"`, `"non-special"`, or
 #'   `"missing-or-error"` for a URL without a scheme, one that can't be read or
@@ -1676,7 +1677,7 @@ get_scheme_class <- function(url, url_standard = "whatwg",
 #'
 #' URLs without a scheme, such as `example.com/?id=1`, are not counted.
 #'
-#' @param urls A character vector of URLs.
+#' @param urls A character vector of URLs, or a factor.
 #' @param level `"param"` (default) for one row per parameter name, or `"value"`
 #'   for one row per name and value.
 #' @param decode_plus `TRUE` reads a `+` in the value of a parameter as a space,

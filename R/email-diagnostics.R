@@ -571,9 +571,9 @@
 #'   \code{\link{get_domain}} and \code{\link{get_host_type}} report none for
 #'   it. Its recipients, each one's local-part and domain, are read here.
 #'
-#' @param url A character vector of URLs. Non-\code{mailto:} URLs (and, under
-#'   \code{scheme_acceptance = "web"}, all \code{mailto:} URLs, which the web
-#'   allowlist does not accept) contribute no rows.
+#' @param url A character vector of URLs, or a factor. Non-\code{mailto:} URLs
+#'   (and, under \code{scheme_acceptance = "web"}, all \code{mailto:} URLs,
+#'   which the web allowlist does not accept) contribute no rows.
 #' @param url_standard Standard profile passed to the general parser. A
 #'   \code{mailto:} path is opaque, so this does not affect the recipient
 #'   classification; it decides \code{parse_status} and

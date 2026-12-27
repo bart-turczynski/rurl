@@ -221,7 +221,7 @@
 #' and says separately whether the host has a known suffix. It doesn't say what
 #' is wrong with a string that is no URL.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL and three character columns:
 #'   * `layer1_syntax_verdict`: `"fail"` if the string could not be read, else

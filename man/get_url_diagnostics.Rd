@@ -14,7 +14,7 @@ get_url_diagnostics(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

@@ -14,7 +14,7 @@ check_schemes(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{allowed_schemes}{The schemes you accept, such as \code{c("http", "https")}.
 Letter case doesn't matter. It adds the column \code{allowed}.}

@@ -191,7 +191,7 @@
 #' It looks only at how the host is written. `TRUE` doesn't mean that the site
 #' exists or is safe. How the URL is read doesn't change either.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param rule One of:
 #'   * `"web"` (default): could be a web server: an IP address, or a name of
 #'     letters, digits and hyphens. No hyphen at the start or end of a label, at
@@ -244,7 +244,7 @@ is_valid_host <- function(url,
 #' say so. If you check hosts before a download, see "Check the URL you
 #' download" in `vignette("url-standard")`.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param rules The rules to test, by default all five. [is_valid_host()]
 #'   explains them.
 #' @inheritParams safe_parse_url

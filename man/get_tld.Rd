@@ -17,7 +17,7 @@ get_tld(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{tld_source}{\strong{Domain list.} Which suffixes of the Public Suffix List
 count: \code{"all"} (default), \code{"icann"} (public ones such as \code{co.uk}) or

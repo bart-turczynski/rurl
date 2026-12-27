@@ -14,7 +14,7 @@ check_hosts(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{rules}{The rules to test, by default all five. \code{\link[=is_valid_host]{is_valid_host()}}
 explains them.}

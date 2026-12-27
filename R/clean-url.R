@@ -478,10 +478,11 @@
   final_host
 }
 
-# Hosts with a "www." in front, where it names no other site: a host whose
-# registered domain would change stays as it is. The rule `*.kobe.jp` makes
-# `www.kobe.jp` a public suffix, and `www.co.uk` is a domain of its own, not a
-# part of `co.uk` (#143). `tld_source` decides, so that "icann" gives
+# Hosts with a "www." in front, where it names no other site: a host stays as it
+# is where its registered domain would change or the result would be a public
+# suffix. The rules `*.kobe.jp` and `*.mm` make suffixes of `www.kobe.jp` and
+# `www.mm`, and `www.co.uk` is a domain of its own, not a part of `co.uk`
+# (#143). `tld_source` decides, so that "icann" gives
 # `github.io` its `www.` (#93). "private" knows no `co.uk`, so the whole list
 # decides there.
 .add_www_vec <- function(host, engine, tld_source) {
@@ -490,10 +491,14 @@
   }
   with_www <- paste0("www.", host)
   domain <- function(x) {
-    out <- .psl_suffix_extract(
+    parts <- .psl_suffix_extract(
       .psl_annotation_host_vec(x),
       if (identical(tld_source, "icann")) "icann" else "all", engine
-    )$registrable_domain
+    )
+    out <- parts$registrable_domain
+    # No domain: "" without a suffix that the list knows, else the suffix.
+    bare <- is.na(out)
+    out[bare] <- parts$suffix[bare]
     out[is.na(out)] <- ""
     out
   }

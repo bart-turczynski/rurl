@@ -32,7 +32,7 @@
 #' The function reports and doesn't judge. Whether `scp:` is fine depends on
 #' what you do with the URL.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param allowed_schemes The schemes you accept, such as `c("http", "https")`.
 #'   Letter case doesn't matter. It adds the column `allowed`.
 #' @inheritParams safe_parse_url

@@ -40,6 +40,21 @@ test_that("a host that UTS #46 refuses stays as written", {
   }
 })
 
+test_that("a name that maps to no host, or to an address, stays as written", {
+  # U+FF02 maps to a quotation mark, U+FF40 to a backtick, and U+FF10 to U+FF19
+  # to the digits (RFC 3986 section 3.2.2).
+  host <- c(
+    "a%EF%BC%82b.com", "a%EF%BD%80b.com", "%EF%BC%91%EF%BC%92%EF%BC%97.0.0.1",
+    "%EF%BC%91%EF%BC%92%EF%BC%97.1", "a.%EF%BC%91"
+  )
+  for (encoding in c("idna", "unicode")) {
+    expect_identical(rfc(host, encoding)$host, host, info = encoding)
+  }
+  expect_identical(
+    rfc(c("%EF%BC%91.com", "a%EF%BC%BFb.com"))$host, c("1.com", "a_b.com")
+  )
+})
+
 test_that("host and domain name one site on every encoded fixture host", {
   vectors <- utils::read.csv(
     test_path("fixtures", "external-url-vectors.csv"), encoding = "UTF-8"
@@ -65,6 +80,13 @@ test_that("host and domain name one site on every encoded fixture host", {
     x <- safe_parse_urls(
       url, url_standard = "rfc3986", host_encoding = encoding
     )
+    if (encoding == "idna") {
+      # The ASCII form is a host of the same kind.
+      expect_identical(
+        get_host_type(paste0("http://", x$host, "/"), url_standard = "rfc3986"),
+        get_host_type(url, url_standard = "rfc3986")
+      )
+    }
     x <- x[!is.na(x$domain), ]
     expect_gt(nrow(x), 200L)
     ends <- endsWith(paste0(".", x$host), paste0(".", x$domain))

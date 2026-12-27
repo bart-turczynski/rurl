@@ -30,9 +30,10 @@
 #'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
-#'   `"add"` adds it to every host, and `"if_no_subdomain"` adds it to a bare
-#'   domain such as `example.com` only. A `www.` that belongs to the registered
-#'   domain, as in `www.de`, always stays.
+#'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as
+#'   `example.com` only. A `www.` that belongs to the registered domain, as in
+#'   `www.de`, always stays, and none is added where it would name another
+#'   site, as in front of `co.uk`.
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count. `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
@@ -259,7 +260,7 @@ safe_parse_url <- function(url,
 #'
 #' @inheritSection safe_parse_url Which options matter
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL and the columns `original_url`,
 #'   `scheme`, `host`, `port`, `path`, `query`, `fragment`, `user`, `password`,

@@ -432,7 +432,7 @@
 #' Only show it. Don't open, compare or parse it. Use [serialize_url()] for the
 #' URL itself and [get_url_key()] to compare URLs.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #' @param engine A `psl_engine` object from `pslr::psl_engine()`, to use another
 #'   copy of the Public Suffix List. It doesn't change the result.
 #'

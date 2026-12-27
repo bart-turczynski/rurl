@@ -412,15 +412,16 @@
   args <- list()
   # The alias counts as supplied, exactly as the US spelling does.
   alias <- value("path_normalisation")
+  if ("path_normalization" %in% supplied &&
+        is.null(value("path_normalization"))) {
+    # NULL is the default, as it is under the other spelling.
+    supplied <- setdiff(supplied, "path_normalization")
+  }
   if (!is.null(alias)) {
     args$path_normalization <- .resolve_path_normalisation_alias(
       "path_normalization" %in% supplied, alias
     )
     supplied <- union(supplied, "path_normalization")
-  } else if ("path_normalization" %in% supplied &&
-               is.null(value("path_normalization"))) {
-    # NULL is the default, as it is under the other spelling.
-    supplied <- setdiff(supplied, "path_normalization")
   }
   force(ready)
   if ("missing_scheme" %in% formal) {
@@ -931,7 +932,7 @@
   # The British alias reaches the governed check under its US name.
   if (!is.null(dots$path_normalisation)) {
     dots$path_normalization <- .resolve_path_normalisation_alias(
-      "path_normalization" %in% names(dots), dots$path_normalisation
+      !is.null(dots$path_normalization), dots$path_normalisation
     )
   }
   url_standard <- .validate_url_standard(dots$url_standard)

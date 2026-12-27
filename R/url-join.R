@@ -600,6 +600,9 @@
   multiple <- .url_join_choice(multiple, .URL_JOIN_MULTIPLE)
   invalid <- .url_join_choice(invalid, .URL_JOIN_INVALID)
   warnings <- .url_join_choice(warnings, .URL_JOIN_WARNINGS)
+  engine <- .catch_error(.validate_engine(engine), function(e) {
+    .url_join_abort(conditionMessage(e), "rurl_url_join_input_error")
+  })
 
   if (!is.data.frame(x) || !is.data.frame(y)) {
     .url_join_abort("`x` and `y` must be data frames.",

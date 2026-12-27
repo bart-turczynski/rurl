@@ -15,7 +15,7 @@ query_param_summary(
 )
 }
 \arguments{
-\item{urls}{A character vector of URLs.}
+\item{urls}{A character vector of URLs, or a factor.}
 
 \item{level}{\code{"param"} (default) for one row per parameter name, or \code{"value"}
 for one row per name and value.}

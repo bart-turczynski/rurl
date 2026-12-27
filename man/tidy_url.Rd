@@ -16,7 +16,7 @@ tidy_url(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{...}{Options you will rarely need, by their full name. \link{rurl_options}
 explains them:

@@ -4,7 +4,10 @@
 test_that("no www. is added where it would name another site", {
   # The rule `*.kobe.jp` makes `www.kobe.jp` a public suffix. `www.co.uk` and
   # `www.github.io` are domains of their own.
-  host <- c("kobe.jp", "kobe.jp.", "co.uk", "com", "github.io", "a.kobe.jp")
+  # So does `*.mm` with `www.mm`, and `mm` itself is no suffix.
+  host <- c(
+    "kobe.jp", "kobe.jp.", "co.uk", "com", "github.io", "a.kobe.jp", "mm", "np"
+  )
   url <- paste0("http://", host, "/a")
   for (standard in c("whatwg", "rfc3986")) {
     for (www in c("add", "keep", "if_no_subdomain")) {

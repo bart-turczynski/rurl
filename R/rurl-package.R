@@ -126,8 +126,8 @@ NULL
 #'     `"strip"` (no scheme) or `"none"` (no scheme where
 #'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
-#'     removes it, `"add"` adds it to every host, and `"if_no_subdomain"` adds
-#'     it to a bare domain. Numbered ones such as `www2.` count as `www.`. IP
+#'     removes it, `"add"` adds it, and `"if_no_subdomain"` adds it to a bare
+#'     domain only. Numbered ones such as `www2.` count as `www.`. IP
 #'     addresses stay as they are. So do hosts such as `www.de`, where `www.`
 #'     belongs to the registered domain, and `kobe.jp` and `www.kobe.jp`, which
 #'     are two sites, since the second is a public suffix.}

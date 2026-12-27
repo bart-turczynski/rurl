@@ -24,7 +24,7 @@ serialise_url(
 )
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 

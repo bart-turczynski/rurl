@@ -223,7 +223,7 @@
 - `get_url_diagnostics()` judges the resolved path and leaves opaque ones alone: `data:,a/%2e%2e/b` has no `encoded-dot-segment`. `ws://e.com/#` has a fragment (WHATWG URL §4.4) (#137).
 - `get_mailto_recipients()` calls a domain in brackets `"invalid"` unless all between them is printable ASCII (RFC 6068 §2) (#137).
 - `check_hosts()` stops at a name in `rules` that is no rule, and `rules = NULL` means all five (#137).
-- `url_profile()` lists every option that you add: `url_profile("seo", scheme_policy = "infer")` shows `scheme_policy` (#137).
+- `url_profile()` lists every option that you add, such as `scheme_policy`, and an option given twice is an error (#137).
 - A wrong value of an option is an error with the option's name in `get_query()`, `get_subdomain()`, `query_param_summary()` and the joins, whose errors all have the class `rurl_url_join_error` (#137).
 - `path_normalization = NULL` means the default, as `NULL` does for the other options (#137).
 - `params_keep` and `params_drop` patterns with several `*` take time in proportion to the length of the name (#137).

@@ -35,7 +35,7 @@
 #'
 #' `"none"` says that these two standards agree, not that every program does.
 #'
-#' @param url A character vector of URLs.
+#' @param url A character vector of URLs, or a factor.
 #'
 #' @return A data frame with one row per element of `url` and these character
 #'   columns:

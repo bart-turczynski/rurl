@@ -99,8 +99,8 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \code{"strip"} (no scheme) or \code{"none"} (no scheme where
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
-removes it, \code{"add"} adds it to every host, and \code{"if_no_subdomain"} adds
-it to a bare domain. Numbered ones such as \code{www2.} count as \code{www.}. IP
+removes it, \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare
+domain only. Numbered ones such as \code{www2.} count as \code{www.}. IP
 addresses stay as they are. So do hosts such as \code{www.de}, where \code{www.}
 belongs to the registered domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
 are two sites, since the second is a public suffix.}

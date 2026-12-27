@@ -7,7 +7,7 @@
 format_url(url, engine = NULL)
 }
 \arguments{
-\item{url}{A character vector of URLs.}
+\item{url}{A character vector of URLs, or a factor.}
 
 \item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
 copy of the Public Suffix List. It doesn't change the result.}
