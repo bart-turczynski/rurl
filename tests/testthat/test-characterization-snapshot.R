@@ -64,14 +64,29 @@ test_that("a host with a hyphen at the edge of a label follows pslr", {
   expect_true(all(found) || !any(found))
 
   combos <- parse_corpus_combos()
+  # `www.` goes in front of a registrable domain only.
+  added <- paste0("https://", ifelse(found, "www.", ""), hosts, "/")
+  cleaned <- lapply(combos, function(x) urls)
+  cleaned$proto_strip_www_strip <- paste0(hosts, "/")
+  cleaned$www_if_no_subdomain <- added
+  cleaned$case_upper_keepslash <- c("HTTPS://-EXAMPLE.COM/",
+                                    "HTTPS://EXAMPLE-.COM/")
+  cleaned$strip_all <- hosts
+  cleaned$force_https_scheme_rel <- added
+  expect_named(cleaned, names(combos))
+
+  absent <- c("port", "query", "fragment", "user", "password")
   for (name in names(combos)) {
     res <- do.call(safe_parse_urls,
                    c(list(urls, scheme_policy = "infer"), combos[[name]]))
-    # The host is valid (WHATWG URL 3.3), whatever pslr says about its domain.
+    # The URL parser takes the host (WHATWG URL 3.3), whatever pslr says about
+    # its domain.
     expect_identical(res$scheme, c("https", "https"), info = name)
     expect_identical(res$host, hosts, info = name)
     expect_identical(res$path, c("/", "/"), info = name)
     expect_identical(res$is_ip_host, c(FALSE, FALSE), info = name)
+    expect_true(all(is.na(res[absent])), info = name)
+    expect_identical(res$clean_url, cleaned[[name]], info = name)
     # "com" is on the ICANN part of the list, not on the private one.
     listed <- found & !identical(combos[[name]]$tld_source, "private")
     for (col in c("domain", "domain_ascii", "domain_unicode")) {
@@ -85,12 +100,6 @@ test_that("a host with a hyphen at the edge of a label follows pslr", {
     expect_identical(res$parse_status,
                      ifelse(listed, "ok", "warning-invalid-tld"), info = name)
   }
-
-  # `www.` goes in front of a registrable domain only.
-  added <- safe_parse_urls(urls, www_handling = "if_no_subdomain")
-  expect_identical(added$clean_url,
-                   paste0("https://", ifelse(found, "www.", ""), hosts, "/"))
-  expect_identical(safe_parse_urls(urls)$clean_url, urls)
 })
 
 test_that("safe_parse_urls() agrees row-for-row with safe_parse_url()", {
