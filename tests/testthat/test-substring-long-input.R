@@ -90,10 +90,14 @@ test_that("an email IPv6 address literal is judged on its whole body", {
   skip_long_on_cran()
   # Called directly: the public path, get_mailto_recipients(), lexes a
   # recipient one unit at a time and needs minutes on a 1e6-character input.
-  # 500000 groups of "1:" put the bad final group past character 1e6.
+  # An address has eight groups at most, and its last one starts past
+  # character 1e6 here.
   body <- paste0("IPv6:", strrep("1:", 500000L))
-  expect_true(.email_valid_address_literal(paste0(body, "1")))
+  expect_false(.email_valid_address_literal(paste0(body, "1")))
   expect_false(.email_valid_address_literal(paste0(body, "x")))
+  # Read up to character 1e6, the zeros in front would hide the last letter.
+  zeros <- strrep("0", 1000000L)
+  expect_false(.email_valid_address_literal(paste0("IPv6:::", zeros, "x")))
 })
 
 test_that("a long parse-cache key led by U+FEFF keeps its tail", {
