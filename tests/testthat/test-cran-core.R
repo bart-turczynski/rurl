@@ -99,3 +99,24 @@ test_that("a CI job runs every test file", {
   few <- Sys.getenv("CI_JOB_NAME") %in% c("", "t2-ascran")
   expect_true(few || identical(Sys.getenv("NOT_CRAN"), "true"))
 })
+
+# --- One look at what only the skipped files test in full ---------------------
+
+test_that("keys sort, join and print without showing the URL", {
+  key <- get_url_key(c("http://b.example/", "http://u:pw@a.example/", ""))
+  expect_identical(order(key), c(2L, 1L, 3L))
+  expect_identical(c(key[1], key[2:3]), key)
+  moved <- key
+  moved[1:2] <- key[2:1]
+  expect_identical(moved, key[c(2, 1, 3)])
+  expect_identical(data.frame(key = key)$key, key)
+  printed <- capture.output(print(key))
+  expect_match(printed, "<non-keyable: empty-input>", all = FALSE)
+  expect_false(any(grepl("pw|example", printed)))
+})
+
+test_that("format_url() hides a login", {
+  shown <- format_url("https://jane:secret@example.com/a")
+  expect_match(shown, "@example.com/a", fixed = TRUE)
+  expect_false(grepl("jane|secret", shown))
+})

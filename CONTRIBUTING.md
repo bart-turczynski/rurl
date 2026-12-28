@@ -45,6 +45,10 @@ that need the source tree (`tools/check-source-tests.R`), one
 `.fleet-ci.yml`'s `gate_locale_tests`. A new test file with non-ASCII text
 must be on that list.
 
+CRAN runs a short set of the test files, listed in
+`tests/testthat/test-cran-core.R`. A new test file joins that set if it takes
+less than two seconds; otherwise its first line is `skip_on_cran()`.
+
 The source and test layout, and durable project context, live in
 `ARCHITECTURE.md` and `design/`: CI and the project settings it depends on in
 [`design/ci.md`](https://gitlab.com/bart-turczynski/rurl/-/blob/main/design/ci.md),
