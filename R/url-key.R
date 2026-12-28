@@ -94,11 +94,8 @@
   # (RURL-kmkyicpt). Tracked as RURL-ixxvjjwj.
   if (identical(scheme_equality, "http_https_missing")) {
     stop(
-      "scheme_equality = \"http_https_missing\" is not implemented: ",
-      "truth-table row 8 also requires collapsing ",
-      "`authority_delimiter_present`, which P1.2 D-A frames as independent ",
-      "identity, and row 11's scheme-relative branch is unsettled. ",
-      "See RURL-ixxvjjwj. Use \"exact\" or \"http_https\".",
+      "`scheme_equality = \"http_https_missing\"` is not available yet. ",
+      "Use \"exact\" or \"http_https\".",
       call. = FALSE
     )
   }
@@ -727,6 +724,11 @@ url_key_policy <- function(url_standard = "whatwg",
 #' `"empty-input"` or `"invalid-parse"`. `example.com/a`, without a scheme, has
 #' a key, but `//example.com/a` has one only with
 #' `url_standard = "rfc3986"`.
+#'
+#' Digits after a colon are read as a port, as in `localhost:3000`. So
+#' `tel:0123` and `tel:123` have one key, and `tel:5551234567` has none, since
+#' no port is that high. If your list has phone links, take
+#' `url_key_policy("rfc3986")`, which reads `tel:` as a scheme.
 #'
 #' Take care with [duplicated()], [match()] and `%in%`: base R treats all `NA`s
 #' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as

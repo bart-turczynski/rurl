@@ -602,8 +602,8 @@
 #'       UTF-8, and a tab or newline is removed). \code{NA}
 #'       when the recipient has no single structural \code{@}.}
 #'     \item{\code{mailto_local_part_form}}{RFC 6068 local-part form:
-#'       \code{"dot-atom-text"}, \code{"quoted-string"}, \code{"invalid"}, or
-#'       \code{"indeterminate"}. RFC 6068 section 2 forbids RFC 5322's
+#'       \code{"dot-atom-text"}, \code{"quoted-string"} or
+#'       \code{"invalid"}. RFC 6068 section 2 forbids RFC 5322's
 #'       \code{obs-local-part} and \code{NO-WS-CTL} (a C0 control other
 #'       than a null octet, tab, line feed or carriage return, or U+007F) and
 #'       whitespace in a local-part, so of RFC 5322's obsolete forms (section
@@ -619,12 +619,10 @@
 #'       no host, so \code{\link{get_host}} gives \code{NA} for it.}
 #'     \item{\code{mailto_domain_form}}{RFC 6068 domain form:
 #'       \code{"ascii-dot-atom-text"}, \code{"idna2008-domain"},
-#'       \code{"bracketed-domain"}, \code{"invalid"}, or
-#'       \code{"indeterminate"}.}
+#'       \code{"bracketed-domain"} or \code{"invalid"}.}
 #'     \item{\code{smtp_mailbox_rhs_syntax_form}}{RFC 5321 mailbox RHS form,
 #'       independent of the mailto grammar and of DNS: \code{"domain"},
-#'       \code{"address-literal"}, \code{"invalid"}, or
-#'       \code{"indeterminate"}.}
+#'       \code{"address-literal"} or \code{"invalid"}.}
 #'     \item{\code{public_suffix_known}}{\code{TRUE}/\code{FALSE} whether the
 #'       domain's public suffix is known to the PSL (non-validating);
 #'       \code{NA} when the RHS is not a domain form.}

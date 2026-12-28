@@ -38,6 +38,7 @@
 ^_scratch$
 ^analysis$
 ^inst/bench/rfc3986-probes\.csv$
+^inst/bench/standard-parity\.R$
 ^inst/bench/make-wpt-fixture\.py$
 ^worklog$
 ^.*coverage\.html$

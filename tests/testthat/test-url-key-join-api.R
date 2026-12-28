@@ -152,14 +152,13 @@ test_that("url_key_policy validates its vocabulary at the public edge", {
   expect_error(url_key_policy(standard = NULL))
 })
 
-test_that("http_https_missing refuses at the public edge, with its reason", {
+test_that("http_https_missing refuses at the public edge", {
   # The mode is in the vocabulary and errors rather than guessing: the pair it
   # would collapse also differs on authority_delimiter_present, which P1.2 D-A
   # frames as independent identity (RURL-ixxvjjwj).
   expect_error(url_key_policy(scheme_equality = "http_https_missing"),
-               "not implemented")
-  expect_error(url_key_policy(scheme_equality = "http_https_missing"),
-               "RURL-ixxvjjwj")
+               "is not available yet. Use \"exact\" or \"http_https\"",
+               fixed = TRUE)
 })
 
 test_that("the policy prints its four equality-deciding fields", {

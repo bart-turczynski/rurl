@@ -26,7 +26,9 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 A character vector:
 \itemize{
 \item \code{"domain"}: a name with a registered domain, such as \code{www.example.com}.
-\item \code{"reg-name"}: any other name, such as \code{localhost}.
+\item \code{"reg-name"}: any other name, such as \code{localhost}, and every name under
+a scheme that the standard has no host rules for, as in
+\verb{ssh://example.com/}.
 \item \code{"ipv4"}, \code{"ipv6"}: an IP address.
 \item \code{"ipvfuture"}: an address such as \verb{[v1.x]}, under RFC 3986 only.
 \item \code{"missing"}: the URL has no host, such as \code{mailto:jane@example.com}.

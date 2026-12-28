@@ -63,7 +63,8 @@ NULL
 #'
 #' @section Profile:
 #' A profile is a named set of options. An option you name yourself wins over
-#' it. [url_profile()] lists what each one sets.
+#' it, also if you set it to `NULL`: that means the option's own default, not
+#' the profile's. [url_profile()] lists what each one sets.
 #'
 #' * `"seo"`, or `"canonical"`: one tidy URL per page.
 #' * `"browser"`: also reads `example.com/a`, `//example.com/a` and
@@ -107,6 +108,10 @@ NULL
 #' `url_standard = "whatwg"` (default) reads a URL as browsers do, and
 #' `"rfc3986"` by the older general grammar. `vignette("url-standard")` shows
 #' where they differ and helps you choose.
+#'
+#' Text in the encoding `"latin1"` is converted. Text without a mark is read as
+#' UTF-8 in every session. So if you read a Latin-1 file, name its encoding, as
+#' in `read.csv(file, fileEncoding = "latin1")`.
 #'
 #' The standard also settles the letter case of the host and the `.` and `..`
 #' steps of the path. `case_handling` and `path_normalization` can therefore
@@ -159,8 +164,9 @@ NULL
 #' @section Cleaning, path:
 #' \describe{
 #'   \item{`trailing_slash_handling`}{`"none"` (default), `"strip"` or `"add"`,
-#'     which adds a missing slash. `"strip"` removes every slash at the end,
-#'     and turns `https://example.com/` into `https://example.com`.}
+#'     which adds a missing slash, also after a file name: `/a/b.html/` is
+#'     often an address that doesn't open. `"strip"` removes every slash at the
+#'     end, and turns `https://example.com/` into `https://example.com`.}
 #'   \item{`index_page_handling`}{`"strip"` removes an index page at the end of
 #'     the path, and leaves the slash in front of it to
 #'     `trailing_slash_handling`. An index page is `index` or `default` with
@@ -182,7 +188,7 @@ NULL
 #' \describe{
 #'   \item{`query_handling`}{`"drop"` (default) removes the query, `"filter"`
 #'     the known trackers, `"allow"` all but the names in `params_keep`, and
-#'     `"keep"` nothing.}
+#'     `"keep"` nothing but a bare `?`.}
 #'   \item{`params_keep`, `params_drop`}{Parameter names, where `*` stands for
 #'     any text. `params_drop` adds to the trackers that `"filter"` drops.
 #'     `params_keep` saves a name from `"filter"`, and is the whole list for

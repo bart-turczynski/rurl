@@ -62,10 +62,12 @@ test_that("the diagnostic never fires under rfc3986", {
 
 # --- no-op guarantees --------------------------------------------------------
 
-test_that("a control-char-free URL is byte-for-byte unchanged", {
+test_that("a URL without control characters keeps every part", {
   u <- "http://Example.com/a/b?q=1#f"
+  expect_identical(serialize_url(u, url_standard = "whatwg"),
+                   "http://example.com/a/b?q=1#f")
   expect_identical(get_clean_url(u, url_standard = "whatwg"),
-                   get_clean_url(u, url_standard = "whatwg"))
+                   "http://example.com/a/b")
   # and the diagnostic does not fire spuriously
   expect_false("control-char-stripped" %in%
                  get_url_diagnostics(u, url_standard = "whatwg"))

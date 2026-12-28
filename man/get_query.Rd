@@ -22,7 +22,9 @@ get_query(
 \code{\link[=tidy_url]{tidy_url()}}: \code{params_keep = "id"} gives \code{id} alone, and
 \code{query = "drop_trackers"} all but known trackers. By default all stay;
 \item \code{sort_params}, \code{empty_param_handling}, \code{params_case_sensitive} and
-\code{decode_plus}, explained in \link{rurl_options};
+\code{decode_plus}, explained in \link{rurl_options}. In the string form
+\code{decode_plus = TRUE} writes a space for \code{+}, but \verb{\%20} stays \verb{\%20}, so
+compare values in the list form;
 \item \code{scheme_acceptance}, to read web, ftp and file addresses only.
 }}
 

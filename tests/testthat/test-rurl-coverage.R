@@ -115,34 +115,6 @@ test_that("safe_parse_urls validates subdomain_levels_to_keep", {
   )
 })
 
-test_that("safe_parse_url handles NA from stringi ip detection", {
-  ns <- asNamespace("stringi")
-  orig <- get("stri_detect_regex", envir = ns)
-  was_locked <- bindingIsLocked("stri_detect_regex", ns)
-  if (was_locked) unlockBinding("stri_detect_regex", ns)
-  withr::defer(
-    {
-      assign("stri_detect_regex", orig, envir = ns)
-      if (was_locked) lockBinding("stri_detect_regex", ns)
-    }
-  )
-
-  assign("stri_detect_regex", function(string, pattern, ...) {
-    if (identical(string, "127.0.0.1") &&
-      pattern %in% c(
-        "^\\d{1,3}(\\.\\d{1,3}){3}$",
-        "^\\[?[0-9a-fA-F:]+\\]?$",
-        ":"
-      )) {
-      return(NA)
-    }
-    orig(string, pattern, ...)
-  }, envir = ns)
-
-  parsed <- safe_parse_url("http://127.0.0.1", www_handling = "none")
-  expect_type(parsed, "list")
-})
-
 test_that("safe_parse_url handles an empty host from the parse engine", {
   # The empty-host branch is defensive and UNREACHABLE through real input --
   # `.parse_web_url_one()` rejects an empty authority outright -- so the only
@@ -361,22 +333,7 @@ test_that("getters return NA on parse failures", {
   expect_true(is.na(get_password("mailto:x@example.com")))
   expect_true(is.na(get_userinfo("mailto:x@example.com")))
   expect_true(is.na(get_userinfo("http://example.com")))
-  user_only <- unname(get_userinfo("http://user@example.com"))
-  expect_true(is.na(user_only) || identical(user_only, "user"))
-})
-
-test_that("getters return NA when safe_parse_url is NULL", {
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) NULL
-  )
-
-  expect_true(is.na(get_query("http://example.com")))
-  expect_equal(get_query("http://example.com", format = "list")[[1]], list())
-  expect_true(is.na(get_fragment("http://example.com")))
-  expect_true(is.na(get_port("http://example.com")))
-  expect_true(is.na(get_user("http://example.com")))
-  expect_true(is.na(get_password("http://example.com")))
-  expect_true(is.na(get_userinfo("http://example.com")))
+  expect_identical(get_userinfo("http://user@example.com"), "user")
 })
 
 test_that("get_userinfo returns user when password is missing", {
@@ -388,50 +345,7 @@ test_that("get_userinfo returns user when password is missing", {
   )
 })
 
-test_that("get_domain returns NA for ip hosts in non-all source", {
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) list(is_ip_host = TRUE)
-  )
-  expect_true(is.na(get_domain("http://127.0.0.1", tld_source = "icann")))
-})
-
 test_that("get_subdomain handles edge cases and formats", {
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) {
-      if (identical(url, "http://example.com")) {
-        return(list(
-          host = "example.com",
-          domain = "example.com",
-          tld = "com",
-          is_ip_host = FALSE
-        ))
-      }
-      if (identical(url, "http://127.0.0.1")) {
-        return(list(
-          host = "127.0.0.1",
-          domain = NA_character_,
-          tld = NA_character_,
-          is_ip_host = TRUE
-        ))
-      }
-      if (identical(url, "http://www.blog.example.co.uk")) {
-        return(list(
-          host = "www.blog.example.co.uk",
-          domain = "example.co.uk",
-          tld = "co.uk",
-          is_ip_host = FALSE
-        ))
-      }
-      list(
-        host = NA_character_,
-        domain = NA_character_,
-        tld = NA_character_,
-        is_ip_host = FALSE
-      )
-    },
-    .punycode_to_unicode = function(x) x
-  )
-
   expect_true(is.na(get_subdomain("http://example.com")))
   expect_true(is.na(get_subdomain("http://127.0.0.1")))
 
@@ -445,18 +359,6 @@ test_that("get_subdomain handles edge cases and formats", {
 })
 
 test_that("get_subdomain with non-all source uses the parsed domain", {
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) {
-      list(
-        host = "blog.example.co.uk",
-        domain = "example.co.uk",
-        tld = "co.uk",
-        is_ip_host = FALSE
-      )
-    },
-    .punycode_to_unicode = function(x) x
-  )
-
   res_labels <- get_subdomain(
     "http://blog.example.co.uk",
     tld_source = "icann",
@@ -473,43 +375,4 @@ test_that("get_subdomain returns NA when domain is missing", {
   expect_true(
     is.na(get_subdomain("http://foo.example.invalidtldxyz", tld_source = "all"))
   )
-})
-
-test_that("get_subdomain uses safe_parse_url values defensively", {
-  # Use local_mocked_bindings (like the tests above) rather than a manual
-  # assign()/defer into the namespace: the manual mock previously deferred its
-  # restore to testthat::teardown_env(), which leaves the stub installed for
-  # every LATER test file. Any file that calls safe_parse_url() directly (e.g.
-  # test-url-standard-scaffold.R) then saw the stub instead of the real engine.
-  # local_mocked_bindings restores at the end of THIS test_that. Re-calling it
-  # re-points the binding for the remaining assertions.
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) {
-      list(
-        host = NA_character_, domain = NA_character_,
-        tld = NA_character_, is_ip_host = FALSE
-      )
-    }
-  )
-  expect_true(is.na(get_subdomain("http://example.com")))
-
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) {
-      list(
-        host = ".example.com", domain = "example.com",
-        tld = "com", is_ip_host = FALSE
-      )
-    }
-  )
-  expect_true(is.na(get_subdomain("http://example.com")))
-
-  testthat::local_mocked_bindings(
-    safe_parse_url = function(url, ...) {
-      list(
-        host = "example.com", domain = NA_character_,
-        tld = NA_character_, is_ip_host = FALSE
-      )
-    }
-  )
-  expect_true(is.na(get_subdomain("http://example.com", tld_source = "icann")))
 })

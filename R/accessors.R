@@ -160,7 +160,8 @@ get_parse_status <- function(url,
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as
-#'   `example.com` only. A `www.` that belongs to the registered domain, as in
+#'   `example.com` only. `"add"` writes `www2.` as `www.`, and leaves an IP
+#'   address alone. A `www.` that belongs to the registered domain, as in
 #'   `www.de`, always stays, and none is added where it would name another
 #'   site, as in front of `co.uk`.
 #' @param case_handling **Cleaning.** The letter case of the clean URL.
@@ -169,7 +170,8 @@ get_parse_status <- function(url,
 #'   query. `"keep"` needs `profile = "rfc-syntax"`.
 #' @param trailing_slash_handling **Cleaning.** The slash at the end of the
 #'   path. `"none"` (default) leaves it, `"strip"` removes it, also from
-#'   `https://example.com/`, and `"add"` adds a missing one.
+#'   `https://example.com/`, and `"add"` adds a missing one, also after a file
+#'   name: `/a/b.html/`, which many sites don't serve.
 #' @param index_page_handling **Cleaning.** `"strip"` removes an index page such
 #'   as `index.html` or `default.aspx` from the end of the path: `/a/index.html`
 #'   becomes `/a/`. [rurl_options] lists the names. `"keep"` is the default.
@@ -182,6 +184,7 @@ get_parse_status <- function(url,
 #' @param scheme_relative_handling **What to let in.** How to read
 #'   `//example.com/p`. `"https"` or `"http"` supplies that scheme. With
 #'   `"keep"` (default) the string has no scheme, and only RFC 3986 accepts it.
+#'   Its clean URL starts with `http://` all the same.
 #'   `"error"` refuses it under both standards.
 #' @param subdomain_levels_to_keep **Cleaning.** How many subdomains the clean
 #'   URL keeps, counted from the registered domain. `NULL` (default) keeps all,
@@ -200,14 +203,15 @@ get_parse_status <- function(url,
 #'   https (see `scheme_acceptance` for others). `"drop"` (default) removes it.
 #'   `"filter"` drops known trackers, such as `utm_source` and `gclid`, and
 #'   keeps the rest. `"allow"` keeps only the parameters named in `params_keep`.
-#'   `"keep"` keeps all.
+#'   `"keep"` keeps all, except a bare `?`.
 #' @param params_keep **Cleaning.** Parameter names, where `*` stands for any
 #'   text. With `"allow"`, the only ones to keep. With `"filter"`, trackers to
 #'   keep after all.
 #' @param params_drop **Cleaning.** More parameter names for `"filter"` to drop,
 #'   such as `"ref*"`.
-#' @param sort_params **Cleaning.** `TRUE` sorts the parameters by name, so that
-#'   their order makes no difference. Default `FALSE`.
+#' @param sort_params **Cleaning.** `TRUE` sorts the parameters by name. Those
+#'   with the same name keep their order, so `?a=1&a=2` and `?a=2&a=1` stay
+#'   apart. Default `FALSE`.
 #' @param empty_param_handling **Cleaning.** `"drop"` removes parameters without
 #'   a value, such as `?ref=`. `"keep"` is the default.
 #' @param params_case_sensitive **Cleaning.** `TRUE` makes the case of parameter
@@ -231,8 +235,9 @@ get_parse_status <- function(url,
 #' @param scheme_acceptance **What to let in.** `"general"` (default) reads
 #'   every scheme, `mailto:` and `tel:` included. `"web"` reads only http,
 #'   https, ftp, ftps and file, and refuses the rest. The cleaning options for
-#'   `www.`, path and query, which otherwise work on http and https only, then
-#'   work on all five.
+#'   `www.`, subdomains, the trailing slash, the index page and the query, which
+#'   otherwise work on http and https only, then work on all five. WHATWG reads
+#'   no domain in an ftps URL, so its `www.` and subdomains stay.
 #' @param engine **Domain list.** `NULL` (default) uses the current Public
 #'   Suffix List of \pkg{pslr}. Pass a `pslr::psl_engine()` to use another list.
 #'   An engine works only in the R process that made it.
@@ -512,7 +517,9 @@ get_path <- function(url,
 #'     [tidy_url()]: `params_keep = "id"` gives `id` alone, and
 #'     `query = "drop_trackers"` all but known trackers. By default all stay;
 #'   * `sort_params`, `empty_param_handling`, `params_case_sensitive` and
-#'     `decode_plus`, explained in [rurl_options];
+#'     `decode_plus`, explained in [rurl_options]. In the string form
+#'     `decode_plus = TRUE` writes a space for `+`, but `%20` stays `%20`, so
+#'     compare values in the list form;
 #'   * `scheme_acceptance`, to read web, ftp and file addresses only.
 #' @inheritParams safe_parse_url
 #' @param format `"string"` (default) for one string per URL, or `"list"` for a
@@ -801,7 +808,8 @@ get_port <- function(url, ..., missing_scheme = NULL,
 #' @inheritParams safe_parse_url
 #' @return A character vector, never decoded: under WHATWG, characters that
 #'   don't belong in a user name are escaped. `NA` for a URL without a user name
-#'   or one that can't be read.
+#'   or one that can't be read. For `file:` under RFC 3986 the password comes
+#'   with it, as `user:password`, because RFC 8089 has no password there.
 #' @seealso [get_password()], [get_userinfo()]
 #' @export
 #' @examples
@@ -967,9 +975,9 @@ get_userinfo <- function(url, ..., missing_scheme = NULL,
 #' @param tld_source **Domain list.** Which suffixes of the Public Suffix List
 #'   count: `"all"` (default), `"icann"` (public ones such as `co.uk`) or
 #'   `"private"` (those of companies, such as `github.io`).
-#' @param include_www `FALSE` (default) ignores a `www.` that is the only
-#'   subdomain. A `www` before another subdomain is always kept. `TRUE` keeps
-#'   both.
+#' @param include_www `FALSE` (default) ignores a `www.`, or a numbered one such
+#'   as `www2.`, that is the only subdomain. One before another subdomain is
+#'   always kept. `TRUE` keeps both.
 #' @param format `"string"` (default) for one string per URL, or `"labels"` for
 #'   a list that holds the parts between the dots.
 #' @return With `"string"` a character vector, `NA` where there is no subdomain.
@@ -1072,7 +1080,9 @@ get_tld <- function(url,
 #' @inheritParams safe_parse_url
 #' @return A character vector:
 #'   * `"domain"`: a name with a registered domain, such as `www.example.com`.
-#'   * `"reg-name"`: any other name, such as `localhost`.
+#'   * `"reg-name"`: any other name, such as `localhost`, and every name under
+#'     a scheme that the standard has no host rules for, as in
+#'     `ssh://example.com/`.
 #'   * `"ipv4"`, `"ipv6"`: an IP address.
 #'   * `"ipvfuture"`: an address such as `[v1.x]`, under RFC 3986 only.
 #'   * `"missing"`: the URL has no host, such as `mailto:jane@example.com`.
@@ -1118,8 +1128,8 @@ get_host_type <- function(url, ..., missing_scheme = NULL,
 #' they apply to, as described below.
 #'
 #' @section Codes for URLs that could not be read:
-#' A URL that can't be read has no codes, with a few exceptions that say why.
-#' Two of them exist under RFC 3986 only, and always come alone:
+#' A URL that can't be read has no codes, with two exceptions that say why.
+#' Both exist under RFC 3986 only, and always come alone:
 #'
 #' * `unicode-outside-rfc3986-uri`: the URL holds characters such as `ä`. RFC
 #'   3986 allows them only in escaped form, here `%C3%A4` (sections 2 and 2.5).
@@ -1144,13 +1154,14 @@ get_host_type <- function(url, ..., missing_scheme = NULL,
 #'   \itemize{
 #'     \item \code{ipv4-number-form} --- numeric IPv4 shorthand instead of
 #'       dotted decimal.
-#'     \item \code{ipv4-non-dotted} --- a whole-host number parsed/coerced to
-#'       IPv4 in WHATWG mode.
+#'     \item \code{ipv4-non-dotted} --- the whole host is one decimal number,
+#'       such as \code{2130706433}.
 #'     \item \code{ipv4-short-form} --- fewer than four dotted parts.
 #'     \item \code{ipv4-non-decimal} --- hex or octal notation participated in
 #'       IPv4 parsing.
-#'     \item \code{ipv4-octal} --- octal interpretation changed the apparent
-#'       address value.
+#'     \item \code{ipv4-octal} --- a part with a leading zero, which many
+#'       programs read as octal: \code{010.0.0.1} is then \code{8.0.0.1}.
+#'       WHATWG reads it so. RFC 3986 reads no number, and has the code too.
 #'     \item \code{ipv4-leading-zero} --- a dotted decimal-looking part had a
 #'       leading zero.
 #'     \item \code{ipv4-out-of-range} --- a dotted part exceeds 255 (fatal
@@ -1279,8 +1290,9 @@ get_host_type <- function(url, ..., missing_scheme = NULL,
 #'   \itemize{
 #'     \item \code{invalid-URL-unit} --- WHATWG validation error: a malformed
 #'       \code{\%}-escape or a non-URL code point. \code{"whatwg"} only.
-#'     \item \code{invalid-credentials} --- WHATWG validation error:
-#'       credentials (userinfo) are present. \code{"whatwg"} only.
+#'     \item \code{invalid-credentials} --- WHATWG validation error: a user
+#'       name or password that isn't empty. \code{"whatwg"} only. The bare
+#'       \code{@} of \code{http://@example.com/} has no code.
 #'     \item \code{unicode-outside-rfc3986-uri} --- \code{"rfc3986"} only:
 #'       the URL could not be read because it holds non-ASCII characters. See
 #'       above.
@@ -1288,9 +1300,9 @@ get_host_type <- function(url, ..., missing_scheme = NULL,
 #'       the scheme is not http or https, so the options for \code{www.},
 #'       the trailing slash, the index page and the query don't work on it.
 #'     \item \code{ws-fragment-forbidden} --- \emph{general}; a fragment on a
-#'       \code{ws:}/\code{wss:} URL (RFC 6455).
+#'       \code{ws:}/\code{wss:} URL (RFC 6455). \code{"whatwg"} only.
 #'     \item \code{ws-userinfo-forbidden} --- \emph{general}; userinfo on a
-#'       \code{ws:}/\code{wss:} URL (RFC 6455).
+#'       \code{ws:}/\code{wss:} URL (RFC 6455). \code{"whatwg"} only.
 #'     \item \code{mailto-fragment-discouraged} --- \emph{general}; a fragment
 #'       on a \code{mailto:} URL (RFC 6068).
 #'     \item \code{tel-missing-phone-context} --- \emph{general}; a local
@@ -1301,10 +1313,10 @@ get_host_type <- function(url, ..., missing_scheme = NULL,
 #'       non-absolute \code{file:} path under \code{"rfc3986"}.
 #'     \item \code{file-userinfo-extension} --- \emph{general}; userinfo on a
 #'       \code{file:} URL, permitted by RFC 8089 Appendix E.1's non-normative
-#'       extended grammar.
+#'       extended grammar. \code{"rfc3986"} only.
 #'     \item \code{file-component-outside-rfc8089} --- \emph{general}; a port,
 #'       query or fragment on a \code{file:} URL, inherited from generic
-#'       RFC 3986.
+#'       RFC 3986. \code{"rfc3986"} only.
 #'   }
 #'
 #' @param url A character vector of URLs, or a factor.

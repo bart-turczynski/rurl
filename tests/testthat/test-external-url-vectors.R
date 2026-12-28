@@ -125,7 +125,7 @@ test_that("the fixture parses to the same corpus on every platform", {
 
   expect_identical(nrow(fx), 396L)
   expect_identical(sum(fx$runnable == "yes"), 325L)
-  expect_identical(sum(!is.na(fx$rurl_deviation)), 22L)
+  expect_identical(fx$id[!is.na(fx$rurl_deviation)], "eq-U8")
 
   expect_identical(sum(fx$source_class == "A"), 375L)
   expect_identical(sum(fx$source_class == "B"), 0L)
@@ -168,23 +168,12 @@ test_that("external-url-vectors fixture is well-formed", {
   expect_true(all(is.na(fx$rurl_whatwg_status[!runnable])))
 })
 
-# Documented rurl deviations from the spec oracle, read off the fixture's
-# `rurl_deviation` column: NA where rurl matches both spec oracles, otherwise
-# the ADR / tracked ticket that OWNS the decision to differ. For these rows
-# rurl's behavior is pinned by the per-source characterization tests below and
-# is NOT expected to equal the spec oracle -- so the conformance check skips
-# them.
-#
-# This used to be a hand-maintained id list, and `divergence_class` carried the
-# `parser-boundary` value to mark the same rows. That conflated two independent
-# facts -- how the two STANDARDS relate to each other, and whether RURL follows
-# them -- onto one axis, and it is what let RURL-nknytzxz hide: 75 rows where
-# rurl declined by POLICY were recorded as though the STANDARD required
-# failure, so the oracle and the implementation confirmed each other and the
-# test passed. The two facts now live in two columns and cannot collapse again.
-oracle_nonconformance_ids <- function(fx = read_vectors()) {
-  fx$id[!is.na(fx$rurl_deviation)]
-}
+# `rurl_deviation` names the ADR or ticket that owns a difference between rurl
+# and the row's source, and is NA otherwise. `divergence_class` says how the two
+# standards relate to each other. They were one column once, and that let 75
+# rows, where rurl declined by policy, say that the standard required failure
+# (RURL-nknytzxz). The one row left with a value, eq-U8, differs from its paper
+# and from no standard, so the conformance test below skips no row (#132).
 
 test_that("dual-standard oracle: classes and invariants hold", {
   fx <- read_vectors()
@@ -256,21 +245,15 @@ test_that("dual-standard oracle: classes and invariants hold", {
   # `divergence_class` purely standard-vs-standard, the way the RURL-nknytzxz
   # repair split it from the retired `parser-boundary` value. It does not
   # validate either oracle: the co-confirmation trap itself is guarded by the
-  # `oracle-vs-grammar` test below. It used to be asserted as "deviations span
-  # more than one class"; after the RUL-031 re-baselining (RURL-viypghfg)
-  # every remaining deviation is spec-divergent, alongside 166 spec-divergent
-  # rows that conform, which that proxy could not tell from a collapse. A
-  # deviation may still sit in any class (ADR 0002 / ADR 0009 once cited
-  # both-reject rows), so the distribution is not pinned.
+  # `oracle-vs-grammar` test below. A deviation may sit in any class, so the
+  # distribution is not pinned.
   mixed <- tapply(dev, fx$divergence_class, function(d) any(d) && !all(d))
   expect_true(any(mixed))
 })
 
-test_that("rurl conforms to the spec oracle except at documented boundaries", {
+test_that("rurl conforms to the spec oracle on every runnable row", {
   fx <- read_vectors()
-  fx <- fx[fx$runnable == "yes", , drop = FALSE]
-  skip_ids <- oracle_nonconformance_ids(fx)
-  chk <- fx[!(fx$id %in% skip_ids), , drop = FALSE]
+  chk <- fx[fx$runnable == "yes", , drop = FALSE]
 
   # helper: does rurl's serialization match a spec oracle cell? Scored on
   # surface (b) -- `serialize_url()` -- because that is the only full-string

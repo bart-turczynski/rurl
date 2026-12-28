@@ -35,10 +35,11 @@ inapplicable rather than missing.
 
 ## `rurl_deviation` is claim accounting
 
-Non-`NA` rows are **skipped** by `oracle_nonconformance_ids()`. Clearing the
-column for a newly conforming row therefore changes which rows are scored and
-which totals the conformance figures are computed over. It is a re-baselining
-decision with an owner, never a side effect of a parser fix.
+One row carries a value: `eq-U8`, where rurl follows both standards and the
+paper that the row comes from names another host. The conformance test scores
+every runnable row, that one included, so a new value can't take a row out of
+it. Setting or clearing one is a re-baselining decision with an owner, never a
+side effect of a parser fix.
 
 The same column is what conditions the oracle equality: see
 [`measurement-traps.md`](measurement-traps.md) §7.

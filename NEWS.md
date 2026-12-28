@@ -17,6 +17,7 @@
 - Under general admission, non-HTTP(S) URLs retain empty query delimiters and root slashes. RFC FTPS hosts honor `host_encoding` alongside their domains (RFC 3986 §3.2.2).
 - A dotted decimal opaque host such as `ssh://127.0.0.1/` no longer counts as IPv4 under WHATWG (WHATWG URL §3.5).
 - Under the new default, WHATWG percent-encode sets apply to query, fragment and userinfo, a default port is `NA`, edge C0 controls and spaces are stripped, and tabs and newlines anywhere.
+- Under the new default, an address that a browser repairs has the status `"ok"`: `https://h.com/a b`, `https:/h.com` and `https:h.com` (WHATWG URL §4.4) (#129).
 - Under the new default, `file:` URLs follow the WHATWG `file:` states, and `resolve_url()` the WHATWG reference rules (WHATWG URL §4.4).
 - Under `"whatwg"`, explicit `case_handling` or `path_normalization = "both"` shapes only `clean_url`; `case_handling = "keep"`, `path_normalization = "none"` and `"collapse_slashes"` are errors (ADR 0020).
 - `www_handling` and `subdomain_levels_to_keep` affect only `clean_url`, no longer the host, domain and subdomain (WHATWG URL host parser, RFC 3986 §3.2.2) (#5).
@@ -29,8 +30,8 @@
 - Under `"whatwg"`, `path` and `get_path()` now percent-encode list paths by default (`/école` becomes `/%C3%A9cole`). `clean_url` stays readable (WHATWG URL, path state) (#4).
 - Profiles `"whatwg"`, `"browser"` and `"seo"`: `path_normalization = "both"` shapes only `clean_url`; `"none"`, `"collapse_slashes"` and `case_handling = "keep"` now stop the call (WHATWG URL §4.4) (#62).
 - Under named WHATWG profiles, `case_handling = "upper"` or `"lower"` now changes only `clean_url`, preserving parsed path case and percent escapes (WHATWG URL §4.4) (#23).
-- Under `"rfc3986"`, `path_encoding = "encode"` only adds escapes: `%2F`, empty segments and `pchar` sub-delimiters survive (RFC 3986 §3.3) (`RURL-dbyavcjt`).
-- `path_encoding = "decode"` decodes only unreserved and non-ASCII UTF-8 triplets; reserved ones such as `%2F` and `%3F` stay encoded (RFC 3986 §2.2) (`RURL-eokizmdi`).
+- `path_encoding = "encode"` only adds escapes: `/@jane/a+b`, `%2F` and empty segments stay as they are (RFC 3986 §3.3) (`RURL-dbyavcjt`).
+- `path_encoding = "decode"` decodes only unreserved and non-ASCII UTF-8 triplets; `%2F`, `%26` and a space stay encoded, so `/a%20b` no longer reads `/a b` (RFC 3986 §2.2) (`RURL-eokizmdi`).
 - Under `"rfc3986"`, `host_encoding = "idna"` and `"unicode"` keep a host whose triplets cannot safely decode (reserved, `%25`, control, invalid UTF-8) as written: `a%2Fb` no longer becomes `a/b` (RFC 3986 §2.2) (`RURL-rhwcrezl`).
 - `get_query()` keeps every ASCII percent-triplet outside the unreserved set (`%26`, `%20`, `%7C`) encoded in the string form, so `a=%26b&c=1` no longer reads as three parameters (RFC 3986 §2.2) (`RURL-utkkuuaz`).
 - `get_query()` returns `""` for a present but empty query (`https://example.com/?`) and keeps `NA` for an absent one; the `query` column of `safe_parse_urls()` stays `NA` (WHATWG URL, query state; RFC 3986 §3.4) (`RURL-qvbkrrbm`).
@@ -69,7 +70,7 @@
 - Under `"whatwg"`, `resolve_url()` reads `\` as `/` before it resolves `..`: against a `file:` base, `//good.com\a/../evil.com/` named host `good.comevil.com` (WHATWG URL §4.4) (#73).
 - Under `"whatwg"`, `resolve_url()` resolves `%2e%2e` and `..` in one pass: `a/%2e%2e/../x` no longer keeps the wrong folder (WHATWG URL §4.4) (#79).
 - Under `"whatwg"`, `resolve_url()` keeps the right drive letter: `//D:/x/../C:/../p` against `file:///` is `file:///D:/p`, not `file:///D:/C:/p` (WHATWG URL §4.4) (#80).
-- Under `"whatwg"` with `scheme_acceptance = "web"` (the `seo` profile), an `ftps:` URL reads as under `"general"`: opaque host, no domain, a missing path stays empty (WHATWG URL §3.5) (#70).
+- Under `"whatwg"`, an `ftps:` URL has an opaque host and no domain, by default and with `scheme_acceptance = "web"`, and a missing path stays empty (WHATWG URL §3.5) (#70).
 - Under `"whatwg"`, `clean_url` percent-encodes a space or control character in a `file:` path, as in an `http:` one: `file://h/a ?q` lost the space when parsed again (WHATWG URL §4.4) (#70).
 - Under `"whatwg"` with `scheme_acceptance = "web"`, `ftps:///h` and `ftps:80/x` give the verdicts of `ftps:h.com/x`: valid syntax, scheme not admitted (WHATWG URL §4.4) (#66).
 - `serialize_url(url_standard = "rfc3986")` returns `NA` for a `//host` network-path reference instead of inventing an `http:` scheme (RFC 3986 §4.2) (`RURL-xjyrhqin`).
@@ -529,9 +530,9 @@ No user-facing changes.
 
 ---
 
-## rurl v1 (GitHub Release) - 2026-02-16
+## rurl 1.0.0
 
-- First stable release, tagged `v1` (package version `1.0.0`).
+- First stable release, tagged `v1` on GitHub on 2026-02-16.
 
 ---
 

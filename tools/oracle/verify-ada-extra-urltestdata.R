@@ -70,8 +70,10 @@ source(here("check-fsss-conformance.R"), local = FALSE)
 # `rurl_deviation`, and none of the 13 fsss rows. The owner cleared the cells
 # on ada-003 and ada-006, which recorded an rfc3986 acceptance of raw non-ASCII
 # input that RUL-030 removed; both stay graded by FSSS_REQUIRED_DEVIATION_IDS.
+# Since 2026-12-27 (#132) none of the 14 does: rurl meets both standards on
+# ada-020 too.
 WHATWG_EXPECTED_FLOOR <- 14L
-WHATWG_EXPECTED_DEVIATION_FLOOR <- 1L
+WHATWG_EXPECTED_DEVIATION_FLOOR <- 0L
 FSSS_FLOOR <- 13L
 
 # This group runs every row it can, so its `runnable` column spells the

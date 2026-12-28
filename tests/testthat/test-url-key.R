@@ -347,7 +347,10 @@ test_that("http_https_missing is refused, not guessed", {
   # collapsing scheme + presence alone (it needs a third collapse reaching into
   # P1.2 D-A's authority_delimiter_present, a SETTLED contract), and row 11
   # exercises a demonstrably defective branch (RURL-kmkyicpt).
-  expect_error(policy(scheme_equality = "http_https_missing"), "RURL-ixxvjjwj")
+  expect_error(
+    policy(scheme_equality = "http_https_missing"),
+    "is not available yet. Use \"exact\" or \"http_https\"", fixed = TRUE
+  )
 })
 
 test_that("http_https is accepted and recorded in the policy", {

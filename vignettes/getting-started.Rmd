@@ -344,13 +344,16 @@ limit it:
 
 ```r
 rurl_cache_info()                          # entries, limits and what is on
-rurl_clear_caches()                        # free the memory
+rurl_clear_caches()                        # empty it
 rurl_cache_config(max_full_parse = 1e4)    # remember fewer addresses
 rurl_cache_config(puny_encode = FALSE)     # switch one cache off
 ```
 
 The `full_parse` cache is bounded at 100000 entries by default. When it is full, it
-empties and starts again. `max_full_parse = Inf` removes the limit.
+empties and starts again. `max_full_parse = Inf` removes the limit. R keeps about
+300 bytes for each different address until the session ends, even after
+`rurl_clear_caches()`. If a list is so long that this matters, call
+`rurl_cache_config(full_parse = FALSE)` first.
 
 # Where to go next
 
