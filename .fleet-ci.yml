@@ -27,6 +27,11 @@ docs_exclude:
   - design/adr/**
   - _pkgdown.yml
 
+# Agent instructions excluded by .Rbuildignore and read by no test, cheap gate, or host gate.
+docs_include:
+  - AGENTS.md
+  - CLAUDE.md
+
 # T0, and the start of T1. Genuine terms go in inst/WORDLIST (SEOR-mtbzfroz).
 docs_gates:
   - Rscript -e 'bad <- spelling::spell_check_package(); if (nrow(bad)) { print(bad); quit(status = 1) }'

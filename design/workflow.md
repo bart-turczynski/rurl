@@ -47,3 +47,6 @@ Moved from `CONTRIBUTING.md` unchanged (SEOR-ogreubsr).
   in all five. Its only CRAN-visible surface is each package's intro vignette
   `## Acknowledgments` section plus a pkgdown navbar link. Any edit must be
   applied to all five repositories; verify with `md5 -q`.
+- `safe_parse_url()` / `safe_parse_urls()` columns are frozen; surface
+  diagnostics and metadata only through dedicated companion helpers. See
+  [ADR 0006](adr/0006-diagnostics-companion-helpers-only.md).

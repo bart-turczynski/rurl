@@ -92,3 +92,12 @@ distillate of *why*, and the graduated PRD is the durable *what*.
    `Superseded by ADR-NNNN` rather than deleting it — the history is the point.
 4. Link the ADR from `ARCHITECTURE.md` where the structure it governs is
    described.
+
+## Other references
+
+- [`GLOSSARY.md`](../GLOSSARY.md) — terms for parsed outputs, options, routes,
+  refusals, components, and row facts.
+- [`verification.md`](verification.md) — index of gates, lint deviations, and
+  red-gate checks.
+- [`agent-workflow.md`](agent-workflow.md) — hook setup, reading a gate run,
+  sibling-package tests, and known false alarms.
