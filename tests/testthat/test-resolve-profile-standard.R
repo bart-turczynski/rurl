@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-nwujwmft: resolve_url() and a standard selected through `profile`.
 #
 # A named profile bundles a `url_standard` (`.URL_PROFILES`, R/options.R:

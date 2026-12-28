@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Pins over the R/parse-phases.R helpers whose offset-bearing calls (locate,
 # capture, cut, length, split) move from stringi to base R in byte mode
 # (RURL-yqmoztoj, ADR 0019). stringi counts code points after skipping a

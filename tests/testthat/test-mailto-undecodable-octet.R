@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-lotjvpnt: a percent-decoded octet that is not valid UTF-8 in a mailto
 # recipient. RFC 6068 section 2 has every non-ASCII character of a mailto URI
 # encoded as UTF-8 and then percent-encoded octet by octet, so a decoded

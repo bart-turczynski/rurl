@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A URL that starts with U+FEFF gets the same answers beside any other URL
 # (#140). `chartr()` refuses a whole vector for one element with invalid bytes
 # or with U+FFFF, so a step that falls back for all of them must keep the mark.

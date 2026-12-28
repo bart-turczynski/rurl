@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-ozpxupgq: a `//`-led row under `scheme_relative_handling = "keep"`.
 #
 # RFC 3986 section 4.2 reads a network-path reference as

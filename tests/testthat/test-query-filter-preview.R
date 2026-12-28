@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # query_param_summary() previews what tidy_url(), get_query() and
 # get_clean_url(query_handling = "filter") remove, so they must agree on every
 # occurrence (#48, #106). Only public functions are used: the tidy URL's own

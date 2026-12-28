@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # serialize_url() serializes each distinct prepared input once and gathers the
 # results by row (#29). The reference here is one call per row, which has
 # nothing to deduplicate.

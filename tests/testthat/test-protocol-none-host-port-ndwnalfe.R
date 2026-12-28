@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-ndwnalfe: under `protocol_handling = "none"` a scheme-less input is
 # presented without a scheme. A scheme-less `host:port` input
 # (`example.com:8080` reads as a scheme token, since the scheme grammar admits a

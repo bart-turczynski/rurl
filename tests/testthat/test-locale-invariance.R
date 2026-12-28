@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Locale invariance of rurl's output (RURL-izzuenjx).
 #
 # The contract these tests lock in, stated plainly:

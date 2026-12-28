@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # The diagnostics (#40) and the host and scheme policy helpers (#53) read the
 # Stage A rows the full_parse cache keeps: a URL whose row is cached is not
 # parsed again, and the answer is the same whatever the cache holds.

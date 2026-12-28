@@ -17,6 +17,10 @@ include:
     file: templates/r-package.yml
 
 variables:
+  # Every job that runs the suite runs all of it. Without this, one that says
+  # nothing (the floor and the coverage) would run CRAN's short set only.
+  # t2-ascran sets it empty and unsets it (design/ci.md, "What CRAN runs").
+  NOT_CRAN: "true"
   # punycoder's configure builds its libidn2 backend when pkg-config finds
   # libidn2, as on CRAN's Debian flavors, and rurl's tests can behave
   # differently there: rurl 3.1.0's first upload failed CRAN's Debian

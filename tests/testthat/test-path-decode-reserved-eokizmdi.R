@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # `path_encoding = "decode"` and reserved percent-triplets in the path
 # (RURL-eokizmdi). RFC 3986 section 2.2: URIs that differ by replacing a
 # reserved character with its percent-encoded octet are not equivalent, so

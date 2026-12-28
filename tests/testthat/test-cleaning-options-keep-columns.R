@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A cleaning option may change the clean URL but never a parsed column
 # (GLOSSARY.md; ADR 0017 D2, #39). Each value is set alone, on top of each
 # posture, and every column but `clean_url` must stay as it was.

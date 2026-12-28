@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # The serializer record reads the Stage A rows the full_parse cache keeps
 # (#33): serialize_url(), format_url() and get_url_key() parse a URL whose row
 # is cached no second time, and answer the same whatever the cache holds.

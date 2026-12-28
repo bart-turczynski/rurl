@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-yyeohqah: the semantic exceptions of ADR 0019, one decision each.
 #
 # Each section pins the behavior the decision must keep. The suite also runs

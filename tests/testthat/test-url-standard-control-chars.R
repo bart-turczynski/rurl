@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Tests for the WHATWG control-character stripping vertical slice
 # (RURL-tyetpjym, epic RURL-moselrwp). The WHATWG basic URL parser's first step
 # removes every ASCII tab (U+0009), LF (U+000A), and CR (U+000D) from the input

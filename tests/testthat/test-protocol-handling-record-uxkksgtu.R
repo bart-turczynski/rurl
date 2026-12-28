@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-uxkksgtu (standards-literal audit finding 6): `protocol_handling`
 # answers one question only, "how is the scheme presented in `clean_url`?"
 # (ADR 0010's axis table). Every other column is the parse of the input under

@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Which parser owns each row, or why none does (`.route_urls()`, R/route.R;
 # #41). GLOSSARY.md defines route and refusal.
 

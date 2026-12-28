@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # IDN policy symmetry (RURL-yeumdmmf).
 #
 # An A-label host (e.g. "xn--mnich-kva.com") and its Unicode equivalent

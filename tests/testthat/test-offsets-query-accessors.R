@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-yqmoztoj (ADR 0019): the offset-bearing `stringi` calls in
 # R/accessors.R, R/diagnostics.R, R/path-query.R and R/parse.R run in base R
 # in byte mode, every offset counted in bytes from the call that measures it

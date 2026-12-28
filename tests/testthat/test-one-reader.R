@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # One reader: only the router and the parser that owns a row read the URL's
 # authority, path or scheme from its text (#44). What the parsed columns cannot
 # say, they record: the `source_*` columns, `scheme_inferred`, and the port's

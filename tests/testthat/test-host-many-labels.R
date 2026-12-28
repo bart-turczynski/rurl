@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A host of very many dot-separated labels gets its own row (RURL-rrumztrf).
 # The host classifiers were ICU regexes with a repeated group
 # (`^[^.]+(\.[^.]+)+$`, and the IPv4-attempt `(\.(...))*$`), whose backtrack

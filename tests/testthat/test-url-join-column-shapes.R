@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A column of `y` can be a data frame, a matrix or a list, and can have no name.
 # The joins take its rows, as they take those of `x` (#124).
 

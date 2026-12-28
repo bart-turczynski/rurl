@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-fobwctml: under `url_standard = "whatwg"` the www and subdomain
 # policies police the host the WHATWG host parser defines, which is the host
 # AFTER domain to ASCII (UTS #46 processing step 1, "Map") has removed the

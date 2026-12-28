@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Pins over the R/parse-phases.R helpers whose boolean and replacement calls
 # move from stringi to base R in byte mode (RURL-oahhlnvf, ADR 0019). Each pin
 # holds a behavior the old ICU calls had and the byte-mode calls must keep:
