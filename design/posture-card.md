@@ -102,3 +102,6 @@ Exception to the transport row: the `port` column is an R integer, so under `rfc
   through `Rscript tools/verify.R --gates`, which reports `0 failed`).
 - No ADR, decision record or worklog unless the change flips a contract claim
   or changes a user-visible default with no governing ADR.
+
+Rulings no gate derives live in
+[work/url-v3/registers/rulings.md](work/url-v3/registers/rulings.md).
