@@ -93,6 +93,12 @@ test_that("www and subdomains leave one address", {
     trimmed, c("www.example.com", "www.example.com", "www2.example.com")
   )
   expect_identical(hosts(trimmed, subdomain_levels_to_keep = 1), trimmed)
+  encoded <- "%EF%BC%B7ww.example.com"
+  expect_identical(
+    hosts(paste0(c("www.x.", ""), encoded), subdomain_levels_to_keep = 1,
+          url_standard = "rfc3986"),
+    rep(encoded, 2L)
+  )
   expect_identical(
     hosts("www.x.www.com", subdomain_levels_to_keep = 0), "www.www.com"
   )

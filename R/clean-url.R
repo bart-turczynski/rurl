@@ -672,7 +672,7 @@
     # Where the levels that are left start with a "www." of their own, that one
     # is the prefix (#146). With no level left it belongs to the domain.
     own_www <- subdomain_levels_to_keep > 0 & !whole &
-      .detects(trimmed, .WWW_PREFIX)
+      (.detects(trimmed, .WWW_PREFIX) | .www_is_encoded_vec(trimmed))
     trims <- !(numbered[act] & whole)
     prefix <- ifelse(has_www_prefix[act] & !own_www, "www.", "")
     act <- act[trims]

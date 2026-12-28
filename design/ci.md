@@ -121,6 +121,7 @@ of files runs (#147, the method of robotstxtr!352).
 
 - **The set** is `cran_core` in `tests/testthat/test-cran-core.R`. Every other
   test file has `skip_on_cran()` as its first call, which skips the whole file.
+  The two live audits, `test-osv.R` and `test-security.R`, skip themselves.
   A test there fails when a file is in neither group, so a new file needs a
   choice.
 - **The choice**: the files were timed with `NOT_CRAN` unset, and those under
@@ -135,5 +136,5 @@ of files runs (#147, the method of robotstxtr!352).
   `test-cran-core.R` fails in any other CI job without it.
 
 Measured on 2026-12-28 with `NOT_CRAN` unset, on a CI server (Linux x86-64, one
-process): 397 s of processor time for all 233 files, 153 s for the set, which
+process): 397 s of processor time for all test files, 153 s for the set, which
 runs 97.6% of the lines in `R/`.
