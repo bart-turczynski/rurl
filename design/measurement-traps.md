@@ -121,8 +121,8 @@ header carries the rationale for the first two.
   pre-fix bytes and count findings **per rule**; a rule contributing zero
   findings at baseline either had nothing to catch or cannot see, and which one
   is a decision to make out loud.
-- **The environment rewrites the watched text.** `AGENTS.md` documents the
-  `watch = <regex>` mechanism; what makes a watch pattern non-vacuous is where
+- **The environment rewrites the watched text.** The `tools/verify.R` header
+  documents the `watch = <regex>` mechanism; what makes a watch pattern non-vacuous is where
   its bytes came from. Under `LC_ALL=C` — the locale the test step *forces* —
   cli and testthat degrade `══ Warnings` to plain `== Warnings`, so a pattern
   written from the output visible on a dev machine is vacuous in the only step
@@ -207,7 +207,7 @@ is deliberately **not** restated above.
 
 | Rule | Recorded in |
 |---|---|
-| `tools/verify.R` output policy, `--verbose`, `watch = <regex>` | [`AGENTS.md`](../AGENTS.md) |
+| `tools/verify.R` output policy, `--verbose`, `watch = <regex>` | [`tools/verify.R`](../tools/verify.R) header |
 | Enumerate what a compensation's regex cannot match before porting it; the fixed-frame corpus rule and its evidence | [ADR 0013](adr/0013-host-charset-acceptance-in-the-parser.md) |
 | The acceptance-drift rule, and which columns the sweep records for which change | [`tools/octet-acceptance-sweep.R`](../tools/octet-acceptance-sweep.R) header |
 | Oracle tier taxonomy, per-group status, cache keying | [`tools/oracle/README.md`](../tools/oracle/README.md) |
