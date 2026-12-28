@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-rujjbahq: a decoded %00 in a mailto addr-spec half. Every case runs
 # under LC_CTYPE C and under a UTF-8 LC_CTYPE, alone and between good
 # neighbors, and the batch must agree with the solo call.

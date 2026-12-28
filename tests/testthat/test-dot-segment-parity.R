@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Parity of the dot-segment removers with the ones they replaced (#30). The
 # rules did not move, only the mechanism: the former removers tried up to eight
 # regexes per segment and re-cut the rest of the path each time. They are kept

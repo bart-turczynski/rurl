@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # The RFC 3986 SERIALIZATION quadrant (RURL-irhxumys, epic RURL-dorofzmb).
 #
 # WHY THIS FILE EXISTS. After P5.4 the conformance evidence had four quadrants

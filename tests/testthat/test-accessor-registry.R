@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A function for one part returns the column that safe_parse_urls() has for it,
 # under every option that moves that column (RURL-lipzdisu). An accessor without
 # one of them can't reach a value that its column carries, and nothing else in

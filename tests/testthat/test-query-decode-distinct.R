@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # get_query() works on each distinct query once and gives every row its own
 # query's result (#31). The reference below is the row-by-row reading, so a
 # wrong gather order or a merge of two unlike queries shows as a difference in

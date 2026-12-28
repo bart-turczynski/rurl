@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # "javascript" and "vbscript" before a ":" are always a scheme, never the host
 # of a `host:port` without a scheme, also when digits follow the colon (#139).
 # WHATWG URL section 4.4 (scheme state); RFC 3986 section 3.1.

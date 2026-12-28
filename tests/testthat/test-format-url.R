@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Output surface (d) -- safe display.
 #
 # The specification under test is P2.7 D-D

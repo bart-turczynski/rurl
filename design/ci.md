@@ -112,3 +112,29 @@ These live in GitLab's project settings, so a clone does not carry them:
   `scripts/check-toolchain.R` checks a local pandoc against it, so a local
   `build_readme()` writes what the image reproduces. No gate re-knits
   `README.md`, as before.
+
+## What CRAN runs
+
+All test files together take almost seven minutes in one process, and CRAN's
+whole check has to end in under ten. So with `NOT_CRAN` unset only a short set
+of files runs (#147, the method of robotstxtr!352).
+
+- **The set** is `cran_core` in `tests/testthat/test-cran-core.R`. Every other
+  test file has `skip_on_cran()` as its first call, which skips the whole file.
+  The two live audits, `test-osv.R` and `test-security.R`, skip themselves.
+  A test there fails when a file is in neither group, so a new file needs a
+  choice.
+- **The choice**: the files were timed with `NOT_CRAN` unset, and those under
+  two seconds taken, plus twelve longer ones that a main feature needs. A
+  coverage run of the set then showed one gap, the methods for URL keys, which
+  got a short test in `test-cran-core.R`; `format_url()` got another.
+- **One process**: `tests/testthat.R` turns parallel tests off there.
+- **The proof that the gate runs everything**: a skipped file says "On CRAN",
+  `.fleet-ci.yml`'s `allowed_skips` doesn't have that reason and must never get
+  it, and the gate fails on any other. `.gitlab-ci.yml` sets `NOT_CRAN` for
+  every CI job; `t2-ascran` unsets it, to check as CRAN does. A test in
+  `test-cran-core.R` fails in any other CI job without it.
+
+Measured on 2026-12-28 with `NOT_CRAN` unset, on a CI server (Linux x86-64, one
+process): 397 s of processor time for all test files, 153 s for the set, which
+runs 97.6% of the lines in `R/`.

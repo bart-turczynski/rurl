@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Tests for cache introspection (rurl_cache_info), configuration
 # (rurl_cache_config), and the full_parse bounding policy.
 #

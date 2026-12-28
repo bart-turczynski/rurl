@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Invalid UTF-8 after the authority must not abort the batch (RURL-otrpfhmq).
 #
 # Under the then-default frozen `url_standard = NULL` profile and `"rfc3986"`,

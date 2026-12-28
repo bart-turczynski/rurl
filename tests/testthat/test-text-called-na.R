@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # A parameter, an address or a column may be called "NA". That text is not a
 # missing value. Each call here runs twice, with "NA" and with another text that
 # sorts alike, beside an accented text and missing values. Apart from the name,

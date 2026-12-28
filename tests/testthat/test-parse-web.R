@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Literal-oracle tests for the in-tree web/special-scheme parser
 # (R/parse-web.R, RURL-robgajml step 3).
 #

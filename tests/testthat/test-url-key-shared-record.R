@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # The URL key and the WHATWG serializer read one encoded record
 # (RURL-ommuyaqi).
 #

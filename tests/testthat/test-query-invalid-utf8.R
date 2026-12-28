@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-kzbqvxpk: under `url_standard = "rfc3986"`, a row whose query holds an
 # octet that is not valid UTF-8 stopped the whole vectorized call. The query
 # engine split the query with a character-mode `strsplit()`, which warned

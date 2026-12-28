@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # RURL-ummmdiwu: resolve_url() and a latin1-MARKED reference or base.
 #
 # A latin1 mark declares what each octet means: octet 0xNN is U+00NN

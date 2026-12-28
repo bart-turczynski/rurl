@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # ADR 0020 D3/D4 (RURL-mbhuhwzk): the default `url_standard` is "whatwg", and
 # `NULL` stays accepted and means "whatwg" wherever `url_standard` is a
 # parameter. The frozen pre-selector profile is retired, so for every exported

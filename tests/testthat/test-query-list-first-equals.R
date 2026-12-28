@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # The list form of get_query() cuts each pair at its first "=": the name is
 # what stands before it, the value everything after it (WHATWG URL section 5.1,
 # #114). The default call dropped one "=" at the end of a value; a call with a

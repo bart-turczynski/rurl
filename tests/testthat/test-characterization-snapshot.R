@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # Characterization (golden) oracle for the URL parser.
 #
 # Purpose: lock the CURRENT public output of safe_parse_urls() and

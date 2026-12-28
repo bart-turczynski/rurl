@@ -202,6 +202,7 @@
 - `trailing_slash_handling = "strip"` removes every slash at the end, `index_page_handling = "strip"` every index page, and `www_handling = "strip"` every `www.` (#136).
 - `trailing_slash_handling = "add"` gives an empty path its slash under RFC 3986 too: `https://example.com` becomes `https://example.com/` (RFC 3986 §6.2.3) (#136).
 - `subdomain_levels_to_keep` now works before `www_handling`, and writes `www2.` as `www.` where it removes a level: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
+- `subdomain_levels_to_keep` no longer writes `www.` twice: with `1`, `www.x.www.example.com` gives `www.example.com` (#146).
 - `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
 - `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
 - Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).

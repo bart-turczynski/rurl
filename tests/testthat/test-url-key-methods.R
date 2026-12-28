@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # What base R does with a vector of keys: sort it, print it, put two together
 # (#135).
 
