@@ -86,6 +86,16 @@ test_that("www and subdomains leave one address", {
           subdomain_levels_to_keep = 0),
     rep("www.example.com", 2L)
   )
+  # A www among the levels that stay is the prefix (#146).
+  trimmed <- hosts(c("www.x.www.example.com", "www2.x.www.example.com",
+                     "www.x.www2.example.com"), subdomain_levels_to_keep = 1)
+  expect_identical(
+    trimmed, c("www.example.com", "www.example.com", "www2.example.com")
+  )
+  expect_identical(hosts(trimmed, subdomain_levels_to_keep = 1), trimmed)
+  expect_identical(
+    hosts("www.x.www.com", subdomain_levels_to_keep = 0), "www.www.com"
+  )
   # Where no level goes, the name stays.
   whole <- c("www2.example.com", "www2.shop.example.com")
   expect_identical(hosts(whole, subdomain_levels_to_keep = 1), whole)

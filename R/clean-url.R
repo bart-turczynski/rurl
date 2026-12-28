@@ -669,9 +669,14 @@
       .trim_subdomain(host_part[j], levels[j], subdomain_levels_to_keep)
     }, "", USE.NAMES = FALSE)
     whole <- .ascii_tolower(trimmed) == .ascii_tolower(host_part[act])
+    # Where the levels that are left start with a "www." of their own, that one
+    # is the prefix (#146). With no level left it belongs to the domain.
+    own_www <- subdomain_levels_to_keep > 0 & !whole &
+      .detects(trimmed, .WWW_PREFIX)
     trims <- !(numbered[act] & whole)
+    prefix <- ifelse(has_www_prefix[act] & !own_www, "www.", "")
     act <- act[trims]
-    fh[act] <- paste0(ifelse(has_www_prefix[act], "www.", ""), trimmed[trims])
+    fh[act] <- paste0(prefix, trimmed)[trims]
   }
 
   final_host[idx] <- fh
