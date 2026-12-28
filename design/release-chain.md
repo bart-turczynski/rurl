@@ -83,13 +83,14 @@ Two related hazards to check at the same time:
 - **A floor may name a version that never existed.** Downstream siblings have
   carried `rurl (>= 3.0.0)` and `rurl (>= 2.1.0)` against tags that do not
   exist. `Rscript tools/dependency-resolvability-gate.R --all` is the instrument
-  for this; `AGENTS.md` documents why it is deliberately not in the gate list.
+  for this; its header says why it is deliberately not in the gate list.
 - **A `Remotes:` entry masks the floor it was meant to satisfy.** With the
   development checkout in the library, the floor is never tested against what
   CRAN actually serves.
 
 ## Related
 
-- `AGENTS.md` — the resolvability gate, and the rule for reaching into a sibling
+- [`verification.md`](verification.md) — when to run the resolvability gate.
+- [`agent-workflow.md`](agent-workflow.md) — the rule for reaching into a sibling
   export from a test.
 - [`release-deltas.md`](release-deltas.md) — rurl's deltas to the fleet CRAN release checklist.
