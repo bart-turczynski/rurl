@@ -35,7 +35,9 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 }
 \value{
 A character vector. \code{NA} for a URL without a host, such as
-\code{mailto:jane@example.com}, and for one that can't be read.
+\code{mailto:jane@example.com}, and for one that can't be read. An IPv6 address
+has its brackets, as in the URL: \verb{[::1]}. The examples show how to take
+them off for a function that reads bare addresses.
 }
 \description{
 The full host name, such as \code{www.example.com}, read as a browser reads it.
@@ -52,6 +54,10 @@ get_host("https://user:pw@Sub.Example.com:8080/path")
 
 # A misleading user name, and an IP address in disguise.
 get_host(c("https://example.com@evil.example/", "http://0x7f.1/"))
+
+# An IPv6 address without its brackets.
+url <- c("http://[::1]/", "https://example.com/")
+sub("^\\\\[(.*)\\\\]$", "\\\\1", get_host(url))
 
 # A cleaned host is a matter for get_clean_url().
 get_clean_url("http://www.two.one.example.com/", www_handling = "strip",

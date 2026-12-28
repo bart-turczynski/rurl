@@ -431,7 +431,9 @@ get_scheme <- function(url, ..., missing_scheme = NULL,
 #'   Unicode form stays as it is: `xn--evil-.test` never becomes `evil.test`.
 #' @inheritParams safe_parse_url
 #' @return A character vector. `NA` for a URL without a host, such as
-#'   `mailto:jane@example.com`, and for one that can't be read.
+#'   `mailto:jane@example.com`, and for one that can't be read. An IPv6 address
+#'   has its brackets, as in the URL: `[::1]`. The examples show how to take
+#'   them off for a function that reads bare addresses.
 #' @seealso [get_domain()], [get_subdomain()], [get_host_type()],
 #'   [check_hosts()]. [url_readings()] shows where RFC 3986 finds another host.
 #' @export
@@ -440,6 +442,10 @@ get_scheme <- function(url, ..., missing_scheme = NULL,
 #'
 #' # A misleading user name, and an IP address in disguise.
 #' get_host(c("https://example.com@evil.example/", "http://0x7f.1/"))
+#'
+#' # An IPv6 address without its brackets.
+#' url <- c("http://[::1]/", "https://example.com/")
+#' sub("^\\[(.*)\\]$", "\\1", get_host(url))
 #'
 #' # A cleaned host is a matter for get_clean_url().
 #' get_clean_url("http://www.two.one.example.com/", www_handling = "strip",
