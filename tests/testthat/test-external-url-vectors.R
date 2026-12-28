@@ -386,14 +386,14 @@ test_that("rurl output on external vectors matches recorded characterization", {
   # The recorded FSSS columns must equal a live run too -- they are the
   # substrate every conformance assertion in this file now rests on.
   expect_identical(
-    serialize_url(fx$input, standard = "whatwg"), fx$fsss_whatwg
+    serialize_url(fx$input, url_standard = "whatwg"), fx$fsss_whatwg
   )
   expect_identical(
-    serialize_url(fx$input, standard = "rfc3986", form = "source"),
+    serialize_url(fx$input, url_standard = "rfc3986", form = "source"),
     fx$fsss_rfc_source
   )
   expect_identical(
-    serialize_url(fx$input, standard = "rfc3986", form = "normalized"),
+    serialize_url(fx$input, url_standard = "rfc3986", form = "normalized"),
     fx$fsss_rfc_normalized
   )
 })

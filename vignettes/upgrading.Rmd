@@ -15,15 +15,17 @@ library(rurl)
 rurl 4.0.0 reads a URL as browsers do. Most code that works on full `https://`
 addresses gives the same results as before. So does `serialize_url()`, apart from
 links with a stray `%` and a few rare spellings. The changes below are the ones most
-likely to affect you, and **most of them give no error and no warning**.
+likely to affect you, and **most of them give no error and no warning**. Only the
+[new names of options](#some-options-have-new-names) do.
 
 | Your URLs or your code | 3.1.0 | 4.0.0 | Write |
 |---|---|---|---|
-| `example.com/a`, no scheme | read as `http://` | `NA` | `scheme_policy = "infer"` |
-| `//example.com/a` | read | `NA` | `scheme_relative_handling = "https"`, or `url_standard = "rfc3986"` |
+| `example.com/a` or `//example.com/a`, no scheme | read | `NA` | `missing_scheme = "http"` |
 | `mailto:`, `javascript:` and other schemes | mostly `NA` | read | `scheme_acceptance = "web"` |
 | `bücher.example.com`, `/école` | as written | `xn--bcher-kva.example.com`, `/%C3%A9cole` | `host_encoding = "unicode"`, `path_encoding = "decode"` |
 | cleaning options, then a part such as `$scheme` or `$path` | the part is cleaned | only `clean_url` is cleaned | take the part from `clean_url` |
+| `resolve_url(link, page)` | a cleaned address | the whole address | `get_clean_url()` around it |
+| `get_query(x, params_keep = "id")` | the list is ignored | only `id` stays | leave the list out |
 | `http://example.com:8080/a` with `profile = "seo"` | `https://example.com:8080/a` | `https://example.com/a` | `port_handling = "strip_default"` |
 | `canonical_join()` | joins by clean URL | gone | `url_left_join()` and its siblings, or `merge()` |
 | `?sale=100%&city=rome`, a stray `%` | `City=rome` | `city=rome` | nothing, but remake stored results |
@@ -39,18 +41,27 @@ are computed when the page is built.
 | `get_clean_url("example.com/a", profile = "seo")` | `https://example.com/a` | `NA` |
 | `get_host("example.com:8080/a")` | `example.com` | `NA` |
 | `get_parse_status("example.com/a")` | `ok` | `error` |
+| `get_host("//example.com/a")` | `example.com` | `NA` |
 
 This affects `safe_parse_urls()`, all functions for one part, and those that check
 URLs, such as `check_hosts()`. It affects `profile = "seo"` too, while
 `profile = "browser"` adds the scheme by itself. `get_url_key()` and the
 `url_*_join()` functions take such rows as before.
 
-Add `scheme_policy = "infer"`:
+Say which scheme such rows stand for. `"http"` is what 3.1.0 took:
 
 ```{r infer}
-get_host("example.com/a", scheme_policy = "infer")
-get_clean_url("example.com/a", profile = "seo", scheme_policy = "infer")
+get_host(c("example.com/a", "//example.com/a"), missing_scheme = "http")
 ```
+
+`get_clean_url()` keeps its old options for this, one for each of the two forms:
+
+```{r infer-clean}
+get_clean_url("example.com/a", profile = "seo", scheme_policy = "infer")
+get_clean_url("//example.com/a", scheme_relative_handling = "http")
+```
+
+If the addresses are links from a page that you know, `resolve_url()` is better.
 
 Take care with `example.com:8080/a`. It is now a valid URL whose scheme is
 `example.com`, so its status is `"ok"` and a check of the status doesn't find it:
@@ -58,35 +69,8 @@ Take care with `example.com:8080/a`. It is now a valid URL whose scheme is
 ```{r port}
 get_parse_status("example.com:8080/a")
 get_scheme("example.com:8080/a")
-get_host("example.com:8080/a", scheme_policy = "infer")
+get_host("example.com:8080/a", missing_scheme = "http")
 ```
-
-# URLs that start with two slashes
-
-| Call | 3.1.0 | 4.0.0 |
-|---|---|---|
-| `get_host("//example.com/a")` | `example.com` | `NA` |
-| `get_clean_url("//example.com/a")` | `http://example.com/a` | `NA` |
-
-`get_clean_url()` and `safe_parse_urls()` can supply the scheme:
-
-```{r relative}
-get_clean_url("//example.com/a", scheme_relative_handling = "https")
-safe_parse_urls("//example.com/a", scheme_relative_handling = "https")$host
-```
-
-`get_scheme()` has that option too, but `get_host()`, `get_domain()`, `get_path()`
-and the others for one part don't. Use RFC 3986 there, which reads such a string:
-
-```{r relative-host}
-get_host("//example.com/a", url_standard = "rfc3986")
-```
-
-RFC 3986 allows only ASCII, so this gives `NA` for an address with a letter such as
-`é` in it. If you have those, take the part from `safe_parse_urls()` as above.
-
-`scheme_policy = "infer"` doesn't help here. If you know the page that the link
-was on, `resolve_url()` is better than both.
 
 # Other schemes are read now
 
@@ -137,11 +121,13 @@ With `u <- "http://www.example.com/a/"`:
 | `safe_parse_urls(u, profile = "seo")$scheme` | `https` | `http` |
 | `safe_parse_urls(u, profile = "seo")$host` | `example.com` | `www.example.com` |
 | `safe_parse_urls(u, profile = "seo")$path` | `/a` | `/a/` |
-| `get_scheme("http://example.com/", protocol_handling = "https")` | `https` | `http` |
-| `get_path("https://example.com/a/", trailing_slash_handling = "strip")` | `/a` | `/a/` |
+| `get_scheme("http://example.com/", protocol_handling = "https")` | `https` | an error |
+| `get_path("https://example.com/a/", trailing_slash_handling = "strip")` | `/a` | an error |
 | `get_host("https://www.example.com/", www_handling = "strip")` | `example.com` | an error |
 
-The parts now describe the URL you gave. `clean_url` is cleaned as before. If you
+The parts now describe the URL you gave. `clean_url` is cleaned as before. The
+functions for one part no longer take the cleaning options, and the error says what to
+write. If you
 want a part of the cleaned URL, clean first and then take the part:
 
 ```{r clean-first}
@@ -172,6 +158,56 @@ get_clean_url(u, profile = "seo", port_handling = "strip_default")
 
 An http address that keeps its port stays http. If you name `protocol_handling`
 too, your value holds.
+
+# resolve_url() returns the whole address
+
+| Call | 3.1.0 | 4.0.0 |
+|---|---|---|
+| `resolve_url("?page=2", "https://example.com:8080/list")` | `https://example.com/list` | `https://example.com:8080/list?page=2` |
+
+The result now has everything the link has: the query, the port and the `#` part, and
+the user name and password if there are any. For a clean address, clean the result:
+
+```{r resolve}
+address <- resolve_url("../b/index.html?x=1#f", "https://www.example.com/c/d")
+address
+get_clean_url(address)
+tidy_url(address, query = "drop")
+```
+
+That is not quite the old result: a letter such as `é` in the path now comes out
+escaped. `output = "clean"` and the cleaning options are an error in
+`resolve_url()`. `output = "serialized"` still works, and you can leave it out.
+
+# Some options have new names
+
+| Function | 3.1.0 | 4.0.0 |
+|---|---|---|
+| all but the three below | `scheme_policy = "infer"` | `missing_scheme = "http"` |
+| `get_domain()`, `get_subdomain()`, `get_tld()`, `get_parse_status()` | `source` | `tld_source` |
+| `serialize_url()`, `url_key_policy()` | `standard` | `url_standard` |
+| `get_query()` | `query_handling = "filter"` | `query = "drop_trackers"` |
+| `get_query()` | `query_handling = "allow", params_keep = "id"` | `params_keep = "id"` |
+
+The old names still work until rurl 5.0.0, and most of them give a warning with the
+call to write instead. An option that changed nothing in a function is an error there.
+
+`get_clean_url()`, `safe_parse_url()` and `safe_parse_urls()` keep every old name.
+
+Write the options with their full names. In 3.1.0,
+`safe_parse_urls(x, "https")` set `protocol_handling`. Now it is an error, and so is
+an abbreviated name such as `url_std`. Only `get_clean_url()` still takes them by
+position.
+
+In `get_query()` and `query_param_summary()`, `params_keep` and `params_drop` now mean
+exactly what they list:
+
+```{r params}
+u <- "https://example.com/?id=7&utm_source=news&ref=mail"
+get_query(u, params_keep = "id")
+get_query(u, params_drop = "ref")
+get_query(u, params_drop = "ref", query = "drop_trackers")
+```
 
 # canonical_join() is gone
 
@@ -210,8 +246,7 @@ merge(visits, costs, by = "page", incomparables = NA)
 ```
 
 Options such as `www_handling`, which you gave to `canonical_join()`, now go to
-`get_clean_url()`, and so do `scheme_policy = "infer"` and the others above if your
-URLs need them. Two things differ:
+`get_clean_url()`, and so does `scheme_policy = "infer"` if your URLs need it. Two things differ:
 
 * If a page occurs several times in a table, `merge()` gives every pair.
   `canonical_join()` took the first row unless you set `collision = "all"`.
@@ -271,18 +306,17 @@ Make them again from the URLs.
 
 # Find the rows it affects
 
-This function marks the URLs in your data that the first four changes touch, and
+This function marks the URLs in your data that the first three changes touch, and
 those with a stray `%` in the query or fragment:
 
 ```{r find}
 affected <- function(url) {
   scheme <- get_scheme(url)
   added <- is.na(get_host(url)) &
-    !is.na(get_host(url, scheme_policy = "infer"))
+    !is.na(get_host(url, missing_scheme = "http"))
   data.frame(
     url = url,
     no_scheme = added,
-    two_slashes = grepl("^//", url),
     other_scheme = !added & !is.na(scheme) &
       !scheme %in% c("http", "https", "ftp", "ftps", "file"),
     international = grepl("[^ -~]", url),
@@ -297,6 +331,10 @@ affected(c(
 ))
 ```
 
-For the fifth, search your code for `protocol_handling`, `www_handling`,
-`trailing_slash_handling`, `index_page_handling` and `profile = "seo"`, and see
-whether it uses any part other than `clean_url`.
+For the others, search your code:
+
+* for `profile = "seo"`, `protocol_handling`, `www_handling`,
+  `trailing_slash_handling` and `index_page_handling` in `safe_parse_urls()`, and see
+  whether it uses any part other than `clean_url`;
+* for `resolve_url()` without `output = "serialized"`;
+* for `get_query()` with `params_keep` or `params_drop`.

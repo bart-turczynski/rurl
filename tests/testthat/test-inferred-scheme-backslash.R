@@ -62,7 +62,7 @@ test_that("a backslash stays data where no special scheme is inferred", {
   expect_identical(got$path, c("a\\b", "b\\@q.com"))
   # With inference off `h.com:` is a scheme that is not special.
   expect_identical(safe_parse_urls(rows[3L])$path, "80\\p")
-  expect_identical(get_query(rows[4L], scheme_policy = "infer"), "a\\@q.com")
+  expect_identical(get_query(rows[4L], missing_scheme = "http"), "a\\@q.com")
   # RFC 3986 has no raw backslash at all.
   got <- safe_parse_urls(
     bare_rows, scheme_policy = "infer", url_standard = "rfc3986"
@@ -73,7 +73,7 @@ test_that("a backslash stays data where no special scheme is inferred", {
 test_that("the diagnostics report the backslash", {
   got <- get_url_diagnostics(
     c("good.com\\@evil.com/", "foo:a\\b"), url_standard = "whatwg",
-    scheme_policy = "infer"
+    missing_scheme = "http"
   )
   expect_identical(
     vapply(got, function(d) "invalid-reverse-solidus" %in% d, NA),

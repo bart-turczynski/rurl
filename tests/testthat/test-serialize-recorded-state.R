@@ -33,8 +33,10 @@ rs_parses <- function(code) {
 
 rs_surfaces <- list(
   whatwg = function(x) serialize_url(x),
-  source = function(x) serialize_url(x, "rfc3986", "source"),
-  normalized = function(x) serialize_url(x, "rfc3986", "normalized"),
+  source = function(x) serialize_url(x, url_standard = "rfc3986",
+                                     form = "source"),
+  normalized = function(x) serialize_url(x, url_standard = "rfc3986",
+                                         form = "normalized"),
   format = function(x) format_url(x),
   key_whatwg = function(x) get_url_key(x, url_key_policy("whatwg")),
   key_rfc3986 = function(x) get_url_key(x, url_key_policy("rfc3986"))
@@ -237,7 +239,8 @@ test_that("the parse surface and the serializer warm each other's cache", {
   expect_identical(rs_parses(serialize_url(urls)), none)
   expect_identical(rs_parses(format_url(urls)), none)
   safe_parse_urls(urls, profile = "rfc-syntax")
-  expect_identical(rs_parses(serialize_url(urls, "rfc3986")), none)
+  expect_identical(rs_parses(serialize_url(urls, url_standard = "rfc3986")),
+                   none)
   rs_reset()
   want <- safe_parse_urls(urls)
   rs_reset()

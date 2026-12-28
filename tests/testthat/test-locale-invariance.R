@@ -217,7 +217,7 @@ test_that("an undecodable rfc3986 authority rejects instead of throwing", {
   )
   expect_identical(st, "error")
   expect_no_error(
-    s <- serialize_url(bad_authority, standard = "rfc3986")
+    s <- serialize_url(bad_authority, url_standard = "rfc3986")
   )
   expect_identical(s, NA_character_)
 })
@@ -294,7 +294,7 @@ test_that("an undecodable HOST rejects even when a mask also fires", {
       expect_identical(st, "error")
       expect_no_error(h <- get_host(u, url_standard = std))
       expect_identical(h, NA_character_)
-      expect_no_error(s <- serialize_url(u, standard = std))
+      expect_no_error(s <- serialize_url(u, url_standard = std))
       expect_identical(s, NA_character_)
     }
   }
@@ -315,7 +315,7 @@ test_that("an undecodable USERINFO follows each profile's own rule", {
     get_host(bad_userinfo_at2, url_standard = "whatwg"), "e.com"
   )
   expect_identical(
-    serialize_url(bad_userinfo_at2, standard = "whatwg"),
+    serialize_url(bad_userinfo_at2, url_standard = "whatwg"),
     "http://%EF%BF%BD%40!@e.com/p"
   )
 
@@ -461,8 +461,8 @@ test_that("the rfc3986 verdict does not depend on the encoding mark", {
     )
   }
   expect_identical(
-    serialize_url(eacute_userinfo, standard = "rfc3986"),
-    serialize_url(marked, standard = "rfc3986")
+    serialize_url(eacute_userinfo, url_standard = "rfc3986"),
+    serialize_url(marked, url_standard = "rfc3986")
   )
   # ...and the answer both marks agree on is the rejecting one: U+00E9 is
   # raw non-ASCII, which RFC 3986 admits only percent-encoded (sections 2,
@@ -743,7 +743,7 @@ test_that("the selector plays no part on the accessor path", {
   arms <- list(whatwg = "whatwg", rfc3986 = "rfc3986", none = NULL)
   pull <- function(std, engine) {
     list(
-      host = get_host(urls, url_standard = std, engine = engine),
+      host = get_host(urls, url_standard = std),
       domain = get_domain(urls, url_standard = std, engine = engine),
       subdomain = get_subdomain(urls, url_standard = std, engine = engine)
     )
@@ -865,7 +865,7 @@ for (loc in names(ctypes)) {
       u <- paste0("http://h/", rawToChar(as.raw(0x80)))
       expect_false(has_lt_token(u))
       expect_identical(
-        serialize_url(u, standard = "whatwg"), "http://h/%EF%BF%BD"
+        serialize_url(u, url_standard = "whatwg"), "http://h/%EF%BF%BD"
       )
       # ...while a real leading space on the same row is still a strip.
       expect_true(has_lt_token(paste0(" ", u)))
@@ -876,7 +876,7 @@ for (loc in names(ctypes)) {
     with_ctype(loc, ctypes[[loc]], {
       urls <- c(unname(nothing_to_strip), unname(real_strip))
       expect_identical(
-        serialize_url(urls, standard = "whatwg"),
+        serialize_url(urls, url_standard = "whatwg"),
         c("http://h/?%C3%BC", "http://h/%C3%BC", "http://h/#%C3%BC",
           "http://h/", "http://h/", "http://h/?%C3%BC")
       )

@@ -107,7 +107,7 @@ test_that("a percent-encoded rfc3986 reg-name still classifies", {
   # ... while the identity keeps the source spelling, un-decoded.
   expect_identical(r$host, "a%C3%A9b.com")
   expect_identical(
-    serialize_url("http://a%C3%A9b.com/", standard = "rfc3986"),
+    serialize_url("http://a%C3%A9b.com/", url_standard = "rfc3986"),
     "http://a%C3%A9b.com/"
   )
 })

@@ -126,7 +126,7 @@ test_that("without a selector the path is the whatwg path", {
   expect_identical(get_path("http://ex.com/%2e%2e/a", url_standard = NULL),
                    get_path("http://ex.com/%2e%2e/a", url_standard = "whatwg"))
   expect_identical(
-    get_path("http://ex.com/a/../b", path_normalization = "dot_segments"),
+    get_path("http://ex.com/a/../b"),
     "/b"
   )
 })

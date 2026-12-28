@@ -115,7 +115,7 @@ encoders <- list(
 )
 surfaces <- list(
   serialize_url = function(x) {
-    serialize_url(paste0("http://h/p?", x), standard = "whatwg")
+    serialize_url(paste0("http://h/p?", x), url_standard = "whatwg")
   },
   safe_parse_urls = function(x) {
     safe_parse_urls(paste0("http://h/p?", x), url_standard = "whatwg")

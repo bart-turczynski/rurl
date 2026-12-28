@@ -307,8 +307,8 @@ test_that("get_parse_status agrees with clean_url for scheme-less host:port", {
   # RURL-aldwnots end-to-end: a present clean_url must not co-occur with an
   # "error" status.
   u <- "example.com:8080/x"
-  expect_equal(get_parse_status(u, scheme_policy = "infer"), "ok")
-  expect_equal(get_host(u, scheme_policy = "infer"), "example.com")
+  expect_equal(get_parse_status(u, missing_scheme = "http"), "ok")
+  expect_equal(get_host(u, missing_scheme = "http"), "example.com")
   expect_equal(get_clean_url(u, scheme_policy = "infer"),
                "http://example.com/x")
   # A scheme with an opaque path is rejected only under web admission.

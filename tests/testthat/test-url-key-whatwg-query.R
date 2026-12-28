@@ -62,7 +62,7 @@ wq_twins <- list(
 
 test_that("the WHATWG serialization of each twin pair is one string", {
   for (tw in wq_twins) {
-    s <- serialize_url(c(tw[[1L]], tw[[2L]]), standard = "whatwg")
+    s <- serialize_url(c(tw[[1L]], tw[[2L]]), url_standard = "whatwg")
     expect_identical(s, c(tw[[2L]], tw[[2L]]), label = tw[[2L]])
   }
 })
@@ -153,7 +153,7 @@ test_that("whatwg: the key's query is the parse record's and serializer's", {
     safe_parse_urls(u, url_standard = "whatwg", scheme_policy = "require",
                     scheme_acceptance = "general")$query
   )
-  s <- serialize_url(u, standard = "whatwg")
+  s <- serialize_url(u, url_standard = "whatwg")
   expect_identical(paste0("?", q),
                    stringi::stri_extract_first_regex(s, "[?][^#]*$"))
 })

@@ -63,7 +63,7 @@ test_that("url_standard conformance fixtures match pinned expectations", {
     # of this file -- this is a characterization pin, and it is the assertion
     # the "matches the URL Standard serializer" claim actually needs.
     expect_identical(
-      serialize_url(row$input, standard = row$url_standard),
+      serialize_url(row$input, url_standard = row$url_standard),
       row$expected_serialized, label = paste("serialized", label)
     )
     expect_identical(
@@ -193,7 +193,7 @@ test_that("WHATWG reads 'ends in a number' after decoding and UTS-46 mapping", {
     "\uff10\uff11"
   )
   for (u in c(pct, pct_dot, wide)) {
-    expect_identical(serialize_url(u, standard = "whatwg"),
+    expect_identical(serialize_url(u, url_standard = "whatwg"),
                      "http://192.168.0.1/", label = u)
     expect_identical(get_host(u, url_standard = "whatwg"), "192.168.0.1",
                      label = u)
@@ -211,7 +211,7 @@ test_that("WHATWG reads 'ends in a number' after decoding and UTS-46 mapping", {
   expect_identical(get_host("http://\uff41.example", url_standard = "whatwg"),
                    "a.example")
   expect_identical(
-    serialize_url("http://\uff41.example", standard = "whatwg"),
+    serialize_url("http://\uff41.example", url_standard = "whatwg"),
     "http://a.example/"
   )
   # RFC 3986 has no numeric-host rule and no mapping step: unchanged. The
@@ -220,7 +220,7 @@ test_that("WHATWG reads 'ends in a number' after decoding and UTS-46 mapping", {
   # 2026-10-12, RURL-pntbujzc).
   expect_identical(get_host(pct, url_standard = "rfc3986"), "0xc0.0250.01")
   expect_identical(
-    serialize_url(wide, standard = "rfc3986"), NA_character_
+    serialize_url(wide, url_standard = "rfc3986"), NA_character_
   )
 })
 

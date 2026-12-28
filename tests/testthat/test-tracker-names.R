@@ -10,7 +10,7 @@ test_that("srsltid, _ga and hsa_* are known trackers", {
   kept <- "https://shop.test/p?id=7&size=4"
   expect_identical(tidy_url(url, query = "drop_trackers"), kept)
   expect_identical(get_clean_url(url, query_handling = "filter"), kept)
-  expect_identical(get_query(url, query_handling = "filter"), "id=7&size=4")
+  expect_identical(get_query(url, query = "drop_trackers"), "id=7&size=4")
   counted <- query_param_summary(url)
   expect_identical(counted$param[!counted$would_drop], c("id", "size"))
   expect_message(tidy_url(url), "including: id, size.", fixed = TRUE)

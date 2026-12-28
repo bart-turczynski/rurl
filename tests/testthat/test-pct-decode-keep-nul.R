@@ -77,11 +77,11 @@ test_that("the query filter and sort paths keep a %00 token as written", {
   # A token holding `%00` is matched as written, and is not empty.
   expect_identical(
     get_query("http://e.com/?ref%00x=1&a=2", params_drop = "ref",
-              query_handling = "filter", url_standard = "rfc3986"),
+              query = "drop_trackers", url_standard = "rfc3986"),
     "ref%00x=1&a=2"
   )
   expect_identical(
-    get_query("http://e.com/x?a=%00&z=1", query_handling = "filter",
+    get_query("http://e.com/x?a=%00&z=1", query = "drop_trackers",
               empty_param_handling = "drop", url_standard = "rfc3986"),
     "a=%00&z=1"
   )

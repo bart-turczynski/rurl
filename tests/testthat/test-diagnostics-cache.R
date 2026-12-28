@@ -58,10 +58,14 @@ dc_urls <- c(
 
 dc_options <- expand.grid(
   url_standard = c("whatwg", "rfc3986"),
-  scheme_policy = c("require", "infer"),
+  missing_scheme = c(NA, "http"),
   scheme_acceptance = c("general", "web"),
   stringsAsFactors = FALSE
 )
+# NA stands for an option that is left out.
+dc_options <- lapply(seq_len(nrow(dc_options)), function(i) {
+  as.list(dc_options[i, ])[!is.na(dc_options[i, ])]
+})
 
 dc_facts <- function(urls, options) {
   options <- as.list(options)
@@ -81,8 +85,8 @@ dc_columns <- function(frame) {
 
 test_that("a cached row that parsed is not parsed again", {
   withr::defer(dc_reset())
-  for (i in seq_len(nrow(dc_options))) {
-    options <- as.list(dc_options[i, ])
+  for (i in seq_along(dc_options)) {
+    options <- dc_options[[i]]
     label <- toString(options)
     dc_reset()
     rows <- do.call(safe_parse_urls, c(list(dc_urls), options))
@@ -129,8 +133,8 @@ test_that("only a failed row's repaired twin is parsed", {
 test_that("the answer does not depend on what the cache holds", {
   withr::defer(dc_reset())
   some <- seq(1L, length(dc_urls), 2L)
-  for (i in seq_len(nrow(dc_options))) {
-    options <- dc_options[i, ]
+  for (i in seq_along(dc_options)) {
+    options <- dc_options[[i]]
     label <- toString(options)
     rurl_cache_config(full_parse = FALSE)
     rurl_clear_caches()
@@ -154,8 +158,8 @@ test_that("a row cached under other options never answers", {
   withr::defer(dc_reset())
   rurl_cache_config(full_parse = FALSE)
   rurl_clear_caches()
-  plain <- lapply(seq_len(nrow(dc_options)), function(i) {
-    dc_facts(dc_urls, dc_options[i, ])
+  plain <- lapply(seq_along(dc_options), function(i) {
+    dc_facts(dc_urls, dc_options[[i]])
   })
   # The options change the answers, so a shared entry would show.
   expect_identical(anyDuplicated(plain), 0L)
@@ -169,9 +173,9 @@ test_that("a row cached under other options never answers", {
   safe_parse_urls(dc_urls, tld_source = "icann")
   safe_parse_urls(dc_urls, url_standard = "rfc3986",
                   scheme_relative_handling = "https")
-  for (i in c(seq_len(nrow(dc_options)), rev(seq_len(nrow(dc_options))))) {
-    expect_identical(dc_facts(dc_urls, dc_options[i, ]), plain[[i]],
-                     label = toString(dc_options[i, ]))
+  for (i in c(seq_along(dc_options), rev(seq_along(dc_options)))) {
+    expect_identical(dc_facts(dc_urls, dc_options[[i]]), plain[[i]],
+                     label = toString(dc_options[[i]]))
   }
 })
 
@@ -191,7 +195,8 @@ test_that("a failed row keeps its route, and the bare-host reading its rule", {
     expect_identical(is.na(row$refusal), !is.na(row$route))
     expect_identical(is.na(row$parse_state), row$null_row)
     expect_identical(
-      get_url_diagnostics(urls[1:4], "rfc3986", scheme_policy = "infer"),
+      get_url_diagnostics(urls[1:4], url_standard = "rfc3986",
+                          missing_scheme = "http"),
       list("port-out-of-integer-range", "port-out-of-integer-range",
            "transform-skipped-ineligible-scheme", "port-out-of-integer-range"),
       info = pass
@@ -232,8 +237,8 @@ test_that("each policy helper reads the parse once and renders nothing else", {
 test_that("the policy helpers agree with the accessors", {
   withr::defer(dc_reset())
   dc_reset()
-  for (i in seq_len(nrow(dc_options))) {
-    options <- as.list(dc_options[i, ])
+  for (i in seq_along(dc_options)) {
+    options <- dc_options[[i]]
     label <- toString(options)
     get <- function(f, ...) do.call(f, c(list(dc_urls, ...), options))
     hosts <- get(check_hosts)
@@ -299,12 +304,12 @@ test_that("a host type follows the session's suffix list", {
             "foo://h.com/")
   for (std in c("whatwg", "rfc3986")) {
     pslr::psl_use("bundled")
-    expect_identical(get_host_type(urls, std),
+    expect_identical(get_host_type(urls, url_standard = std),
                      c("reg-name", "domain", "domain", "reg-name"))
     pslr::psl_use("path", list_path)
-    expect_identical(get_host_type(urls, std),
+    expect_identical(get_host_type(urls, url_standard = std),
                      c("domain", "reg-name", "domain", "reg-name"))
-    expect_identical(is_valid_host(urls, "registrable", std),
+    expect_identical(is_valid_host(urls, "registrable", url_standard = std),
                      c(TRUE, FALSE, TRUE, FALSE))
     expect_identical(check_hosts(urls, url_standard = std)$reasons,
                      list(character(), "not-registrable", character(),

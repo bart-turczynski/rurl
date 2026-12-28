@@ -55,7 +55,7 @@ WHATWG reads `\` as `/` in web addresses. RFC 3986 doesn't allow it.
 
 ```{r backslash}
 serialize_url("http://example.com/a\\b")
-serialize_url("http://example.com/a\\b", standard = "rfc3986")
+serialize_url("http://example.com/a\\b", url_standard = "rfc3986")
 ```
 
 ## Hosts written as numbers
@@ -104,7 +104,7 @@ refuses them.
 ```{r non-ascii}
 u <- "http://b\u00fccher.example/caf\u00e9"
 serialize_url(u)
-serialize_url(u, standard = "rfc3986")
+serialize_url(u, url_standard = "rfc3986")
 ```
 
 ## Addresses without a scheme
@@ -118,7 +118,7 @@ safe_parse_urls("example.com/a", url_standard = "rfc3986")[c("host", "path")]
 ```
 
 If you know that such rows are web addresses, say so with
-`scheme_policy = "infer"`. If they are links from a page, use `resolve_url()`.
+`missing_scheme = "https"`. If they are links from a page, use `resolve_url()`.
 
 # Check the URL you download
 

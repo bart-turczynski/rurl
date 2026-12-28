@@ -11,7 +11,9 @@ query_param_summary(
   params_drop = NULL,
   params_case_sensitive = FALSE,
   empty_param_handling = c("keep", "drop"),
-  decode_plus = FALSE
+  decode_plus = FALSE,
+  query = c("drop_trackers", "drop", "keep"),
+  missing_scheme = NULL
 )
 }
 \arguments{
@@ -20,22 +22,22 @@ query_param_summary(
 \item{level}{\code{"param"} (default) for one row per parameter name, or \code{"value"}
 for one row per name and value.}
 
-\item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
-text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
-keep after all.}
+\item{params_keep, params_drop, query}{What you plan to do with the query in
+\code{\link[=tidy_url]{tidy_url()}}, with the same meaning: \code{would_drop} shows the effect. Without
+them, or with \code{query = "drop_trackers"}, it marks the known trackers.}
 
-\item{params_drop}{\strong{Cleaning.} More parameter names for \code{"filter"} to drop,
-such as \code{"ref*"}.}
+\item{params_case_sensitive}{\code{TRUE} makes the case of names count in
+\code{params_keep}, \code{params_drop} and the list of trackers. Default \code{FALSE}.}
 
-\item{params_case_sensitive}{\strong{Cleaning.} \code{TRUE} makes the case of parameter
-names count in \code{params_keep}, \code{params_drop} and the list of trackers.
-Default \code{FALSE}.}
-
-\item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
-a value, such as \verb{?ref=}. \code{"keep"} is the default.}
+\item{empty_param_handling}{\code{"drop"} also marks parameters without a value,
+such as \verb{?ref=}. \code{"keep"} is the default.}
 
 \item{decode_plus}{\code{TRUE} reads a \code{+} in the value of a parameter as a space,
 as search pages write it. Default \code{FALSE}.}
+
+\item{missing_scheme}{How to read \code{example.com/a} and \verb{//example.com/a},
+which lack the \verb{https://}. \code{"https"} or \code{"http"} reads them as if that
+stood in front of them. \code{NULL} (default) leaves them out of the count.}
 }
 \value{
 A data frame.
@@ -53,7 +55,8 @@ It has no rows if no URL has a query.
 \description{
 Shows which parameters your URLs carry, how often, and with which values. Use
 it before you clean a list, to decide what to keep: the column \code{would_drop}
-says whether \code{query_handling = "filter"} would remove the parameter.
+says whether \code{\link[=tidy_url]{tidy_url()}} would remove the parameter if you gave it the same
+options.
 }
 \details{
 Letter case counts in a name, so \code{utm_source} and \code{UTM_SOURCE} get two rows.
@@ -61,7 +64,8 @@ Letter case counts in a name, so \code{utm_source} and \code{UTM_SOURCE} get two
 worked out for the first URL that has the parameter, and is \code{FALSE} for
 schemes other than http and https, whose query is not filtered by default.
 
-URLs without a scheme, such as \code{example.com/?id=1}, are not counted.
+URLs without a scheme, such as \code{example.com/?id=1}, are not counted unless
+you name a \code{missing_scheme}.
 }
 \examples{
 urls <- c(
@@ -73,8 +77,8 @@ query_param_summary(urls)
 query_param_summary(urls, level = "value")
 
 # What would go if you also dropped "id"?
-query_param_summary(urls, params_drop = "id")
+query_param_summary(urls, query = "drop_trackers", params_drop = "id")
 }
 \seealso{
-\code{\link[=get_clean_url]{get_clean_url()}}, \code{\link[=get_query]{get_query()}}
+\code{\link[=tidy_url]{tidy_url()}}, \code{\link[=get_query]{get_query()}}
 }

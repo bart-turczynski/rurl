@@ -244,11 +244,20 @@ tidy_url <- function(url,
 )
 
 # The options in `dots`, a list(...), that the call sets: an option that is NULL
-# is as good as left out. Everything behind the input has to be named, in full
-# and once, since R would take a shortened name for no name at all here. `shown`
-# are the options in the argument list of `fn`, `rare` those behind its `...`,
-# and `instead` the advice for a name from another function.
+# is as good as left out.
 .checked_dots <- function(dots, fn, shown, rare, instead = character()) {
+  .check_dot_names(dots, fn, shown, rare, instead = instead)
+  dots[!vapply(dots, is.null, NA)]
+}
+
+# An error unless every option in `dots`, a list(...), has a name that `fn`
+# takes. Everything behind the input has to be named, in full and once, since R
+# would take a shortened name for no name at all here. `shown` are the options
+# in the argument list of `fn`, `rare` those behind its `...`, `old` the names
+# that it still knows but no message offers, and `instead` the advice for a name
+# from another function.
+.check_dot_names <- function(dots, fn, shown, rare, old = character(),
+                             instead = character()) {
   named <- .if_null(names(dots), rep("", length(dots)))
   if (!all(nzchar(named))) {
     stop(
@@ -262,7 +271,7 @@ tidy_url <- function(url,
     stop("`", named[anyDuplicated(named)], "` is in the call twice.",
          call. = FALSE)
   }
-  unknown <- setdiff(named, rare)
+  unknown <- setdiff(named, c(shown, rare, old))
   if (length(unknown) > 0L) {
     stop(
       "`", unknown[[1L]], "` is not an option of ", fn, "(). ",
@@ -270,7 +279,6 @@ tidy_url <- function(url,
       call. = FALSE
     )
   }
-  dots[!vapply(dots, is.null, NA)]
 }
 
 # What to say about an option name that a function doesn't have.
@@ -307,12 +315,14 @@ tidy_url <- function(url,
 # What `query`, `params_keep` and `params_drop` say together, in the options of
 # get_clean_url(). NULL is an option that the call leaves out, and `more` holds
 # the names of the rare ones. A list means exactly itself: with `params_drop`
-# alone the trackers stay, so the filter gets no list of them.
-.query_rule <- function(query, params_keep, params_drop, more) {
+# alone the trackers stay, so the filter gets no list of them. `default` is what
+# the function does with the query if the call says nothing about it.
+.query_rule <- function(query, params_keep, params_drop, more,
+                        default = "drop") {
   query <- .check_query_words(query)
   .check_query_lists(query, params_keep, params_drop)
   has_list <- !is.null(params_keep) || !is.null(params_drop)
-  words <- if (!is.null(query)) query else if (has_list) "keep" else "drop"
+  words <- if (!is.null(query)) query else if (has_list) "keep" else default
   .check_query_rare(words, has_list, more)
 
   handling <- if (!is.null(params_keep)) {
@@ -335,7 +345,7 @@ tidy_url <- function(url,
 # `query`, or NULL where a wrapper passes on all three values, its own default.
 .check_query_words <- function(query) {
   can <- c("drop", "drop_trackers", "keep")
-  if (is.null(query) || identical(query, can)) {
+  if (is.null(query) || (length(query) == 3L && setequal(query, can))) {
     return(NULL)
   }
   if (!(is.character(query) && length(query) == 1L && query %in% can)) {
@@ -505,14 +515,13 @@ tidy_url <- function(url,
   ))
 }
 
-# query_param_summary() has no `missing_scheme`, so it needs the full addresses.
 .counts_params <- function(missing_scheme) {
   if (is.null(missing_scheme)) {
     return("query_param_summary() counts all parameters.")
   }
   paste0(
-    "query_param_summary(serialize_url(x, missing_scheme = \"", missing_scheme,
-    "\")) counts all parameters."
+    "query_param_summary(x, missing_scheme = \"", missing_scheme,
+    "\") counts all parameters."
   )
 }
 
@@ -586,13 +595,24 @@ tidy_url <- function(url,
 }
 
 .as_r_code <- function(x) {
+  if (length(x) == 0L) {
+    return("character()")
+  }
   code <- toString(vapply(x, .r_string, ""))
   if (length(x) > 1L) paste0("c(", code, ")") else code
 }
 
+# What stands for itself in no string of R code. The backslash goes first.
+.R_ESCAPES <- c(
+  "\\" = "\\\\", "\"" = "\\\"", "\n" = "\\n", "\r" = "\\r", "\t" = "\\t"
+)
+
 # `x` as a string of R code. The code has to work when it is copied, so in a
 # session that isn't UTF-8 a letter beyond ASCII stands there as `\U{e9}`.
 .r_string <- function(x) {
+  for (i in seq_along(.R_ESCAPES)) {
+    x <- gsub(names(.R_ESCAPES)[[i]], .R_ESCAPES[[i]], x, fixed = TRUE)
+  }
   if (!l10n_info()[["UTF-8"]]) {
     code <- utf8ToInt(x)
     x <- paste(

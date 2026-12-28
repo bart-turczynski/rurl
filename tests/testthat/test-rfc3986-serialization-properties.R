@@ -113,7 +113,7 @@ rfc_prop_population <- local({
 rfc_prop_serialize <- local({
   pop <- rfc_prop_population()
   cache <- lapply(c("source", "normalized"), function(form) {
-    out <- serialize_url(pop, standard = "rfc3986", form = form)
+    out <- serialize_url(pop, url_standard = "rfc3986", form = form)
     keep <- !is.na(out)
     list(input = pop[keep], output = out[keep])
   })
@@ -230,7 +230,7 @@ test_that("an RFC serialization re-parses to itself", {
   # RURL-savatsuc, with no oracle and no adjudication.
   for (form in c("source", "normalized")) {
     r <- rfc_prop_serialize(form)
-    again <- serialize_url(r$output, standard = "rfc3986", form = form)
+    again <- serialize_url(r$output, url_standard = "rfc3986", form = form)
     bad <- is.na(again) | again != r$output
     expect_property(bad, r$input)
   }
@@ -243,7 +243,8 @@ test_that("normalization is confluent with the source posture", {
   src <- rfc_prop_serialize("source")
   nrm <- rfc_prop_serialize("normalized")
   expect_identical(src$input, nrm$input)
-  round <- serialize_url(src$output, standard = "rfc3986", form = "normalized")
+  round <- serialize_url(src$output, url_standard = "rfc3986",
+                         form = "normalized")
   bad <- is.na(round) | round != nrm$output
   expect_property(bad, src$input)
 })
@@ -326,7 +327,8 @@ test_that("normalization elides a port equal to the scheme default", {
   expect_property(bad, r$input)
 
   expect_identical(
-    serialize_url("foo://h:80/x", standard = "rfc3986", form = "normalized"),
+    serialize_url("foo://h:80/x", url_standard = "rfc3986",
+                  form = "normalized"),
     "foo://h:80/x"
   )
 })
@@ -337,7 +339,7 @@ test_that("the source posture applies no sec 6.2.2/6.2.3 normalization", {
   # The contrapositive of N1-N4, and the property that keeps the two forms from
   # collapsing into one. Stated as the SURVIVAL of each thing `normalized`
   # removes, so it fails the moment a normalization migrates into `source`.
-  src <- function(x) serialize_url(x, standard = "rfc3986", form = "source")
+  src <- function(x) serialize_url(x, url_standard = "rfc3986", form = "source")
   expect_identical(src("http://host/a/./b/../c"), "http://host/a/./b/../c")
   expect_identical(src("http://h:80/x"), "http://h:80/x")
   expect_identical(src("https://h:443/x"), "https://h:443/x")
@@ -355,7 +357,7 @@ test_that("the source posture preserves percent-spelling outside the host", {
   pop <- unlist(
     lapply(SRC_PRESERVING_POSITIONS, sprintf, triplets), use.names = FALSE
   )
-  out <- serialize_url(pop, standard = "rfc3986", form = "source")
+  out <- serialize_url(pop, url_standard = "rfc3986", form = "source")
   keep <- !is.na(out)
   expect_gt(sum(keep), 2000L)
   expect_property(keep & out != pop, pop)
@@ -380,9 +382,9 @@ test_that("the source posture is byte-preserving on the whole population", {
   # acceptance is `pqf_bytes`'s question and the parser still asks it. It rose
   # 5967 -> 5970 when RURL-yvaapvkg (RUL-028) added three dot-segment shapes.
 
-  src <- function(x) serialize_url(x, standard = "rfc3986", form = "source")
+  src <- function(x) serialize_url(x, url_standard = "rfc3986", form = "source")
   norm <- function(x) {
-    serialize_url(x, standard = "rfc3986", form = "normalized")
+    serialize_url(x, url_standard = "rfc3986", form = "normalized")
   }
 
   # 1. Query and fragment keep their hex case. Total, at both positions: every
@@ -429,7 +431,7 @@ test_that("the source posture is byte-preserving on the whole population", {
   # spelling since RURL-xkhbhaje, and that is not what is under test here.)
   k <- get_url_key(
     c("HTTP://example.com/", "http://example.com/"),
-    url_key_policy(standard = "rfc3986")
+    url_key_policy(url_standard = "rfc3986")
   )
   expect_identical(k[[1L]], k[[2L]])
 
@@ -460,9 +462,9 @@ test_that("source reproduces raw bytes >= 0x80 in query and fragment", {
   # are, so under RUL-007's own reading the source form reproduces the octet
   # it was handed. Valid UTF-8 only: an invalid sequence aborts the vectorized
   # call (RURL-zexwmwxn) and is not what this test is about.
-  src <- function(x) serialize_url(x, standard = "rfc3986", form = "source")
+  src <- function(x) serialize_url(x, url_standard = "rfc3986", form = "source")
   norm <- function(x) {
-    serialize_url(x, standard = "rfc3986", form = "normalized")
+    serialize_url(x, url_standard = "rfc3986", form = "normalized")
   }
   raw <- c(
     "https://x/ü?ü#ü",             # web route, all three slots
@@ -525,7 +527,7 @@ test_that("source reproduces raw bytes >= 0x80 in query and fragment", {
   expect_identical(w$query, c("%C3%BC", NA, "q=%7c%C3%BC"))
   expect_identical(w$fragment, c("%C3%BC", "%F0%9F%94%A5", "f%7c%C3%BC"))
   expect_identical(
-    serialize_url(raw[1:3], standard = "whatwg"),
+    serialize_url(raw[1:3], url_standard = "whatwg"),
     c("https://x/%C3%BC?%C3%BC#%C3%BC", "https://localhost/#%F0%9F%94%A5",
       "http://h/p?q=%7c%C3%BC#f%7c%C3%BC")
   )
@@ -560,6 +562,7 @@ test_that("the property population covers both scheme classes at every axis", {
 
   # And the profile actually accepts a working majority of it -- a population
   # that is 95% rejected would make every property above vacuously true.
-  acc <- !is.na(serialize_url(pop, standard = "rfc3986", form = "normalized"))
+  acc <- !is.na(serialize_url(pop, url_standard = "rfc3986",
+                              form = "normalized"))
   expect_gt(sum(acc) / length(pop), 0.8)
 })

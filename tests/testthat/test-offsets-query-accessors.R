@@ -168,10 +168,6 @@ for (loc in names(ctypes)) {
       }
       for (std in list(NULL, "whatwg", "rfc3986")) {
         w <- if (identical(std, "rfc3986")) want_rfc else want
-        expect_identical(get_path(url, index_page_handling = "strip",
-                                  url_standard = std),
-                         get_path(url, url_standard = std),
-                         info = format(std))
         out <- safe_parse_urls(url, index_page_handling = "strip",
                                url_standard = std)
         expect_identical(out$path,
@@ -254,16 +250,16 @@ for (loc in names(ctypes)) {
       # no source form exists (RFC 3986 sections 2, 3.2.2; RUL-030,
       # RURL-pntbujzc). The percent-encoded twin keeps the scheme spelling.
       expect_identical(
-        serialize_url(url, standard = "rfc3986"),
+        serialize_url(url, url_standard = "rfc3986"),
         c("HTTP://Example.COM/a", "HtTpS://e.com/", "Foo+X.y://h/x",
           "mailto:a@b.c", "MAILTO:a@b.c", NA, NA, NA, NA, NA, NA)
       )
       expect_identical(
-        serialize_url("HTTP://b%C3%BCcher.co.uk/", standard = "rfc3986"),
+        serialize_url("HTTP://b%C3%BCcher.co.uk/", url_standard = "rfc3986"),
         "HTTP://b%C3%BCcher.co.uk/"
       )
       expect_identical(
-        serialize_url(url, standard = "whatwg"),
+        serialize_url(url, url_standard = "whatwg"),
         c("http://example.com/a", "https://e.com/", "foo+x.y://h/x",
           "mailto:a@b.c", "mailto:a@b.c", NA, NA, NA, NA, NA,
           "http://xn--bcher-kva.co.uk/")

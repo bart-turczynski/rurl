@@ -28,7 +28,7 @@ test_that("both RFC routes accept either case of the IPvFuture version flag", {
       c("ipvfuture", "ipvfuture")
     )
     expect_identical(
-      serialize_url(urls, standard = "rfc3986", form = "source"), urls
+      serialize_url(urls, url_standard = "rfc3986", form = "source"), urls
     )
     expect_identical(
       safe_parse_urls(urls, url_standard = "whatwg",

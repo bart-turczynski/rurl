@@ -87,7 +87,8 @@ test_that("every manifest entry is well formed against the live formals", {
                          policy = "policy",
                          NULL)
     if (!is.null(sel_formal)) {
-      expect_true(sel_formal %in% fm, label = paste(fn, "selector formal"))
+      expect_true(sel_formal %in% fm || sel_formal == "standard" && takes_dots,
+                  label = paste(fn, "selector formal"))
     }
   }
 })

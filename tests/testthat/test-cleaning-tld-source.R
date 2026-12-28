@@ -16,7 +16,8 @@ test_that("subdomain_levels_to_keep trims to the domain that source gives", {
     expect_identical(clean, paste0("https://", want[[source]], "/"))
     # What is left has the domain it had, and no subdomain under `source`.
     expect_identical(
-      get_domain(clean, source = source), get_domain(url, source = source)
+      get_domain(clean, tld_source = source),
+      get_domain(url, tld_source = source)
     )
   }
   expect_identical(

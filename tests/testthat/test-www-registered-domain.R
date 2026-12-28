@@ -82,7 +82,7 @@ test_that("a www that is all of the host, or stands before an address, stays", {
         info = paste(standard, www)
       )
       expect_identical(
-        get_host(url, www_handling = www, url_standard = standard),
+        safe_parse_urls(url, www_handling = www, url_standard = standard)$host,
         c("www.", "www2.", "www.", "www.."), info = paste(standard, www)
       )
     }

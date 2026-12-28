@@ -161,9 +161,8 @@ test_that("whatwg: slash collapsing does not reach a general clean_url", {
 
 test_that("whatwg: resolve_url()'s clean output follows the reference", {
   expect_identical(
-    resolve_url(c("foo:/a/../b", "foo://h/a/./b", "foo:a/../b"), "http://h/y",
-                url_standard = "whatwg", scheme_acceptance = "general",
-                output = "clean"),
+    resolve_clean(c("foo:/a/../b", "foo://h/a/./b", "foo:a/../b"), "http://h/y",
+                url_standard = "whatwg", scheme_acceptance = "general"),
     c("foo:/b", "foo://h/a/b", "foo:a/../b")
   )
 })
@@ -221,9 +220,9 @@ test_that("serialize_url(): what the //-guard must not move", {
   # `source` never normalizes; `normalized` removes dots from every path,
   # rootless included (RUL-028), so it renders what clean_url renders.
   expect_identical(
-    serialize_url(rfc_rows, standard = "rfc3986", form = "source"), rfc_rows
+    serialize_url(rfc_rows, url_standard = "rfc3986", form = "source"), rfc_rows
   )
-  normalized <- serialize_url(rfc_rows, standard = "rfc3986",
+  normalized <- serialize_url(rfc_rows, url_standard = "rfc3986",
                               form = "normalized")
   keep <- !rfc_rows %in% c("foo:/a/..//p", "http:/a/..//p")
   expect_identical(
@@ -235,7 +234,8 @@ test_that("serialize_url(): what the //-guard must not move", {
     )
   )
   expect_identical(
-    serialize_url(c("foo:/a/..//p", "foo://h/a/..//p"), standard = "whatwg"),
+    serialize_url(c("foo:/a/..//p", "foo://h/a/..//p"),
+                  url_standard = "whatwg"),
     c("foo:/.//p", "foo://h//p")
   )
 })
@@ -285,7 +285,8 @@ test_that("serialize_url(): a normalized hostless path never starts with //", {
   # path cannot begin with two slash characters". `foo:/a/..//p` normalized
   # to `foo://p`, which names the host "p".
   urls <- c("foo:/a/..//p", "foo:/.//p", "foo:/..//p", "http:/a/..//p")
-  normalized <- serialize_url(urls, standard = "rfc3986", form = "normalized")
+  normalized <- serialize_url(urls, url_standard = "rfc3986",
+                              form = "normalized")
   expect_identical(
     normalized, c("foo:/a/..//p", "foo:/.//p", "foo:/..//p", "http:/a/..//p")
   )

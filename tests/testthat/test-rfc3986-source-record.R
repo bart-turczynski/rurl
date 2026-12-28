@@ -61,8 +61,7 @@ test_that("rfc3986 query/fragment columns carry the source hex case", {
 })
 
 test_that("rfc3986 accessors read the source hex case off the record", {
-  rfc <- list(url_standard = "rfc3986", scheme_policy = "require",
-              scheme_acceptance = "general")
+  rfc <- list(url_standard = "rfc3986", scheme_acceptance = "general")
   q <- do.call(get_query, c(list(rul007_grid[c(1L, 13L, 14L)], decode = FALSE),
                             rfc))
   expect_identical(
@@ -91,7 +90,7 @@ test_that("the rfc3986 URL key carries the exact structural query", {
   # key-join-contracts.md: the default key is the exact structural query, and
   # the path already preserved its hex case, so `%7ca` and `%7Ca` are distinct
   # keys in both positions -- while scheme identity stays case-insensitive.
-  pol <- url_key_policy(standard = "rfc3986")
+  pol <- url_key_policy(url_standard = "rfc3986")
   k <- get_url_key(c("http://h/p?q=%7ca", "http://h/p?q=%7Ca",
                      "http://h/p%7ca", "http://h/p%7Ca",
                      "HTTP://h/p?q=%7ca"), pol)
@@ -118,7 +117,7 @@ test_that("the whatwg arm keeps the triplet but encodes the octet", {
   expect_identical(w$query[13:14],
                    c("a=1&utm_source=%7cx&b=%7C", "a=%7ca&A=%7CA"))
   expect_identical(
-    serialize_url(rul007_grid[c(1L, 7L, 13L)], standard = "whatwg"),
+    serialize_url(rul007_grid[c(1L, 7L, 13L)], url_standard = "whatwg"),
     c("http://h/p%7ca?q=%7ca#f%7ca", "http://example.com/",
       "http://h/p?a=1&utm_source=%7cx&b=%7C")
   )

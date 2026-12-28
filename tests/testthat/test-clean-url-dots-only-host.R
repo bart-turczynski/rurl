@@ -115,10 +115,10 @@ test_that("RUL-005 signature: host, status, serialize_url, get_url_key hold", {
   # The parse is untouched: the serializers keep the trailing slash exactly as
   # they did (the WHATWG parse of "http://." yields path "/").
   expect_identical(
-    serialize_url(dots_only, standard = "whatwg"), dots_only_kept
+    serialize_url(dots_only, url_standard = "whatwg"), dots_only_kept
   )
   expect_identical(
-    serialize_url(dots_only, standard = "rfc3986", form = "normalized"),
+    serialize_url(dots_only, url_standard = "rfc3986", form = "normalized"),
     dots_only_kept
   )
 

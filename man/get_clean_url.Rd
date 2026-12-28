@@ -192,7 +192,7 @@ another parser: \code{\link[=serialize_url]{serialize_url()}}.
 \code{"allow"} with \code{params_keep} to keep the parameters you name.
 \item Add \code{scheme_policy = "infer"} if some rows lack the \verb{https://}, and
 \code{scheme_relative_handling = "https"} if some start with \verb{//}. Without them
-such rows give \code{NA}.
+such rows give \code{NA}. \code{\link[=tidy_url]{tidy_url()}} has one option for both.
 \item Add \code{path_encoding = "decode"} if paths hold accents. Without it \verb{/café}
 and \verb{/caf\%C3\%A9} stay two URLs.
 \item Add \code{port_handling = "strip_default"} if your list holds ports that matter.

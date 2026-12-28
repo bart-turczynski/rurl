@@ -254,8 +254,8 @@ test_that("the accessors and serializers follow the parse", {
   expect_bytes(get_host(latin1_urls[3]), "xn--h-eha.com", "get_host")
   for (std in c("whatwg", "rfc3986")) {
     for (form in c("source", "normalized")) {
-      expect_bytes(serialize_url(latin1_urls, standard = std, form = form),
-                   serialize_url(utf8_urls, standard = std, form = form),
+      expect_bytes(serialize_url(latin1_urls, url_standard = std, form = form),
+                   serialize_url(utf8_urls, url_standard = std, form = form),
                    paste(std, form))
     }
     expect_identical(get_host_type(latin1_urls, url_standard = std),

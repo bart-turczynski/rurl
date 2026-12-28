@@ -153,7 +153,8 @@ test_that("a numeric host is told behind a dot, fullwidth or escaped (#63)", {
   urls <- paste0("http://", names(want), "/")
   for (std in c("whatwg", "rfc3986")) {
     for (acceptance in c("web", "general")) {
-      got <- get_url_diagnostics(urls, std, scheme_acceptance = acceptance)
+      got <- get_url_diagnostics(urls, url_standard = std,
+                                 scheme_acceptance = acceptance)
       got <- lapply(got, function(x) grep("^ipv4-", x, value = TRUE))
       expect_identical(got, unname(want), label = paste(std, acceptance))
     }
@@ -161,10 +162,12 @@ test_that("a numeric host is told behind a dot, fullwidth or escaped (#63)", {
   # RFC 3986 has no raw non-ASCII, so these fail there and have no host.
   raw <- c(wide, paste0(wide, "\u3002"), paste0(wide, "."))
   raw <- paste0("http://", raw, "/")
-  expect_identical(get_url_diagnostics(raw, "whatwg"), rep(list(number), 3L))
+  expect_identical(get_url_diagnostics(raw, url_standard = "whatwg"),
+                   rep(list(number), 3L))
   expect_identical(get_host(raw, url_standard = "whatwg"), rep("8.8.8.8", 3L))
-  expect_identical(get_host_type(raw, "rfc3986"), rep(NA_character_, 3L))
-  told <- unlist(get_url_diagnostics(raw, "rfc3986"))
+  expect_identical(get_host_type(raw, url_standard = "rfc3986"),
+                   rep(NA_character_, 3L))
+  told <- unlist(get_url_diagnostics(raw, url_standard = "rfc3986"))
   expect_false(any(startsWith(told, "ipv4-")))
   # The policy helpers read the same facts.
   expect_identical(
@@ -184,7 +187,8 @@ test_that("a raw line terminator beside the host hides no number (#63)", {
       "/a@%31:x", raw, "b"
     )
     expect_identical(
-      lapply(get_url_diagnostics(urls, "whatwg"), grep, pattern = "^ipv4-",
+      lapply(get_url_diagnostics(urls, url_standard = "whatwg"), grep,
+             pattern = "^ipv4-",
              value = TRUE),
       list(number, number, number, character(), character()),
       label = encodeString(raw)
@@ -192,7 +196,7 @@ test_that("a raw line terminator beside the host hides no number (#63)", {
   }
   told <- get_url_diagnostics(
     c("http://%31:p\u2028q@example.com/", "http://x\u2028@%31/",
-      "http://%32@x\u2028@y@%31:81/@%33\u2028"), "whatwg"
+      "http://%32@x\u2028@y@%31:81/@%33\u2028"), url_standard = "whatwg"
   )
   expect_identical(told, list("invalid-credentials",
                               c(number, "invalid-credentials"),
@@ -241,7 +245,8 @@ test_that("get_host_type validates input and length-0", {
   )
   expect_error(get_host_type(123), "must be a character vector")
   # url_standard is the last (2nd positional) argument.
-  expect_error(get_host_type("http://ex.com/", "bogus"), "url_standard must be")
+  expect_error(get_host_type("http://ex.com/", url_standard = "bogus"),
+               "url_standard must be")
 })
 
 # --- get_url_diagnostics() empty surface (T2) -------------------------------
@@ -271,7 +276,8 @@ test_that("get_url_diagnostics handles length-0 and validates input", {
   )
   expect_error(get_url_diagnostics(list("x")), "must be a character vector")
   expect_error(
-    get_url_diagnostics("http://ex.com/", "bogus"), "url_standard must be"
+    get_url_diagnostics("http://ex.com/", url_standard = "bogus"),
+    "url_standard must be"
   )
 })
 

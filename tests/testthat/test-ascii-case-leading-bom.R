@@ -40,7 +40,7 @@ test_that("the U+200B twins already keep their code point in the fallback", {
   # the default whatwg maps the mark away first (pinned below), so the helper
   # pins carry the coverage.
   expect_identical(
-    serialize_url(c(twin_url, poison_url), standard = "rfc3986",
+    serialize_url(c(twin_url, poison_url), url_standard = "rfc3986",
                   form = "normalized")[[1L]],
     NA_character_
   )
@@ -73,7 +73,7 @@ test_that("negative controls: no fallback, or a mark that is not first", {
   # the default whatwg maps the mark away first (pinned below), so the helper
   # pins carry the coverage.
   expect_identical(
-    serialize_url(mark_url, standard = "rfc3986", form = "normalized"),
+    serialize_url(mark_url, url_standard = "rfc3986", form = "normalized"),
     NA_character_
   )
   # U+FFFF is disallowed by UTS-46, so the WHATWG host parse fails.
@@ -137,7 +137,7 @@ test_that("one rejected row no longer changes another row's public output", {
   # the default whatwg maps the mark away first (pinned below), so the helper
   # pins carry the coverage.
   expect_identical(
-    serialize_url(c(mark_url, poison_url), standard = "rfc3986",
+    serialize_url(c(mark_url, poison_url), url_standard = "rfc3986",
                   form = "normalized")[[1L]],
     NA_character_
   )

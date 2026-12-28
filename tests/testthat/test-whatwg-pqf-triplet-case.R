@@ -51,7 +51,7 @@ test_that("rfc3986 keeps the query and fragment as written (does not move)", {
   expect_identical(r$query, c("q%7f", NA, "'%7e'"))
   expect_identical(r$fragment, c("f%7f", NA, "'%7e'"))
   expect_identical(
-    serialize_url(pqf_case_urls[c(1L, 2L, 4L)], standard = "rfc3986"),
+    serialize_url(pqf_case_urls[c(1L, 2L, 4L)], url_standard = "rfc3986"),
     c("http://h/p%7f?q%7f#f%7f",
       NA,
       "http://h/p?'%7e'#'%7e'")
@@ -62,9 +62,9 @@ test_that("rfc3986 keeps the query and fragment as written (does not move)", {
   r <- do.call(safe_parse_urls, c(list(twin), rfc))
   expect_identical(r$query, "a%c3%bc")
   expect_identical(r$fragment, "b%c3%bc")
-  expect_identical(serialize_url(twin, standard = "rfc3986"), twin)
+  expect_identical(serialize_url(twin, url_standard = "rfc3986"), twin)
   # The rfc3986 key frames the exact structural query, case included.
-  pol <- url_key_policy(standard = "rfc3986")
+  pol <- url_key_policy(url_standard = "rfc3986")
   k <- get_url_key(c("http://h/?q%7f", "http://h/?q%7F"), pol)
   expect_false(identical(k[[1L]], k[[2L]]))
 })
@@ -91,7 +91,7 @@ test_that("whatwg: the path keeps its spelling (does not move)", {
   s <- safe_parse_url(pqf_case_urls[1L], url_standard = "whatwg")
   expect_identical(s$path, "/p%7f")
   expect_true(startsWith(
-    serialize_url(pqf_case_urls[1L], standard = "whatwg"), "http://h/p%7f?"
+    serialize_url(pqf_case_urls[1L], url_standard = "whatwg"), "http://h/p%7f?"
   ))
 })
 
@@ -103,7 +103,7 @@ test_that("whatwg: a fresh escape is uppercase (does not move)", {
   expect_identical(w$fragment, c("%C3%BC", "c%20d", NA))
   # Node 26.3.1 `href`.
   expect_identical(
-    serialize_url(u, standard = "whatwg"),
+    serialize_url(u, url_standard = "whatwg"),
     c("http://h/p?%C3%BC#%C3%BC", "http://h/p?a%20b#c%20d",
       "http://h/p?%C3%BC=%C3%BC")
   )
@@ -122,7 +122,8 @@ test_that("whatwg: a fresh escape is uppercase (does not move)", {
 test_that("whatwg: special vs non-special query encode sets (does not move)", {
   # Special: the special-query set holds "'"; the fragment set does not.
   expect_identical(
-    serialize_url(c("http://h/p?'#'", "foo://h/p?'#'"), standard = "whatwg"),
+    serialize_url(c("http://h/p?'#'", "foo://h/p?'#'"),
+                  url_standard = "whatwg"),
     c("http://h/p?%27#'", "foo://h/p?'#'")
   )
   # The general-routed non-special rows already keep a triplet's case.
@@ -130,7 +131,7 @@ test_that("whatwg: special vs non-special query encode sets (does not move)", {
   expect_identical(f$query, c("q%7f'", "a%c3%C3%BC'"))
   expect_identical(f$fragment, c("f%7f", "b%c3%C3%BC"))
   expect_identical(
-    serialize_url(pqf_case_foo, standard = "whatwg"), pqf_case_foo_node
+    serialize_url(pqf_case_foo, url_standard = "whatwg"), pqf_case_foo_node
   )
 })
 
@@ -168,7 +169,8 @@ test_that("whatwg: an existing query/fragment triplet keeps its hex case", {
     expect_identical(s$query, pqf_case_node$query[i], info = u[i])
     expect_identical(s$fragment, pqf_case_node$fragment[i], info = u[i])
   }
-  expect_identical(serialize_url(u, standard = "whatwg"), pqf_case_node$href)
+  expect_identical(serialize_url(u, url_standard = "whatwg"),
+                   pqf_case_node$href)
   expect_identical(
     get_query(u, decode = FALSE, url_standard = "whatwg"), pqf_case_node$query
   )

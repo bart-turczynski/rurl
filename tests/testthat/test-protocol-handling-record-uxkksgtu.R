@@ -21,22 +21,14 @@ test_that("a mailto: row under protocol_handling = \"https\" stays mailto:", {
   expect_identical(out$clean_url, "mailto:user@example.com")
 })
 
-test_that("get_scheme() returns the parsed scheme under any dial value", {
-  expect_identical(
-    get_scheme("ftp://h/x", protocol_handling = "https",
-               url_standard = "whatwg"),
-    "ftp"
-  )
+test_that("the scheme column is the parsed scheme under any dial value", {
+  x <- c("ftp://h/x", "HTTPS://example.com/", "x.com")
   for (ph in c("keep", "none", "strip", "http", "https")) {
     expect_identical(
-      get_scheme("HTTPS://example.com/", protocol_handling = ph),
-      "https",
-      info = ph
+      safe_parse_urls(x, protocol_handling = ph,
+                      scheme_policy = "infer")$scheme,
+      c("ftp", "https", "http"), info = ph
     )
-  }
-  # A scheme-less host parses as http (scheme inference), whatever the dial.
-  for (ph in c("none", "strip", "http")) {
-    expect_identical(get_scheme("x.com", ph, scheme_policy = "infer"), "http")
   }
 })
 
@@ -56,7 +48,8 @@ test_that("\"strip\" keeps the scheme column and the file: host rule", {
 
 test_that("an ftp: row keeps ok-ftp under protocol_handling = \"strip\"", {
   expect_identical(
-    get_parse_status("ftp://example.com", protocol_handling = "strip"),
+    safe_parse_urls("ftp://example.com",
+                    protocol_handling = "strip")$parse_status,
     "ok-ftp"
   )
   v <- get_parse_verdicts("ftp://example.com", protocol_handling = "strip")
@@ -138,8 +131,8 @@ test_that("edge inputs keep the keep-row record under every value", {
   }
   # ws: stays outside the explicit web allowlist.
   expect_identical(
-    get_parse_status("ws://example.com/", protocol_handling = "https",
-                     scheme_acceptance = "web"),
+    safe_parse_urls("ws://example.com/", protocol_handling = "https",
+                    scheme_acceptance = "web")$parse_status,
     "error"
   )
 })
@@ -164,8 +157,7 @@ test_that("only clean_url moves with protocol_handling over the corpora", {
       ref <- safe_parse_urls(x, url_standard = std, scheme_acceptance = sa,
                              protocol_handling = "keep")
       ref_v <- get_parse_verdicts(x, url_standard = std,
-                                  scheme_acceptance = sa,
-                                  protocol_handling = "keep")
+                                  scheme_acceptance = sa)
       ref$clean_url <- NULL
       for (ph in c("none", "strip", "http", "https")) {
         got <- safe_parse_urls(x, url_standard = std, scheme_acceptance = sa,

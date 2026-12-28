@@ -66,22 +66,22 @@ urls <- c(
   "https://example.com/shop/",
   "https://example.com/shop/shoes"
 )
-get_clean_url(urls, profile = "seo")
+tidy_url(urls)
 #> [1] "https://example.com/shop"       "https://example.com/shop"
 #> [3] "https://example.com/shop/shoes"
 ```
 
-`profile = "seo"` is a ready-made set of options, and the only argument
-most people need: `https`, no `www.`, no trailing slash, no index page,
-no query, no port, no `#fragment`.
+A tidy address has `https`, no `www.`, no trailing slash, no index page,
+no query, no port and no `#fragment`.
 
 ## What do you want to do?
 
 | You want | Use |
 |----|----|
-| one tidy address per page | `get_clean_url(x, profile = "seo")` |
-| the same, but keep `?id=7` and drop trackers | add `query_handling = "filter"` |
-| to accept addresses without `https://` | add `scheme_policy = "infer"` |
+| one tidy address per page | `tidy_url(x)` |
+| the same, but keep `?id=7` and drop trackers | add `query = "drop_trackers"` |
+| the same, but leave `www.` and the slash alone | add `keep = c("www", "trailing_slash")` |
+| to accept addresses without `https://` | add `missing_scheme = "https"` |
 | one part of the address | `get_host()`, `get_domain()`, `get_path()`, `get_query()` and others |
 | all parts, as a data frame | `safe_parse_urls()` |
 | to find the addresses that can’t be read | `get_parse_status(x) == "error"` |
@@ -102,7 +102,7 @@ standard, and builds every result from that one reading:
     URL -> what to let in -> read it as WHATWG or RFC 3986 -> one reading
                                                                 |- parts          get_host() ...
                                                                 |- standard form  serialize_url()
-                                                                |- clean URL      get_clean_url() + cleaning options
+                                                                |- tidy address   tidy_url()
                                                                 |- match key      get_url_key(), joins
 
 The default is the WHATWG URL Standard, which browsers follow. You don’t
@@ -115,63 +115,63 @@ question:
 u <- "https://User:pw@EXAMPLE.com:8080/%7Ea?q=1#f"
 serialize_url(u)                   # what is this address, by the standard?
 #> [1] "https://User:pw@example.com:8080/%7Ea?q=1#f"
-get_clean_url(u, profile = "seo")  # which page is it, for a report?
+tidy_url(u, query = "drop")        # which page is it, for a report?
+#> Dropped ports: 8080. To keep them: keep = "port".
 #> [1] "https://example.com/%7Ea"
 get_url_key(u) == get_url_key("https://example.com:8080/%7Ea?q=1") # the same?
 #> [1] TRUE
 ```
 
-## Clean addresses
+## Tidy addresses
 
-An option you name wins over the profile. Keep the parameters that
-choose the content, and drop known trackers such as `utm_source` and
-`gclid`:
+Some parameters choose the content of a page, so `tidy_url()` tells you
+when it drops one that isn’t a known tracker. Keep them, and drop only
+trackers such as `utm_source` and `gclid`:
 
 ``` r
-get_clean_url(
-  "https://www.example.com/watch/?v=abc&utm_source=news",
-  profile = "seo", query_handling = "filter"
-)
+u <- "https://www.example.com/watch/?v=abc&utm_source=news"
+tidy_url(u)
+#> Dropped the query, including: v.
+#> To keep some: params_keep = "v". To hide this message: query = "drop".
+#> [1] "https://example.com/watch"
+tidy_url(u, query = "drop_trackers")
+#> [1] "https://example.com/watch?v=abc"
+tidy_url(u, params_keep = "v")
 #> [1] "https://example.com/watch?v=abc"
 ```
 
-To keep only the parameters you list, use `query_handling = "allow"`
-with `params_keep`. If paths hold accents, add
+`params_keep` keeps only the parameters you list. `query = "drop"` drops
+them all, without a message. If paths hold accents, add
 `path_encoding = "decode"`, or `/café` and `/caf%C3%A9` stay two
 addresses.
 
 An address without a scheme gives `NA`, because the standard needs one.
-If your list has such rows, say how to read them. The first option is
-for `example.com/a`, the second for `//example.com/a`:
+If your list has such rows, say which scheme they stand for:
 
 ``` r
-get_clean_url(
-  c("example.com/a", "//example.com/b"),
-  profile = "seo",
-  scheme_policy = "infer", scheme_relative_handling = "https"
-)
+tidy_url(c("example.com/a", "//example.com/b"), missing_scheme = "https")
 #> [1] "https://example.com/a" "https://example.com/b"
 ```
 
-Use them only for a list of web addresses. Among links taken from a
-page, `page.php?id=1` would become `https://page.php`.
+Most functions take this option, but not `get_url_key()` and the joins.
+Use it only for a list of web addresses. Among links taken from a page,
+`page.php?id=1` would become `https://page.php`.
 
-`url_profile("seo")` lists what the profile sets. Without a profile,
-`get_clean_url()` changes less, but it still drops every port and the
-query of http and https addresses.
-
-`example.com:8080` can be another site than `example.com`, and nothing
-warns you when both become one address. If your list holds such ports,
-keep them. An http address then stays http:
+`keep` leaves a part as it is. `example.com:8080` can be another site
+than `example.com`, so a message tells you when such a port goes. Keep
+it if both are in your list. An http address then stays http:
 
 ``` r
 u <- c("http://example.com/a", "http://example.com:8080/a")
-get_clean_url(u, profile = "seo", port_handling = "strip_default")
+tidy_url(u, keep = "port")
 #> [1] "https://example.com/a"     "http://example.com:8080/a"
 ```
 
+For another form, such as one that adds `www.` or keeps `http`, see
+`get_clean_url()`, which has an option for each step.
+
 Not sure which parameters matter? Count them first. `would_drop` marks
-what `"filter"` removes:
+what `query = "drop_trackers"` removes:
 
 ``` r
 query_param_summary(c(
@@ -207,8 +207,8 @@ safe_parse_urls(c(u, "not a url"))[c("host", "path", "parse_status")]
 ```
 
 The domain comes from the Public Suffix List, so `example.co.uk` is
-found correctly. Cleaning options change the clean address, not these
-parts. Only `get_query()` takes the options for the query.
+found correctly. The parts always describe the address you gave. For
+those of the tidy address, write `get_host(tidy_url(u))`.
 
 ## Match and join
 
@@ -233,9 +233,9 @@ To treat `http` and `https` as the same page, pass
 without a scheme matches neither, so put `https://` in front of such
 rows first.
 
-To ignore `www.` or a trailing slash too, clean both columns with
-`get_clean_url()` and `merge()` on the result.
-`vignette("getting-started")` shows how, and what to watch for.
+To ignore `www.` or a trailing slash too, tidy both columns with
+`tidy_url()` and `merge()` on the result. `vignette("getting-started")`
+shows how, and what to watch for.
 
 ## Check an address before you download it
 
@@ -255,15 +255,20 @@ returns, never the original. More in `vignette("url-standard")`.
 
 ## The options
 
-`get_clean_url()` and `safe_parse_urls()` take many options. They fall
-into these groups, and `?rurl_options` explains each option:
+Each function shows the few options that belong to its question. The
+rare ones go behind them by name, and `?rurl_options` explains them all:
 
 | Group | Options | What they change |
 |----|----|----|
-| Cleaning | 16, such as `www_handling` and `query_handling` | only the clean address |
-| What to let in | `scheme_policy`, `scheme_acceptance`, `scheme_relative_handling` | which addresses are read at all |
+| Tidying | `keep`, `query`, `params_keep`, `params_drop` in `tidy_url()` | only the tidy address |
+| What to let in | `missing_scheme`, `scheme_acceptance` | which addresses are read at all |
 | Display | `host_encoding`, `path_encoding` | how international names and paths are spelled |
-| Domain list | `tld_source` (`source` in the `get_*()` functions) | where the registered domain starts |
+| Domain list | `tld_source` | where the registered domain starts |
+| Standard | `url_standard` | how an address is read |
+
+`get_clean_url()` and `safe_parse_urls()` also take the options of rurl
+3. Where another function has a better name for one, the old name still
+works there and a warning gives the new one.
 
 ## Documentation
 

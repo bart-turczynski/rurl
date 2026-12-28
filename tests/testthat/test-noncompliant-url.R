@@ -8,11 +8,11 @@ test_that("D1: scheme-less non-host-like input is error, not fabricated", {
   # "255" is no longer here: under the default whatwg a host that ends in a
   # number is an IPv4 address (pinned in the D2 test below).
   for (u in c("asdfghjkl", "example", "hello world", "/relative/path")) {
-    expect_identical(get_parse_status(u, scheme_policy = "infer"),
+    expect_identical(get_parse_status(u, missing_scheme = "http"),
                      "error", info = u)
     expect_identical(get_clean_url(u, scheme_policy = "infer"),
                      NA_character_, info = u)
-    expect_identical(get_host(u, scheme_policy = "infer"),
+    expect_identical(get_host(u, missing_scheme = "http"),
                      NA_character_, info = u)
   }
 })
@@ -21,7 +21,7 @@ test_that("D1: nonsense is consistent regardless of a space in the input", {
   # The historical inconsistency: "hello world" errored (the parser rejects the
   # space) but "asdfghjkl" fabricated a URL. Now both are error.
   expect_identical(
-    get_parse_status(c("hello world", "asdfghjkl"), scheme_policy = "infer"),
+    get_parse_status(c("hello world", "asdfghjkl"), missing_scheme = "http"),
     c("error", "error")
   )
 })
@@ -39,10 +39,10 @@ test_that("D1: an explicit scheme is trusted (single-label host kept)", {
 test_that("D1: host-shaped scheme-less input parses with inference", {
   expect_identical(get_clean_url("example.com", scheme_policy = "infer"),
                    "http://example.com/")
-  expect_identical(get_parse_status("example.com", scheme_policy = "infer"),
+  expect_identical(get_parse_status("example.com", missing_scheme = "http"),
                    "ok")
   expect_identical(
-    get_parse_status("a.b.c.d.e", scheme_policy = "infer"),
+    get_parse_status("a.b.c.d.e", missing_scheme = "http"),
     "warning-invalid-tld"
   )
 })
@@ -63,15 +63,15 @@ test_that("D2: numeric hosts follow the WHATWG IPv4 parser, scheme or not", {
     "192.168" = "192.0.0.168", "1.1" = "1.0.0.1"
   )
   for (u in names(coerced)) {
-    expect_identical(get_parse_status(u, scheme_policy = "infer"),
+    expect_identical(get_parse_status(u, missing_scheme = "http"),
                      "ok", info = u)
-    expect_identical(get_host(u, scheme_policy = "infer"),
+    expect_identical(get_host(u, missing_scheme = "http"),
                      coerced[[u]], info = u)
     expect_identical(get_clean_url(u, scheme_policy = "infer"),
                      paste0("http://", coerced[[u]], "/"), info = u)
   }
   for (u in c("256.1.1.1", "1.2.3.4.5", "999.999.999.999")) {
-    expect_identical(get_parse_status(u, scheme_policy = "infer"),
+    expect_identical(get_parse_status(u, missing_scheme = "http"),
                      "error", info = u)
     expect_identical(get_clean_url(u, scheme_policy = "infer"),
                      NA_character_, info = u)
@@ -81,18 +81,18 @@ test_that("D2: numeric hosts follow the WHATWG IPv4 parser, scheme or not", {
 test_that("D3: leading-zero (octal) parts are read as octal (WHATWG)", {
   # "010" is octal 8 under the WHATWG IPv4 number parser.
   expect_identical(unname(get_host(c("192.168.010.1", "http://192.168.010.1/",
-                                     "127.0.0.01"), scheme_policy = "infer")),
+                                     "127.0.0.01"), missing_scheme = "http")),
                    c("192.168.8.1", "192.168.8.1", "127.0.0.1"))
 })
 
 test_that("D2: canonical IP literals are still accepted", {
   expect_identical(get_clean_url("1.2.3.4", scheme_policy = "infer"),
                    "http://1.2.3.4/")
-  expect_identical(get_parse_status("1.2.3.4", scheme_policy = "infer"),
+  expect_identical(get_parse_status("1.2.3.4", missing_scheme = "http"),
                    "ok")
   expect_true(safe_parse_url("1.2.3.4", scheme_policy = "infer")$is_ip_host)
   expect_identical(unname(get_clean_url("http://[::1]/")), "http://[::1]/")
-  expect_identical(get_parse_status("192.168.0.1", scheme_policy = "infer"),
+  expect_identical(get_parse_status("192.168.0.1", missing_scheme = "http"),
                    "ok")
 })
 
@@ -112,9 +112,9 @@ test_that("D3: .detect_ip_host_vec rejects zero-padded/out-of-range octets", {
 test_that("D4: scheme-less localhost is accepted (warning-no-tld)", {
   expect_identical(get_clean_url("localhost", scheme_policy = "infer"),
                    "http://localhost/")
-  expect_identical(get_parse_status("localhost", scheme_policy = "infer"),
+  expect_identical(get_parse_status("localhost", missing_scheme = "http"),
                    "warning-no-tld")
-  expect_identical(get_host("localhost", scheme_policy = "infer"),
+  expect_identical(get_host("localhost", missing_scheme = "http"),
                    "localhost")
 })
 
@@ -122,18 +122,18 @@ test_that("D4: scheme-less localhost is accepted (warning-no-tld)", {
 
 test_that("D5: scheme-less user@host keeps components, suppresses clean_url", {
   expect_identical(
-    get_parse_status("user@example.com", scheme_policy = "infer"),
+    get_parse_status("user@example.com", missing_scheme = "http"),
     "warning-userinfo"
   )
   expect_identical(get_clean_url("user@example.com", scheme_policy = "infer"),
                    NA_character_)
-  expect_identical(get_host("user@example.com", scheme_policy = "infer"),
+  expect_identical(get_host("user@example.com", missing_scheme = "http"),
                    "example.com")
-  expect_identical(get_domain("user@example.com", scheme_policy = "infer"),
+  expect_identical(get_domain("user@example.com", missing_scheme = "http"),
                    "example.com")
-  expect_identical(get_tld("user@example.com", scheme_policy = "infer"),
+  expect_identical(get_tld("user@example.com", missing_scheme = "http"),
                    "com")
-  expect_identical(get_user("user@example.com", scheme_policy = "infer"),
+  expect_identical(get_user("user@example.com", missing_scheme = "http"),
                    "user")
 })
 

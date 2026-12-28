@@ -408,7 +408,9 @@
   if (length(distinct) == 0L) {
     return(refused)
   }
-  failing <- distinct[is.na(serialize_url(distinct, url_standard))]
+  failing <- distinct[
+    is.na(serialize_url(distinct, url_standard = url_standard))
+  ]
   !is.na(base) & base %in% failing
 }
 
@@ -422,7 +424,7 @@
   if (length(distinct) == 0L) {
     return(out)
   }
-  parsed <- serialize_url(distinct, "whatwg")
+  parsed <- serialize_url(distinct)
   out[present] <- parsed[match(base[present], distinct)]
   out
 }
@@ -629,15 +631,8 @@
 #'   `"#top"`, `"//host/p"` or a full URL.
 #' @param base_url The page the links are on: one URL for all, or one for each.
 #'   Any other number of URLs is an error, except beside a single link.
-#' @param url_standard **Standard.** `"whatwg"` (default) or `"rfc3986"`.
-#' @param output `"serialized"` (default), the whole address, or `"clean"`, a
-#'   cleaned one without the query, the port, the user name, the password and
-#'   the `#` part.
-#' @param form For the whole address under RFC 3986: `"source"` (default) or
-#'   `"normalized"`. See [serialize_url()].
-#' @param ... For `output = "clean"` only: `profile` and any option of
-#'   [safe_parse_urls()], such as `query_handling`. [rurl_options] explains
-#'   them.
+#' @param ... Nothing. It makes you write the name of the next option.
+#' @param url_standard `"whatwg"` (default) or `"rfc3986"`.
 #' @return A character vector without names, as long as the longer argument.
 #'   `NA` where there is no full URL to give, also for an element that isn't one
 #'   string, such as `NULL` or a number. If either argument is empty, so is the
@@ -653,105 +648,23 @@
 #'
 #' # One tidy address per page.
 #' tidy_url(resolve_url(links, page), params_keep = "page")
-resolve_url <- function(relative_or_absolute, base_url,
-                        url_standard = "whatwg",
-                        output = c("serialized", "clean"),
-                        form = c("source", "normalized"),
-                        ...) {
-  url_standard_supplied <- !missing(url_standard)
-  url_standard <- .validate_url_standard(url_standard)
-  output <- match.arg(output)
-  form <- match.arg(form)
+resolve_url <- function(relative_or_absolute, base_url, ...,
+                        url_standard = "whatwg") {
   dots <- list(...)
-
-  if (identical(output, "serialized")) {
-    .refuse_cleaning_options(dots)
-  }
-  resolution_standard <- .resolution_standard(
-    dots, url_standard, url_standard_supplied
-  )
-  ops <- .resolve_operands(relative_or_absolute, base_url, resolution_standard)
+  form <- match.arg(dots[["form"]], c("source", "normalized"))
+  named <- !identical(url_standard, "whatwg")
+  .check_resolve_dots(dots, if (named) list(url_standard = url_standard))
+  url_standard <- .validate_url_standard(url_standard)
+  ops <- .resolve_operands(relative_or_absolute, base_url, url_standard)
   if (length(ops$ref) == 0L) {
     return(character(0))
   }
-  resolved_raw <- .resolve_operands_raw(ops, resolution_standard)
-
-  if (identical(output, "serialized")) {
-    # Surface (b): hand the resolved absolute string to the standard serializer
-    # (P2.7 D-A). `engine` is deliberately NOT forwarded -- resolve_url() has no
-    # such argument and adding one is a separate surface question, so the call
-    # OMITS it rather than passing NULL through (RURL-owrdsivt house rule).
-    # serialize_url() is length-preserving and returns NA for an NA element, so
-    # the unresolvable rows stay NA exactly as under output = "clean".
-    return(serialize_url(resolved_raw, url_standard, form = form))
-  }
-
-  # Delegate ALL normalization/rendering/diagnostics to the shared parser so
-  # resolve_url() adds no divergent behavior. safe_parse_urls() memoizes, so
-  # duplicate resolved URLs cost only a match().
-  # The resolution standard, so a profile in `...` parses as it resolved: an
-  # explicit `url_standard` already overrode the bundle's above, and an
-  # omitted one leaves the bundle's, exactly as safe_parse_urls() would.
-  # A reference that could not resolve to an absolute URL (NA raw) is NA here
-  # anyway, since safe_parse_urls() returns NA clean_url for an NA input.
-  safe_parse_urls(
-    resolved_raw, url_standard = resolution_standard, ...
-  )$clean_url
-}
-
-# The whole address has nothing for an option in `...` to change, so one is an
-# error rather than a silent choice (P2.7 D-A). Up to 3.1.0 a clean URL was the
-# default and these options shaped it, so the error says how to get one (#105).
-.refuse_cleaning_options <- function(dots) {
-  if (length(dots) == 0L) {
-    return(invisible())
-  }
-  nm <- .dot_names(dots)
-  nm[!nzchar(nm)] <- "<unnamed>"
-  stop(
-    "resolve_url() returns the whole address and takes no option to clean it: ",
-    "`", paste(nm, collapse = "`, `"), "`. Clean the result instead, with ",
-    "tidy_url(resolve_url(link, page)) or get_clean_url(), or use ",
-    "`output = \"clean\"`.",
-    call. = FALSE
+  # serialize_url() is length-preserving and returns NA for an NA element, so
+  # the unresolvable rows stay NA.
+  serialize_url(
+    .resolve_operands_raw(ops, url_standard), url_standard = url_standard,
+    form = form
   )
-}
-
-# The names of `list(...)`, "" for an unnamed one.
-.dot_names <- function(dots) {
-  nm <- names(dots)
-  if (is.null(nm)) rep("", length(dots)) else nm
-}
-
-.resolution_standard <- function(dots, url_standard, url_standard_supplied) {
-  # The standard the RESOLUTION reads (RURL-nwujwmft). A named profile bundles
-  # a `url_standard` (`.URL_PROFILES`, R/options.R) and the parse below reads it
-  # through `...`; the rules that run before the parse -- the undecodable-octet
-  # reading, the rfc3986 URI-reference gate, the refused-base rule and the
-  # merge -- must read the same one, or `profile = "rfc-syntax"` parses as
-  # RFC 3986 but resolves as the default WHATWG. It comes from
-  # `.resolve_profile()`, the helper safe_parse_url() uses, so an explicit
-  # `url_standard` overrides the bundle's exactly as it does there (the iron
-  # rule). `serialized` takes no `...`, so there it is `url_standard`.
-  # `...` reaches safe_parse_urls(), which matches an abbreviated `prof =`
-  # to its `profile` formal, so read it the same way here.
-  spu_formals <- names(formals(safe_parse_urls))
-  dot_formals <- spu_formals[pmatch(.dot_names(dots), spu_formals,
-                                    duplicates.ok = TRUE)]
-  profile_at <- which(dot_formals == "profile")
-  profile <- .validate_profile(
-    if (length(profile_at) == 1L) dots[[profile_at]] else NULL
-  )
-  # Check forwarded options before the empty-input return. Omission keeps
-  # the profile's standard, whereas an explicit NULL selected WHATWG above.
-  parse_dots <- dots
-  if (!is.null(profile)) {
-    names(parse_dots) <- dot_formals
-  }
-  if (is.null(profile) || url_standard_supplied) {
-    parse_dots$url_standard <- url_standard
-  }
-  .check_url_standard_conflicts_dots(parse_dots, profile)
 }
 
 # Both operands of resolve_url() as the merge reads them, recycled to one
@@ -883,7 +796,7 @@ resolve_url <- function(relative_or_absolute, base_url,
     )
     first <- resolved_raw[respelled]
     results <- unique(c(first, alt))
-    serialized <- serialize_url(results, "whatwg")
+    serialized <- serialize_url(results)
     first_ser <- serialized[match(first, results)]
     alt_ser <- serialized[match(alt, results)]
     differs <- is.na(first_ser) != is.na(alt_ser) |

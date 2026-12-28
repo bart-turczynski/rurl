@@ -6,18 +6,18 @@
 \usage{
 url_key_policy(
   url_standard = "whatwg",
-  scheme_equality = c("exact", "http_https", "http_https_missing"),
-  standard = NULL
+  ...,
+  scheme_equality = c("exact", "http_https", "http_https_missing")
 )
 }
 \arguments{
 \item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 
+\item{...}{Nothing. It makes you write the name of the next option.}
+
 \item{scheme_equality}{\code{"exact"} (default) tells \code{http} and \code{https} apart.
 \code{"http_https"} treats them as one. All other schemes stay apart, \code{ws} and
 \code{wss} included. \code{"http_https_missing"} is reserved and gives an error.}
-
-\item{standard}{The old name of \code{url_standard}.}
 }
 \value{
 An object of class \code{rurl_url_key_policy}.

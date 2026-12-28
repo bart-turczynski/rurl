@@ -6,30 +6,25 @@
 \usage{
 get_query(
   url,
-  protocol_handling = "keep",
+  ...,
   format = c("string", "list"),
   decode = TRUE,
-  query_handling = c("keep", "drop", "filter", "allow"),
-  params_keep = NULL,
-  params_drop = NULL,
-  params_case_sensitive = FALSE,
-  sort_params = FALSE,
-  empty_param_handling = c("keep", "drop"),
-  decode_plus = FALSE,
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
-  url_standard = "whatwg",
-  missing_scheme = NULL
+  missing_scheme = NULL,
+  url_standard = "whatwg"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{protocol_handling}{\strong{Cleaning.} The scheme of the clean URL. It has no
-effect in a function that doesn't return one. \code{"keep"} (default) leaves it
-as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
-URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
+\item{...}{Options you will rarely need, by their full name:
+\itemize{
+\item \code{query}, \code{params_keep} and \code{params_drop} choose the parameters, as in
+\code{\link[=tidy_url]{tidy_url()}}: \code{params_keep = "id"} gives \code{id} alone, and
+\code{query = "drop_trackers"} all but known trackers. By default all stay;
+\item \code{sort_params}, \code{empty_param_handling}, \code{params_case_sensitive} and
+\code{decode_plus}, explained in \link{rurl_options};
+\item \code{scheme_acceptance}, to read web, ftp and file addresses only.
+}}
 
 \item{format}{\code{"string"} (default) for one string per URL, or \code{"list"} for a
 list per URL with one element per parameter name.}
@@ -37,52 +32,15 @@ list per URL with one element per parameter name.}
 \item{decode}{\code{TRUE} (default) makes the query readable, as the details say.
 \code{FALSE} gives it as it stands in the URL.}
 
-\item{query_handling}{\code{"keep"} (default) gives the whole query. \code{"filter"}
-drops known trackers, such as \code{utm_source} and \code{gclid}, \code{"allow"} keeps
-only the parameters named in \code{params_keep}, and \code{"drop"} removes all.}
-
-\item{params_keep}{\strong{Cleaning.} Parameter names, where \code{*} stands for any
-text. With \code{"allow"}, the only ones to keep. With \code{"filter"}, trackers to
-keep after all.}
-
-\item{params_drop}{\strong{Cleaning.} More parameter names for \code{"filter"} to drop,
-such as \code{"ref*"}.}
-
-\item{params_case_sensitive}{\strong{Cleaning.} \code{TRUE} makes the case of parameter
-names count in \code{params_keep}, \code{params_drop} and the list of trackers.
-Default \code{FALSE}.}
-
-\item{sort_params}{\strong{Cleaning.} \code{TRUE} sorts the parameters by name, so that
-their order makes no difference. Default \code{FALSE}.}
-
-\item{empty_param_handling}{\strong{Cleaning.} \code{"drop"} removes parameters without
-a value, such as \verb{?ref=}. \code{"keep"} is the default.}
-
-\item{decode_plus}{\code{TRUE} reads a \code{+} in the value of a parameter as a space,
-as search pages write it. Default \code{FALSE}.}
-
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
-browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
-\code{"whatwg"}. See \code{vignette("url-standard")}.}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\item{missing_scheme}{For URLs without a scheme.
 \code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
 that scheme stood in front of them. \code{NULL} (default) leaves them as they
 are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
+
+\item{url_standard}{\code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
 \itemize{
@@ -103,7 +61,7 @@ decoded, so \code{caf\%C3\%A9} reads \code{café}. Escapes such as \verb{\%26} (
 \code{format = "list"} for the plain value of each parameter, or \code{decode = FALSE}
 for the query as it stands in the URL.
 
-The options for the query are those of \code{\link[=get_clean_url]{get_clean_url()}}, but here nothing is
+The options for the query are those of \code{\link[=tidy_url]{tidy_url()}}, but here nothing is
 removed unless you ask. They work on the query of any scheme.
 }
 \section{Before you print or store it}{
@@ -122,8 +80,8 @@ get_query(u)
 get_query(u, format = "list")
 
 # Without the trackers, or with only the parameters you name.
-get_query(u, query_handling = "filter")
-get_query(u, query_handling = "allow", params_keep = "id")
+get_query(u, query = "drop_trackers")
+get_query(u, params_keep = "id")
 
 # As it stands in the URL.
 get_query("https://example.com/?q=caf\%C3\%A9")

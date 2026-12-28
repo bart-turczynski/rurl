@@ -29,7 +29,7 @@ sr_same <- function(u, std = "whatwg") {
 
 # --- Pins: behavior the change must not move ----------------------------------
 
-test_that("serialize_url(standard = \"whatwg\") output is pinned", {
+test_that("serialize_url(url_standard = \"whatwg\") output is pinned", {
   u <- c(
     "HTTP://u:p w@Example.COM:80/a/../b{?q'x#f`",
     "foo://H/p q^?x y'#z",
@@ -41,7 +41,7 @@ test_that("serialize_url(standard = \"whatwg\") output is pinned", {
     "foo:/.//p",
     "wss://h:443/%7e{}?%7e"
   )
-  expect_identical(serialize_url(u, "whatwg"), c(
+  expect_identical(serialize_url(u, url_standard = "whatwg"), c(
     "http://u:p%20w@example.com/b%7B?q%27x#f%60",
     "foo://H/p%20q%5E?x%20y'#z",
     "foo:op aque%20?q",
@@ -65,11 +65,12 @@ sr_rfc_rows <- c(
   "foo:/p\u200b"
 )
 
-test_that("serialize_url(standard = \"rfc3986\") output is pinned", {
+test_that("serialize_url(url_standard = \"rfc3986\") output is pinned", {
   # Rows 5, 6 and 8 carry a raw U+200B, which is not RFC 3986 syntax
   # (sections 2, 2.5): parse errors, so both forms give NA (RUL-030, owner
   # ruling 2026-10-12, RURL-pntbujzc).
-  expect_identical(serialize_url(sr_rfc_rows, "rfc3986", "source"), c(
+  expect_identical(serialize_url(sr_rfc_rows, url_standard = "rfc3986",
+                                 form = "source"), c(
     "HTTP://u:pw@Example.COM:80/a/../b?q=1#f",
     "foo://H/p%7e?x",
     "foo:op/aque?q",
@@ -79,7 +80,8 @@ test_that("serialize_url(standard = \"rfc3986\") output is pinned", {
     "foo:/.//p",
     NA
   ))
-  expect_identical(serialize_url(sr_rfc_rows, "rfc3986", "normalized"), c(
+  expect_identical(serialize_url(sr_rfc_rows, url_standard = "rfc3986",
+                                 form = "normalized"), c(
     "http://u:pw@example.com/b?q=1#f",
     "foo://h/p~?x",
     "foo:op/aque?q",
@@ -200,7 +202,8 @@ sr_path_twins <- list(
 
 test_that("whatwg keys a list-path twin pair alike", {
   for (tw in sr_path_twins) {
-    expect_identical(serialize_url(tw, "whatwg"), c(tw[[2L]], tw[[2L]]),
+    expect_identical(serialize_url(tw, url_standard = "whatwg"),
+                     c(tw[[2L]], tw[[2L]]),
                      label = tw[[2L]])
     expect_true(sr_same(tw), label = tw[[1L]])
   }
@@ -254,8 +257,8 @@ test_that("serialize_url() and the key both read the shared step", {
     calls$seen <- c(calls$seen, standard)
     real(rec, standard)
   })
-  serialize_url("http://h/p{", "whatwg")
-  serialize_url("http://h/p", "rfc3986")
+  serialize_url("http://h/p{", url_standard = "whatwg")
+  serialize_url("http://h/p", url_standard = "rfc3986")
   get_url_key("http://h/p{", url_key_policy("whatwg"))
   get_url_key("http://h/p", url_key_policy("rfc3986"))
   expect_identical(calls$seen, c("whatwg", "rfc3986", "whatwg", "rfc3986"))
@@ -276,7 +279,7 @@ test_that("whatwg: the key's path and query are the serialization's", {
     unlist(sr_path_twins),
     "foo:op aque ?q", "foo:a #f", "http://h/p\u200b?\u200b#\u200b"
   )
-  s <- serialize_url(u, "whatwg")
+  s <- serialize_url(u, url_standard = "whatwg")
   u <- u[!is.na(s)]
   s <- s[!is.na(s)]
   expect_gt(length(u), 300L)

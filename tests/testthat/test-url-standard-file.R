@@ -72,7 +72,7 @@ test_that("rfc3986 reports localhost as an ordinary reg-name host", {
 
   # Surface (b): the serializer round-trips the authority it was given.
   expect_identical(
-    serialize_url(u, standard = "rfc3986", form = "source"),
+    serialize_url(u, url_standard = "rfc3986", form = "source"),
     c("file://localhost/path/to/file.txt", "file:///path/to/file.txt")
   )
 })
@@ -84,7 +84,7 @@ test_that("whatwg and NULL keep the localhost empty-host mapping", {
   expect_identical(w$host, c("", ""))
   expect_identical(w$host_kind, c("empty", "empty"))
   expect_identical(
-    serialize_url(u, standard = "whatwg", form = "source"),
+    serialize_url(u, url_standard = "whatwg", form = "source"),
     c("file:///path/to/file.txt", "file:///path/to/file.txt")
   )
 
@@ -318,7 +318,7 @@ test_that("WHATWG file parser never shortens past a lone drive letter", {
   )
 
   expect_identical(
-    serialize_url(cases$input, standard = "whatwg"), cases$serialized
+    serialize_url(cases$input, url_standard = "whatwg"), cases$serialized
   )
   parsed <- safe_parse_urls(cases$input, profile = "whatwg")
   expect_identical(parsed$parse_status, rep("ok", nrow(cases)))
@@ -329,7 +329,7 @@ test_that("WHATWG file parser never shortens past a lone drive letter", {
   # The clause is keyed on the scheme being `file`: a non-file path with the
   # same shape shortens to `/` exactly as before.
   expect_identical(
-    serialize_url("http://h/C:/..", standard = "whatwg"), "http://h/"
+    serialize_url("http://h/C:/..", url_standard = "whatwg"), "http://h/"
   )
   expect_identical(
     safe_parse_urls("http://h/C:/..", profile = "whatwg")$path, "/"
@@ -343,11 +343,11 @@ test_that("WHATWG file parser never shortens past a lone drive letter", {
     "file://host/C:/..", "http://h/C:/.."
   )
   expect_identical(
-    serialize_url(ctrl, standard = "rfc3986", form = "normalized"),
+    serialize_url(ctrl, url_standard = "rfc3986", form = "normalized"),
     c("file:///", "file:///", "file:///", "file://host/", "http://h/")
   )
   expect_identical(
-    serialize_url(ctrl, standard = "rfc3986", form = "source"), ctrl
+    serialize_url(ctrl, url_standard = "rfc3986", form = "source"), ctrl
   )
   expect_identical(
     safe_parse_urls(
@@ -358,7 +358,8 @@ test_that("WHATWG file parser never shortens past a lone drive letter", {
   )
   # The default is whatwg (ADR 0020): its clean_url is the serialization.
   expect_identical(
-    safe_parse_urls(ctrl)$clean_url, serialize_url(ctrl, standard = "whatwg")
+    safe_parse_urls(ctrl)$clean_url,
+    serialize_url(ctrl, url_standard = "whatwg")
   )
 })
 
@@ -469,7 +470,8 @@ test_that("web policy suppresses clean URLs for invalid file: rows", {
   # the rows parse and clean_url is their serialization (no authority made).
   w <- safe_parse_urls(offenders)
   expect_identical(w$parse_status, rep("ok", length(offenders)))
-  expect_identical(w$clean_url, serialize_url(offenders, standard = "whatwg"))
+  expect_identical(w$clean_url,
+                   serialize_url(offenders, url_standard = "whatwg"))
   expect_identical(w$clean_url,
                    c("file:///C:/W", "file:///etc/passwd", "file:///"))
 })
@@ -485,7 +487,7 @@ test_that("a colon before any slash in a host-less file: path", {
     "file:///C:/x", "file:///C:x", "file:///a:/x", "file:///ab:cd",
     "file:///1:2"
   )
-  expect_identical(serialize_url(u, standard = "whatwg"), want)
+  expect_identical(serialize_url(u, url_standard = "whatwg"), want)
   w <- safe_parse_urls(u, profile = "whatwg")
   expect_identical(w$parse_status, rep("ok", length(u)))
   expect_identical(w$path, c("/C:/x", "/C:x", "/a:/x", "/ab:cd", "/1:2"))
@@ -495,7 +497,7 @@ test_that("a colon before any slash in a host-less file: path", {
   # An authority is still read by the host parser: an invalid IPv6 literal and
   # a host carrying a port (the file host state has no port) still fail.
   expect_identical(
-    serialize_url(c("file://[::1x]/", "file://1:2/"), standard = "whatwg"),
+    serialize_url(c("file://[::1x]/", "file://1:2/"), url_standard = "whatwg"),
     c(NA_character_, NA_character_)
   )
 
@@ -516,7 +518,8 @@ test_that("a colon before any slash in a host-less file: path", {
   )
   expect_identical(g$parse_status, rep("ok", length(u)))
   expect_identical(g$clean_url, u)
-  expect_identical(serialize_url(u, standard = "rfc3986", form = "source"), u)
+  expect_identical(serialize_url(u, url_standard = "rfc3986", form = "source"),
+                   u)
 })
 
 test_that("the authority guard leaves legitimate hostless file: rows intact", {
@@ -596,7 +599,7 @@ test_that("separators after an empty file: authority set its path", {
   )
 
   expect_identical(
-    serialize_url(cases$input, standard = "whatwg"), cases$serialized
+    serialize_url(cases$input, url_standard = "whatwg"), cases$serialized
   )
   parsed <- safe_parse_urls(
     cases$input, url_standard = "whatwg", query_handling = "keep"
@@ -642,7 +645,7 @@ test_that("a backslash before an empty file: authority adds no segment", {
   )
 
   expect_identical(
-    serialize_url(cases$input, standard = "whatwg"), cases$serialized
+    serialize_url(cases$input, url_standard = "whatwg"), cases$serialized
   )
   parsed <- safe_parse_urls(
     cases$input, url_standard = "whatwg", query_handling = "keep"

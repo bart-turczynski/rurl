@@ -222,12 +222,16 @@
 #' is wrong with a string that is no URL.
 #'
 #' @param url A character vector of URLs, or a factor.
+#' @param ... Rarely needed: `scheme_acceptance`, by its full name. `"web"`
+#'   reads only http, https, ftp, ftps and file. See [rurl_options].
+#' @param tld_source Which suffixes of the Public Suffix List count: `"all"`
+#'   (default), `"icann"` (public ones such as `co.uk`) or `"private"` (those of
+#'   companies, such as `github.io`).
 #' @inheritParams safe_parse_url
 #' @return A data frame with one row per URL and three character columns:
 #'   * `layer1_syntax_verdict`: `"fail"` if the string could not be read, else
 #'     `"pass"`. A URL that `scheme_acceptance` kept out also says `"pass"`, so
-#'     look at the next column too. A `//host` string that
-#'     `scheme_relative_handling` refuses says `"fail"`.
+#'     look at the next column too.
 #'   * `layer2_policy_verdict`: `"rejected-scheme"` if `scheme_acceptance` kept
 #'     it out.
 #'     Otherwise `"admitted"`, `"admitted-ftp"` (ftp and ftps),
@@ -245,27 +249,16 @@
 #' u <- c("mailto:jane@example.com", "http://")
 #' get_parse_status(u, scheme_acceptance = "web")
 #' get_parse_verdicts(u, scheme_acceptance = "web")
-get_parse_verdicts <- function(url, url_standard = "whatwg",
-                               protocol_handling = c(
-                                 "keep", "none", "strip", "http", "https"
-                               ),
-                               scheme_relative_handling = c(
-                                 "keep", "http", "https", "error"
-                               ),
-                               scheme_policy = c("require", "infer"),
-                               scheme_acceptance = c("general", "web"),
+get_parse_verdicts <- function(url,
+                               ...,
+                               missing_scheme = NULL,
                                tld_source = c("all", "private", "icann"),
-                               missing_scheme = NULL) {
-  url <- .url_vector(url)
-  opts <- .parse_options(
-    url_standard = .validate_url_standard(url_standard),
-    protocol_handling = protocol_handling,
-    scheme_relative_handling = scheme_relative_handling,
-    missing_scheme = .missing_scheme(),
-    scheme_policy = scheme_policy,
-    scheme_acceptance = scheme_acceptance,
-    tld_source = tld_source
+                               url_standard = "whatwg") {
+  opts <- .call_options(
+    "get_parse_verdicts", list(...), missing_scheme = missing_scheme,
+    tld_source = tld_source, url_standard = url_standard
   )
+  url <- .url_vector(url)
   if (length(url) == 0L) {
     return(data.frame(
       layer1_syntax_verdict = character(0),

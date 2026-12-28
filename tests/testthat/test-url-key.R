@@ -454,7 +454,8 @@ test_that("a `//` authority is cut like the one behind a scheme (#43)", {
   expect_identical(relative$fields$host_kind, absolute$fields$host_kind)
   # The userinfo stays out of the key, and the row still has no serialization.
   expect_true(same("//u:p@a%7eb.com/", "//a%7eb.com/", rfc))
-  expect_true(all(is.na(serialize_url(paste0("//", rest), "rfc3986"))))
+  expect_true(all(is.na(serialize_url(paste0("//", rest),
+                                      url_standard = "rfc3986"))))
 })
 
 test_that("an rfc3986 key frames a bare host as written (#59)", {
@@ -480,7 +481,7 @@ test_that("an rfc3986 key frames a bare host as written (#59)", {
   # whatwg decodes the host while it parses, so its keys still agree.
   expect_true(same("a%7eb.com/p", "a~b.com/p"))
   # No inference in the serializer: a bare host is still a relative path.
-  expect_true(all(is.na(serialize_url(u[1:2], "rfc3986"))))
+  expect_true(all(is.na(serialize_url(u[1:2], url_standard = "rfc3986"))))
 })
 
 # --- scheme/port truth table, `http_https` column (:103-118) -----------------

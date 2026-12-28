@@ -8,14 +8,15 @@ takers <- Filter(function(name) {
   "missing_scheme" %in% names(formals(getExportedValue("rurl", name)))
 }, getNamespaceExports("rurl"))
 
-test_that("every function that takes scheme_policy takes it", {
-  old <- Filter(function(name) {
-    f <- getExportedValue("rurl", name)
-    is.function(f) && "scheme_policy" %in% names(formals(f))
-  }, getNamespaceExports("rurl"))
+test_that("every function that reads URLs takes it", {
+  expect_setequal(setdiff(rurl:::.OLD_OPTIONS$scheme_policy$warn, takers),
+                  character())
+  expect_true(all(c(
+    "serialize_url", "safe_parse_url", "safe_parse_urls", "tidy_url",
+    "get_parse_verdicts", "get_url_diagnostics", "query_param_summary"
+  ) %in% takers))
   # get_clean_url() keeps its argument list.
-  expect_setequal(setdiff(old, takers), "get_clean_url")
-  expect_true(all(c("serialize_url", "safe_parse_urls") %in% takers))
+  expect_false("get_clean_url" %in% takers)
 })
 
 test_that("it reads both forms as URLs of that scheme", {
@@ -43,6 +44,11 @@ test_that("each function answers as it does for the full URL", {
     if (name %in% with_input) {
       got <- got[-1L]
       want <- want[-1L]
+    }
+    # Shown as it stands in the text.
+    if (name == "query_param_summary") {
+      expect_identical(got$example_url, x[c(1L, 1L)][seq_len(nrow(got))])
+      got$example_url <- want$example_url <- NULL
     }
     # These two also say that the scheme isn't in the text (#139).
     if (name == "check_schemes") {
@@ -98,14 +104,15 @@ test_that("serialize_url() writes a URL that reads as the string was read", {
   for (standard in c("whatwg", "rfc3986")) {
     read <- safe_parse_urls(x, missing_scheme = "https",
                             url_standard = standard)
-    written <- serialize_url(x, missing_scheme = "https", standard = standard)
+    written <- serialize_url(x, missing_scheme = "https",
+                             url_standard = standard)
     again <- safe_parse_urls(written, url_standard = standard)
     parts <- c("scheme", "host", "port", "path", "query", "fragment")
     expect_identical(again[parts], read[parts], info = standard)
   }
   expect_identical(
     serialize_url(c("Example.com/%7ea", "Example.com", "u@[::1]:80/a/../b"),
-                  standard = "rfc3986", form = "normalized",
+                  url_standard = "rfc3986", form = "normalized",
                   missing_scheme = "http"),
     c("http://example.com/~a", "http://example.com/", "http://u@[::1]/b")
   )
@@ -134,24 +141,28 @@ test_that("it wins over a profile", {
 })
 
 test_that("NULL leaves the older options as they were", {
-  expect_identical(
-    get_host(bare, missing_scheme = NULL, scheme_policy = "infer"),
-    c("example.com", NA)
+  expect_warning(
+    host <- get_host(bare, missing_scheme = NULL, scheme_policy = "infer"),
+    class = "deprecatedWarning"
   )
+  expect_identical(host, c("example.com", NA))
   expect_identical(serialize_url(bare, missing_scheme = NULL),
                    c(NA_character_, NA_character_))
 })
 
 test_that("naming it beside an option it replaces is an error", {
-  for (name in setdiff(takers, "serialize_url")) {
-    f <- getExportedValue("rurl", name)
-    old <- intersect(c("scheme_policy", "scheme_relative_handling"),
-                     names(formals(f)))
-    for (option in old) {
-      value <- c(scheme_policy = "infer", scheme_relative_handling = "http")
-      args <- c(list(bare[1L], missing_scheme = "https"),
-                as.list(value[option]))
-      expect_error(do.call(f, args), paste0("without `", option, "`"),
+  value <- list(scheme_policy = "infer", scheme_relative_handling = "http")
+  for (option in names(value)) {
+    old <- unlist(rurl:::.OLD_OPTIONS[[option]], use.names = FALSE)
+    for (name in c(old, "safe_parse_url", "safe_parse_urls", "get_clean_url")) {
+      args <- c(list(bare[1L], missing_scheme = "https"), value[option])
+      # get_clean_url() has no such option.
+      message <- if (name == "get_clean_url") {
+        "unused argument"
+      } else {
+        paste0("without `", option, "`")
+      }
+      expect_error(do.call(getExportedValue("rurl", name), args), message,
                    fixed = TRUE, info = name)
     }
   }

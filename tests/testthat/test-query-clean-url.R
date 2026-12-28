@@ -261,7 +261,7 @@ test_that("a clean URL with its query joins with its source (#134)", {
 test_that("get_query() writes a parameter without a value as it stands", {
   u <- "https://example.com/?print&a=&utm_source=x&b=1,2"
   for (decode in c(TRUE, FALSE)) {
-    expect_identical(get_query(u, query_handling = "filter", decode = decode),
+    expect_identical(get_query(u, query = "drop_trackers", decode = decode),
                      "print&a=&b=1,2")
   }
   expect_identical(get_query(u, sort_params = TRUE),

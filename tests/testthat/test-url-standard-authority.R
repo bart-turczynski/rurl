@@ -90,7 +90,7 @@ test_that("rfc3986 reads EVERY 0-slash remainder as path-rootless", {
   # never rurl's prerogative.
   expect_true(all(rfc3986_abnf_accepts(urls)))
   expect_identical(
-    serialize_url(urls, standard = "rfc3986", form = "source"), urls
+    serialize_url(urls, url_standard = "rfc3986", form = "source"), urls
   )
   rec <- rurl:::.fsss_record_vec(urls, "rfc3986", NULL)
   expect_true(all(rec$ok))
@@ -133,13 +133,13 @@ test_that("rfc3986 reads a scheme-shaped host:port as scheme + rootless path", {
   # `scheme_policy = "infer"`, which keeps reading these as host:port, so this
   # is a per-selector routing change rather than the removal of a feature.
   expect_identical(get_host(urls, url_standard = "whatwg",
-                            scheme_policy = "infer"),
+                            missing_scheme = "http"),
                    c("example.com", "www.php.net"))
   # `:80` comes back NA under whatwg because it IS http's default port and the
   # WHATWG port state nulls it -- the port was read, then elided. The default
   # is whatwg, so it elides too.
   expect_identical(get_port(urls, url_standard = "whatwg",
-                            scheme_policy = "infer"),
+                            missing_scheme = "http"),
                    c(8080L, NA_integer_))
   expect_identical(get_scheme(urls), c("example.com", "www.php.net"))
   expect_true(all(is.na(get_host(urls))))
@@ -163,7 +163,7 @@ test_that("rfc3986 reads a 2-slash authority with no host per the grammar", {
 
   expect_true(all(rfc3986_abnf_accepts(urls)))
   expect_identical(
-    serialize_url(urls, standard = "rfc3986", form = "source"), urls
+    serialize_url(urls, url_standard = "rfc3986", form = "source"), urls
   )
   rec <- rurl:::.fsss_record_vec(urls, "rfc3986", NULL)
   expect_true(all(rec$ok))
@@ -267,7 +267,7 @@ test_that("rfc3986 empty authority does not duplicate host into path", {
   # `clean_url`, which is a policy-driven SEO product (P2.2 sec 1c/5.1) and is
   # barred as a claim substrate by P5.3 CLAIM-1.
   expect_identical(
-    serialize_url(urls, standard = "rfc3986", form = "source"), urls
+    serialize_url(urls, url_standard = "rfc3986", form = "source"), urls
   )
   rec <- rurl:::.fsss_record_vec(urls, "rfc3986", NULL)
   expect_true(all(rec$ok))
@@ -318,7 +318,8 @@ test_that("rfc3986 parses an excess-slash empty authority per the grammar", {
   # route the input used to be sent down, not RFC 3986.
   u <- "https:////evil.com"
   expect_true(rfc3986_abnf_accepts(u))
-  expect_identical(serialize_url(u, standard = "rfc3986", form = "source"), u)
+  expect_identical(serialize_url(u, url_standard = "rfc3986", form = "source"),
+                   u)
 
   rec <- rurl:::.fsss_record_vec(u, "rfc3986", NULL)
   expect_true(rec$ok)

@@ -265,10 +265,10 @@ test_that("an invalid xn-- label fails a host with a full stop variant", {
       )
     }
     expect_identical(
-      get_host(host, scheme_policy = "infer"), rep(NA_character_, length(host))
+      get_host(host, missing_scheme = "http"), rep(NA_character_, length(host))
     )
     expect_identical(
-      resolve_url(paste0("//", host, "/x"), "http://b.test/", output = "clean"),
+      resolve_clean(paste0("//", host, "/x"), "http://b.test/"),
       rep(NA_character_, length(host))
     )
   }

@@ -28,7 +28,7 @@ test_that("one key exactly where the serialization is the same", {
 })
 
 test_that("rfc3986 drops the default ports and tells file:/x from file:///x", {
-  policy <- url_key_policy(standard = "rfc3986")
+  policy <- url_key_policy(url_standard = "rfc3986")
   key <- function(url) as.character(get_url_key(url, policy))
   with_port <- c(
     "http://h.test:80/", "https://h.test:443/", "ftp://h.test:21/",

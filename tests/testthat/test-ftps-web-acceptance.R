@@ -65,11 +65,11 @@ test_that("clean_url escapes a space or control character in the path", {
 
 test_that("web acceptance declines an ftps: URL without a host", {
   # Valid syntax, so the setting refuses it and not the standard (RUL-043).
-  answer <- function(url, policy) {
+  answer <- function(url, scheme) {
     v <- get_parse_verdicts(url, scheme_acceptance = "web",
-                            scheme_policy = policy)
+                            missing_scheme = scheme)
     status <- get_parse_status(url, scheme_acceptance = "web",
-                               scheme_policy = policy)
+                               missing_scheme = scheme)
     paste(status, v$layer1_syntax_verdict, v$layer2_policy_verdict)
   }
   hostless <- c("ftps:h.com/x", "ftps:/h", "ftps:80?q", "ftps:///h.com/p",
@@ -77,9 +77,9 @@ test_that("web acceptance declines an ftps: URL without a host", {
   numeric <- c("ftps:80/x", "ftps:80", "ftps:1234567")
   expect_identical(get_parse_status(c(hostless, numeric)),
                    rep("ok", length(c(hostless, numeric))))
-  expect_identical(unique(answer(c(hostless, numeric), "require")),
+  expect_identical(unique(answer(c(hostless, numeric), NULL)),
                    "error pass rejected-scheme")
-  expect_identical(unique(answer(hostless[-3L], "infer")),
+  expect_identical(unique(answer(hostless[-3L], "http")),
                    "error pass rejected-scheme")
   # Inference reads the digits as the port of a host named "ftps" (RUL-040).
   expect_identical(
@@ -88,7 +88,7 @@ test_that("web acceptance declines an ftps: URL without a host", {
   # An authority the standard refuses is the URL's own fault.
   expect_identical(
     unique(answer(c("ftps://u@/x", "ftps://:80/", "ftps://a b/",
-                    "ftps://h.com\\x"), "require")),
+                    "ftps://h.com\\x"), NULL)),
     "error fail admitted"
   )
 })

@@ -23,8 +23,8 @@ or_answers <- function(url) {
   })
   both <- lapply(c("whatwg", "rfc3986"), function(standard) {
     list(
-      serialize_url(url, standard),
-      serialize_url(url, standard, form = "normalized"),
+      serialize_url(url, url_standard = standard),
+      serialize_url(url, url_standard = standard, form = "normalized"),
       get_query(url, url_standard = standard),
       get_fragment(url, url_standard = standard),
       get_userinfo(url, url_standard = standard),

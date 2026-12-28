@@ -511,7 +511,7 @@ test_that("format_url takes no presentation dial", {
 
 test_that("the display surface is not the serialization surface", {
   u <- "https://user:pw@xn--mnchen-3ya.de/%E2%80%AEa%2Fb#f"
-  expect_false(identical(fmt(u), serialize_url(u, standard = "whatwg")))
+  expect_false(identical(fmt(u), serialize_url(u, url_standard = "whatwg")))
   # Not reparsable, by contract (output-contracts.md:209): the formatter's own
   # tokens are not URL syntax and re-parsing them is not a supported operation.
   expect_true(grepl("<U+202E>", fmt(u), fixed = TRUE))

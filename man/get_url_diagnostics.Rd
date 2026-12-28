@@ -4,45 +4,23 @@
 \alias{get_url_diagnostics}
 \title{Report what is unusual about a URL}
 \usage{
-get_url_diagnostics(
-  url,
-  url_standard = "whatwg",
-  scheme_policy = c("require", "infer"),
-  scheme_acceptance = c("general", "web"),
-  scheme_relative_handling = "keep",
-  missing_scheme = NULL
-)
+get_url_diagnostics(url, ..., missing_scheme = NULL, url_standard = "whatwg")
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{url_standard}{\strong{Standard.} \code{"whatwg"} (default) reads a URL as
-browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
-\code{"whatwg"}. See \code{vignette("url-standard")}.}
+\item{...}{Rarely needed: \code{scheme_acceptance}, by its full name. \code{"web"}
+reads only http, https, ftp, ftps and file. See \link{rurl_options}.}
 
-\item{scheme_policy}{\strong{What to let in.} What to do with \code{example.com/a},
-which has no scheme. \code{"require"} (default) reads it as the standard does:
-WHATWG refuses it, and RFC 3986 finds a path and no host. \code{"infer"} reads
-it as \verb{http://example.com/a}.}
-
-\item{scheme_acceptance}{\strong{What to let in.} \code{"general"} (default) reads
-every scheme, \verb{mailto:} and \verb{tel:} included. \code{"web"} reads only http,
-https, ftp, ftps and file, and refuses the rest. The cleaning options for
-\code{www.}, path and query, which otherwise work on http and https only, then
-work on all five.}
-
-\item{scheme_relative_handling}{\strong{What to let in.} How to read
-\verb{//example.com/p}. \code{"https"} or \code{"http"} supplies that scheme. With
-\code{"keep"} (default) the string has no scheme, and only RFC 3986 accepts it.
-\code{"error"} refuses it under both standards.}
-
-\item{missing_scheme}{\strong{What to let in.} For URLs without a scheme.
+\item{missing_scheme}{For URLs without a scheme.
 \code{"https"} or \code{"http"} reads \code{example.com/a} and \verb{//example.com/a} as if
 that scheme stood in front of them. \code{NULL} (default) leaves them as they
 are, and most functions give \code{NA} for them. Use it for a list of web
-addresses only: \code{tel:123} would become the host \code{tel} with the port 123. It
-replaces \code{scheme_policy} and \code{scheme_relative_handling}, so naming one of
-those too is an error, and it wins over a profile.}
+addresses only: \code{tel:123} would become the host \code{tel} with the port 123.}
+
+\item{url_standard}{\code{"whatwg"} (default) reads a URL as
+browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means
+\code{"whatwg"}. See \code{vignette("url-standard")}.}
 }
 \value{
 For one URL, a character vector of codes, empty if there are none.
@@ -200,8 +178,7 @@ carries an encoded reserved byte (\code{\%2F}, \code{\%3F},
 \strong{Scheme.}
 \itemize{
 \item \code{scheme-inferred} --- the text has no scheme that rurl reads
-as one, and you asked for one with \code{missing_scheme},
-\code{scheme_policy} or \code{scheme_relative_handling}. In
+as one, and you asked for one with \code{missing_scheme}. In
 \code{data:9200/x}, \code{data} is then a host and \code{9200} a port;
 a browser reads a scheme.
 }

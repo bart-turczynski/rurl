@@ -30,7 +30,7 @@ list_forms <- function(url, ...) {
   list(
     default = get_query(url, format = "list", ...),
     option = get_query(
-      url, format = "list", query_handling = "filter", params_keep = "*", ...
+      url, format = "list", params_keep = "*", ...
     )
   )
 }

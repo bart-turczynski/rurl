@@ -5,10 +5,11 @@
 script_name_settings <- function() {
   s <- expand.grid(
     url_standard = c("whatwg", "rfc3986"),
-    scheme_policy = c("infer", "require"),
+    missing_scheme = c("http", NA),
     scheme_acceptance = c("web", "general"), stringsAsFactors = FALSE
   )
-  lapply(seq_len(nrow(s)), function(i) as.list(s[i, ]))
+  # NA stands for an option that is left out.
+  lapply(seq_len(nrow(s)), function(i) as.list(s[i, ])[!is.na(s[i, ])])
 }
 
 script_name_urls <- function() {
@@ -24,6 +25,12 @@ script_name_urls <- function() {
 # The same URL with a letter behind the colon. It never looked like a host and a
 # port, so it shows what each setting makes of this scheme.
 with_letter <- function(url) sub(":", ":z", url, fixed = TRUE)
+
+# get_clean_url() has the older option only.
+script_clean <- function(url, ..., missing_scheme = NULL) {
+  policy <- if (is.null(missing_scheme)) "require" else "infer"
+  get_clean_url(url, ..., scheme_policy = policy)
+}
 
 is_script <- function(url) grepl("^([Jj][Aa][Vv][Aa]|[Vv][Bb])[Ss]", url)
 
@@ -43,12 +50,12 @@ test_that("the two names are read as a scheme under every setting", {
       expect_identical(ask(f, urls), ask(f, with_letter(urls)), info = what)
     }
     expect_true(all(is.na(ask(get_host, urls))), info = what)
-    for (f in list(get_scheme, get_host, get_clean_url)) {
+    for (f in list(get_scheme, get_host, script_clean)) {
       alone <- unlist(lapply(urls, function(x) ask(f, x)))
       expect_identical(ask(f, urls), alone, info = what)
     }
-    clean <- ask(get_clean_url, urls)
-    expect_identical(is.na(clean), is.na(ask(get_clean_url, with_letter(urls))),
+    clean <- ask(script_clean, urls)
+    expect_identical(is.na(clean), is.na(ask(script_clean, with_letter(urls))),
                      info = what)
     expect_true(all(is.na(clean) | is_script(clean)), info = what)
     codes <- unlist(ask(get_url_diagnostics, urls))
@@ -64,10 +71,12 @@ test_that("the two names are found after the WHATWG input steps", {
     " java\tscript:1?x", "javascript:1\\x", "vb\r\nscript:1/x"
   )
   names <- rep(c("javascript", "vbscript"), c(11L, 1L))
-  for (policy in c("infer", "require")) {
+  for (scheme in list("http", NULL)) {
     for (acceptance in c("web", "general")) {
-      what <- paste(policy, acceptance)
-      got <- check_schemes(urls, "http", "whatwg", policy, acceptance)
+      what <- paste(scheme, acceptance)
+      got <- check_schemes(
+        urls, "http", missing_scheme = scheme, scheme_acceptance = acceptance
+      )
       expect_false(any(got$allowed), info = what)
       expect_identical(
         got$scheme,
@@ -111,9 +120,9 @@ test_that("any other name before a number is still a host and a port", {
     "tel", "javascript.test", "javascriptx", "xvbscript"
   )
   ports <- c(3000L, 8080L, 9200L, NA, 1L, 1L, 1L, 1L)
-  expect_identical(get_host(urls, scheme_policy = "infer"), hosts)
-  expect_identical(get_port(urls, scheme_policy = "infer"), ports)
-  expect_true(all(check_schemes(urls, scheme_policy = "infer")$web_scheme))
+  expect_identical(get_host(urls, missing_scheme = "http"), hosts)
+  expect_identical(get_port(urls, missing_scheme = "http"), ports)
+  expect_true(all(check_schemes(urls, missing_scheme = "http")$web_scheme))
   # A written scheme or "//" makes the word a host.
   expect_identical(
     get_host(c("http://javascript:1/x", "https://vbscript/x")),
@@ -134,21 +143,15 @@ test_that("a scheme that rurl supplied has a code of its own", {
     want <- c(TRUE, std == "whatwg", FALSE, FALSE, FALSE, FALSE, FALSE)
     slashes <- seq_along(urls) == 4L
     settings <- list(
-      list(scheme_policy = "infer"), list(missing_scheme = "https")
+      list(missing_scheme = "http"), list(missing_scheme = "https")
     )
-    wants <- list(want, want | slashes)
+    want <- want | slashes
     for (i in seq_along(settings)) {
       s <- settings[[i]]
-      want <- wants[[i]]
       ask <- function(f) do.call(f, c(list(urls, url_standard = std), s))
       expect_identical(told(ask(check_schemes)$reasons), want, info = std)
       expect_identical(told(ask(get_url_diagnostics)), want, info = std)
     }
-    expect_identical(
-      told(get_url_diagnostics(urls, url_standard = std,
-                               scheme_relative_handling = "http")),
-      slashes, info = std
-    )
     none <- rep(FALSE, length(urls))
     expect_identical(told(check_schemes(urls, url_standard = std)$reasons),
                      none, info = std)
@@ -156,7 +159,7 @@ test_that("a scheme that rurl supplied has a code of its own", {
                      info = std)
   }
   expect_identical(
-    check_schemes("example.com", "http", scheme_policy = "infer")$reasons[[1L]],
+    check_schemes("example.com", "http", missing_scheme = "http")$reasons[[1L]],
     c("special-scheme", "scheme-inferred")
   )
 })

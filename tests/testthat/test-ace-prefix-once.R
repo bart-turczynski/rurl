@@ -34,7 +34,8 @@ test_that("no output holds the prefix twice", {
     paste0("http://b.", part, ".co.uk/"), paste0("foo://", part, ".test/")
   )
   out <- c(
-    serialize_url(url, "rfc3986"), serialize_url(url, "rfc3986", "normalized"),
+    serialize_url(url, url_standard = "rfc3986"),
+    serialize_url(url, url_standard = "rfc3986", form = "normalized"),
     get_url_key(url, url_key_policy("rfc3986"))
   )
   for (standard in c("whatwg", "rfc3986")) {

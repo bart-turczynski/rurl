@@ -190,8 +190,7 @@ rejection_pattern <- function(e, std) {
     # (ADR 0020, superseding ADR 0015's required selector and the `general`
     # acceptance error under NULL). Any url_standard rejection left names it.
     url_standard = "url_standard",
-    standard = ,
-    policy = "must be named; NULL is not accepted"
+    standard = "must be named; NULL is not accepted"
   )
 }
 
@@ -221,11 +220,10 @@ test_that("unsupported selectors and malformed arguments keep their errors", {
   # resolve_url(): serialized output serializes to the default whatwg (and
   # NULL reads as whatwg, ADR 0020) and takes no dials.
   expect_identical(
-    resolve_url("g", "http://a.example/", output = "serialized"),
-    resolve_url("g", "http://a.example/", url_standard = "whatwg",
-                output = "serialized")
+    resolve_url("g", "http://a.example/"),
+    resolve_url("g", "http://a.example/", url_standard = "whatwg")
   )
   expect_error(resolve_url("g", "http://a.example/", url_standard = "whatwg",
-                           output = "serialized", port_handling = "keep"),
+                           port_handling = "keep"),
                "port_handling")
 })

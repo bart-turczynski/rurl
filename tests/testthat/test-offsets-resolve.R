@@ -51,17 +51,7 @@ file_head <- c(
 )
 
 test_that("whatwg file resolution through the split is pinned", {
-  clean <- resolve_url(file_refs, file_base, url_standard = "whatwg",
-                       output = "clean")
-  expect_identical(clean, c(
-    file_head,
-    "file:///C:/dir/sub/\u00e9t\u00e9/", "file:///C:/dir/sub/\ufeffx/",
-    "file:///C:/dir/sub/x/\ufeff/", "file:///C:/dir/sub/a\u200b/b//",
-    "file:///C:/", "file:///C:/", "file:///C:/", NA
-  ))
-  expect_identical(which(Encoding(clean) == "UTF-8"), 12:15)
-  ser <- resolve_url(file_refs, file_base, url_standard = "whatwg",
-                     output = "serialized")
+  ser <- resolve_url(file_refs, file_base, url_standard = "whatwg")
   expect_identical(ser, c(
     file_head,
     "file:///C:/dir/sub/%C3%A9t%C3%A9/", "file:///C:/dir/sub/%EF%BB%BFx/",
@@ -72,13 +62,10 @@ test_that("whatwg file resolution through the split is pinned", {
 
 test_that("rfc3986 file resolution stays where it was; the default is whatwg", {
   # The default and NULL are "whatwg" (ADR 0020), pinned above.
-  expect_identical(resolve_url(file_refs, file_base, output = "clean"),
-                   resolve_url(file_refs, file_base, url_standard = "whatwg",
-                               output = "clean"))
-  expect_identical(resolve_url(file_refs, file_base, url_standard = NULL,
-                               output = "clean"),
-                   resolve_url(file_refs, file_base, url_standard = "whatwg",
-                               output = "clean"))
+  expect_identical(resolve_clean(file_refs, file_base),
+                   resolve_clean(file_refs, file_base, url_standard = "whatwg"))
+  expect_identical(resolve_clean(file_refs, file_base, url_standard = NULL),
+                   resolve_clean(file_refs, file_base, url_standard = "whatwg"))
   # The plain RFC 3986 section 5.2 merge.
   want <- c(
     file_head,
@@ -91,12 +78,11 @@ test_that("rfc3986 file resolution stays where it was; the default is whatwg", {
   # so those rows are NA; the ASCII rows do not move.
   want_rfc <- want
   want_rfc[12:15] <- NA_character_
-  expect_identical(resolve_url(file_refs, file_base, url_standard = "rfc3986",
-                               output = "clean"),
+  expect_identical(resolve_clean(file_refs, file_base,
+                                 url_standard = "rfc3986"),
                    want_rfc)
   expect_identical(
-    resolve_url(file_refs, file_base, url_standard = "rfc3986",
-                output = "serialized"),
+    resolve_url(file_refs, file_base, url_standard = "rfc3986"),
     want_rfc
   )
 })

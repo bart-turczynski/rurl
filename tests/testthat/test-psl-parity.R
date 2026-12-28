@@ -51,10 +51,10 @@ test_that("source selection maps to the pslr section", {
   # github.io is a PRIVATE suffix; io is the ICANN suffix.
   expect_identical(unname(get_tld("https://user.github.io/x")), "github.io")
   expect_identical(
-    unname(get_tld("https://user.github.io/x", source = "icann")), "io"
+    unname(get_tld("https://user.github.io/x", tld_source = "icann")), "io"
   )
   expect_identical(
-    unname(get_tld("https://user.github.io/x", source = "private")),
+    unname(get_tld("https://user.github.io/x", tld_source = "private")),
     "github.io"
   )
 
@@ -62,7 +62,7 @@ test_that("source selection maps to the pslr section", {
     unname(get_domain("https://user.github.io/x")), "user.github.io"
   )
   expect_identical(
-    unname(get_domain("https://user.github.io/x", source = "icann")),
+    unname(get_domain("https://user.github.io/x", tld_source = "icann")),
     "github.io"
   )
 })

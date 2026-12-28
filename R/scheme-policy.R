@@ -36,8 +36,9 @@
 #' @param allowed_schemes The schemes you accept, such as `c("http", "https")`.
 #'   Letter case doesn't matter. It adds the column `allowed`.
 #' @inheritParams safe_parse_url
-#' @param scheme_acceptance **What to let in.** Leave it at `"general"`
-#'   (default). With `"web"`, other schemes are not read and show up as missing.
+#' @param ... Rarely needed: `scheme_acceptance`, by its full name. With `"web"`
+#'   schemes other than http, https, ftp, ftps and file are not read and show up
+#'   as missing.
 #' @return A data frame with one row per URL:
 #'   * `url`: the input.
 #'   * `scheme`: in lower case, or `NA`.
@@ -51,7 +52,7 @@
 #'     (not one of the five in `web_scheme`), `"no-authority"` (nothing like
 #'     `//host`, as in `mailto:jane@example.com`), `"scheme-inferred"` (the
 #'     text has no scheme that rurl reads as one, so `scheme` is the one you
-#'     asked it to supply with `missing_scheme` or `scheme_policy = "infer"`)
+#'     asked it to supply with `missing_scheme`)
 #'     and `"not-in-allowlist"`.
 #'
 #' Use the address that [get_clean_url()] or [serialize_url()] gives, not the
@@ -73,19 +74,15 @@
 #' urls[ok]
 check_schemes <- function(url,
                           allowed_schemes = NULL,
-                          url_standard = "whatwg",
-                          scheme_policy = c("require", "infer"),
-                          scheme_acceptance = c("general", "web"),
-                          missing_scheme = NULL) {
-  url <- .url_vector(url)
+                          ...,
+                          missing_scheme = NULL,
+                          url_standard = "whatwg") {
   allowed_schemes <- .clean_allowed_schemes(allowed_schemes)
-  missing_scheme <- .missing_scheme()
-  scheme_policy <- match.arg(scheme_policy)
-  scheme_acceptance <- match.arg(scheme_acceptance)
-  url_standard <- .validate_url_standard(url_standard)
-  opts <- .parse_options(url_standard = url_standard,
-    missing_scheme = missing_scheme,
-    scheme_policy = scheme_policy, scheme_acceptance = scheme_acceptance)
+  opts <- .call_options(
+    "check_schemes", list(...), missing_scheme = missing_scheme,
+    url_standard = url_standard
+  )
+  url <- .url_vector(url)
 
   # One read of the cached parse, each distinct URL judged once (#53). The
   # `url` column echoes the caller's element.

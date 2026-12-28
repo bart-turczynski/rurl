@@ -62,6 +62,10 @@ inventory phase only; it settles no open v3 product decision.
 
 ## Rows
 
+The argument lists are those of the baseline, or of the change that added the row.
+Since #106 (ADR 0021) most functions show fewer options: `?rurl_options` has the
+current ones, and `.OLD_OPTIONS` in `R/old-options.R` what became of the others.
+
 | item_id | kind | arguments | behavior_dials | interactions | vector_error | docs | migration | test_family | state | disposition | missing_evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | check_hosts | exported-function | url; rules=url; url_standard=whatwg; scheme_policy=infer; scheme_acceptance=web | rules(url/dns/web/registrable/seo, vector-valued multi-rule); url_standard(whatwg here); scheme_policy(infer/require); scheme_acceptance(web/general) | vector `rules` yields one logical column per rule; wraps is_valid_host per rule; url_standard default whatwg differs from the accessor NULL default | vectorized over url; returns data.frame (url + one logical col per rule); NA/invalid host resolves per rule | man/check_hosts.Rd | unknown — RCON-08 host/annotation contracts (§6 artifact 10); pending owner tier P4 | test-host-policy.R | DISCOVERED | inventoried — R/host-policy.R:309-313 signature | none |

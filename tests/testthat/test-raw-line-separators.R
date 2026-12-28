@@ -98,7 +98,7 @@ test_that("rfc3986 has no raw line separator at all", {
   for (mark in ls_marks) {
     expect_identical(
       serialize_url(enc2utf8(paste0("http://h.com/a", mark[1L], "b")),
-                    standard = "rfc3986"),
+                    url_standard = "rfc3986"),
       NA_character_
     )
   }

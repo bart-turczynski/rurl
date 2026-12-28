@@ -346,7 +346,7 @@ for (loc in names(ctypes)) {
       rurl_clear_caches()
       expect_no_error(get_url_diagnostics(batch, url_standard = "rfc3986"))
       expect_identical(
-        serialize_url(batch, standard = "rfc3986")[5L], NA_character_
+        serialize_url(batch, url_standard = "rfc3986")[5L], NA_character_
       )
     })
   })

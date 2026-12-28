@@ -88,7 +88,7 @@
 }
 
 .spec_observe_serialize <- function(url, recipe) {
-  text <- rurl::serialize_url(url, standard = recipe$standard,
+  text <- rurl::serialize_url(url, url_standard = recipe$standard,
                               form = recipe$form)
   if (is.na(text)) {
     return(list(outcome = "failure"))

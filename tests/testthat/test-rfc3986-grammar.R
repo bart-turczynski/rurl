@@ -177,7 +177,7 @@ test_that("the uniform gate adds only SYNTAX rejections, not policy ones", {
   expect_identical(ref$parse_status, "ok")
   expect_identical(
     get_host("example.com/path", url_standard = "rfc3986",
-             scheme_policy = "infer"), "example.com"
+             missing_scheme = "http"), "example.com"
   )
 })
 
@@ -196,7 +196,7 @@ test_that("rfc3986 accepts every IPv6address with an IPv4 ls32", {
   expect_true(all(rfc3986_abnf_accepts(urls)))
   for (acc in c("web", "general")) {
     expect_identical(
-      get_host_type(urls, "rfc3986", scheme_acceptance = acc),
+      get_host_type(urls, url_standard = "rfc3986", scheme_acceptance = acc),
       rep("ipv6", length(urls)),
       label = acc
     )

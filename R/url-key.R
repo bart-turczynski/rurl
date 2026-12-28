@@ -670,7 +670,7 @@ as.character.rurl_url_key <- function(x, ...) {
 #' @param scheme_equality `"exact"` (default) tells `http` and `https` apart.
 #'   `"http_https"` treats them as one. All other schemes stay apart, `ws` and
 #'   `wss` included. `"http_https_missing"` is reserved and gives an error.
-#' @param standard The old name of `url_standard`.
+#' @param ... Nothing. It makes you write the name of the next option.
 #'
 #' @return An object of class `rurl_url_key_policy`.
 #'
@@ -686,10 +686,12 @@ as.character.rurl_url_key <- function(x, ...) {
 #'
 #' @export
 url_key_policy <- function(url_standard = "whatwg",
+                           ...,
                            scheme_equality = c("exact", "http_https",
-                                               "http_https_missing"),
-                           standard = NULL) {
-  standard <- .named_standard()
+                                               "http_https_missing")) {
+  standard <- .named_standard(
+    "url_key_policy", list(...), url_standard, !missing(url_standard)
+  )
   # `match.arg(NULL, choices)` quietly returns the first choice. A key's bytes
   # are frozen under the policy it names, so the mistake is refused.
   if (is.null(scheme_equality)) {
@@ -723,7 +725,8 @@ url_key_policy <- function(url_standard = "whatwg",
 #' @section URLs that can't be read:
 #' Their key is `NA`, and `attr(key, "keyability")` says why: `"missing-input"`,
 #' `"empty-input"` or `"invalid-parse"`. `example.com/a`, without a scheme, has
-#' a key, but `//example.com/a` has one only with `standard = "rfc3986"`.
+#' a key, but `//example.com/a` has one only with
+#' `url_standard = "rfc3986"`.
 #'
 #' Take care with [duplicated()], [match()] and `%in%`: base R treats all `NA`s
 #' as equal, so two unreadable strings look like duplicates. Add `is.na()`, as

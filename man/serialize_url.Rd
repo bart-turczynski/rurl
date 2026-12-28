@@ -7,40 +7,36 @@
 \usage{
 serialize_url(
   url,
-  url_standard = "whatwg",
+  ...,
   form = c("source", "normalized"),
-  engine = NULL,
   missing_scheme = NULL,
-  standard = NULL
+  url_standard = "whatwg"
 )
 
 serialise_url(
   url,
-  url_standard = "whatwg",
+  ...,
   form = c("source", "normalized"),
-  engine = NULL,
   missing_scheme = NULL,
-  standard = NULL
+  url_standard = "whatwg"
 )
 }
 \arguments{
 \item{url}{A character vector of URLs, or a factor.}
 
-\item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
+\item{...}{Rarely needed: \code{engine}, by its full name. It is accepted, but
+doesn't change the result.}
 
 \item{form}{For RFC 3986 only: \code{"source"} (default) or \code{"normalized"}, as
 "The spellings" describes. It is ignored for WHATWG, which has one
 spelling.}
-
-\item{engine}{A \code{psl_engine} object from \code{pslr::psl_engine()}, to use another
-copy of the Public Suffix List. It doesn't change the result.}
 
 \item{missing_scheme}{\code{"https"} or \code{"http"} reads \code{example.com/x} and
 \verb{//example.com/x} as if that scheme stood in front of them. \code{NULL}
 (default) gives \code{NA} for them. Use it for a list of web addresses only:
 \code{tel:123} would become the host \code{tel} with the port 123.}
 
-\item{standard}{The old name of \code{url_standard}.}
+\item{url_standard}{\code{"whatwg"} (default) or \code{"rfc3986"}.}
 }
 \value{
 A character vector. \code{NA} for a string the standard rejects, and for a
@@ -54,7 +50,7 @@ and fragment all stay.
 \details{
 Use it to store, open or download a URL, and to compare rurl with another
 parser. JavaScript's \verb{new URL(x).href} gives the same string. For a tidy
-address in a report use \code{\link[=get_clean_url]{get_clean_url()}}, and to show a URL to a person use
+address in a report use \code{\link[=tidy_url]{tidy_url()}}, and to show a URL to a person use
 \code{\link[=format_url]{format_url()}}, which hides the password.
 
 There are no options for cleaning. \code{serialise_url()} is the same function.
@@ -87,8 +83,8 @@ address. Use \code{\link[=resolve_url]{resolve_url()}} if you know the page they
 \examples{
 serialize_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 
-# A clean URL is something else.
-get_clean_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
+# A tidy address is something else.
+tidy_url("HTTPS://user:pw@Example.COM:443/a/../caf\u00e9?q=1#top")
 
 # RFC 3986, as written and normalized.
 u <- "HTTP://Example.COM:80/a/../\%7Euser"

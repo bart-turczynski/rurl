@@ -51,31 +51,6 @@ test_that("no other function that returns a column or verdict enters it", {
                                invalid = "drop")),
     character()
   )
-  # The status and the parsed path ignore these options, so nothing is built.
-  expect_identical(
-    cor_entries(get_parse_status(cor_urls, www_handling = "strip")),
-    character()
-  )
-  expect_identical(
-    cor_entries(get_path(cor_urls, index_page_handling = "strip")),
-    character()
-  )
-})
-
-test_that("the host check uses the host-cleaning step and nothing more", {
-  urls <- "https://a.example.com/"
-  expect_identical(
-    cor_entries(get_host(urls, www_handling = "strip")), "host"
-  )
-  expect_identical(
-    cor_entries(get_domain(urls, subdomain_levels_to_keep = 0)), "host"
-  )
-  # It still refuses on one row among many, and only where that row changes.
-  urls <- c(urls, "https://www.example.com/", "foo://www.h.com/")
-  expect_error(get_host(urls, www_handling = "strip"),
-               "www_handling would change the host", fixed = TRUE)
-  expect_identical(get_host(urls[-2L], www_handling = "strip"),
-                   c("a.example.com", "www.h.com"))
 })
 
 test_that("the functions that return clean_url still build it", {

@@ -138,7 +138,7 @@ test_that("whatwg rejects a host whose UTS-46 mapping is forbidden", {
       "fail",
       info = nm
     )
-    expect_true(is.na(serialize_url(u, standard = "whatwg")), info = nm)
+    expect_true(is.na(serialize_url(u, url_standard = "whatwg")), info = nm)
   }
 })
 
@@ -152,7 +152,7 @@ test_that("whatwg rejects the same code points percent-encoded", {
 test_that("a mapped separator no longer serializes into an IPv4 host", {
   u <- "http://127.0.0.1＃.evil.com/"
   expect_identical(get_parse_status(u, url_standard = "whatwg"), "error")
-  expect_true(is.na(serialize_url(u, standard = "whatwg")))
+  expect_true(is.na(serialize_url(u, url_standard = "whatwg")))
 })
 
 test_that("mapped-forbidden hosts: rejected by the default and by rfc3986", {
@@ -245,7 +245,7 @@ test_that("a userinfo terminator still percent-encodes in the serialization", {
   expect_identical(
     serialize_url(
       paste0("http://u", rurl_ui_terminators[["NEL"]], "ser@h!.com/p"),
-      standard = "whatwg"
+      url_standard = "whatwg"
     ),
     "http://u%C2%85ser@h!.com/p"
   )
