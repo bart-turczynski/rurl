@@ -161,6 +161,7 @@
 - `case_handling = "upper"` leaves a host letter without its own capital as it is: with `host_encoding = "unicode"`, `faß.de` gives `FAß.DE`, not `FASS.DE`, another domain (UTS #46 §4) (#110).
 - Under `"whatwg"`, a host with a full stop such as `。` and an invalid `xn--` label now fails: `http://a。xn--a/` no longer reads as `a.xn--a` (WHATWG URL §3.3) (#84).
 - An `xn--` label over 16,384 octets gets `domain-invalid-ace-label` without being decoded, and long `xn--` labels take far less time, in the parse too (#97).
+- The time to parse a long host that is not ASCII grows with its length (#154).
 - Under `"whatwg"`, a Unicode label beside a valid `xn--` label with a `_` parses: `http://bücher.xn--a_-wia/` failed with some punycoder builds, in 3.1.0 too (WHATWG URL §3.3) (#99).
 - Under `"whatwg"`, a Unicode host of a web address fails if an `xn--` label in it decodes to another one, as in browsers: `http://xn--xn---ooa.ß/`; 3.1.0 took it (UTS #46 §4.1) (#103).
 - `get_url_diagnostics()` and `check_hosts()` give `domain-empty-label` for a label of invisible characters alone, such as U+200B, if the installed punycoder accepts the host; 3.1.0 did not (UTS #46 §4) (#100).

@@ -250,10 +250,19 @@
 # (case-sensitive literal matching -- no case folding, hence still no locale and
 # no ICU case tables). Sequential A->a ... Z->z cannot cascade because every
 # replacement is lowercase and every pattern uppercase.
+#
+# A string of more than 1,000 octets that is not ASCII goes octet by octet
+# instead (`.ascii_case_octets()`), so that the time grows with the length.
 .ASCII_UPPER <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 .ASCII_LOWER <- "abcdefghijklmnopqrstuvwxyz"
 
 .ascii_tolower <- function(x) {
+  long <- .which_long_non_ascii(x)
+  if (length(long) > 0L) {
+    x[-long] <- .ascii_tolower(x[-long])
+    x[long] <- .ascii_case_octets(x[long], "A")
+    return(x)
+  }
   .catch_error(
     chartr(.ASCII_UPPER, .ASCII_LOWER, x),
     function(e) .ascii_case_fallback(x, LETTERS, letters)
@@ -261,10 +270,45 @@
 }
 
 .ascii_toupper <- function(x) {
+  long <- .which_long_non_ascii(x)
+  if (length(long) > 0L) {
+    x[-long] <- .ascii_toupper(x[-long])
+    x[long] <- .ascii_case_octets(x[long], "a")
+    return(x)
+  }
   .catch_error(
     chartr(.ASCII_LOWER, .ASCII_UPPER, x),
     function(e) .ascii_case_fallback(x, letters, LETTERS)
   )
+}
+
+# The places of the elements `.ascii_case_octets()` takes. Shorter ones are
+# faster in `chartr()`, and so is ASCII of any length.
+.which_long_non_ascii <- function(x) {
+  if (!is.character(x)) {
+    return(integer())
+  }
+  long <- which(nchar(x, type = "bytes") > 1000L)
+  if (length(long) == 0L) {
+    return(long)
+  }
+  long[grepl(.NON_ASCII_BYTE, x[long], perl = TRUE, useBytes = TRUE)]
+}
+
+# Each element with the 26 ASCII letters from `first` on ("A" or "a") in the
+# other case and every other octet as it is. An ASCII letter never occurs inside
+# a multibyte UTF-8 sequence. The encoding mark stays, "latin1" and "bytes" too.
+.ascii_case_octets <- function(x, first) {
+  first <- charToRaw(first)
+  last <- as.raw(as.integer(first) + 25L)
+  out <- vapply(x, function(s) {
+    octets <- charToRaw(s)
+    letter <- octets >= first & octets <= last
+    octets[letter] <- xor(octets[letter], as.raw(0x20))
+    rawToChar(octets)
+  }, "", USE.NAMES = FALSE)
+  Encoding(out) <- Encoding(x)
+  out
 }
 
 # A pattern with each ASCII letter outside a class as the class of its two
@@ -291,11 +335,18 @@
 # an element, so the mark needs no guard. The former `stringi` fixed replacer
 # read past such a mark, and the "0" splice that guarded it (RURL-bqhfznkg)
 # went with it. A latin1 element is spelled in UTF-8 first, as stringi read
-# it.
+# it. The byte layer takes no "bytes" element either, so that one goes octet by
+# octet and keeps its mark.
 .ascii_case_fallback <- function(x, from, to) {
   out <- .latin1_input_to_utf8(unname(x))
+  marked <- Encoding(out) == "bytes"
+  text <- out[!marked]
   for (i in seq_along(from)) {
-    out <- .bytes_replace(out, from[i], to[i], all = TRUE, fixed = TRUE)
+    text <- .bytes_replace(text, from[i], to[i], all = TRUE, fixed = TRUE)
+  }
+  out[!marked] <- text
+  if (any(marked)) {
+    out[marked] <- .ascii_case_octets(out[marked], from[1L])
   }
   out
 }
