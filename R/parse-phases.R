@@ -2153,7 +2153,7 @@
   candidate
 }
 
-# Phase 7 (vector): derive the registered domain and TLD from each host using
+# Phase 7 (vector): derive the registrable domain and TLD from each host using
 # the Public Suffix List. This is the hot path: pslr is queried ONCE per output
 # spelling over the UNIQUE non-IP hosts (host-level de-dup; many URLs share a
 # host) rather than once per URL. `host_encoding` selects the emitted spelling,

@@ -52,7 +52,7 @@ With \code{"string"} a character vector, \code{NA} where there is no subdomain.
 With \code{"labels"} a list of character vectors, empty where there is none.
 }
 \description{
-The part of the host before the registered domain: \code{blog} for
+The part of the host before the registrable domain: \code{blog} for
 \verb{https://blog.example.co.uk/}.
 }
 \examples{

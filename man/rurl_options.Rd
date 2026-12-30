@@ -108,10 +108,10 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 removes it, \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare
 domain only. Numbered ones such as \code{www2.} count as \code{www.}. IP
 addresses stay as they are. So do hosts such as \code{www.de}, where \code{www.}
-belongs to the registered domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
+belongs to the registrable domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
 are two sites, since the second is a public suffix.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
-\code{0} none, \code{1} the one next to the registered domain. A \code{www.} or \code{www2.}
+\code{0} none, \code{1} the one next to the registrable domain. A \code{www.} or \code{www2.}
 in front is no level: it stays, for \code{www_handling} to decide, which works
 on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every

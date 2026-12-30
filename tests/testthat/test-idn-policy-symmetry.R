@@ -10,7 +10,7 @@ skip_on_cran()
 # requested output encoding (keep / idna / unicode) should differ.
 #
 # Before the fix these decisions were made by string-comparing the RAW host
-# (A-label or Unicode, per input) against pslr's Unicode registered domain, so
+# (A-label or Unicode, per input) against pslr's Unicode registrable domain, so
 # the branch taken depended on the input encoding. These tests pin the
 # symmetry across the full option matrix.
 

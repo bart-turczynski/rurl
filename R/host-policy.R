@@ -191,7 +191,7 @@
 #'     most 63 characters per label and 253 in all.
 #'   * `"dns"`: a name as in `"web"`, but underscores are fine, as in
 #'     `_dmarc.example.com`. No IP addresses.
-#'   * `"registrable"`: has a registered domain by the Public Suffix List.
+#'   * `"registrable"`: has a registrable domain by the Public Suffix List.
 #'     `FALSE` for `localhost` and IP addresses.
 #'   * `"seo"`: `"web"` and `"registrable"` together, and nothing odd about how
 #'     the host is written.

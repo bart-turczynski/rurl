@@ -421,7 +421,7 @@
 }
 
 # Whether the "www." or "www2." that starts a host is the first label of its
-# registered domain (`www.de`, `www2.com`, `www.github.io`), and so no prefix:
+# registrable domain (`www.de`, `www2.com`, `www.github.io`), and so no prefix:
 # without it the host is a public suffix or somebody else's name (#90). So is
 # the one of a host that is a public suffix itself: the rule `*.kobe.jp` makes
 # `www.kobe.jp` one, and `kobe.jp` is another site (#136). The whole suffix list
@@ -463,7 +463,7 @@
 }
 
 # Phase 6 (vector): apply the www-prefix policy to (non-IP) hosts. A host whose
-# registered domain starts with the prefix stays (`.www_is_registered_vec()`).
+# registrable domain starts with the prefix stays (`.www_is_registered_vec()`).
 # Under `whatwg` every policy but "none" reads the UTS-46-mapped host
 # (`.policy_host_vec()`, RURL-fobwctml).
 .apply_www_policy_vec <- function(raw_host, www_handling, is_ip_host,
@@ -500,7 +500,7 @@
 }
 
 # Hosts with a "www." in front, where it names no other site: a host stays as it
-# is where its registered domain would change or the result would be a public
+# is where its registrable domain would change or the result would be a public
 # suffix. The rules `*.kobe.jp` and `*.mm` make suffixes of `www.kobe.jp` and
 # `www.mm`, and `www.co.uk` is a domain of its own, not a part of `co.uk`
 # (#143). `tld_source` decides, so that "icann" gives
@@ -529,7 +529,7 @@
 }
 
 # Hosts without any `www.` in front, but for the one that belongs to the
-# registered domain or the suffix (`www.www.de` is `www.de`). Those hold two
+# registrable domain or the suffix (`www.www.de` is `www.de`). Those hold two
 # such labels at most (`www.www.kobe.jp`), so of a longer row all but two go at
 # once, and the suffix list is asked twice at most.
 .strip_www_vec <- function(host, engine) {
@@ -632,7 +632,7 @@
   # label is a subdomain label like its U+200B twin's (RURL-opwjlnla). A row
   # that passes starts with "www.", four bytes, which the byte cut drops.
   # A numbered one such as "www2." is no level either, and becomes "www." where
-  # a label behind it goes (#136), unless it belongs to the registered domain.
+  # a label behind it goes (#136), unless it belongs to the registrable domain.
   has_www_prefix <- startsWith(lower, "www.")
   has_www_prefix[is.na(has_www_prefix)] <- FALSE
   numbered <- .has_numbered_www(fh, engine)

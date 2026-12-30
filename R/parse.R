@@ -16,7 +16,7 @@
 #'   unless `scheme_acceptance = "web"`.
 #' * **What to let in** decides which strings are read at all.
 #' * **Display** changes how international names and paths are spelled.
-#' * **Domain list** decides where the registered domain starts.
+#' * **Domain list** decides where the registrable domain starts.
 #' * **Standard** decides how the URL is read.
 #'
 #' All but two stand behind `...`. [rurl_options] explains them group by group.
@@ -48,7 +48,7 @@
 #'       apart. Under WHATWG with the standard's escapes, under RFC 3986 as
 #'       written.}
 #'     \item{`user`, `password`}{Never decoded. `NA` where absent or empty.}
-#'     \item{`domain`}{The registered domain, such as `"example.co.uk"`. `NA`
+#'     \item{`domain`}{The registrable domain, such as `"example.co.uk"`. `NA`
 #'       for an IP address, an unknown suffix or a name that pslr doesn't
 #'       accept. See [get_domain()].}
 #'     \item{`tld`}{The public suffix, such as `"co.uk"`.}
@@ -600,7 +600,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
 # expensive, presentation-independent phases -- the routing and the parse (1 and
 # 2, behind `.read_components()` in R/route.R), final-scheme policy
 # (4), IP detection (5), the standard host model (5b), and the
-# registered-domain / TLD derivation (7) computed in BOTH the ascii and unicode
+# registrable-domain / TLD derivation (7) computed in BOTH the ascii and unicode
 # spellings so host_encoding stays a Stage-B choice. Returns the Stage A columns
 # named by .spu_stage_a_fields plus a `null_row` attribute (a refusal or a parse
 # failure). Its output for a given URL depends only
@@ -670,10 +670,10 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
     .lacks_required_host(raw_scheme, model_host, row$path, opts)
 
   # PSL facts describe the parsed host. Even a leading www may be part
-  # of the registered domain (www.com), so Phase 6 runs in Stage B only.
-  # Phase 7: registered-domain and TLD derivation (batched pslr calls), computed
-  # in BOTH spellings. "idna" forces ascii A-labels and "unicode" forces
-  # decoded Unicode for every eligible host, so Stage B can reproduce every
+  # of the registrable domain (www.com), so Phase 6 runs in Stage B only.
+  # Phase 7: registrable-domain and TLD derivation (batched pslr calls),
+  # computed in BOTH spellings. "idna" forces ascii A-labels and "unicode"
+  # forces decoded Unicode for every eligible host, so Stage B reproduces every
   # host_encoding spelling (keep / idna / unicode) by SELECTING between the two
   # columns per row -- no further pslr call. host_is_ace drives the per-host
   # choice for the `rfc3986` "keep" spelling, mirroring

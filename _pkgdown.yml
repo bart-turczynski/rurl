@@ -21,7 +21,8 @@ home:
     A lightweight toolkit for extracting structured information from URLs.
     Includes vectorized, pipe-friendly functions for parsing, normalizing protocols,
     extracting domains, and constructing clean URLs. Domain and public-suffix
-    extraction is delegated to the pslr package.
+    extraction is delegated to the pslr package, Punycode and IDNA encoding to
+    punycoder, and IP address facts to raddr.
 
 navbar:
   structure:
@@ -44,7 +45,8 @@ footer:
     related: >
       Related:
       <a href="https://CRAN.R-project.org/package=pslr">pslr</a> ·
-      <a href="https://CRAN.R-project.org/package=punycoder">punycoder</a>
+      <a href="https://CRAN.R-project.org/package=punycoder">punycoder</a> ·
+      <a href="https://CRAN.R-project.org/package=raddr">raddr</a>
 
 articles:
   - title: "Guides"

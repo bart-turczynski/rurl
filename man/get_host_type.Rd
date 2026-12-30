@@ -25,7 +25,7 @@ browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} mea
 \value{
 A character vector:
 \itemize{
-\item \code{"domain"}: a name with a registered domain, such as \code{www.example.com}.
+\item \code{"domain"}: a name with a registrable domain, such as \code{www.example.com}.
 \item \code{"reg-name"}: any other name, such as \code{localhost}, and every name under
 a scheme that the standard has no host rules for, as in
 \verb{ssh://example.com/}.

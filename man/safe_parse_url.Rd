@@ -39,7 +39,7 @@ where absent or empty; \code{\link[=get_query]{get_query()}} and \code{\link[=ge
 apart. Under WHATWG with the standard's escapes, under RFC 3986 as
 written.}
 \item{\code{user}, \code{password}}{Never decoded. \code{NA} where absent or empty.}
-\item{\code{domain}}{The registered domain, such as \code{"example.co.uk"}. \code{NA}
+\item{\code{domain}}{The registrable domain, such as \code{"example.co.uk"}. \code{NA}
 for an IP address, an unknown suffix or a name that pslr doesn't
 accept. See \code{\link[=get_domain]{get_domain()}}.}
 \item{\code{tld}}{The public suffix, such as \code{"co.uk"}.}
@@ -81,7 +81,7 @@ URL you gave. Some of these options work on http and https URLs only,
 unless \code{scheme_acceptance = "web"}.
 \item \strong{What to let in} decides which strings are read at all.
 \item \strong{Display} changes how international names and paths are spelled.
-\item \strong{Domain list} decides where the registered domain starts.
+\item \strong{Domain list} decides where the registrable domain starts.
 \item \strong{Standard} decides how the URL is read.
 }
 

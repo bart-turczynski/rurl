@@ -161,7 +161,7 @@ get_clean_url(links, scheme_acceptance = "web")
 
 `profile = "seo"` does this already. It isn't quite what 3.1.0 did. The addresses of
 the section above are still read, all but `ttps:`, and an `ftps:` address has no
-registered domain any more, because WHATWG doesn't know that scheme:
+registrable domain any more, because WHATWG doesn't know that scheme:
 
 ```{r changed-ftps, echo = FALSE, results = "asis"}
 changed(

@@ -20,11 +20,12 @@ The packages I learned from before writing my own:
 
 ## The people behind the projects I work on
 
-These packages are an ecosystem — **rurl**, **pslr**, **punycoder**,
-**pagerankr**, and **sitemapr** — that lean on one another: `rurl` builds on
-`punycoder` and `pslr`; `pagerankr` and `sitemapr` build on `rurl`. My thanks
-go to everyone who has reviewed, tested, reported against, or otherwise helped
-shape any of them. The work is better for it.
+These packages are an ecosystem — **rurl**, **pslr**, **punycoder**, **raddr**,
+**ssrfr**, **robotstxtr**, **sitemapr**, **pagerankr**, and **rseo** — that lean
+on one another: `rurl` builds on `punycoder`, `pslr`, and `raddr`; `ssrfr`,
+`robotstxtr`, `sitemapr`, and `pagerankr` build on `rurl`; `rseo` brings them
+together. My thanks go to everyone who has reviewed, tested, reported against,
+or otherwise helped shape any of them. The work is better for it.
 
 ## What I rely on directly
 
@@ -36,7 +37,9 @@ The third-party libraries I import at runtime:
   top of **ICU** (the International Components for Unicode).
 - **xml2** (Posit) — XML parsing and XSD validation, wrapping **libxml2**
   (Daniel Veillard and contributors).
-- **httr2** (Hadley Wickham and Posit) — HTTP fetching, redirects, and retries.
+- **httr2** (Hadley Wickham and Posit) — HTTP fetching in `robotstxtr` 0.3, and
+  the mocked responses in `sitemapr`'s tests; `sitemapr` itself fetches through
+  `ssrfr`.
 - **htmltools**, **rlang**, and **tibble** (Posit and the tidyverse authors) —
   report rendering, tidy evaluation, and the output row model.
 - **igraph** (Gábor Csárdi, Tamás Nepusz, and contributors) — the graph engine
@@ -112,7 +115,7 @@ behavior. Both are recorded here.
 - **RFC 6874** — IPv6 zone identifiers in URLs.
 - **RFC 2606** / **RFC 6761** — reserved and special-use domain names.
 - **RFC 1918 / 6598 / 3927 / 4193 / 6052** — the private, shared, link-local,
-  unique-local, and IPv4-embedded-IPv6 ranges behind `sitemapr`'s SSRF guard.
+  unique-local, and IPv4-embedded-IPv6 ranges behind `ssrfr`'s SSRF guard.
 
 ### The Public Suffix List
 

@@ -59,7 +59,7 @@ test_that("host and domain name one site on every encoded fixture host", {
   vectors <- utils::read.csv(
     test_path("fixtures", "external-url-vectors.csv"), encoding = "UTF-8"
   )
-  # Characters that UTS #46 maps or drops, in and before a registered domain.
+  # Characters that UTS #46 maps or drops, in and before a registrable domain.
   mapped <- vapply(
     c(0xC0:0xD6, 0x391:0x3A1, 0x410:0x42F, 0xFF21:0xFF3A, 0x3002, 0xFF0E,
       0xFF61, 0xFB01, 0x2460, 0xAD, 0x200B, 0xDF, 0x130),

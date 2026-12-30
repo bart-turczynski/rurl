@@ -1,4 +1,4 @@
-# "add" and "if_no_subdomain" put "www." only where the registered domain stays
+# "add" and "if_no_subdomain" put "www." only where the registrable domain stays
 # the same (#143). No standard has a rule for `www`; this one is rurl's.
 
 test_that("no www. is added where it would name another site", {
@@ -17,7 +17,7 @@ test_that("no www. is added where it would name another site", {
       )
     }
   }
-  # Without the private part of the list, `github.io` is a registered domain.
+  # Without the private part of the list, `github.io` is a registrable domain.
   expect_identical(
     get_clean_url(url, www_handling = "add", source = "icann"),
     replace(url, 5L, "http://www.github.io/a")

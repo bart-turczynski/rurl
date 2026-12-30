@@ -27,7 +27,7 @@ test_that("exception rules (!www.ck under *.ck) are honored", {
   expect_true(is.na(unname(get_domain("https://foo.ck/x"))))
 })
 
-test_that("IDN hosts resolve a registered domain (Unicode output)", {
+test_that("IDN hosts resolve a registrable domain (Unicode output)", {
   # 1.2.0: get_domain("example.рф", source = "all") -> NA (bug).
   expect_identical(
     unname(get_domain("https://example.рф/x", host_encoding = "unicode")),

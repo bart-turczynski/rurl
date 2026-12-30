@@ -9,7 +9,8 @@ abstract: >-
   Includes vectorized, pipe-friendly functions for parsing, normalizing
   protocols, extracting domains, and constructing clean URLs. Domain and
   public-suffix extraction is delegated to the pslr package; Punycode and
-  IDNA encoding is handled by the punycoder package.
+  IDNA encoding is handled by the punycoder package, and IP address facts by
+  the raddr package.
 authors:
   - family-names: Turczynski
     given-names: Bart
