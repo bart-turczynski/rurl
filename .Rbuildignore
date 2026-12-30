@@ -65,7 +65,7 @@
 ^tools/deferral-gate\.R$
 ^tools/curl-zero-gate\.R$
 ^tools/build-favicons\.sh$
-# The citation gate ported from seor (design/adr/0002 there). Not part
+# The citation gate ported from rseo (design/adr/0002 there). Not part
 # of the installable package; without this, --as-cran reports it as a
 # non-standard top-level directory.
 ^scripts$
@@ -95,3 +95,10 @@
 ^tests/testthat/spec/families/.*/REFERENCE\.md$
 ^tools/spec-adapter\.R$
 ^tools/spec-gate\.R$
+# The dependency audits and their tests check the maintainer's tooling, not
+# the package. They stay where they are in the source tree, where the weekly
+# audit jobs and scripts/check-audit-tests.R run them.
+^tests/testthat/(helper|test)-guide\.R$
+^tests/testthat/helper-security\.R$
+^tests/testthat/test-(osv|security|security-allowlist)\.R$
+^tests/testthat/fixtures/guide-component-report\.json$
