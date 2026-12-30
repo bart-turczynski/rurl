@@ -47,6 +47,7 @@
 # only when even the lenient encode errors (matching the scalar case preserving,
 # malformed-tolerant contract). Hosts are de-duplicated and memoized in the
 # puny_encode cache, so each unique unmemoized host costs one R->C++ crossing.
+# A host that `.has_unencodable_label()` finds gets its NA without either step.
 # Always uses punycoder::puny_encode; the scalar wrapper keeps the encode_fn
 # injection seam for test doubles.
 .normalize_and_punycode_vec <- function(host) {
@@ -69,6 +70,7 @@
   }
 
   miss_idx <- which(!hit)
+  miss_idx <- miss_idx[!.has_unencodable_label(uniq_hosts[miss_idx])]
   if (length(miss_idx) > 0L) {
     nfc <- stringi::stri_trans_nfc(uniq_hosts[miss_idx])
     encoded <- .catch_error(
@@ -103,6 +105,20 @@
 
   result[process] <- encoded_uniq[match(h, uniq_hosts)]
   unname(result)
+}
+
+# TRUE for each host with a label of more than 16,384 octets, which
+# `punycoder::puny_encode()` refuses, strict or not: it takes and writes at most
+# 1,024 octets a label. NFC joins at most four code points into one, of at most
+# four octets each, so such a label still has more than 1,024 code points after
+# it, and its A-label at least one octet for each. The answer is known without
+# NFC and the encoding, and the time for a long host grows with its length.
+.has_unencodable_label <- function(host) {
+  found <- nchar(host, type = "bytes") > 16384L
+  if (any(found)) {
+    found[found] <- .bytes_detect(host[found], "(?:\\A|\\.)[^.]{16385}")
+  }
+  found
 }
 
 # Split hosts into their labels for the Punycode DECODE seam, preserving empty
