@@ -2,7 +2,7 @@
 #
 # Under whatwg, resolve_url() reads an undecodable reference or base as its
 # parse seam does, with U+FFFD for each invalid sequence (RURL-cwzickqy). The
-# decode is stringi::stri_enc_toutf8(validate = TRUE), which reads a U+FEFF
+# decode was stringi::stri_enc_toutf8(validate = TRUE), which reads a U+FEFF
 # that starts its input as a byte-order mark and drops it (ADR 0019 RC2). In
 # a URL the code point is data: the URL Standard's parser does not strip it
 # (only C0 controls and space), and it percent-encodes it in a path. So a

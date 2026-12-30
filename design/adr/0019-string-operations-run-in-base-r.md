@@ -332,7 +332,14 @@ second-opinion consultation had to agree with, and it did, on each one:
   serialize, key and resolve; C and UTF-8 locales) that moved no value and no
   encoding mark.
 
-The allowlist now holds that kept set and nothing else: 8 references under 7
+Update, 2026-12-31 (#155): `.utf8_decode_replacing()` moved to base R, one
+byte-mode replacement of each maximal subpart (`.ILL_FORMED_PART`,
+R/parse-phases.R). `stri_enc_toutf8()` signals a warning for each subpart,
+which took most of the time of a string with many. The results are the same,
+octet for octet (`test-decode-at-once.R` compares the two decoders). The
+exception 2(d) now covers `.url_key_frame()` alone.
+
+At the close-out, the allowlist held that kept set and nothing else: 8 references under 7
 keys, three of them the 2(d) decode (`.url_key_frame()` twice and
 `.utf8_decode_replacing()`).
 

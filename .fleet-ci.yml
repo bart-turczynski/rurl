@@ -118,6 +118,7 @@ gate_locale_tests:
   - tests/testthat/test-tidy-url.R
   - tests/testthat/test-text-called-na.R
   - tests/testthat/test-long-host-time.R
+  - tests/testthat/test-decode-at-once.R
   - tests/testthat/test-time-limit.R
   - tests/testthat/test-inner-login.R
   - tests/testthat/test-url-key-methods.R

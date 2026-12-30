@@ -327,12 +327,15 @@
 # RUL-029) was observable only under the frozen `url_standard = NULL`
 # profile, and went with it (ADR 0020): `rfc3986` rejects such a row at its
 # grammar gate and `whatwg` reads the octet as U+FFFD.
-.web_utf8_token_regex <- paste0(
-  "(?s)[\\x00-\\x7F]|[\\xC2-\\xDF][\\x80-\\xBF]",
+.web_utf8_multi_regex <- paste0(
+  "[\\xC2-\\xDF][\\x80-\\xBF]",
   "|\\xE0[\\xA0-\\xBF][\\x80-\\xBF]|[\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]{2}",
   "|\\xED[\\x80-\\x9F][\\x80-\\xBF]",
   "|\\xF0[\\x90-\\xBF][\\x80-\\xBF]{2}|[\\xF1-\\xF3][\\x80-\\xBF]{3}",
-  "|\\xF4[\\x80-\\x8F][\\x80-\\xBF]{2}|."
+  "|\\xF4[\\x80-\\x8F][\\x80-\\xBF]{2}"
+)
+.web_utf8_token_regex <- paste0(
+  "(?s)[\\x00-\\x7F]|", .web_utf8_multi_regex, "|."
 )
 .web_hex_digits <- charToRaw("0123456789ABCDEF")
 
