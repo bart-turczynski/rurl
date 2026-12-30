@@ -3,8 +3,8 @@
 # Generated-docs drift gate: fails if man/, NAMESPACE or DESCRIPTION differ
 # from what roxygen2 would regenerate from the roxygen comments in R/.
 #
-# ONE COPY. This file is seor's scripts/check-docs-drift.R, and every fleet
-# package vendors it byte for byte as scripts/check-docs-drift.R; seor's
+# ONE COPY. This file is rseo's scripts/check-docs-drift.R, and every fleet
+# package vendors it byte for byte as scripts/check-docs-drift.R; rseo's
 # scripts/check-fleet-standard.py reports a copy that differs (line endings
 # aside) as a local-gate gap (SEOR-lyciowif). Change it here, then copy it
 # out. Nothing in it is specific to one repository: its one argument is the

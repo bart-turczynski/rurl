@@ -13,7 +13,7 @@
 #
 # WHERE IT RUNS NOW. This script was the whole pre-push gate: the manifest
 # gates, lint, spelling, docs drift, `R CMD check --as-cran` and the test
-# suite under LC_ALL=C. Since the move to fleet-ci's tiers (seor ADR 0012) the
+# suite under LC_ALL=C. Since the move to fleet-ci's tiers (rseo ADR 0012) the
 # merge gate is fleet-ci's local gate, `.fleet-ci/gate`, which runs in the
 # fleet image from the pre-push hook and reads its steps from `.fleet-ci.yml`.
 # That gate runs lint, spelling, docs drift and the check itself, and runs

@@ -1,4 +1,4 @@
-# GitLab CI for rurl: fleet-ci's template, pinned by commit SHA (seor
+# GitLab CI for rurl: fleet-ci's template, pinned by commit SHA (rseo
 # ADR 0012, fleet-ci README "The CI template"). The template owns the event
 # table, the jobs and the images; this file sets only the package's switches
 # and settings, and adds rurl's x-* jobs. A push to main or a branch, and a
@@ -45,7 +45,7 @@ variables:
 
 # The FOSSA license and security scan (fleet standard, "FOSSA": rurl holds
 # one of the five free-plan slots). It ran on every push to main; it now runs
-# in every T2 and T3 pipeline (seor ADR 0012, `x-fossa`), so the FOSSA
+# in every T2 and T3 pipeline (rseo ADR 0012, `x-fossa`), so the FOSSA
 # project is refreshed weekly and at each release. `fossa analyze` uploads to
 # the project `.fossa.yml` names and reads `FOSSA_API_KEY`, a masked CI/CD
 # variable only the owner can set. The CLI comes from FOSSA's official

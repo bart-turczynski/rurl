@@ -28,7 +28,7 @@
 <dc:contributor>Name set in IBM Plex Mono (SIL Open Font License 1.1), converted to outlines.</dc:contributor>
 <dcterms:alternative>rurl logo</dcterms:alternative>
 <dcterms:created>2026-10-04</dcterms:created>
-<dcterms:modified>2026-10-05</dcterms:modified>
+<dcterms:modified>2026-12-29</dcterms:modified>
 <dcterms:dateCopyrighted>2026</dcterms:dateCopyrighted>
 <dcterms:rightsHolder>Bart Turczynski</dcterms:rightsHolder>
 <dcterms:license rdf:resource="https://opensource.org/license/mit"/>
@@ -57,10 +57,10 @@
 <dc:type><rdf:Bag><rdf:li>Image</rdf:li><rdf:li>StillImage</rdf:li></rdf:Bag></dc:type>
 <dc:date><rdf:Seq><rdf:li>2026-10-04</rdf:li></rdf:Seq></dc:date>
 <xmp:CreateDate>2026-10-04</xmp:CreateDate>
-<xmp:ModifyDate>2026-10-05</xmp:ModifyDate>
-<xmp:MetadataDate>2026-10-05</xmp:MetadataDate>
+<xmp:ModifyDate>2026-12-29</xmp:ModifyDate>
+<xmp:MetadataDate>2026-12-29</xmp:MetadataDate>
 <xmp:CreatorTool>Claude Design</xmp:CreatorTool>
-<xmp:Label>seor fleet</xmp:Label>
+<xmp:Label>rseo fleet</xmp:Label>
 <xmp:Nickname>rurl logo</xmp:Nickname>
 <xmp:Identifier><rdf:Bag><rdf:li>https://gitlab.com/bart-turczynski/rurl/-/raw/main/man/figures/logo.svg</rdf:li><rdf:li>https://gitlab.com/bart-turczynski/rurl</rdf:li><rdf:li>https://github.com/bart-turczynski/rurl</rdf:li><rdf:li>https://CRAN.R-project.org/package=rurl</rdf:li><rdf:li>https://bart-turczynski.r-universe.dev/rurl</rdf:li><rdf:li>https://bart-turczynski.gitlab.io/rurl/</rdf:li><rdf:li>https://doi.org/10.5281/zenodo.20972584</rdf:li></rdf:Bag></xmp:Identifier>
 <xmpRights:Marked>True</xmpRights:Marked>
@@ -69,7 +69,7 @@
 <xmpRights:Owner><rdf:Bag><rdf:li>Bart Turczynski</rdf:li></rdf:Bag></xmpRights:Owner>
 <xmpMM:DocumentID>uuid:57082307-eaa6-501e-9c40-aa8ddc45e8a0</xmpMM:DocumentID>
 <xmpMM:OriginalDocumentID>uuid:57082307-eaa6-501e-9c40-aa8ddc45e8a0</xmpMM:OriginalDocumentID>
-<xmpMM:InstanceID>uuid:50410b5c-6c55-59e1-9e83-80089bb6df22</xmpMM:InstanceID>
+<xmpMM:InstanceID>uuid:a22d86dd-a77b-53ad-a179-4d54eb81bf36</xmpMM:InstanceID>
 <photoshop:Headline>rurl: URL library for R</photoshop:Headline>
 <photoshop:Credit>Bart Turczynski</photoshop:Credit>
 <photoshop:Source>Bart Turczynski</photoshop:Source>
