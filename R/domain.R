@@ -108,11 +108,11 @@
 }
 
 # TRUE for each host with a label of more than 16,384 octets, which
-# `punycoder::puny_encode()` refuses, strict or not: it takes and writes at most
-# 1,024 octets a label. NFC joins at most four code points into one, of at most
-# four octets each, so such a label still has more than 1,024 code points after
-# it, and its A-label at least one octet for each. The answer is known without
-# NFC and the encoding, and the time for a long host grows with its length.
+# `punycoder::puny_encode()` refuses, strict or not: it takes at most 1,024
+# octets a label. NFC joins at most four code points into one, of at most four
+# octets each, so such a label still has more than 1,024 code points after it,
+# and as many octets. The answer is known without NFC and the encoding, and the
+# time for a long host grows with its length.
 .has_unencodable_label <- function(host) {
   found <- nchar(host, type = "bytes") > 16384L
   if (any(found)) {
