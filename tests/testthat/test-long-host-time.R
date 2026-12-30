@@ -1,3 +1,5 @@
+skip_on_cran() # test-cran-core.R says why
+
 # The time for a long host grows with its length, and a long string gives what
 # its short pieces give.
 
@@ -14,7 +16,6 @@ expect_linear <- function(f, make, n) {
 }
 
 test_that("a host twice as long takes about twice as long", {
-  skip_on_cran()
   host <- function(n) paste0("http://", strrep("\u00fc", n), "/")
   expect_linear(get_host, host, 250000)
   expect_linear(.ascii_tolower, function(n) strrep("\u00fc", n), 250000)
@@ -22,7 +23,6 @@ test_that("a host twice as long takes about twice as long", {
 })
 
 test_that("a host with many combining marks takes time by its length", {
-  skip_on_cran()
   marks <- function(n) paste0("a", strrep(mark_pair, n))
   expect_linear(.normalize_and_punycode_vec, marks, 32768)
   labels <- function(n) {
