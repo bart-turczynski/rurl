@@ -188,7 +188,7 @@ scheme `example.com`, so its status is `"ok"`. A missing host gives it away, and
 
 ## Domains
 
-The Public Suffix List says where the registered domain starts:
+The Public Suffix List says where the registrable domain starts:
 
 ```{r domain}
 get_domain(u)
@@ -360,9 +360,10 @@ empties and starts again. `max_full_parse = Inf` removes the limit. R keeps abou
 - `?rurl_options`: every option, by group.
 - `vignette("comparing-parsers")`: compare rurl with another URL parser.
 - `vignette("url-standard")`: the two standards, and how to choose one.
-- [pslr](https://CRAN.R-project.org/package=pslr) reads the Public Suffix List and
+- [pslr](https://CRAN.R-project.org/package=pslr) reads the Public Suffix List,
   [punycoder](https://CRAN.R-project.org/package=punycoder) handles international
-  names. Both also work on their own.
+  names, and [raddr](https://CRAN.R-project.org/package=raddr) reads IP addresses.
+  All three also work on their own.
 
 rurl builds on the work of others. The credits are in
 [`ACKNOWLEDGMENTS.md`](https://gitlab.com/bart-turczynski/rurl/-/blob/main/ACKNOWLEDGMENTS.md).

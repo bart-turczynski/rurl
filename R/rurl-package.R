@@ -19,8 +19,9 @@
 #' [rurl_options] explains the options. `vignette("getting-started")` goes
 #' through the tasks with examples.
 #'
-#' The \pkg{pslr} package reads the Public Suffix List for rurl, and
-#' \pkg{punycoder} converts international names.
+#' The \pkg{pslr} package reads the Public Suffix List for rurl,
+#' \pkg{punycoder} converts international names, and \pkg{raddr} reads IP
+#' addresses.
 #'
 #' @examples
 #' urls <- c(
@@ -135,10 +136,10 @@ NULL
 #'     removes it, `"add"` adds it, and `"if_no_subdomain"` adds it to a bare
 #'     domain only. Numbered ones such as `www2.` count as `www.`. IP
 #'     addresses stay as they are. So do hosts such as `www.de`, where `www.`
-#'     belongs to the registered domain, and `kobe.jp` and `www.kobe.jp`, which
+#'     belongs to the registrable domain, and `kobe.jp` and `www.kobe.jp`, which
 #'     are two sites, since the second is a public suffix.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
-#'     `0` none, `1` the one next to the registered domain. A `www.` or `www2.`
+#'     `0` none, `1` the one next to the registrable domain. A `www.` or `www2.`
 #'     in front is no level: it stays, for `www_handling` to decide, which works
 #'     on the host that is left. Where a level goes, `www2.` becomes `www.`.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every

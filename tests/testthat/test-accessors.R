@@ -1167,7 +1167,7 @@ test_that("safe_parse_url validates and applies subdomain_levels_to_keep", {
   expect_equal(res_strip$domain, "example.com")
 
   # Functional behavior: keep N rightmost subdomain labels (counted from the
-  # registered domain outward), per documented behavior.
+  # registrable domain outward), per documented behavior.
   res_keep1 <- safe_parse_url(
     "http://deep.sub.domain.example.com",
     subdomain_levels_to_keep = 1

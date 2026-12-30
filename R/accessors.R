@@ -161,7 +161,7 @@ get_parse_status <- function(url,
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as
 #'   `example.com` only. `"add"` writes `www2.` as `www.`, and leaves an IP
-#'   address alone. A `www.` that belongs to the registered domain, as in
+#'   address alone. A `www.` that belongs to the registrable domain, as in
 #'   `www.de`, always stays, and none is added where it would name another
 #'   site, as in front of `co.uk`.
 #' @param case_handling **Cleaning.** The letter case of the clean URL.
@@ -187,7 +187,7 @@ get_parse_status <- function(url,
 #'   Its clean URL starts with `http://` all the same.
 #'   `"error"` refuses it under both standards.
 #' @param subdomain_levels_to_keep **Cleaning.** How many subdomains the clean
-#'   URL keeps, counted from the registered domain. `NULL` (default) keeps all,
+#'   URL keeps, counted from the registrable domain. `NULL` (default) keeps all,
 #'   `0` none, and `1` turns `a.b.example.com` into `b.example.com`. A `www.` in
 #'   front is not counted; `www_handling` decides about it.
 #' @param host_encoding **Display.** How to write an international host, in the
@@ -341,7 +341,7 @@ get_clean_url <- function(url,
   .extract_from_urls(url, "clean_url", opts)
 }
 
-#' Get the registered domain
+#' Get the registrable domain
 #'
 #' The part of the host that somebody registered: `example.co.uk` for
 #' `https://www.blog.example.co.uk/`. The Public Suffix List says where it
@@ -415,7 +415,7 @@ get_scheme <- function(url, ..., missing_scheme = NULL,
 #' Get the host
 #'
 #' The full host name, such as `www.example.com`, read as a browser reads it.
-#' For the registered domain alone use [get_domain()].
+#' For the registrable domain alone use [get_domain()].
 #'
 #' If you check the host before a download, pass on the string that
 #' [serialize_url()] returns, not the original: another program can read another
@@ -932,7 +932,7 @@ get_userinfo <- function(url, ..., missing_scheme = NULL,
   suffix[usable] <- paste0(".", domain_l[usable])
   # An encoded host has the labels of the name that `domain` comes from
   # (RUL-046). Without such a name it has those it is written with, unless a
-  # triplet hides the registered domain.
+  # triplet hides the registrable domain.
   at <- which(usable & .detects(host, "%"))
   at <- at[!is.na(.finished_name_vec(host[at])) |
              !endsWith(host_l[at], suffix[at])]
@@ -967,7 +967,7 @@ get_userinfo <- function(url, ..., missing_scheme = NULL,
 
 #' Get the subdomain
 #'
-#' The part of the host before the registered domain: `blog` for
+#' The part of the host before the registrable domain: `blog` for
 #' `https://blog.example.co.uk/`.
 #'
 #' @param url A character vector of URLs, or a factor.
@@ -1085,7 +1085,7 @@ get_tld <- function(url,
 #'   reads only http, https, ftp, ftps and file. See [rurl_options].
 #' @inheritParams safe_parse_url
 #' @return A character vector:
-#'   * `"domain"`: a name with a registered domain, such as `www.example.com`.
+#'   * `"domain"`: a name with a registrable domain, such as `www.example.com`.
 #'   * `"reg-name"`: any other name, such as `localhost`, and every name under
 #'     a scheme that the standard has no host rules for, as in
 #'     `ssh://example.com/`.

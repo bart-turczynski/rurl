@@ -1,4 +1,4 @@
-# A "www." or "www2." that starts the registered domain is no prefix (#90):
+# A "www." or "www2." that starts the registrable domain is no prefix (#90):
 # `www.de` is a site of its own, and `de` is a public suffix. No standard has a
 # rule for `www`; this one is rurl's.
 
@@ -7,7 +7,7 @@ own <- c(
   "www.xn--p1ai"
 )
 
-test_that("www_handling leaves a registered domain that starts with www", {
+test_that("www_handling leaves a registrable domain that starts with www", {
   url <- paste0("http://", own, "/x")
   kept <- paste0("http://", rurl:::.ascii_tolower(own), "/x")
   for (standard in c("whatwg", "rfc3986")) {

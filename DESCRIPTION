@@ -75,8 +75,6 @@ Suggests:
     rmarkdown,
     withr,
     pkgdown,
-    httr2,
-    rosv,
     jsonlite
 Config/testthat/edition: 3
 Config/testthat/parallel: true

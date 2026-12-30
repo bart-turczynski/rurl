@@ -26,7 +26,7 @@
 .rf <- "\u0440\u0444"
 .ak_srb <- "\u0430\u043a.\u0441\u0440\u0431"
 
-test_that("if_no_subdomain adds www. to an encoded registered domain", {
+test_that("if_no_subdomain adds www. to an encoded registrable domain", {
   bare <- .pct(c(paste0("h.", .rf), paste0("a.", .ak_srb), "b\u00fccher.co.uk"))
   expect_identical(
     .clean_rfc(bare, www_handling = "if_no_subdomain"), paste0("www.", bare)
@@ -40,7 +40,7 @@ test_that("if_no_subdomain adds www. to an encoded registered domain", {
   )
 })
 
-test_that("an encoded host is trimmed to its registered domain, not past it", {
+test_that("an encoded host is trimmed to its registrable domain, not past it", {
   registered <- paste0("a.", .ak_srb)
   host <- .pct(paste0(c("", "x.", "\u00fc.x.", "www.", "www.\u00fc.x."),
                       registered))
@@ -86,7 +86,7 @@ test_that("a label that holds an encoded full stop goes as a whole or stays", {
   ))
   expect_identical(trimmed(2), host)
   expect_identical(trimmed(3), host)
-  # Whatever is trimmed, the registered domain is the same one.
+  # Whatever is trimmed, the registrable domain is the same one.
   for (level in 0:3) {
     expect_identical(
       get_domain(paste0("http://", trimmed(level)), url_standard = "rfc3986"),
@@ -96,8 +96,8 @@ test_that("a label that holds an encoded full stop goes as a whole or stays", {
 })
 
 test_that("a trimmed host keeps its triplets in capitals", {
-  # Trimming lowercases the letters of the registered domain, not the hex digits
-  # (RFC 3986 section 6.2.2.1).
+  # Trimming lowercases the letters of the registrable domain, not the hex
+  # digits (RFC 3986 section 6.2.2.1).
   expect_identical(
     get_clean_url("http://S.X.B%C3%BCcher.CO.UK/", profile = "rfc-syntax",
                   subdomain_levels_to_keep = 1),

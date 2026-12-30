@@ -30,8 +30,9 @@ parser: \code{\link[=serialize_url]{serialize_url()}}.
 \link{rurl_options} explains the options. \code{vignette("getting-started")} goes
 through the tasks with examples.
 
-The \pkg{pslr} package reads the Public Suffix List for rurl, and
-\pkg{punycoder} converts international names.
+The \pkg{pslr} package reads the Public Suffix List for rurl,
+\pkg{punycoder} converts international names, and \pkg{raddr} reads IP
+addresses.
 }
 \examples{
 urls <- c(

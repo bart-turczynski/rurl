@@ -354,13 +354,16 @@
   res
 }
 
-# Strict IDNA2008 domain validity, vectorized. Unlike .normalize_and_punycode()
-# -- which is deliberately TOLERANT of malformed-but-encodable hosts (ADR 0002)
-# and therefore CANNOT be used to decide conformance -- this seam delegates to
-# punycoder's strict validator to answer a yes/no IDNA question. Used only by
-# the email/userinfo diagnostics (mailto_domain_form = idna2008-domain), never
-# by the parse/present pipeline. NA in -> NA out; TRUE only for a domain that
-# passes strict IDNA2008.
+# The domain check behind "idna2008-domain", vectorized. Unlike
+# .normalize_and_punycode(), which is deliberately TOLERANT of
+# malformed-but-encodable hosts (ADR 0002) and therefore CANNOT be used to
+# decide conformance, this seam delegates to punycoder's strict validator for a
+# yes/no answer. That validator checks the form of the name and its DNS lengths,
+# not which non-ASCII characters IDNA2008 (RFC 5892) allows: a symbol such as
+# U+2603 passes. Used only by the email/userinfo diagnostics
+# (mailto_domain_form = idna2008-domain), never by the parse/present pipeline.
+# NA in -> NA out; TRUE only for a domain that validate_domain(strict = TRUE)
+# accepts.
 .validate_idna_domain_vec <- function(host) {
   res <- rep(NA, length(host))
   ok_in <- !is.na(host) & nzchar(host)
@@ -371,7 +374,7 @@
   res
 }
 
-# Registered (eTLD+1) domain for a host. Vectorized. `output` selects the
+# Registrable (eTLD+1) domain for a host. Vectorized. `output` selects the
 # spelling: "unicode" (default, preserving rurl's historical decoded-IDN output)
 # or "ascii" (lowercase A-labels). The structural callers that only need a
 # canonical decomposition keep the Unicode default; the emitted-value path

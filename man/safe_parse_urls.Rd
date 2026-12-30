@@ -52,7 +52,7 @@ URL you gave. Some of these options work on http and https URLs only,
 unless \code{scheme_acceptance = "web"}.
 \item \strong{What to let in} decides which strings are read at all.
 \item \strong{Display} changes how international names and paths are spelled.
-\item \strong{Domain list} decides where the registered domain starts.
+\item \strong{Domain list} decides where the registrable domain starts.
 \item \strong{Standard} decides how the URL is read.
 }
 

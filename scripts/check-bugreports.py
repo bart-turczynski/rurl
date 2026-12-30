@@ -1,8 +1,8 @@
-# check-bugreports v2 (seor adaptation of pslr's v2, PSLR-cvhksjst). v2 requires
+# check-bugreports v2 (rseo adaptation of pslr's v2, PSLR-cvhksjst). v2 requires
 # /-/work_items in DESCRIPTION too, the opposite of v1 and of the other
 # packages' copies until SEOR-sptibjph reaches them: never re-port from those.
-# seor's copy also carries the SEOR-jjblyiyd hardening (own tracker address,
-# missing files, empty BugReports:, http:// and subgroup links, no seor-only
+# rseo's copy also carries the SEOR-jjblyiyd hardening (own tracker address,
+# missing files, empty BugReports:, http:// and subgroup links, no rseo-only
 # paths, the package block's @seealso) and the SEOR-sgfvtzps one (the legacy
 # /issues path only where it ends, any host case or www. in every pattern,
 # no .git in a tracker link, non-UTF-8 files read); the members' ports
@@ -37,8 +37,8 @@ fields. If that link is present it MUST agree with `DESCRIPTION`, or
 `devtools::document()` was not re-run.
 
 roxygen2 emits that generated section only when the package doc has no
-`@seealso` of its own. seor's `R/seor-package.R` declares none, so
-`man/seor-package.Rd` carries the line and it is compared. Its absence is
+`@seealso` of its own. rseo's `R/rseo-package.R` declares none, so
+`man/rseo-package.Rd` carries the line and it is compared. Its absence is
 accepted only while an `@seealso` in the `"_PACKAGE"` block itself
 suppresses it (pslr's shape).
 
@@ -91,7 +91,7 @@ WHAT IT DOES NOT CHECK, ON PURPOSE.
 * `NEWS.md` is a point-in-time record of what was announced. A historical
   bullet that quotes an old `/-/issues` form, including one arguing FOR that
   form, is not drift, so it is unchecked.
-* `cran-comments.md` is unchecked too. seor's is the draft for its first
+* `cran-comments.md` is unchecked too. rseo's is the draft for its first
   submission, and it must quote the incoming check's NOTE, which proposes an
   `/issues` path, verbatim.
 * Nothing here touches the network. Whether a URL currently resolves is a
@@ -413,7 +413,7 @@ def check_repo(root: Path) -> list[str]:
 # The fixture is package-neutral: it names its own package ("fixture" unless a
 # case says otherwise) and writes that package's own man/<pkg>-package.Rd and
 # R/<pkg>-package.R, so a copy ported to another package tests the shape it
-# runs on, not seor's.
+# runs on, not rseo's.
 
 # Cases that pin a known gap still open in check_repo(). A listed case must
 # fail; one that passes fails the self-test, so a fix has to drop its tag.

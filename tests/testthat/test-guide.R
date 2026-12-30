@@ -1,10 +1,10 @@
 # Offline tests of the Sonatype Guide client in helper-guide.R. The live call
 # is test-security.R's audit test; nothing here touches the network.
 #
-# fixtures/guide-component-report.json is a response the endpoint returned on
-# 2026-12-01 for curl 8.1.0, jsonlite 2.0.0 and a name that is no package,
-# trimmed to two advisories with shortened descriptions. It holds no
-# credential.
+# fixtures/guide-component-report.json is made up: the packages, advisories,
+# scores, texts and links in it are invented. It has the fields and types of a
+# component report. The first package has two advisories, the others none, and
+# the third has no description, as for a name the service doesn't know.
 
 guide_fixture <- function() {
   paste(
@@ -15,8 +15,8 @@ guide_fixture <- function() {
 
 guide_fixture_components <- function() {
   components <- data.frame(
-    package = c("curl", "jsonlite", "notapkgxyz"),
-    version = c("8.1.0", "2.0.0", "0.0.1")
+    package = c("madeup1", "madeup2", "madeup3"),
+    version = c("1.2.3", "4.5.0", "0.0.1")
   )
   components$purl <- guide_purls(components$package, components$version)
   components
@@ -186,7 +186,7 @@ test_that("installed versions are read from the library that would load", {
   expect_equal(guide_installed_version("notapkgxyz"), NA_character_)
 })
 
-test_that("a recorded report parses to one row per component", {
+test_that("a report parses to one row per component", {
   skip_if_not_installed("jsonlite")
   components <- guide_fixture_components()
   audit <- guide_parse_report(guide_fixture(), components)
@@ -198,9 +198,9 @@ test_that("a recorded report parses to one row per component", {
   expect_equal(
     oss_index_reported(audit),
     data.frame(
-      package = "curl",
-      version = "8.1.0",
-      id = c("CVE-2026-18924", "CVE-2026-3783")
+      package = "madeup1",
+      version = "1.2.3",
+      id = c("CVE-0000-1001", "CVE-0000-1002")
     )
   )
 })
@@ -229,7 +229,11 @@ test_that("zero and one advisories flatten too", {
   )
   expect_equal(
     oss_index_reported(audit),
-    data.frame(package = "curl", version = "8.1.0", id = "CVE-2026-18924")
+    data.frame(
+      package = "madeup1",
+      version = "1.2.3",
+      id = "CVE-0000-1001"
+    )
   )
 })
 
@@ -238,7 +242,7 @@ test_that("the report is matched by purl, in any order and case", {
   components <- guide_fixture_components()
   report <- jsonlite::fromJSON(guide_fixture(), simplifyVector = FALSE)
   report <- rev(report)
-  report[[3]]$coordinates <- "pkg:cran/CURL@8.1.0"
+  report[[3]]$coordinates <- "pkg:cran/MADEUP1@1.2.3"
   audit <- guide_parse_report(
     jsonlite::toJSON(report, auto_unbox = TRUE),
     components
@@ -257,12 +261,12 @@ test_that("a report that misses or adds a component fails loudly", {
       jsonlite::toJSON(report[1:2], auto_unbox = TRUE),
       components
     ),
-    "no report for: pkg:cran/notapkgxyz@0.0.1",
+    "no report for: pkg:cran/madeup3@0.0.1",
     fixed = TRUE
   )
   expect_error(
     guide_parse_report(guide_fixture(), components[1:2, ]),
-    "not asked about: pkg:cran/notapkgxyz@0.0.1",
+    "not asked about: pkg:cran/madeup3@0.0.1",
     fixed = TRUE
   )
   expect_error(
@@ -282,14 +286,14 @@ test_that("a component reported twice fails loudly, whatever the case", {
   twice[[4]]$vulnerabilities <- list()
   expect_error(
     guide_parse_report(jsonlite::toJSON(twice, auto_unbox = TRUE), components),
-    "more than once on: pkg:cran/curl@8.1.0",
+    "more than once on: pkg:cran/madeup1@1.2.3",
     fixed = TRUE
   )
 
-  twice[[4]]$coordinates <- "pkg:cran/CURL@8.1.0"
+  twice[[4]]$coordinates <- "pkg:cran/MADEUP1@1.2.3"
   expect_error(
     guide_parse_report(jsonlite::toJSON(twice, auto_unbox = TRUE), components),
-    "more than once on: pkg:cran/CURL@8.1.0",
+    "more than once on: pkg:cran/MADEUP1@1.2.3",
     fixed = TRUE
   )
 })
@@ -301,7 +305,7 @@ test_that("an entry without a vulnerabilities array fails loudly", {
   parse <- function(report) {
     guide_parse_report(jsonlite::toJSON(report, auto_unbox = TRUE), components)
   }
-  message <- "report for pkg:cran/curl@8.1.0 has no `vulnerabilities` array"
+  message <- "report for pkg:cran/madeup1@1.2.3 has no `vulnerabilities` array"
 
   absent <- report
   absent[[1]]$vulnerabilities <- NULL
@@ -317,7 +321,7 @@ test_that("an entry without a vulnerabilities array fails loudly", {
   expect_error(parse(scalar), message, fixed = TRUE)
 
   object <- report
-  object[[1]]$vulnerabilities <- list(id = "CVE-2026-18924")
+  object[[1]]$vulnerabilities <- list(id = "CVE-0000-1001")
   expect_error(parse(object), message, fixed = TRUE)
 })
 

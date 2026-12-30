@@ -57,7 +57,7 @@ repos:
       # ("`expected`: TRUE "), so a fixer pass silently edits the evidence and
       # the transcript stops matching the log it cites.
       #
-      # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
+      # .fleet-ci/ is fleet-ci's bin/vendor output, which rseo's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.
       #
       # Design prose and registers are deliberately NOT here: they are authored,
@@ -84,7 +84,7 @@ repos:
   # British spellings in code, comments, string literals, tooling and design
   # prose, which spelling::spell_check_package() (the fleet-ci gate's docs
   # gate) never reads: it covers DESCRIPTION, roxygen, vignettes, README and
-  # NEWS only (SEOR-xtmnpmae; seor design/fleet.md "Prose language"). Only the
+  # NEWS only (SEOR-xtmnpmae; rseo design/fleet.md "Prose language"). Only the
   # en-GB_to_en-US dictionary is enabled, so this is not a general typo
   # checker. codespell skips dotfiles unless given --check-hidden, so
   # .bestpractices.json is skipped either way; it is listed so the intent
@@ -145,7 +145,7 @@ repos:
       # CITATION.cff `version:` and .zenodo.json `"version"` must name the
       # release DESCRIPTION's Version names (X.Y.Z.9000 -> X.Y.Z), and every
       # URL they declare must also appear in DESCRIPTION's URL: field. Ported
-      # from seor's scripts/check-citation.py (seor design/adr/0001), which is
+      # from rseo's scripts/check-citation.py (rseo design/adr/0001), which is
       # stdlib-only and hardcodes nothing package-specific.
       - id: check-citation
         name: citation metadata vs DESCRIPTION
@@ -157,9 +157,9 @@ repos:
 
       # DESCRIPTION's BugReports: and every tracker link (codemeta.json,
       # .bestpractices.json, CONTRIBUTING.md, SECURITY.md) name /-/work_items,
-      # and no human-facing file may carry a /-/issues link (seor ADR 0011,
+      # and no human-facing file may carry a /-/issues link (rseo ADR 0011,
       # https://gitlab.com/bart-turczynski/seor/-/blob/main/design/adr/0011-bugreports-names-work-items.md).
-      # Ported from seor's scripts/check-bugreports.py (SEOR-sptibjph); the
+      # Ported from rseo's scripts/check-bugreports.py (SEOR-sptibjph); the
       # reasoning is in its docstring. Offline, stdlib-only, wired exactly like
       # check-citation above.
       - id: check-bugreports
@@ -170,8 +170,8 @@ repos:
         always_run: true
         stages: [pre-push]
 
-      # NEWS.md bullets are one terse line each (seor's fleet standard,
-      # "NEWS.md bullets"). Ported verbatim from seor's scripts/check-news.py;
+      # NEWS.md bullets are one terse line each (rseo's fleet standard,
+      # "NEWS.md bullets"). Ported verbatim from rseo's scripts/check-news.py;
       # it takes milliseconds. Its self-test runs when the script changes.
       - id: news-terse
         name: NEWS.md bullets are one terse line

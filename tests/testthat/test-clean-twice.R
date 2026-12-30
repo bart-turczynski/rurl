@@ -118,7 +118,7 @@ test_that("www and subdomains leave one address", {
   )
 })
 
-test_that("the www of a public suffix stays, as of a registered domain", {
+test_that("the www of a public suffix stays, as of a registrable domain", {
   host <- c("www.kobe.jp", "www.sch.uk", "www.nom.br", "WWW.kobe.jp")
   url <- paste0("http://", host, "/a")
   kept <- paste0("http://", .ascii_tolower(host), "/a")

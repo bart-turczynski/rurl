@@ -71,7 +71,12 @@ This is where a recipient's domain is read: a \code{mailto:} URL has
 no host, so \code{\link{get_host}} gives \code{NA} for it.}
 \item{\code{mailto_domain_form}}{RFC 6068 domain form:
 \code{"ascii-dot-atom-text"}, \code{"idna2008-domain"},
-\code{"bracketed-domain"} or \code{"invalid"}.}
+\code{"bracketed-domain"} or \code{"invalid"}.
+\code{"idna2008-domain"} is a domain with a non-ASCII character that
+\code{punycoder::validate_domain(strict = TRUE)} accepts. That call
+checks the form of the name and its length, not whether IDNA2008
+(RFC 5892) allows each character, so a domain with a symbol, such as
+U+2603, has this form too.}
 \item{\code{smtp_mailbox_rhs_syntax_form}}{RFC 5321 mailbox RHS form,
 independent of the mailto grammar and of DNS: \code{"domain"},
 \code{"address-literal"} or \code{"invalid"}.}

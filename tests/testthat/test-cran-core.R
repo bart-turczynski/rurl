@@ -21,7 +21,7 @@ cran_core <- c(
   "external-url-vectors", "file-drive-letter-root", "fragment-empty-present",
   "ftps-web-acceptance", "g4-coverage-negatives", "g4-state-presence",
   "general-acceptance", "general-clean-url-dot-segments",
-  "general-path-no-collapse", "get-subdomain-leading-bom", "guide",
+  "general-path-no-collapse", "get-subdomain-leading-bom",
   "host-cleaning-encoded-suffix", "host-cleaning-scope",
   "host-delimiter-lookalikes", "host-depends-on-parser",
   "host-encoding-unicode-rfc3986", "host-joined-by-nfc",
@@ -54,7 +54,7 @@ cran_core <- c(
   "rfc3986-ipvfuture-zniwbsdh", "rfc3986-linear-grammar",
   "rfc3986-source-record", "rfc3986-strict-ascii",
   "rfc3986-userinfo-triplet-case", "row-facts", "rurl-coverage",
-  "scheme-acceptance", "scheme-policy", "security-allowlist",
+  "scheme-acceptance", "scheme-policy",
   "serialize-fsss", "serialize-network-path", "serialize-rfc-source-port",
   "serialize-url", "spec-suite", "spelling-aliases",
   "split-authority-bracket-tail", "stringi-bool-key-query",
@@ -79,9 +79,9 @@ cran_core <- c(
   "ws-wss-inertness", "www-added", "www-registered-domain", "zzz"
 )
 
-# These two hold the live audits, which skip themselves on CRAN. The gate takes
-# both files out.
-audits <- c("osv", "security")
+# The dependency audits and their tests, which .Rbuildignore keeps out of the
+# built package. The source tree has them.
+audits <- c("guide", "osv", "security", "security-allowlist")
 
 test_that("each test file is in CRAN's short set or skipped there", {
   # The names that testthat takes for test files.

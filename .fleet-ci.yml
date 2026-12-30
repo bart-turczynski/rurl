@@ -1,6 +1,6 @@
 # The fleet-ci local gate's settings: T0 (docs) and T1 (full) before every
 # push, run by .fleet-ci/gate in the fleet image (fleet-ci README, "The
-# .fleet-ci.yml file"; seor ADR 0012). Read from the pushed commit.
+# .fleet-ci.yml file"; rseo ADR 0012). Read from the pushed commit.
 version: 1
 
 # The image the gate runs in. fleet-r-idn2 carries libidn2, so punycoder can
@@ -59,6 +59,8 @@ cheap_gates:
   - Rscript scripts/check-urls.R
   - Rscript tools/check-source-tests.R
   - LC_ALL=C LANG=C Rscript tools/check-source-tests.R
+  # The audits' offline tests: .Rbuildignore keeps them out of R CMD check.
+  - Rscript scripts/check-audit-tests.R
 
 # On the host, which has Python: the portable URL cases against their
 # schemas, and the independent verifier against bad adapters. No R runs here;
@@ -136,8 +138,9 @@ locales:
   - az_AZ.UTF-8
   - ja_JP.EUC-JP
 
-# The gate runs R CMD check with NOT_CRAN=true, so skip_on_cran() no longer
-# keeps these out of it. T2 runs both, as osv-audit and security-audit.
+# The live audits. .Rbuildignore already keeps them out of R CMD check; the
+# gate's source tree lacks them too. T2 runs both, as osv-audit and
+# security-audit.
 exclude_tests:
   - path: tests/testthat/test-osv.R
     why: queries osv.dev over the network; the osv-audit job runs it in T2

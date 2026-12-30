@@ -30,7 +30,7 @@ Proven on `rurl`, then applied to the other two:
    release-time procedure is step 14 of the fleet release checklist, with rurl's delta in
    [`release-deltas.md`](release-deltas.md); a mint
    stalled at "Received" needs
-   [seor `design/github-mirror.md` §5](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/github-mirror.md).
+   [rseo `design/github-mirror.md` §5](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/github-mirror.md).
 3. Wire the **concept** DOI into: the README badge and Citation section; `CITATION.cff` (`doi`
    plus an `identifiers` block, and the CRAN `repository` field); the `inst/CITATION` bibentry;
    and the `codemeta.json` identifier.

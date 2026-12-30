@@ -5,7 +5,7 @@
   "language": "eng",
   "access_right": "open",
   "license": "MIT",
-  "description": "<p>A lightweight, vectorized toolkit for extracting structured information from URLs in R. Includes pipe-friendly functions for parsing, normalizing protocols, extracting domains, and constructing clean URLs. Domain and public-suffix extraction is delegated to the <code>pslr</code> package, which implements the Public Suffix List from publicsuffix.org. Punycode and IDNA encoding is handled by the <code>punycoder</code> package.</p>",
+  "description": "<p>A lightweight, vectorized toolkit for extracting structured information from URLs in R. Includes pipe-friendly functions for parsing, normalizing protocols, extracting domains, and constructing clean URLs. Domain and public-suffix extraction is delegated to the <code>pslr</code> package, which implements the Public Suffix List from publicsuffix.org. Punycode and IDNA encoding is handled by the <code>punycoder</code> package, and IP address facts by the <code>raddr</code> package.</p>",
   "creators": [
     {
       "name": "Turczynski, Bart",
@@ -29,7 +29,7 @@
     "rstats",
     "CRAN"
   ],
-  "notes": "Part of a three-package ecosystem for URL handling in R: rurl (URL parsing/normalization), pslr (Public Suffix List matching), and punycoder (Punycode/IDNA). The Public Suffix List data bundled in pslr is licensed under the Mozilla Public License 2.0, separately from the MIT-licensed package code.",
+  "notes": "Part of a family of R packages for URL handling. rurl (URL parsing/normalization) builds on pslr (Public Suffix List matching), punycoder (Punycode/IDNA), and raddr (IP address facts). The Public Suffix List data bundled in pslr is licensed under the Mozilla Public License 2.0, separately from the MIT-licensed package code.",
   "related_identifiers": [
     {
       "identifier": "https://CRAN.R-project.org/package=rurl",
@@ -45,6 +45,12 @@
     },
     {
       "identifier": "https://CRAN.R-project.org/package=punycoder",
+      "relation": "requires",
+      "resource_type": "software",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://CRAN.R-project.org/package=raddr",
       "relation": "requires",
       "resource_type": "software",
       "scheme": "url"

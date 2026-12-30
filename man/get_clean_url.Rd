@@ -47,7 +47,7 @@ that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, sta
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
 \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare domain such as
 \code{example.com} only. \code{"add"} writes \code{www2.} as \code{www.}, and leaves an IP
-address alone. A \code{www.} that belongs to the registered domain, as in
+address alone. A \code{www.} that belongs to the registrable domain, as in
 \code{www.de}, always stays, and none is added where it would name another
 site, as in front of \code{co.uk}.}
 
@@ -86,7 +86,7 @@ Its clean URL starts with \verb{http://} all the same.
 \code{"error"} refuses it under both standards.}
 
 \item{subdomain_levels_to_keep}{\strong{Cleaning.} How many subdomains the clean
-URL keeps, counted from the registered domain. \code{NULL} (default) keeps all,
+URL keeps, counted from the registrable domain. \code{NULL} (default) keeps all,
 \code{0} none, and \code{1} turns \code{a.b.example.com} into \code{b.example.com}. A \code{www.} in
 front is not counted; \code{www_handling} decides about it.}
 

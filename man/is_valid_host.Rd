@@ -22,7 +22,7 @@ letters, digits and hyphens. No hyphen at the start or end of a label, at
 most 63 characters per label and 253 in all.
 \item \code{"dns"}: a name as in \code{"web"}, but underscores are fine, as in
 \verb{_dmarc.example.com}. No IP addresses.
-\item \code{"registrable"}: has a registered domain by the Public Suffix List.
+\item \code{"registrable"}: has a registrable domain by the Public Suffix List.
 \code{FALSE} for \code{localhost} and IP addresses.
 \item \code{"seo"}: \code{"web"} and \code{"registrable"} together, and nothing odd about how
 the host is written.

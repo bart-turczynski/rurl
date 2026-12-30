@@ -2,7 +2,7 @@
 % Please edit documentation in R/accessors.R
 \name{get_domain}
 \alias{get_domain}
-\title{Get the registered domain}
+\title{Get the registrable domain}
 \usage{
 get_domain(
   url,

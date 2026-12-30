@@ -267,7 +267,7 @@ rare ones go behind them by name, and `?rurl_options` explains them all:
 | Tidying | `keep`, `query`, `params_keep`, `params_drop` in `tidy_url()` | only the tidy address |
 | What to let in | `missing_scheme`, `scheme_acceptance` | which addresses are read at all |
 | Display | `host_encoding`, `path_encoding` | how international names and paths are spelled |
-| Domain list | `tld_source` | where the registered domain starts |
+| Domain list | `tld_source` | where the registrable domain starts |
 | Standard | `url_standard` | how an address is read |
 
 `get_clean_url()` and `safe_parse_urls()` also take the options of rurl
@@ -297,8 +297,9 @@ show, empty and limit that memory.
 ## Public Suffix List
 
 The [`pslr`](https://CRAN.R-project.org/package=pslr) package holds the
-Public Suffix List and finds the domain and suffix for `rurl`. To update
-the list, call `pslr::psl_refresh()`.
+Public Suffix List and finds the domain and suffix for `rurl`. To use
+the newest list, call `pslr::psl_refresh(activate = TRUE)` and then
+`rurl_clear_caches()`.
 
 ## Acknowledgments
 
@@ -318,6 +319,10 @@ of thanks.
   Punycode and IDNA codec that `rurl` uses for internationalized host
   handling. Useful on its own for host normalization and Unicode ↔ ACE
   round-trips.
+- **[raddr](https://CRAN.R-project.org/package=raddr)** — reads the IP
+  addresses in hosts for `rurl`. Use it directly to see how the
+  standards read one address, or whether an address is private or
+  reserved.
 
 ## Citation
 

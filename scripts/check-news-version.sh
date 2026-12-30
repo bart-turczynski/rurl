@@ -6,7 +6,7 @@
 #   sh scripts/check-news-version.sh      # from the package root
 #
 # The body of the former `gates` CI job's news-version step, unchanged:
-# seor's `news-version` job with the heading level rurl's NEWS.md uses
+# rseo's `news-version` job with the heading level rurl's NEWS.md uses
 # (`## rurl ...`). Pure shell.
 set -eu
 

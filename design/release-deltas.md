@@ -1,12 +1,12 @@
 # rurl's CRAN release deltas
 
 Follow the fleet checklist,
-[seor `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
+[rseo `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
 rurl's deltas:
 
 - **Step 1: rurl is one link in the fleet's release chain.**
   [design/release-chain.md](release-chain.md) records the order and
-  what must already be on CRAN; the live order is seor's SEOR-eqpdrqnl. The
+  what must already be on CRAN; the live order is rseo's SEOR-eqpdrqnl. The
   next rurl update waits a full two months after the previous one (owner,
   2026-10-01, after CRAN questioned pagerankr 0.1.1's spacing).
 - **Step 2: check the fleet packages that import rurl, not only CRAN's

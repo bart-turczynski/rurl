@@ -41,7 +41,7 @@ them off for a function that reads bare addresses.
 }
 \description{
 The full host name, such as \code{www.example.com}, read as a browser reads it.
-For the registered domain alone use \code{\link[=get_domain]{get_domain()}}.
+For the registrable domain alone use \code{\link[=get_domain]{get_domain()}}.
 }
 \details{
 If you check the host before a download, pass on the string that

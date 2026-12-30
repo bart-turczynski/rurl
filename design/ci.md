@@ -1,6 +1,6 @@
 # Continuous integration
 
-rurl runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml` includes
+rurl runs fleet-ci's tiered CI (rseo ADR 0012). `.gitlab-ci.yml` includes
 fleet-ci's `templates/r-package.yml`, pinned by commit SHA, and sets only
 package variables plus one job of its own, `x-fossa`; `.fleet-ci.yml` holds the local gate's
 settings, and `.fleet-ci/` is fleet-ci's vendored gate (re-run fleet-ci's
@@ -100,14 +100,14 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **No sanitizer leg** (`FLEET_SANITIZERS: "false"`): rurl has no compiled
   code of its own, and never had one.
 - **`NOT_CRAN=true` in T1 and the T2 check legs.** `skip_on_cran()` tests run
-  there; the T2 check legs and `t2-locale` also run
-  `test-osv.R`, which needs no credentials and calls osv.dev. The template
-  drops `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job that runs the
-  suite with `NOT_CRAN=true` except `security-audit`, the one job that sets
-  `OSSINDEX_AUDIT_REQUIRED`, so `test-security.R`'s audit skips in those
-  legs and calls OSS Index only in `security-audit`. T1 excludes both
-  files (`.fleet-ci.yml`'s `exclude_tests`); the offline allow-list tests
-  are in `test-security-allowlist.R`, which T1 runs.
+  there. The dependency audits don't: `.Rbuildignore` keeps their files out of
+  the built package, so no `R CMD check` runs them. In CI, `test-osv.R` runs in
+  `osv-audit` (no credentials, calls osv.dev) and `test-security.R` in
+  `security-audit`, the one job that keeps `OSSINDEX_USER` and
+  `OSSINDEX_TOKEN`. Both jobs read the source tree. T1 excludes both files
+  (`.fleet-ci.yml`'s `exclude_tests`) and runs the audits' offline tests,
+  `test-guide.R` and `test-security-allowlist.R`, through
+  `scripts/check-audit-tests.R`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10).
   `scripts/check-toolchain.R` checks a local pandoc against it, so a local
   `build_readme()` writes what the image reproduces. No gate re-knits
@@ -121,7 +121,7 @@ of files runs (#147, the method of robotstxtr!352).
 
 - **The set** is `cran_core` in `tests/testthat/test-cran-core.R`. Every other
   test file has `skip_on_cran()` as its first call, which skips the whole file.
-  The two live audits, `test-osv.R` and `test-security.R`, skip themselves.
+  The dependency audits and their tests are not in the built package.
   A test there fails when a file is in neither group, so a new file needs a
   choice.
 - **The choice**: the files were timed with `NOT_CRAN` unset, and those under

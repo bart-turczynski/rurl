@@ -1,48 +1,48 @@
 [
   {
-    "coordinates": "pkg:cran/curl@8.1.0",
-    "description": "Bindings to 'libcurl' <https://curl.se/libcurl/> for perform...",
-    "reference": "https://guide.sonatype.com/component/cran/curl/8.1.0?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "coordinates": "pkg:cran/madeup1@1.2.3",
+    "description": "An invented package that exists only in this test file",
+    "reference": "https://guide.example.invalid/component/madeup1/1.2.3",
     "vulnerabilities": [
       {
-        "id": "CVE-2026-18924",
-        "displayName": "CVE-2026-18924",
-        "title": "[CVE-2026-18924] CWE-416: Use After Free",
-        "description": "A flaw in libcurl's handling of HTTP/2 Server Push streams, ...",
-        "cvssScore": 9.1,
-        "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H",
-        "cwe": "CWE-416",
-        "cve": "CVE-2026-18924",
-        "reference": "https://guide.sonatype.com/vulnerability/CVE-2026-18924?component-type=cran&component-name=curl&utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+        "id": "CVE-0000-1001",
+        "displayName": "CVE-0000-1001",
+        "title": "[CVE-0000-1001] CWE-0001: Invented Weakness One",
+        "description": "Made up for this test: no such flaw was ever reported",
+        "cvssScore": 4.6,
+        "cvssVector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:L/I:L/A:N",
+        "cwe": "CWE-0001",
+        "cve": "CVE-0000-1001",
+        "reference": "https://guide.example.invalid/vulnerability/CVE-0000-1001",
         "externalReferences": [
-          "http://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2026-18924"
+          "https://advisories.example.invalid/CVE-0000-1001"
         ]
       },
       {
-        "id": "CVE-2026-3783",
-        "displayName": "CVE-2026-3783",
-        "title": "[CVE-2026-3783] CWE-522: Insufficiently Protected Credentials",
-        "description": "When an OAuth2 bearer token is used for an HTTP(S) transfer,...",
-        "cvssScore": 6.9,
-        "cvssVector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
-        "cwe": "CWE-522",
-        "cve": "CVE-2026-3783",
-        "reference": "https://guide.sonatype.com/vulnerability/CVE-2026-3783?component-type=cran&component-name=curl&utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+        "id": "CVE-0000-1002",
+        "displayName": "CVE-0000-1002",
+        "title": "[CVE-0000-1002] CWE-0002: Invented Weakness Two",
+        "description": "A second invented entry, so that one package has two of them",
+        "cvssScore": 2.5,
+        "cvssVector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:H/UI:A/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+        "cwe": "CWE-0002",
+        "cve": "CVE-0000-1002",
+        "reference": "https://guide.example.invalid/vulnerability/CVE-0000-1002",
         "externalReferences": [
-          "http://web.nvd.nist.gov/view/vuln/detail?vulnId=CVE-2026-3783"
+          "https://advisories.example.invalid/CVE-0000-1002"
         ]
       }
     ]
   },
   {
-    "coordinates": "pkg:cran/jsonlite@2.0.0",
-    "description": "A reasonably fast JSON parser and generator, optimized for s...",
-    "reference": "https://guide.sonatype.com/component/cran/jsonlite/2.0.0?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "coordinates": "pkg:cran/madeup2@4.5.0",
+    "description": "Another invented package, this one without any advisory",
+    "reference": "https://guide.example.invalid/component/madeup2/4.5.0",
     "vulnerabilities": []
   },
   {
-    "coordinates": "pkg:cran/notapkgxyz@0.0.1",
-    "reference": "https://guide.sonatype.com/component/cran/notapkgxyz/0.0.1?utm_source=r&utm_medium=integration&utm_content=%284.6.2",
+    "coordinates": "pkg:cran/madeup3@0.0.1",
+    "reference": "https://guide.example.invalid/component/madeup3/0.0.1",
     "vulnerabilities": []
   }
 ]

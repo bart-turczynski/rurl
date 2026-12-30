@@ -158,7 +158,7 @@ test_that("Phase 6 strips, keeps, and leaves IP hosts untouched", {
   )
 })
 
-test_that(".derive_domain_tld_vec extracts registered domain and TLD", {
+test_that(".derive_domain_tld_vec extracts registrable domain and TLD", {
   dt <- rurl:::.derive_domain_tld_vec("a.b.example.co.uk", FALSE, "all")
   expect_equal(dt$domain, "example.co.uk")
   expect_equal(dt$tld, "co.uk")

@@ -369,7 +369,7 @@ test_that("get_subdomain with non-all source uses the parsed domain", {
 })
 
 test_that("get_subdomain returns NA when domain is missing", {
-  # An unknown TLD yields a NA registered domain (pslr unknown = "na"), so the
+  # An unknown TLD yields a NA registrable domain (pslr unknown = "na"), so the
   # suffix strip has nothing to match and the subdomain is NA. (Previously
   # mocked safe_parse_url; accessors now route through the vector engine.)
   expect_true(
