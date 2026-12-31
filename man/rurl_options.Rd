@@ -131,10 +131,13 @@ password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}
 \item{\code{case_handling}}{\code{"lower_host"} (default), \code{"lower"}, \code{"upper"} or
 \code{"keep"}. The case of a path can matter to the server, and the query
-never changes. \code{"lower"} and \code{"upper"} also change accented letters that
-are written as escapes, and write all accented letters of the path so:
-\verb{/ÉTÉ} and \verb{/\%C3\%89T\%C3\%89} both become \verb{/\%C3\%A9t\%C3\%A9}, or \verb{/été}
-with \code{path_encoding = "decode"}.}
+never changes. \code{"lower"} and \code{"upper"} also change letters that are
+written as escapes: \verb{/\%41}, an escaped \code{A}, becomes \verb{/\%61}. They write
+all accented letters of the path that way: \verb{/ÉTÉ} and \verb{/\%C3\%89T\%C3\%89}
+both become \verb{/\%C3\%A9t\%C3\%A9}, or \verb{/été} with \code{path_encoding = "decode"}.
+The path changes on http, https and ftp URLs with a host. On an ftps,
+file, ws or wss URL that depends on the other options, and on all others
+it stays.}
 }
 
 WHATWG doesn't read the host of an ftps URL as a domain name, so its \code{www.}

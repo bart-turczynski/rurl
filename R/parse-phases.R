@@ -1512,11 +1512,13 @@
   path
 }
 
-# The path in one letter case. A letter and its escape are one spelling (WHATWG
-# URL section 4.4, path state), so the escapes of non-ASCII letters are decoded
+# The path in one letter case. A non-ASCII letter and its escape are one
+# spelling (WHATWG URL section 4.4, path state), so such escapes are decoded
 # before the case changes. Those letters are then written as escapes, or as they
-# are where `readable` says so. The escape of an ASCII character stays, with its
-# hex digits in capitals (RFC 3986 section 6.2.2.1).
+# are where `readable` says so. The escape of an ASCII character is another path
+# than the character there, so it stays an escape, with its hex digits in
+# capitals (RFC 3986 section 6.2.2.1). Only the letter in it changes: `%41`
+# becomes `%61` (#167).
 .path_fold_case <- function(path, case_handling, readable) {
   if (!case_handling %in% c("lower", "upper")) {
     return(path)
@@ -1529,11 +1531,27 @@
   text <- .pct_hex_upper(.apply_case_policy_vec(
     NA_character_, text, NA_character_, case_handling
   )$path)
+  text <- .fold_escaped_letters(text, case_handling)
   if (!readable) {
     # The C0 control percent-encode set: every byte of a non-ASCII letter.
     text <- .whatwg_component_percent_encode(text, integer(0))
   }
   path[at] <- text
+  path
+}
+
+# The escapes of A to Z (%41 to %5A) and a to z (%61 to %7A) as those of the
+# same letters in the other case, which differ in their first hex digit only. No
+# other octet is touched. The hex digits have to be capitals.
+.fold_escaped_letters <- function(path, case_handling) {
+  swap <- if (case_handling == "lower") {
+    c("%4([1-9A-F])" = "%6\\1", "%5([0-9A])" = "%7\\1")
+  } else {
+    c("%6([1-9A-F])" = "%4\\1", "%7([0-9A])" = "%5\\1")
+  }
+  for (escape in names(swap)) {
+    path <- .bytes_replace(path, escape, swap[[escape]], all = TRUE)
+  }
   path
 }
 
@@ -1683,9 +1701,9 @@
 # parse-path classifier read `raw_scheme` (RURL-uxkksgtu; the serialize seam
 # still reads `final_scheme`, but it always runs with
 # protocol_handling = "keep", where the two agree). "http", "https" and
-# "strip" act only on a row the parse read as http or https, and "strip" only on
-# one with a host: under RFC 3986 `https:example.com/a` has none, and without its
-# scheme it would look like `https://example.com/a` without one (#164). A web
+# "strip" act only on a row the parse read as http or https, and "strip" only
+# on one with a host: under RFC 3986 `https:example.com/a` has none, and
+# stripped it would be what `https://example.com/a` becomes (#164). A web
 # presentation is not a license to rewrite or drop an arbitrary admitted
 # scheme (ADR 0012; ADR 0017 D2 row 2), `mailto:user@example.com` must never
 # present as an https URL, and no serializer is handed an NA scheme for a

@@ -208,6 +208,7 @@
 - `subdomain_levels_to_keep` now works before `www_handling`, and writes `www2.` as `www.` where it removes a level: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
 - `subdomain_levels_to_keep` no longer writes `www.` twice: with `1`, `www.x.www.example.com` gives `www.example.com` (#146).
 - `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
+- `case_handling = "lower"` and `"upper"` also change an escaped letter from A to Z, which stays an escape: with `"lower"`, `/%41` becomes `/%61` (WHATWG URL §4.4) (#167).
 - `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
 - Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
 - A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).

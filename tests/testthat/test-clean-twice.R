@@ -151,14 +151,60 @@ test_that("a letter and its escape fold to one path", {
     fold("upper", path_encoding = "decode"), "HTTPS://EXAMPLE.COM/\u00c9T\u00c9"
   )
   # The escape of an ASCII character is not that character (WHATWG URL section
-  # 4.4), and octets that are not UTF-8 have no letter.
+  # 4.4), so a letter changes its case inside its escape (#167), and octets that
+  # are not UTF-8 have no letter.
   expect_identical(
-    clean("/%41%2fB%E9%zZ%C3", case_handling = "lower"), "/%41%2Fb%E9%zz%C3"
+    clean("/%41%2fB%E9%zZ%C3", case_handling = "lower"), "/%61%2Fb%E9%zz%C3"
   )
   # Under "rfc-syntax" the option reaches the path column as well.
   parsed <- safe_parse_url("http://h.test/%C3%89", profile = "rfc-syntax",
                            case_handling = "lower")
   expect_identical(parsed$path, "/%C3%A9")
+})
+
+test_that("the escape of a letter from A to Z changes its case, and no other", {
+  # Every octet of ASCII, with its hex digits in either case.
+  octet <- 0:127
+  escaped <- unique(c(sprintf("%%%02X", octet), sprintf("%%%02x", octet)))
+  value <- strtoi(substring(escaped, 2L, 3L), 16L)
+  is_upper <- value %in% utf8ToInt("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+  is_lower <- value %in% utf8ToInt("abcdefghijklmnopqrstuvwxyz")
+  want <- list(
+    lower = sprintf("%%%02X", value + 32L * is_upper),
+    upper = sprintf("%%%02X", value - 32L * is_lower)
+  )
+  # The letters around it are of the case asked for, and no dot segment forms.
+  around <- list(lower = c("https://e.test/x", "y"),
+                 upper = c("HTTPS://E.TEST/X", "Y"))
+  for (case in names(want)) {
+    at <- around[[case]]
+    url <- paste0(at[1L], escaped, at[2L])
+    for (shown in c("keep", "encode")) {
+      fold <- function(x) {
+        get_clean_url(x, case_handling = case, path_encoding = shown)
+      }
+      expect_identical(fold(url), paste0(at[1L], want[[case]], at[2L]),
+                       info = paste(case, shown))
+      expect_identical(fold(fold(url)), fold(url), info = paste(case, shown))
+    }
+  }
+  # A "%25" or a "%" that starts no escape makes none of what follows it.
+  path <- c("/%2541", "/%25%41", "/%%41", "/%4%41", "/%2%65", "/%4a%4A%6a",
+            "/%25%32%35%41")
+  expect_identical(
+    clean(path, case_handling = "lower"),
+    c("/%2541", "/%25%61", "/%%61", "/%4%61", "/%2%65", "/%6A%6A%6A",
+      "/%25%32%35%61")
+  )
+  # An escaped letter and the letter stay two pages, as without the option.
+  expect_identical(
+    clean(c("/A", "/%41"), case_handling = "lower"), c("/a", "/%61")
+  )
+  # The query keeps its case.
+  expect_identical(
+    clean("/%41?%41=%42", case_handling = "lower", query_handling = "keep"),
+    "/%61?%41=%42"
+  )
 })
 
 test_that("cleaning twice changes nothing, under any pair of options", {
@@ -167,7 +213,8 @@ test_that("cleaning twice changes nothing, under any pair of options", {
     "", "//", "/a//", "/a/index.html/index.html", "/a//index.html//",
     "/index.html/a/../index.html", "/a/index%2Ehtml", "/a/%2e%2e/index.html/",
     "/%C3%89T\u00c9", "/a/index.html//./index.html",
-    "/A%2fB%41", "/%E9%zz", "/stra%C3%9Fe/", "/a b "
+    "/A%2fB%41", "/%E9%zz", "/stra%C3%9Fe/", "/a b ", "/%69ndex.html",
+    "/%2541%%41%4%5a%2%65%6A", "/%2%45x/%2e%2E/%49NDEX%2ehtml"
   )
   hosts <- c(
     "www.www.example.com", "WWW2.Example.com", "blog.www.example.com",

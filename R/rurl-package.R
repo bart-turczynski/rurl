@@ -159,10 +159,13 @@ NULL
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
 #'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
 #'     `"keep"`. The case of a path can matter to the server, and the query
-#'     never changes. `"lower"` and `"upper"` also change accented letters that
-#'     are written as escapes, and write all accented letters of the path so:
-#'     `/ÉTÉ` and `/%C3%89T%C3%89` both become `/%C3%A9t%C3%A9`, or `/été`
-#'     with `path_encoding = "decode"`.}
+#'     never changes. `"lower"` and `"upper"` also change letters that are
+#'     written as escapes: `/%41`, an escaped `A`, becomes `/%61`. They write
+#'     all accented letters of the path that way: `/ÉTÉ` and `/%C3%89T%C3%89`
+#'     both become `/%C3%A9t%C3%A9`, or `/été` with `path_encoding = "decode"`.
+#'     The path changes on http, https and ftp URLs with a host. On an ftps,
+#'     file, ws or wss URL that depends on the other options, and on all others
+#'     it stays.}
 #' }
 #'
 #' WHATWG doesn't read the host of an ftps URL as a domain name, so its `www.`

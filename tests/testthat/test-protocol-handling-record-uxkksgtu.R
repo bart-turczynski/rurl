@@ -246,8 +246,8 @@ test_that("\"strip\" moves only http and https rows over the corpora", {
 })
 
 # Under RFC 3986 an http or https URL can lack a host (sections 3 and 3.3).
-# `https:example.com/a` without its scheme would look like `example.com/a`, which
-# is what `https://example.com/a` becomes, so it keeps the scheme (#164).
+# `https:example.com/a` without its scheme would look like `example.com/a`,
+# which is what `https://example.com/a` becomes, so it keeps the scheme (#164).
 test_that("\"strip\" leaves the scheme on an http(s) URL without a host", {
   clean <- function(url, ...) {
     get_clean_url(url, url_standard = "rfc3986", query_handling = "keep", ...)
