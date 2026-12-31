@@ -11,39 +11,26 @@ host_port_inputs <- c("example.com:8080/a", "example.com:8080",
                       "localhost:3000", "EXAMPLE.com:80/")
 
 test_that("a scheme-less host:port input gains no scheme under \"none\"", {
+  # Under WHATWG. RFC 3986 reads a scheme (section 3.1, RUL-047).
   expected <- list(
-    whatwg = list(
-      keep = c("example.com:8080/a", "example.com:8080/", "localhost:3000/",
-               "example.com:80/"),
-      exclude = c("example.com/a", "example.com/", "localhost/",
-                  "example.com/")
-    ),
-    rfc3986 = list(
-      keep = c("example.com:8080/a", "example.com:8080", "localhost:3000",
-               "example.com:80/"),
-      exclude = c("example.com/a", "example.com", "localhost", "example.com/")
-    )
+    keep = c("example.com:8080/a", "example.com:8080/", "localhost:3000/",
+             "example.com:80/"),
+    exclude = c("example.com/a", "example.com/", "localhost/", "example.com/")
   )
-  for (std in c("whatwg", "rfc3986")) {
-    for (pt in c("keep", "exclude")) {
-      # The web route infers a host here. RFC general reads a scheme (§3.1).
-      none <- safe_parse_urls(host_port_inputs, url_standard = std,
-                              scheme_acceptance = "web",
-                              scheme_policy = "infer",
-                              protocol_handling = "none", port_handling = pt)
-      keep <- safe_parse_urls(host_port_inputs, url_standard = std,
-                              scheme_acceptance = "web",
-                              scheme_policy = "infer",
-                              protocol_handling = "keep", port_handling = pt)
-      info <- paste(std, pt)
-      expect_identical(none$clean_url, expected[[std]][[pt]], info = info)
-      # Exactly the inferred `http://` comes off the keep presentation.
-      expect_identical(paste0("http://", none$clean_url), keep$clean_url,
-                       info = info)
-      # The record is the inferred parse, as before.
-      expect_identical(none$scheme, rep("http", 4L), info = info)
-      expect_identical(none$parse_status, keep$parse_status, info = info)
-    }
+  for (pt in c("keep", "exclude")) {
+    none <- safe_parse_urls(host_port_inputs, scheme_acceptance = "web",
+                            scheme_policy = "infer",
+                            protocol_handling = "none", port_handling = pt)
+    keep <- safe_parse_urls(host_port_inputs, scheme_acceptance = "web",
+                            scheme_policy = "infer",
+                            protocol_handling = "keep", port_handling = pt)
+    expect_identical(none$clean_url, expected[[pt]], info = pt)
+    # Exactly the inferred `http://` comes off the keep presentation.
+    expect_identical(paste0("http://", none$clean_url), keep$clean_url,
+                     info = pt)
+    # The record is the inferred parse, as before.
+    expect_identical(none$scheme, rep("http", 4L), info = pt)
+    expect_identical(none$parse_status, keep$parse_status, info = pt)
   }
 })
 
@@ -63,13 +50,11 @@ test_that("the ticket's two rows both present scheme-less", {
 })
 
 test_that("safe_parse_url() presents host:port scheme-less too", {
-  for (std in c("whatwg", "rfc3986")) {
-    expect_identical(safe_parse_url(host_port_inputs[1], url_standard = std,
-                                    scheme_policy = "infer",
-                                    scheme_acceptance = "web",
-                                    protocol_handling = "none")$clean_url,
-                     "example.com/a", info = std)
-  }
+  expect_identical(safe_parse_url(host_port_inputs[1],
+                                  scheme_policy = "infer",
+                                  scheme_acceptance = "web",
+                                  protocol_handling = "none")$clean_url,
+                   "example.com/a")
 })
 
 test_that("inputs that spell a scheme keep it under \"none\"", {

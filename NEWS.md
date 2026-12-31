@@ -125,6 +125,7 @@
 - A `%00` in a path or query no longer truncates the percent-decoded value in `get_clean_url()` or `get_query()`: the triplet stays as written and the rest decodes (RFC 3986 §2.4) (`RURL-fpujlvoq`).
 - `protocol_handling` now shapes only the scheme in `clean_url`, and `"strip"`, `"http"` and `"https"` act only on http(s) URLs; every other column reports the parse (WHATWG URL, scheme state; RFC 3986 §3) (`RURL-uxkksgtu`).
 - `protocol_handling = "none"` no longer adds `http://` to a scheme-less `host:port` input such as `example.com:8080/a` in `clean_url` (WHATWG URL, scheme state) (`RURL-ndwnalfe`).
+- Under `"rfc3986"` with `scheme_policy = "infer"` and `scheme_acceptance = "web"`, `example.com:8080/a` and `tel:123` fail: each is a scheme and a path (RFC 3986 §3.1) (#163).
 - `trailing_slash_handling` and `index_page_handling` now shape only `clean_url`; the `path` column and `get_path()` keep the parsed path (WHATWG URL, path state; RFC 3986 §6.2.3) (`RURL-sudxboym`).
 - Under `url_standard = "whatwg"`, `port_handling = "keep"` shapes only `clean_url`; the `port` column stays `NA` for a default port, as `get_port()` reports (WHATWG URL, port state) (`RURL-eglhowqo`).
 - `serialize_url(url_standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).

@@ -222,15 +222,24 @@ test_that("the row says whether a scheme or a // was written", {
   expect_identical(got$looks_like_protocol, c(FALSE, TRUE, TRUE, TRUE, FALSE))
 })
 
-test_that("host:port keeps both its readings", {
-  # `rfc3986` routing reads a scheme and a path; the flag still tells `whatwg`
-  # keys and joins of a host and a port.
-  got <- .route_urls("h.com:80/p", .parse_options(
-    url_standard = "rfc3986", scheme_policy = "infer"
-  ))
-  expect_identical(got$route, "general")
-  expect_true(got$looks_like_host_port)
-  expect_false(got$scheme_inferred)
+test_that("host:port is a host under whatwg inference only", {
+  # RFC 3986 section 3.1: a scheme and a path. Web acceptance takes no scheme
+  # `h.com` or `tel` (#163), and inference puts nothing in front of one.
+  url <- c("h.com:80/p", "tel:123", "localhost:3000", "http:80")
+  for (policy in c("infer", "require")) {
+    rfc <- function(...) {
+      .route_urls(url, .parse_options(
+        url_standard = "rfc3986", scheme_policy = policy, ...
+      ))
+    }
+    got <- rfc()
+    expect_identical(got$route, rep("general", 4L), info = policy)
+    expect_false(any(got$looks_like_host_port), info = policy)
+    expect_false(any(got$scheme_inferred), info = policy)
+    got <- rfc(scheme_acceptance = "web")
+    expect_identical(got$refusal, c(rep("scheme", 3L), NA), info = policy)
+    expect_false(any(got$scheme_inferred), info = policy)
+  }
   got <- .route_urls("h.com:80/p", .parse_options(scheme_policy = "infer"))
   expect_identical(got$route, "web")
   expect_true(got$looks_like_host_port)

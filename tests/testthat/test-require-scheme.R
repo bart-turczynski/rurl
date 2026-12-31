@@ -106,9 +106,11 @@ test_that("web admission rejects numeric scheme payloads at the policy layer", {
     expect_identical(v$layer1_syntax_verdict, c(rep("pass", 3), "fail"))
     expect_identical(v$layer2_policy_verdict,
                      c(rep("rejected-scheme", 3), "admitted"))
+    # Inference reads a host here under WHATWG alone (RUL-047).
     expect_identical(get_host(x[3], url_standard = std,
                               scheme_acceptance = "web",
-                              missing_scheme = "http"), "example.com")
+                              missing_scheme = "http"),
+                     if (std == "whatwg") "example.com" else NA_character_)
   }
 })
 
@@ -139,8 +141,10 @@ test_that("the port limit applies only to actual authorities", {
                    rep("error", length(x)))
   d <- get_url_diagnostics(x, url_standard = "rfc3986",
                            missing_scheme = "http", scheme_acceptance = "web")
-  expect_identical(d[1:2], rep(list("port-out-of-integer-range"), 2))
-  expect_length(d[[3]], 0L)
+  # `example.com` is a scheme there (RFC 3986 section 3.1, RUL-047), and
+  # `127.0.0.1` can't be one.
+  expect_identical(d, list(character(), "port-out-of-integer-range",
+                           character()))
   bad <- c("1host:2147483648/", "1host:0/", "user@host:2147483648",
            "user@host:0")
   expect_identical(get_parse_status(bad, url_standard = "rfc3986",

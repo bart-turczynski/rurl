@@ -452,16 +452,11 @@
 }
 
 # Which rows inference read as a bare host behind an `http://` of its own, so
-# that their authority starts the string. A scheme-shaped `host:port` is one
-# unless the general parser got it: it reads a scheme and a rootless path there
-# (RUL-014).
+# that their authority starts the string. A `host:port` is one, though it has
+# the shape of a scheme.
 .read_as_bare_host <- function(a, opts) {
-  bare <- identical(opts$scheme_policy, "infer") & !a$is_scheme_relative &
+  identical(opts$scheme_policy, "infer") & !a$is_scheme_relative &
     (!a$looks_like_protocol | a$looks_like_host_port)
-  if (identical(opts$scheme_acceptance, "general")) {
-    bare <- bare & !.is(a$route, "general")
-  }
-  bare
 }
 
 # RFC 6455 section 3 forbids a fragment and a userinfo in a `ws:` or `wss:` URL.

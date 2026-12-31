@@ -49,8 +49,7 @@
 #     supplies one for a `//host` row.
 #   - is_scheme_relative: the row starts with `//`.
 #   - looks_like_host_port: the row reads as a bare `host:port` under scheme
-#     inference, whatever its route: `rfc3986` routing reads the same text as
-#     a scheme and a path. The host diagnostics ask.
+#     inference. The host diagnostics ask.
 #   - scheme_inferred: `input` carries a scheme the source does not. Keys
 #     and joins ask.
 #   - scheme_less_userinfo: a bare `user@host` row (D5).
@@ -147,7 +146,9 @@
 #   slashes      `scheme://`
 #   relative     `//host`, a network-path reference
 #   whatwg_file  a `file:` row under `whatwg`
-#   host_port    reads as a bare `host:port` under inference
+#   host_port    reads as a bare `host:port` under inference, which is WHATWG's
+#                reading alone: RFC 3986 section 3.1 finds a scheme and a path
+#                in `example.com:8080` and `tel:123` (#163)
 #   bare         no scheme and no `//`: inference reads it behind `http://`
 #   accepted     web acceptance admits it, so that a failure is the URL's own
 #                and not the setting's. The scheme is on the web allowlist
@@ -174,7 +175,7 @@
   # A row with `//` behind its scheme is not of this shape, and `file:80` under
   # `whatwg` is a path.
   host_port <- rep(FALSE, length(url))
-  asked <- which(infer & written & !slashes & !whatwg_file)
+  asked <- which(whatwg & infer & written & !slashes & !whatwg_file)
   host_port[asked] <- .host_port_shape_vec(url[asked])
   special <- name %in% .WHATWG_SPECIAL_SCHEMES
   has_authority <- slashes & .detects(url, "\\A[^:]++://[^/?#]")

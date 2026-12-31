@@ -181,3 +181,32 @@ test_that("Option B does not demote a supported scheme under strip", {
   expect_identical(d$parse_status, "ok")
   expect_false(is.na(d$clean_url))
 })
+
+test_that("RFC 3986 reads a scheme in tel:123 under inference too", {
+  # Section 3.1. "web" takes neither of these schemes, so there is no URL to
+  # clean, and two numbers stay two (#163).
+  url <- c("tel:123", "tel:124", "example.com:8080/a", "localhost:3000")
+  clean <- function(...) {
+    get_clean_url(url, url_standard = "rfc3986", scheme_policy = "infer", ...)
+  }
+  none <- rep(NA_character_, 4L)
+  expect_identical(clean(scheme_acceptance = "web"), none)
+  expect_identical(clean(profile = "seo"), none)
+  expect_identical(clean(), url)
+  # The same verdict as without inference: a valid URL that is not let in.
+  verdict <- function(policy) {
+    get_parse_verdicts(url, url_standard = "rfc3986", scheme_policy = policy,
+                       scheme_acceptance = "web")
+  }
+  expect_identical(verdict("infer"), verdict("require"))
+  diagnosed <- function(policy) {
+    get_url_diagnostics(url, url_standard = "rfc3986", scheme_policy = policy,
+                        scheme_acceptance = "web")
+  }
+  expect_identical(diagnosed("infer"), diagnosed("require"))
+  # WHATWG inference still reads a host (ADR 0010).
+  expect_identical(
+    get_clean_url(url[3:4], scheme_policy = "infer", scheme_acceptance = "web"),
+    c("http://example.com/a", "http://localhost/")
+  )
+})
