@@ -29,12 +29,13 @@
 # splitter was the one place in the package reading a looser one.
 .URI_SCHEME_PRODUCTION <- "[A-Za-z][A-Za-z0-9+.\\-]*"
 
-# Split a URI reference into its five components using the RFC 3986 Appendix B
-# regular expression. Each of scheme / authority / query / fragment is either a
-# string (the component was PRESENT, possibly empty) or NA (ABSENT -- e.g. no
-# "//" means authority is NA, distinct from "" for "http:///"). `path` is always
-# a string (RFC 3986 always matches a, possibly empty, path). Returns NA fields
-# for an NA input.
+# Split each URI reference of a vector into its five components using the
+# RFC 3986 Appendix B regular expression, read once for the whole vector: one
+# list of five fields per element. Each of scheme / authority / query / fragment
+# is either a string (the component was PRESENT, possibly empty) or NA (ABSENT
+# -- e.g. no "//" means authority is NA, distinct from "" for "http:///").
+# `path` is always a string (RFC 3986 always matches a, possibly empty, path).
+# The fields of an NA input are NA.
 #
 # The SCHEME group is the real production (`.URI_SCHEME_PRODUCTION`), on which
 # the two standards agree, not Appendix B's self-described non-validating
@@ -44,47 +45,26 @@
 # (RFC 3986 section 4.2 names the hazard). The frozen `NULL` selector kept the
 # loose group until ADR 0020 retired it (RURL-mbhuhwzk).
 .split_uri_ref <- function(ref) {
-  na_ref <- list(
-    scheme = NA_character_, authority = NA_character_, path = NA_character_,
-    query = NA_character_, fragment = NA_character_
-  )
-  if (is.na(ref)) {
-    return(na_ref)
-  }
-  scheme_re <- .URI_SCHEME_PRODUCTION
   # ^((<scheme>):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?
-  # Groups: 2 scheme, 4 authority, 5 path, 7 query, 9 fragment.
-  m <- regmatches(
-    ref,
-    regexec(
-      paste0(
-        "^((", scheme_re, "):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?$"
-      ),
-      ref,
-      perl = TRUE
+  # Groups: 2 scheme, 4 authority, 5 path, 7 query, 9 fragment; group `j` is
+  # column `j + 1`. A component is PRESENT only when the group around it, which
+  # holds its delimiter, took part in the match. Then its own group did too, and
+  # is "" where it matched nothing. A group that took no part is NA.
+  m <- .bytes_capture(ref, paste0(
+    "^((", .URI_SCHEME_PRODUCTION,
+    "):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?\\z"
+  ))
+  # Only a line break in a fragment keeps the pattern from matching, and both
+  # standards are rid of those by now. Stay defensive and treat such an input
+  # as an opaque path.
+  unmatched <- is.na(m[, 1L])
+  m[unmatched, 6L] <- ref[unmatched]
+  lapply(seq_along(ref), function(i) {
+    list(
+      scheme = m[[i, 3L]], authority = m[[i, 5L]], path = m[[i, 6L]],
+      query = m[[i, 8L]], fragment = m[[i, 10L]]
     )
-  )[[1]]
-  if (length(m) < 10L) {
-    # This regex (all groups optional, anchored) matches every string, so a
-    # short vector is unreachable in practice; stay defensive and treat the
-    # whole input as an opaque path.
-    na_ref$path <- ref
-    return(na_ref)
-  }
-  # m[[1]] is the full match; capture groups follow. A component counts as
-  # PRESENT only when its delimiter group matched: m[[3]] scheme (via the
-  # "scheme:" group m[[2]]), m[[4]] = "//authority" gating m[[5]] authority,
-  # m[[6]] path (always present), m[[7]] = "?query" gating m[[8]] query,
-  # m[[9]] = "#fragment" gating m[[10]] fragment.
-  scheme <- if (nzchar(m[[2L]])) m[[3L]] else NA_character_
-  authority <- if (startsWith(m[[4L]], "//")) m[[5L]] else NA_character_
-  path <- m[[6L]]
-  query <- if (startsWith(m[[7L]], "?")) m[[8L]] else NA_character_
-  fragment <- if (startsWith(m[[9L]], "#")) m[[10L]] else NA_character_
-  list(
-    scheme = scheme, authority = authority, path = path,
-    query = query, fragment = fragment
-  )
+  })
 }
 
 # Split the portion of a reference that follows an already-consumed SPECIAL
@@ -465,18 +445,22 @@
   ok
 }
 
-# One base, split and classified once for every reference that resolves against
-# it (#51). `missing` marks an NA base, `parts` is its `.split_uri_ref()` and
-# `special_scheme` its `.whatwg_special_base_scheme()`. `parts` is a promise: a
-# base whose references are all absolute is never split under "rfc3986".
-.resolve_base <- function(base, url_standard) {
-  out <- new.env(parent = emptyenv())
-  out$missing <- is.na(base)
-  delayedAssign("parts", .split_uri_ref(base), assign.env = out)
-  out$special_scheme <- .whatwg_special_base_scheme(
-    out$parts$scheme, url_standard
-  )
-  out
+# The distinct bases of a call, split and classified once for every reference
+# that resolves against them (#51): one list per base. `missing` marks an NA
+# base, `parts()` gives its `.split_uri_ref()` and `special_scheme` is its
+# `.whatwg_special_base_scheme()`. The bases are split together, when the first
+# one is read: under "rfc3986" that is never if all references are absolute.
+.resolve_bases <- function(base, url_standard) {
+  delayedAssign("split", .split_uri_ref(base))
+  lapply(seq_along(base), function(i) {
+    list(
+      missing = is.na(base[[i]]),
+      parts = function() split[[i]],
+      special_scheme = .whatwg_special_base_scheme(
+        split[[i]]$scheme, url_standard
+      )
+    )
+  })
 }
 
 # Resolve each reference in `ref` against the base in the same place in `base`
@@ -498,37 +482,61 @@
   # One page with many links is one base, so each distinct base is prepared
   # once. Bases of rows with no reference are not read.
   distinct <- unique(base[!is.na(ref)])
-  prepared <- lapply(distinct, .resolve_base, url_standard = url_standard)
+  prepared <- .resolve_bases(distinct, url_standard)
   at <- match(base, distinct)
+  schemes <- vapply(prepared, function(b) b$special_scheme, character(1))
+  read <- .read_references(ref, schemes[at])
   vapply(
     seq_along(ref),
     function(i) {
       if (is.na(ref[[i]])) {
         return(NA_character_)
       }
-      .resolve_one_raw(ref[[i]], prepared[[at[[i]]]], url_standard)
+      .resolve_one_raw(
+        ref[[i]], read$parts[[read$at[[i]]]], prepared[[at[[i]]]], url_standard
+      )
     },
     character(1)
   )
 }
 
-# Resolve ONE stripped, non-NA reference against ONE prepared base
-# (`.resolve_base()`) to a raw absolute URI string, or NA when
-# resolution cannot yield an absolute URL (base not absolute and reference not
-# absolute either; under "whatwg", also a non-fragment reference against a
-# base with an opaque path). Under "whatwg" the dot segments are still in it;
-# see .transform_reference().
+# `.read_reference()` of each reference and the special scheme of its base. One
+# link on many pages is one reading, so each distinct pair is read once (#157):
+# `parts` holds the readings, `at` the place in it for each row, NA for a row
+# with no reference.
+.read_references <- function(ref, base_scheme) {
+  rows <- which(!is.na(ref))
+  links <- unique(ref[rows])
+  link <- match(ref[rows], links)
+  split <- .split_uri_ref(links)
+  # Each pair of link and scheme as one number.
+  kinds <- c(NA_character_, .WHATWG_SPECIAL_SCHEMES)
+  pair <- link * length(kinds) + match(base_scheme[rows], kinds)
+  at <- rep(NA_integer_, length(ref))
+  at[rows] <- match(pair, unique(pair))
+  list(
+    parts = lapply(which(!duplicated(pair)), function(k) {
+      .read_reference(
+        links[[link[[k]]]], split[[link[[k]]]], base_scheme[[rows[[k]]]]
+      )
+    }),
+    at = at
+  )
+}
+
+# Resolve ONE stripped, non-NA reference, whose `.read_reference()` is `r`,
+# against ONE prepared base (`.resolve_bases()`) to a raw absolute URI string,
+# or NA when resolution cannot yield an absolute URL (base not absolute and
+# reference not absolute either; under "whatwg", also a non-fragment reference
+# against a base with an opaque path). Under "whatwg" the dot segments are still
+# in it; see .transform_reference().
 # `url_standard` selects the reference-parsing rules that precede the merge
 # (P2.7 D-B); "rfc3986" reproduces the pre-D-B behavior exactly.
-.resolve_one_raw <- function(ref, base, url_standard) {
+.resolve_one_raw <- function(ref, r, base, url_standard) {
   whatwg <- .is_whatwg(url_standard)
-  r <- .read_reference(ref, base$special_scheme)
   if (!is.na(r$scheme)) {
     # Absolute reference: base is irrelevant (section 5.2.2 first branch).
-    empty_base <- .split_uri_ref(NA_character_)
-    return(.recompose_uri(
-      .transform_reference(r, empty_base, whatwg = whatwg)
-    ))
+    return(.recompose_uri(.transform_reference(r, NULL, whatwg = whatwg)))
   }
   if (!.base_takes_reference(base, ref, whatwg)) {
     return(NA_character_)
@@ -538,14 +546,14 @@
   # else's.
   whatwg_file <- identical(base$special_scheme, "file")
   .recompose_uri(
-    .transform_reference(r, base$parts, whatwg_file, whatwg = whatwg)
+    .transform_reference(r, base$parts(), whatwg_file, whatwg = whatwg)
   )
 }
 
 # The parts of a reference, as a base of the special scheme `base_scheme`
-# reads it (NA: under "rfc3986", or the base's scheme is not special).
-.read_reference <- function(ref, base_scheme) {
-  r <- .split_uri_ref(ref)
+# reads it (NA: under "rfc3986", or the base's scheme is not special). `r` is
+# its `.split_uri_ref()`.
+.read_reference <- function(ref, r, base_scheme) {
   if (.whatwg_reference_is_relative(r$scheme, base_scheme)) {
     # The base's own special scheme: consume it and continue relatively.
     r <- .split_after_scheme(ref, .ascii_tolower(r$scheme))
@@ -574,7 +582,7 @@
   # scheme is only a scheme under Appendix B's loose group (`10.0.0.7:8080/x`)
   # is not an absolute URL, and `is.na(b$scheme)` is exactly the place that
   # must say so.
-  if (base$missing || is.na(base$parts$scheme)) {
+  if (base$missing || is.na(base$parts()$scheme)) {
     return(FALSE)
   }
   # WHATWG "no scheme state": a base with an opaque path (a non-special scheme
@@ -583,7 +591,7 @@
   # missing-scheme-non-relative-URL validation error and the parse fails
   # (RURL-vuczsypb). RFC 3986 section 5.2 merges against any base, so this is
   # whatwg only.
-  b <- base$parts
+  b <- base$parts()
   opaque <- whatwg && is.na(base$special_scheme) && is.na(b$authority) &&
     (is.na(b$path) || !startsWith(b$path, "/"))
   !opaque || startsWith(ref, "#")
