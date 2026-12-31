@@ -222,8 +222,7 @@ get_parse_status <- function(url,
 #'   Default `FALSE`.
 #' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the value of a
 #'   parameter as a space, as search pages write it, and the clean URL has `%20`
-#'   there. `FALSE` (default) leaves the `+`. A value with a `%` that starts no
-#'   escape, as in `100%+x`, stays as written.
+#'   there. `FALSE` (default) leaves the `+`.
 #' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although
