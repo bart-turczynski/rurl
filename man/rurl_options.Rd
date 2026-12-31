@@ -102,7 +102,7 @@ the query work on http and https URLs. With \code{scheme_acceptance = "web"},
 which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \describe{
 \item{\code{protocol_handling}}{\code{"keep"} (default), \code{"https"}, \code{"http"},
-\code{"strip"} (no scheme) or \code{"none"} (no scheme where
+\code{"strip"} (no scheme in front of a host) or \code{"none"} (no scheme where
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare

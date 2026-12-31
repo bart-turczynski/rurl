@@ -130,7 +130,7 @@ NULL
 #' which `profile = "seo"` sets, they also work on ftp, ftps and file.
 #' \describe{
 #'   \item{`protocol_handling`}{`"keep"` (default), `"https"`, `"http"`,
-#'     `"strip"` (no scheme) or `"none"` (no scheme where
+#'     `"strip"` (no scheme in front of a host) or `"none"` (no scheme where
 #'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"add"` adds it, and `"if_no_subdomain"` adds it to a bare
