@@ -42,9 +42,8 @@ effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
 that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.
-Under RFC 3986, \code{"none"} also leaves off the \verb{http://} that rurl added to
-\verb{//example.com/a}, and \code{"strip"} writes \code{https:example.com/a}, which has no
-host there, as \code{example.com/a}.}
+Under RFC 3986, \code{"strip"} writes \code{https:example.com/a}, which has no host
+there, as \code{example.com/a}.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,

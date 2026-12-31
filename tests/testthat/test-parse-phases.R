@@ -86,24 +86,22 @@ test_that("Phase 3 applies decode, normalization, index, trailing", {
 })
 
 test_that(".derive_final_scheme_vec respects protocol policy", {
-  # Arguments: protocol_handling, looks_like_protocol, scheme_inferred,
-  # raw_scheme.
+  # Arguments: protocol_handling, scheme_inferred, raw_scheme.
   dfs <- rurl:::.derive_final_scheme_vec
-  expect_equal(dfs("keep", TRUE, FALSE, "ftp"), "ftp")
+  expect_equal(dfs("keep", FALSE, "ftp"), "ftp")
   # "http", "https" and "strip" act only on an http or https row
   # (RURL-uxkksgtu).
-  expect_equal(dfs("http", TRUE, FALSE, "ftp"), "ftp")
-  expect_equal(dfs("https", TRUE, FALSE, "ftp"), "ftp")
-  expect_equal(dfs("https", TRUE, FALSE, "http"), "https")
-  expect_equal(dfs("http", TRUE, FALSE, "https"), "http")
-  expect_equal(dfs("strip", TRUE, FALSE, "ftp"), "ftp")
-  expect_true(is.na(dfs("strip", TRUE, FALSE, "https")))
-  expect_equal(dfs("none", TRUE, FALSE, "ftp"), "ftp")
-  expect_true(is.na(dfs("none", FALSE, FALSE, "ftp")))
+  expect_equal(dfs("http", FALSE, "ftp"), "ftp")
+  expect_equal(dfs("https", FALSE, "ftp"), "ftp")
+  expect_equal(dfs("https", FALSE, "http"), "https")
+  expect_equal(dfs("http", FALSE, "https"), "http")
+  expect_equal(dfs("strip", FALSE, "ftp"), "ftp")
+  expect_true(is.na(dfs("strip", FALSE, "https")))
+  expect_equal(dfs("none", FALSE, "ftp"), "ftp")
   # An inferred scheme (a scheme-less host:port) presents none under "none"
   # (RURL-ndwnalfe); the other values still see its inferred http.
-  expect_true(is.na(dfs("none", TRUE, TRUE, "http")))
-  expect_equal(dfs("keep", TRUE, TRUE, "http"), "http")
+  expect_true(is.na(dfs("none", TRUE, "http")))
+  expect_equal(dfs("keep", TRUE, "http"), "http")
 })
 
 test_that(".detect_ip_host_vec recognizes IPv4 and IPv6, rejects names", {

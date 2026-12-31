@@ -1690,20 +1690,16 @@
 # non-web row (`file:` keeps its optional host, `foo:` never renders "NA:").
 # "none" never presents the http that scheme inference fabricated
 # (`scheme_inferred`: the row reached the web parser with an "http://" prefix
-# rurl added). A `host:port` input (`example.com:8080`) matches the scheme
-# regex, since a dot is a scheme character, so `looks_like_protocol` alone
-# kept its inferred http (RURL-ndwnalfe). A row whose parse took the token as
-# its scheme (`http:8080` or `example.com:8080` on the RFC 3986 general route,
-# section 3.1) was not inferred and keeps it. A scheme-relative row that
-# scheme_relative_handling resolves to http or https still presents it.
-.derive_final_scheme_vec <- function(protocol_handling,
-                                     looks_like_protocol,
-                                     scheme_inferred,
+# rurl added), a scheme-less `host:port` included (RURL-ndwnalfe). A row whose
+# parse took the token as its scheme (`http:8080` or `example.com:8080` under
+# RFC 3986, section 3.1) was not inferred and keeps it. So does a `//host` row,
+# whose scheme is a setting's or the stand-in `http`: without one it would look
+# like the path `host` (section 4.2, #165).
+.derive_final_scheme_vec <- function(protocol_handling, scheme_inferred,
                                      raw_scheme) {
   web <- !is.na(raw_scheme) & .ascii_tolower(raw_scheme) %in% c("http", "https")
   switch(protocol_handling,
-    none = ifelse(looks_like_protocol & !scheme_inferred, raw_scheme,
-                  NA_character_),
+    none = ifelse(scheme_inferred, NA_character_, raw_scheme),
     strip = ifelse(web, NA_character_, raw_scheme),
     http = ifelse(web, "http", raw_scheme),
     https = ifelse(web, "https", raw_scheme),

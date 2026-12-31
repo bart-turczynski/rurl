@@ -121,8 +121,9 @@ test_that("an http:<digits> row keeps its spelled scheme under \"none\"", {
 })
 
 # Over the fixture corpora, a row whose input spells its parsed scheme presents
-# exactly its keep form under "none", and no other row presents a scheme.
-test_that("\"none\" presents a scheme only where the input spells one", {
+# exactly its keep form under "none", and so does a `//host` row (#165). No
+# other row presents a scheme.
+test_that("\"none\" presents no scheme that inference added", {
   skip_if_not_installed("jsonlite")
   ext_path <- testthat::test_path("fixtures", "external-url-vectors.csv")
   txt <- rawToChar(readBin(ext_path, "raw", file.size(ext_path)))
@@ -149,13 +150,43 @@ test_that("\"none\" presents a scheme only where the input spells one", {
     none <- safe_parse_urls(x, url_standard = g$std, scheme_acceptance = g$sa,
                             scheme_policy = g$sp, protocol_handling = "none")
     pre <- paste0(keep$scheme, ":")
-    spelled <- !is.na(keep$scheme) & !is.na(bare) &
+    written <- !is.na(keep$scheme) &
       rurl:::.ascii_tolower(substring(bare, 1L, nchar(pre))) == pre
+    spelled <- !is.na(bare) & (written | startsWith(bare, "//"))
     info <- paste(g$std, g$sa, g$sp)
     expect_identical(none$clean_url[spelled], keep$clean_url[spelled],
                      info = info)
     web_present <- !is.na(none$clean_url) &
       grepl("^https?://", none$clean_url)
     expect_false(any(web_present & !spelled), info = info)
+  }
+})
+
+# RFC 3986 section 4.2: `//example.com/a` names a host, `example.com/a` a path
+# only. ?get_clean_url gives the first one an `http://`, and "none" leaves off
+# only the one that inference added (#165).
+test_that("\"none\" keeps the http:// of a //host reference", {
+  url <- c("//example.com/a", "example.com/a", "//h.test:80/", "///p")
+  want <- c("http://example.com/a", "example.com/a", "http://h.test/",
+            "http:///p")
+  for (policy in c("require", "infer")) {
+    clean <- function(url, ...) {
+      get_clean_url(url, url_standard = "rfc3986", scheme_policy = policy,
+                    protocol_handling = "none", ...)
+    }
+    # Inference reads a host in both rows, so it takes its `http://` off again.
+    expect_identical(clean(url), want, info = policy)
+    expect_identical(clean(clean(url)), want, info = policy)
+    expect_identical(clean(url[1L], scheme_acceptance = "web"), want[1L],
+                     info = policy)
+  }
+  # A scheme that the caller supplies stays, as before.
+  for (std in c("whatwg", "rfc3986")) {
+    expect_identical(
+      get_clean_url("//example.com/a", url_standard = std,
+                    scheme_relative_handling = "https",
+                    protocol_handling = "none"),
+      "https://example.com/a", info = std
+    )
   }
 })
