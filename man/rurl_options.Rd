@@ -120,7 +120,7 @@ A host in which rurl finds no registrable domain, such as
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}
-keeps the port as written. \code{example.com:8080} can be another site than
+keeps the port. \code{example.com:8080} can be another site than
 \code{example.com}. With \code{profile = "seo"}, an http URL that shows a port
 stays http, unless you name \code{protocol_handling}.}
 \item{\code{credential_handling}}{\code{"strip"} (default) removes a user name and

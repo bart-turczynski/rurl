@@ -227,7 +227,7 @@ get_parse_status <- function(url,
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although
 #'   they are two sites. `"strip_default"` removes only a port that the scheme
-#'   implies, such as `:443` on https. `"keep"` leaves the port as written.
+#'   implies, such as `:443` on https. `"keep"` keeps the port.
 #'   With `profile = "seo"`, an http URL that shows a port stays http, unless
 #'   you name `protocol_handling` too.
 #' @param scheme_policy **What to let in.** What to do with `example.com/a`,

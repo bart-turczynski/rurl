@@ -136,7 +136,7 @@ there. \code{FALSE} (default) leaves the \code{+}.}
 (default) and \code{"strip_all"} remove every port, so that
 \verb{https://example.com:8080/} and \verb{https://example.com/} become one although
 they are two sites. \code{"strip_default"} removes only a port that the scheme
-implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
+implies, such as \verb{:443} on https. \code{"keep"} keeps the port.
 With \code{profile = "seo"}, an http URL that shows a port stays http, unless
 you name \code{protocol_handling} too.}
 

@@ -148,7 +148,7 @@ NULL
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
-#'     keeps the port as written. `example.com:8080` can be another site than
+#'     keeps the port. `example.com:8080` can be another site than
 #'     `example.com`. With `profile = "seo"`, an http URL that shows a port
 #'     stays http, unless you name `protocol_handling`.}
 #'   \item{`credential_handling`}{`"strip"` (default) removes a user name and
