@@ -863,12 +863,14 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
   out
 }
 
-# Stage A's columns with the scheme and the host as this call wants them. Stage
-# A holds the scheme of a web row in lower case, and every host with its needless
-# escapes decoded. Sections 6.2.2.1 and 6.2.2.2 call that a
+# Stage A's columns with the scheme and the host as this call wants them. Under
+# `rfc3986` Stage A holds the scheme of a web row in lower case, and every host
+# with its needless escapes decoded. Sections 6.2.2.1 and 6.2.2.2 call that a
 # normalization, which `rfc-syntax` promises not to do (ADR 0012 D1), so there
 # the source's spelling goes back in, before anything reads it:
 #
+#   - the scheme, under every scheme and with or without a host (#161). The
+#     clean URL keeps the one `protocol_handling` asks for.
 #   - the host of a general row, unless the case rule asks for the normal form.
 #     Only a reg-name admits a triplet (section 3.2.2), so a host that lost one
 #     is no IP address as written. The host of a web row is
@@ -876,6 +878,13 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
 .parts_as_written <- function(a, opts) {
   if (.is_whatwg(opts$url_standard) || .lowers_host(opts$case_handling)) {
     return(a)
+  }
+  if (opts$case_handling == "keep") {
+    a$raw_scheme <- .as_spelled(a$source_scheme, a$raw_scheme)
+    a$final_scheme <- .derive_final_scheme_vec(
+      opts$protocol_handling, a$looks_like_protocol, a$scheme_inferred,
+      a$raw_scheme
+    )
   }
   escaped <- which(.is(a$route, "general") & !is.na(a$source_host))
   a$final_host[escaped] <- a$source_host[escaped]

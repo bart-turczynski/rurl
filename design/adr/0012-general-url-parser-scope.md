@@ -1152,3 +1152,14 @@ opaque host is not lowercased") and its row "Host presentation" where that says
   `ws://b%C3%BCcher.de/` stays percent-encoded.
 - `serialize_url(form = "source")` and the `rfc3986` URL key read the host as
   written (RUL-007).
+
+**`rfc-syntax`.** D1 promises that this profile keeps the source spelling of the
+scheme. It did so only where the general parser read the URL, so `HTTP://a/` gave
+`http` and `HTTP:///a` gave `HTTP`. Now the scheme is as written for every
+scheme, with or without a host, in `scheme` and in `clean_url`. A scheme that
+rurl supplied (`missing_scheme`, `protocol_handling = "https"`) has no source
+spelling and is in lower case. The `host` column stays as written, as D1 says,
+and so does the host in `clean_url`, except that `clean_url` still decodes the
+escapes of unreserved characters for `http`, `https`, `ftp` and `ftps`. A caller
+who adds `case_handling = "lower_host"` or `"lower"` to the profile asks for the
+normal form of scheme and host, and gets it for every scheme.

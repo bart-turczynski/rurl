@@ -79,7 +79,52 @@ test_that("the source form and the key keep the host as written", {
   expect_identical(anyDuplicated(key), 0L)
 })
 
-test_that("rfc-syntax leaves every host as written, in the clean URL too", {
+test_that("rfc-syntax leaves the scheme as written, whatever the scheme", {
+  x <- c(
+    "HTTP://a/", "HTTP:///a", "Https:x", "FTPS://a/", "WS://a/", "FILE:///a",
+    "File://a/", "MAILTO:a@b.c", "http://a/"
+  )
+  written <- sub(":.*", "", x)
+  p <- safe_parse_urls(x, profile = "rfc-syntax")
+  expect_identical(p$scheme, written)
+  expect_identical(p$clean_url, x)
+  # The other settings of the case are the caller's own.
+  expect_identical(
+    safe_parse_urls(
+      x, profile = "rfc-syntax", case_handling = "lower_host"
+    )$scheme,
+    .ascii_tolower(written)
+  )
+  expect_identical(
+    safe_parse_urls(x, url_standard = "rfc3986")$scheme, .ascii_tolower(written)
+  )
+  web <- x[c(1, 4, 7)]
+  expect_identical(
+    safe_parse_urls(
+      web, profile = "rfc-syntax", scheme_acceptance = "web"
+    )$scheme,
+    written[c(1, 4, 7)]
+  )
+})
+
+test_that("rfc-syntax invents no spelling for a scheme nobody wrote", {
+  p <- safe_parse_urls(
+    c("H.com/p", "H.com:80/p", "//H.com/p", "HTTP://H.com:80/p"),
+    profile = "rfc-syntax", scheme_acceptance = "web", scheme_policy = "infer"
+  )
+  expect_identical(p$scheme, c("http", "http", NA, "HTTP"))
+  expect_identical(
+    get_clean_url(
+      c("HTTP://h.com/", "WS://h.com/"), profile = "rfc-syntax",
+      protocol_handling = "https"
+    ),
+    c("https://h.com/", "WS://h.com/")
+  )
+})
+
+# The clean URL of a web row decodes the host's needless escapes, as before:
+# `HTTP://EX%41MPLE.com/` has `HTTP://EXAMPLE.com/`.
+test_that("rfc-syntax leaves a host outside the web as written everywhere", {
   x <- c("ws://EX%41MPLE.%2f/", "file://1.2.3.%34/x", "foo://[2001:DB8::A]/")
   p <- safe_parse_urls(x, profile = "rfc-syntax")
   expect_identical(p$host, c("EX%41MPLE.%2f", "1.2.3.%34", "[2001:DB8::A]"))
