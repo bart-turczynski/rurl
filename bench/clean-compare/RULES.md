@@ -1,0 +1,98 @@
+# What is right, and where it comes from
+
+Written for rurl#158 before any tool ran on a case. `judge.mjs` holds the same rules as code. It is written from the help pages and
+the standards, not from `R/`.
+
+**Sources:** H = `?get_clean_url`, O = `?rurl_options`, P = `?url_profile` (all at b7549c72), W = the URL Standard, R = RFC 3986,
+S = the published text of the Public Suffix List (literal reading of a wildcard's parent, as pslr documents).
+
+## How a row is judged
+
+One row is one URL under one set of options. The answer is one of:
+
+| Verdict | Meaning |
+|---|---|
+| agree | the answer has the expected meaning: scheme, host, port, path and query |
+| **differs** | another meaning, or NA where a URL was expected, or the other way round |
+| spelling | the same meaning, but not the spelling that the help promises |
+| undecided | the help is silent. The judge lists the readings that are possible; an answer outside that list is **differs** |
+| failed | no answer, an error, a warning, or an answer that isn't text. Never agreement |
+
+"Meaning" is read by the URL parser of Node, so `https://a.example` and `https://a.example/` are one, and `/%2f` and `/%2F` are two.
+
+The main question gets a net of its own. Under each set of options, two URLs with one clean URL must have one expected clean URL too.
+If not, it is a **join** that the help doesn't announce. A changed **host** is looked at in the same way. In undecided rows the join is
+counted under the topic on which the help is silent.
+
+## Reading
+
+| | Rule | Source |
+|---|---|---|
+| 1 | A URL reads as the URL Standard says, else the answer is NA. Node's `URL` does the reading | H `url_standard`, W 4.4 |
+| 2 | `scheme_acceptance = "web"` gives NA for all but http, https, ftp, ftps, file | H |
+| 3 | `example.com/a` is NA, and `http://example.com/a` with `scheme_policy = "infer"`. What "looks like a host" is only partly said | H; undecided: `infer-what` |
+| 4 | `//example.com/a` is NA, or gets the scheme that `scheme_relative_handling` names | H |
+| 5 | User name, password and fragment go. `credential_handling = "reject"` gives NA for a URL that has a user name or password. An empty one (`@`, `:@`): undecided `empty-login` | H |
+
+## Scheme, host, port
+
+| | Rule | Source |
+|---|---|---|
+| 6 | `protocol_handling` changes http and https only. `"none"` leaves off only a scheme that rurl added | H, O |
+| 7 | Subdomains are trimmed first, then `www_handling` works on what is left | O `subdomain_levels_to_keep` |
+| 8 | `www.` and `www2.` in front are no level. Where a level goes, `www2.` becomes `www.` | O |
+| 9 | `"strip"` takes `www.` and `www<digits>.` off, `"add"` adds `www.` and writes `www2.` as `www.`, `"if_no_subdomain"` adds it to a bare domain only | H, O |
+| 10 | A `www.` that belongs to the registrable domain, or to a public suffix, stays. None is added where the registrable domain would become another | H, O, S |
+| 11 | IP addresses stay | H, O |
+| 12 | `source` decides which domain a host belongs to for `subdomain_levels_to_keep` and for adding `www.` | H |
+| 13 | Several `www.` in front: with `"strip"` none is left ("no `www.`") | H `profile`; without the profile undecided `www-twice` |
+| 14 | A host without a suffix that the list knows (`www.intranet`), one with a dot at the end: undecided `unknown-suffix`, `final-dot` | silent |
+| 15 | The host is lower case and in the `xn--` form. `host_encoding = "unicode"` is another spelling of the same host, and has to read back as it | H |
+| 16 | No port with `"exclude"` and `"strip_all"`, for every scheme. `"strip_default"` drops only the usual port of the scheme that was given. `"keep"` shows it as written, `:80` on http too | H, O |
+| 17 | `profile = "seo"` with a port that is kept: http stays http, unless `protocol_handling` is named | H, O, P |
+
+## Path
+
+| | Rule | Source |
+|---|---|---|
+| 18 | `.` and `..` are resolved, also as `%2e` | H, W |
+| 19 | `path_normalization = "both"` writes repeated slashes as one | H |
+| 20 | `index_page_handling = "strip"` takes `index` or `default` with one of the listed endings, in any letter case, off the end, and leaves the slash in front | O |
+| 21 | `trailing_slash_handling = "strip"` removes every slash at the end, `"add"` adds a missing one | O |
+| 22 | Both `"strip"`: neither is left at the end (`/a/index.html/` is `/a`). With the slash kept, `/a/index.html/` has no index page at the end: undecided `index-then-slash` | H `profile`; silent |
+| 23 | `case_handling`: `"lower"` and `"upper"` change the letters of the path, escaped ones too, and no query. Letters whose case has several characters or depends on the language (ß, İ): undecided `odd-case` | O |
+| 24 | `path_encoding = "keep"` leaves escapes. `"decode"` shows letters, digits, `-._~` and text outside ASCII; every other escape stays. `"encode"` is the browser's spelling; which ASCII characters it escapes besides the space: undecided `encode-ascii` (known, #153) | H, O |
+| 25 | An index page or a dot that only shows after decoding: with `"decode"` it counts, else undecided `escaped-index` | H "readable"; silent |
+
+## Query
+
+| | Rule | Source |
+|---|---|---|
+| 26 | `"drop"` removes it, `"keep"` keeps it but for a bare `?`, `"filter"` drops trackers, `"allow"` keeps only `params_keep` | H |
+| 27 | Known trackers are `utm_source` and `gclid`. The help names no others, so any other name of an advertising system is undecided `tracker-list` | H |
+| 28 | `params_keep` saves a name from `"filter"`, `params_drop` adds names. `*` is any text, every other character is itself. Case counts with `params_case_sensitive` only. A name in both lists: undecided `keep-and-drop` | H, O |
+| 29 | Names are compared as a server reads them (`utm%5Fsource`): undecided `escaped-name` | silent |
+| 30 | A parameter that stays is written as the standard writes it. `?a` and `?a=` are two, and so are `,` and `%2C` | O |
+| 31 | `empty_param_handling = "drop"` removes `ref=` and `ref`, but no name that `params_keep` saves under `"filter"` | H, O |
+| 32 | `sort_params`: by name, same names in their order. Order of names that aren't plain lower-case ASCII: undecided `sort-order` | H, O |
+| 33 | `decode_plus`: `+` in a value becomes `%20`. A value with a stray `%` stays | H |
+| 34 | Empty parts (`a=1&&b=2`) go if you filter or sort, and stay with `"keep"` alone. With `decode_plus` or `empty_param_handling`: undecided `empty-part` | O |
+
+## Which URLs an option reaches
+
+| | Rule | Source |
+|---|---|---|
+| 35 | `www.`, subdomains, trailing slash, index page and query: http and https only. With `scheme_acceptance = "web"` also ftp, ftps and file | H, O |
+| 36 | An ftps host keeps `www.` and its subdomains | H, O |
+| 37 | Letter case, slashes and the spelling of the path on other schemes: undecided `other-scheme` | silent |
+| 38 | Addresses inside an opaque path (`jdbc:`) and logins there: rules of H, "What is lost". Only a few cases by hand | H |
+
+## Known, and counted apart
+
+#151 (reading of a wildcard's parent), #152 (symbols in mail domains, not reached here), #153 and pagerankr#88 (`/über` and `/%C3%BCber`
+stay two with `path_encoding = "keep"`, which H says too).
+
+## Other tools
+
+A tool is set to the same rules as far as it can be. What can't be set equal is left out by name in `tools.mjs`, before the comparison.
+A tool that disagrees is no proof: the judge decides, and where the tools agree with each other against the judge, a person looks.

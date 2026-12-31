@@ -102,3 +102,5 @@
 ^tests/testthat/helper-security\.R$
 ^tests/testthat/test-(osv|security|security-allowlist)\.R$
 ^tests/testthat/fixtures/guide-component-report\.json$
+# Comparisons with other tools, not part of the package.
+^bench$
