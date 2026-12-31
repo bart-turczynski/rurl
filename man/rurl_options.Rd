@@ -106,10 +106,13 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare
-domain only. Numbered ones such as \code{www2.} count as \code{www.}. IP
-addresses stay as they are. So do hosts such as \code{www.de}, where \code{www.}
-belongs to the registrable domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
-are two sites, since the second is a public suffix.}
+domain only. Numbered ones such as \code{www2.} count as \code{www.}.
+\code{"if_no_subdomain"} also writes \code{www2.example.com} as \code{www.example.com}.
+With \code{"strip"}, a host without a known suffix, such as \code{www.intranet},
+loses its \code{www.} too. IP addresses stay as they are. So do hosts such as
+\code{www.de}, where \code{www.} belongs to the registrable domain, and \code{kobe.jp}
+and \code{www.kobe.jp}, which are two sites, since the second is a public
+suffix.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registrable domain. A \code{www.} or \code{www2.}
 in front is no level: it stays, for \code{www_handling} to decide, which works
@@ -147,7 +150,8 @@ often an address that doesn't open. \code{"strip"} removes every slash at the
 end, and turns \verb{https://example.com/} into \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
 the path, and leaves the slash in front of it to
-\code{trailing_slash_handling}. An index page is \code{index} or \code{default} with
+\code{trailing_slash_handling}. An index page before a last slash, as in
+\verb{/a/index.html/}, goes too. An index page is \code{index} or \code{default} with
 one of these endings, in any letter case: \code{html}, \code{htm}, \code{xhtml},
 \code{shtml}, \code{php}, \code{php3} to \code{php8}, \code{phtml}, \code{asp}, \code{aspx}, \code{jsp}, \code{jsf},
 \code{do}, \code{cfm}, \code{cgi}, \code{pl} or \code{py}. Files such as \code{index.xml} and
@@ -167,8 +171,8 @@ they list: see "The query" in \code{\link[=tidy_url]{tidy_url()}}. In the three 
 older options:
 \describe{
 \item{\code{query_handling}}{\code{"drop"} (default) removes the query, \code{"filter"}
-the known trackers, \code{"allow"} all but the names in \code{params_keep}, and
-\code{"keep"} nothing but a bare \verb{?}.}
+the known trackers (\href{https://gitlab.com/bart-turczynski/rurl/-/blob/main/R/query-denylist.R}{list}), \code{"allow"} all but the names in \code{params_keep}, and \code{"keep"} nothing
+but a bare \verb{?}.}
 \item{\code{params_keep}, \code{params_drop}}{Parameter names, where \code{*} stands for
 any text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
 \code{params_keep} saves a name from \code{"filter"}, and is the whole list for
