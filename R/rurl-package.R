@@ -165,7 +165,8 @@ NULL
 #'     both become `/%C3%A9t%C3%A9`, or `/été` with `path_encoding = "decode"`.
 #'     The path changes on http, https and ftp URLs with a host. On an ftps,
 #'     file, ws or wss URL that depends on the other options, and on all others
-#'     it stays.}
+#'     it stays. Where it changes, every escape in it gets capital hex digits,
+#'     also with `path_encoding = "encode"`: `/a%2fb` becomes `/a%2Fb`.}
 #' }
 #'
 #' WHATWG doesn't read the host of an ftps URL as a domain name, so its `www.`
