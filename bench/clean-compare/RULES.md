@@ -110,7 +110,7 @@ counted under the topic on which the help is silent.
 | 50 | `example.com:8080` and `tel:123` are a scheme and a path with `"infer"` too. So `"web"` gives NA, and `"general"` leaves them | O `missing_scheme`, `scheme_policy`, `scheme_acceptance`; R 3.1 |
 | 51 | `protocol_handling = "strip"` leaves the scheme on an http or https URL without a host (`https:example.com/a`, `///p`) | H, O; R 3 |
 | 53 | The answer has the scheme and the host in their normal form, for every scheme, with a host or without: lower case, no needless escape, `%C3` and not `%c3`. Else it is a spelling | H `case_handling`; R 6.2.2.1, 6.2.2.2; NEWS (#160) |
-| 54 | `host_encoding` works on http, https, ftp, ftps and file. An escaped host on another scheme stays escaped | ADR 0012, amendment of 31 December 2026 |
+| 54 | `host_encoding` works on http, https, ftp, ftps and file. On another scheme, the escapes that the normal form (53) leaves stay | ADR 0012, amendment of 31 December 2026 |
 | 44 | `case_handling` and `path_normalization` can't be set | O |
 
 ## Changed after the first run
@@ -164,7 +164,7 @@ before rurl's new answers were looked at. `selftest.mjs` has a case for each.
 
 A reviewer who hadn't seen the work read these changes and found six ways to miss a wrong answer, and one case where the judge asked for
 too much. They are repaired, among them 54, and `selftest.mjs` has them. One stays as it was: `"encode"` leaves escapes as written, and
-`case_handling` writes accented letters anew, so for `%2f` with both the help doesn't say which one counts.
+`case_handling` writes accented letters anew, so for `%2f` with both the help of d5d7f53e doesn't say which one counts.
 
 `escape-spelling` now covers the letter case of the two digits only. Before, it let `%61` pass for `a` as well.
 
@@ -184,6 +184,16 @@ hid a difference there; look again before you use the judge on other cases.
 - `CAUSE` in `compare.mjs` looks at the URL and the options, not at the answer. Read the rows behind a cause.
 - `data:` and `data:/`, and an empty reference and `/`, look alike.
 - A row with a port with zeros in front, for which the help is silent too, shows up as an unannounced join. Two did.
+
+A review of the changes for d5d7f53e found three more:
+
+- `:0443` and a rule 52 join: if rurl wrote the port with its zeros, `https://example.com:0443/a` and `example.com:0443/a` would share an
+  answer as the help says, and the judge would call it unannounced. rurl writes `:443`, so it didn't occur. It is a false alarm and hides nothing.
+- `/a%2fb` with `"encode"` and `case_handling`: rurl gives `/a%2Fb`, and the judge calls that undecided (24). The help of d5d7f53e could also be
+  read as a promise to keep `%2f`. Then 178 more rows would differ, and in 4 cases two URLs would share an answer that is right for one of
+  them only. RFC 3986 (6.2.2.1) calls the two spellings the same. Since #172 the help says that they get capitals.
+- Under RFC 3986 with `host_encoding = "unicode"`, `ssh://bücher.de/` passes as the answer for `ssh://b%C3%BCcher.de/`, against 54.
+  `generate.mjs` makes no such URL.
 
 ## Known, and counted apart
 
