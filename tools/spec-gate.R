@@ -35,7 +35,8 @@ source("tests/testthat/helper-spec-adapter.R")
 # ---- rendering --------------------------------------------------------------
 
 # A value as inline code, spelled as JSON so that null, "" and a control
-# character stay distinct. The pipe is escaped for the table.
+# character stay distinct. The pipe is escaped for the table, and a grave
+# accent, which would end the code, is written as its JSON escape.
 code <- function(x) {
   text <- if (is.null(x)) {
     "null"
@@ -43,6 +44,7 @@ code <- function(x) {
     as.character(jsonlite::toJSON(x, auto_unbox = TRUE))
   }
   text <- gsub(.SPEC_NUL_STAND_IN, .SPEC_NUL, text, fixed = TRUE)
+  text <- gsub("`", "\\u0060", text, fixed = TRUE)
   paste0("`", gsub("|", "\\|", text, fixed = TRUE), "`")
 }
 
