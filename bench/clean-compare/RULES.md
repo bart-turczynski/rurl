@@ -134,6 +134,19 @@ A reviewer who hadn't seen the work read the rules against the help. `selftest.m
 | A bare `?` counts under RFC 3986 too, repeated names keep their order there, and an opaque path isn't read as another path | H, O; faults of the judge |
 | More than 4096 possible queries: `unchecked`. It didn't occur | was hidden |
 
+## Known gaps of the judge
+
+A second review found these. They are not repaired. For the runs of #158 a separate look at every recorded answer showed that none of them
+hid a difference there; look again before you use the judge on other cases.
+
+- `:0` and no port count as one port in the join check.
+- Two URLs with the same expected clean URL count as joined as the help says, also if the answer is another one. The row itself still differs.
+- 48 compares which readable letters the path shows, not where: `/é%C3%A9` and `/%C3%A9é` look alike. `zq…qz` in a path confuses it.
+- More than 4096 possible queries: two such URLs look alike to the join check.
+- `CAUSE` in `compare.mjs` looks at the URL and the options, not at the answer. Read the rows behind a cause.
+- `data:` and `data:/`, and an empty reference and `/`, look alike.
+- A row with a port with zeros in front, for which the help is silent too, shows up as an unannounced join. Two did.
+
 ## Known, and counted apart
 
 #151 (reading of a wildcard's parent), #152 (symbols in mail domains, not reached here), #153 and pagerankr#88 (`/über` and `/%C3%BCber`
