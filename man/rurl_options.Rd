@@ -106,18 +106,24 @@ which \code{profile = "seo"} sets, they also work on ftp, ftps and file.
 \code{scheme_policy = "infer"} added it). Only http and https URLs change.}
 \item{\code{www_handling}}{\code{"none"} (default) leaves \code{www.} alone. \code{"strip"}
 removes it, \code{"add"} adds it, and \code{"if_no_subdomain"} adds it to a bare
-domain only. Numbered ones such as \code{www2.} count as \code{www.}. IP
-addresses stay as they are. So do hosts such as \code{www.de}, where \code{www.}
-belongs to the registrable domain, and \code{kobe.jp} and \code{www.kobe.jp}, which
-are two sites, since the second is a public suffix.}
+domain only. Numbered ones such as \code{www2.} count as \code{www.}.
+\code{"if_no_subdomain"} also writes \code{www2.example.com} as \code{www.example.com}.
+With \code{"strip"}, a host without a known suffix, such as \code{www.intranet},
+loses its \code{www.} too. IP addresses stay as they are. So do hosts such as
+\code{www.de}, where \code{www.} belongs to the registrable domain, and \code{kobe.jp}
+and \code{www.kobe.jp}, which are two sites, since the second is a public
+suffix.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registrable domain. A \code{www.} or \code{www2.}
 in front is no level: it stays, for \code{www_handling} to decide, which works
-on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.}
+on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.
+A host in which rurl finds no registrable domain, such as
+\code{a_b.example.com}, keeps its subdomains, and \code{"if_no_subdomain"} adds no
+\code{www.} to it.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}
-keeps the port as written. \code{example.com:8080} can be another site than
+keeps the port. \code{example.com:8080} can be another site than
 \code{example.com}. With \code{profile = "seo"}, an http URL that shows a port
 stays http, unless you name \code{protocol_handling}.}
 \item{\code{credential_handling}}{\code{"strip"} (default) removes a user name and
@@ -125,8 +131,8 @@ password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}
 \item{\code{case_handling}}{\code{"lower_host"} (default), \code{"lower"}, \code{"upper"} or
 \code{"keep"}. The case of a path can matter to the server, and the query
-never changes. \code{"lower"} and \code{"upper"} also change letters that are
-written as escapes, and write all accented letters of the path that way:
+never changes. \code{"lower"} and \code{"upper"} also change accented letters that
+are written as escapes, and write all accented letters of the path so:
 \verb{/ÉTÉ} and \verb{/\%C3\%89T\%C3\%89} both become \verb{/\%C3\%A9t\%C3\%A9}, or \verb{/été}
 with \code{path_encoding = "decode"}.}
 }
@@ -144,7 +150,8 @@ often an address that doesn't open. \code{"strip"} removes every slash at the
 end, and turns \verb{https://example.com/} into \verb{https://example.com}.}
 \item{\code{index_page_handling}}{\code{"strip"} removes an index page at the end of
 the path, and leaves the slash in front of it to
-\code{trailing_slash_handling}. An index page is \code{index} or \code{default} with
+\code{trailing_slash_handling}. An index page before a last slash, as in
+\verb{/a/index.html/}, goes too. An index page is \code{index} or \code{default} with
 one of these endings, in any letter case: \code{html}, \code{htm}, \code{xhtml},
 \code{shtml}, \code{php}, \code{php3} to \code{php8}, \code{phtml}, \code{asp}, \code{aspx}, \code{jsp}, \code{jsf},
 \code{do}, \code{cfm}, \code{cgi}, \code{pl} or \code{py}. Files such as \code{index.xml} and
@@ -164,8 +171,8 @@ they list: see "The query" in \code{\link[=tidy_url]{tidy_url()}}. In the three 
 older options:
 \describe{
 \item{\code{query_handling}}{\code{"drop"} (default) removes the query, \code{"filter"}
-the known trackers, \code{"allow"} all but the names in \code{params_keep}, and
-\code{"keep"} nothing but a bare \verb{?}.}
+the known trackers (\href{https://gitlab.com/bart-turczynski/rurl/-/blob/main/R/query-denylist.R}{list}), \code{"allow"} all but the names in \code{params_keep}, and \code{"keep"} nothing
+but a bare \verb{?}.}
 \item{\code{params_keep}, \code{params_drop}}{Parameter names, where \code{*} stands for
 any text. \code{params_drop} adds to the trackers that \code{"filter"} drops.
 \code{params_keep} saves a name from \code{"filter"}, and is the whole list for

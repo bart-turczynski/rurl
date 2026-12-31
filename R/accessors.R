@@ -157,6 +157,9 @@ get_parse_status <- function(url,
 #'   as read. `"https"` or `"http"` writes that scheme on every http and https
 #'   URL, and `"strip"` leaves it off them. `"none"` leaves off only the scheme
 #'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
+#'   Under RFC 3986, `"none"` also leaves off the `http://` that rurl added to
+#'   `//example.com/a`, and `"strip"` writes `https:example.com/a`, which has no
+#'   host there, as `example.com/a`.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as
@@ -219,13 +222,12 @@ get_parse_status <- function(url,
 #'   Default `FALSE`.
 #' @param decode_plus **Cleaning.** `TRUE` reads a `+` in the value of a
 #'   parameter as a space, as search pages write it, and the clean URL has `%20`
-#'   there. `FALSE` (default) leaves the `+`. A value with a `%` that starts no
-#'   escape, as in `100%+x`, stays as written.
+#'   there. `FALSE` (default) leaves the `+`.
 #' @param port_handling **Cleaning.** The port of the clean URL. `"exclude"`
 #'   (default) and `"strip_all"` remove every port, so that
 #'   `https://example.com:8080/` and `https://example.com/` become one although
 #'   they are two sites. `"strip_default"` removes only a port that the scheme
-#'   implies, such as `:443` on https. `"keep"` leaves the port as written.
+#'   implies, such as `:443` on https. `"keep"` keeps the port.
 #'   With `profile = "seo"`, an http URL that shows a port stays http, unless
 #'   you name `protocol_handling` too.
 #' @param scheme_policy **What to let in.** What to do with `example.com/a`,

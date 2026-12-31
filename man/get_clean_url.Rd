@@ -41,7 +41,10 @@ get_clean_url(
 effect in a function that doesn't return one. \code{"keep"} (default) leaves it
 as read. \code{"https"} or \code{"http"} writes that scheme on every http and https
 URL, and \code{"strip"} leaves it off them. \code{"none"} leaves off only the scheme
-that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.}
+that rurl added to \code{example.com/a}. Other schemes, such as \verb{ftp:}, stay.
+Under RFC 3986, \code{"none"} also leaves off the \verb{http://} that rurl added to
+\verb{//example.com/a}, and \code{"strip"} writes \code{https:example.com/a}, which has no
+host there, as \code{example.com/a}.}
 
 \item{www_handling}{\strong{Cleaning.} The \code{www.} of the clean URL, and numbered
 ones such as \code{www2.}. \code{"none"} (default) leaves it, \code{"strip"} removes it,
@@ -127,14 +130,13 @@ a value, such as \verb{?ref=}. \code{"keep"} is the default.}
 
 \item{decode_plus}{\strong{Cleaning.} \code{TRUE} reads a \code{+} in the value of a
 parameter as a space, as search pages write it, and the clean URL has \verb{\%20}
-there. \code{FALSE} (default) leaves the \code{+}. A value with a \verb{\%} that starts no
-escape, as in \verb{100\%+x}, stays as written.}
+there. \code{FALSE} (default) leaves the \code{+}.}
 
 \item{port_handling}{\strong{Cleaning.} The port of the clean URL. \code{"exclude"}
 (default) and \code{"strip_all"} remove every port, so that
 \verb{https://example.com:8080/} and \verb{https://example.com/} become one although
 they are two sites. \code{"strip_default"} removes only a port that the scheme
-implies, such as \verb{:443} on https. \code{"keep"} leaves the port as written.
+implies, such as \verb{:443} on https. \code{"keep"} keeps the port.
 With \code{profile = "seo"}, an http URL that shows a port stays http, unless
 you name \code{protocol_handling} too.}
 

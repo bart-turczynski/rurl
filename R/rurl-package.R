@@ -134,18 +134,24 @@ NULL
 #'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"add"` adds it, and `"if_no_subdomain"` adds it to a bare
-#'     domain only. Numbered ones such as `www2.` count as `www.`. IP
-#'     addresses stay as they are. So do hosts such as `www.de`, where `www.`
-#'     belongs to the registrable domain, and `kobe.jp` and `www.kobe.jp`, which
-#'     are two sites, since the second is a public suffix.}
+#'     domain only. Numbered ones such as `www2.` count as `www.`.
+#'     `"if_no_subdomain"` also writes `www2.example.com` as `www.example.com`.
+#'     With `"strip"`, a host without a known suffix, such as `www.intranet`,
+#'     loses its `www.` too. IP addresses stay as they are. So do hosts such as
+#'     `www.de`, where `www.` belongs to the registrable domain, and `kobe.jp`
+#'     and `www.kobe.jp`, which are two sites, since the second is a public
+#'     suffix.}
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registrable domain. A `www.` or `www2.`
 #'     in front is no level: it stays, for `www_handling` to decide, which works
-#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.}
+#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.
+#'     A host in which rurl finds no registrable domain, such as
+#'     `a_b.example.com`, keeps its subdomains, and `"if_no_subdomain"` adds no
+#'     `www.` to it.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
-#'     keeps the port as written. `example.com:8080` can be another site than
+#'     keeps the port. `example.com:8080` can be another site than
 #'     `example.com`. With `profile = "seo"`, an http URL that shows a port
 #'     stays http, unless you name `protocol_handling`.}
 #'   \item{`credential_handling`}{`"strip"` (default) removes a user name and
@@ -153,8 +159,8 @@ NULL
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
 #'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
 #'     `"keep"`. The case of a path can matter to the server, and the query
-#'     never changes. `"lower"` and `"upper"` also change letters that are
-#'     written as escapes, and write all accented letters of the path that way:
+#'     never changes. `"lower"` and `"upper"` also change accented letters that
+#'     are written as escapes, and write all accented letters of the path so:
 #'     `/ÉTÉ` and `/%C3%89T%C3%89` both become `/%C3%A9t%C3%A9`, or `/été`
 #'     with `path_encoding = "decode"`.}
 #' }
@@ -170,7 +176,8 @@ NULL
 #'     end, and turns `https://example.com/` into `https://example.com`.}
 #'   \item{`index_page_handling`}{`"strip"` removes an index page at the end of
 #'     the path, and leaves the slash in front of it to
-#'     `trailing_slash_handling`. An index page is `index` or `default` with
+#'     `trailing_slash_handling`. An index page before a last slash, as in
+#'     `/a/index.html/`, goes too. An index page is `index` or `default` with
 #'     one of these endings, in any letter case: `html`, `htm`, `xhtml`,
 #'     `shtml`, `php`, `php3` to `php8`, `phtml`, `asp`, `aspx`, `jsp`, `jsf`,
 #'     `do`, `cfm`, `cgi`, `pl` or `py`. Files such as `index.xml` and
@@ -188,8 +195,10 @@ NULL
 #' older options:
 #' \describe{
 #'   \item{`query_handling`}{`"drop"` (default) removes the query, `"filter"`
-#'     the known trackers, `"allow"` all but the names in `params_keep`, and
-#'     `"keep"` nothing but a bare `?`.}
+#'     the known trackers ([list](
+#'     https://gitlab.com/bart-turczynski/rurl/-/blob/main/R/query-denylist.R
+#'     )), `"allow"` all but the names in `params_keep`, and `"keep"` nothing
+#'     but a bare `?`.}
 #'   \item{`params_keep`, `params_drop`}{Parameter names, where `*` stands for
 #'     any text. `params_drop` adds to the trackers that `"filter"` drops.
 #'     `params_keep` saves a name from `"filter"`, and is the whole list for
