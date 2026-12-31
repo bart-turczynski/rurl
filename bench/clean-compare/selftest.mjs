@@ -1,0 +1,20 @@
+// selftest.mjs PSL: wrong answers that the judge must notice, and right ones that it must let pass
+import { judge, verdict, joined } from './judge.mjs';
+import { load } from './psl.mjs';
+const expect = judge(load(process.argv[2])); let bad = 0;
+const one = (want, u, answer, opts) => { const v = verdict(expect(u, opts), answer).v; if (v !== want) { bad++; console.log('WRONG', v, 'not', want, JSON.stringify([u, answer, opts])); } };
+const join = (want, us, answer, opts) => { const r = joined(us.map(u => { const e = expect(u, opts); return { u, e, v: verdict(e, answer) }; })), got = r.wrong.length ? 'unannounced' : r.silent.length ? 'silent' : 'announced'; if (got !== want) { bad++; console.log('WRONG', got, 'not', want, JSON.stringify([us, answer, opts])); } };
+const R = { url_standard: 'rfc3986' }, infer = { ...R, scheme_policy: 'infer', scheme_acceptance: 'web' };
+join('unannounced', ['tel:123', 'tel:124'], 'http://tel', infer);
+one('differs', '//a/p', 'a/p', { ...R, protocol_handling: 'none' }); one('agree', '//a/p', 'http://a/p', { ...R, protocol_handling: 'none' });
+one('differs', '/a', 'http://b/a', R); one('differs', '/a', '//b/a', R); one('undecided', '/a', '/a', R); one('differs', 'a?x', 'a', { ...R, query_handling: 'keep' });
+one('differs', 'https://%E2%84%AA.com/', 'https://k.com/', R); join('unannounced', ['https://%E2%84%AA.com/', 'https://k.com/'], 'https://k.com/', R);
+one('differs', 'https://a/', 'https://www.a/', { www_handling: 'strip' }); one('undecided', 'https://www.a/', 'https://a/', { www_handling: 'strip' }); one('differs', 'https://www.a/', 'https://a/', { www_handling: 'add' });
+one('agree', 'https://a/é', 'https://a/é', {}); one('differs', 'https://a/%C3%A9', 'https://a/é', {}); one('differs', 'https://a/é', 'https://a/%C3%A9', {}); one('agree', 'https://a/%C3%A9', 'https://a/%C3%A9', {});
+join('unannounced', ['https://a/é', 'https://a/%C3%A9'], 'https://a/é', {}); join('announced', ['https://a/é', 'https://a/%C3%A9'], 'https://a/é', { path_encoding: 'decode' });
+one('differs', 'https://a/?a=1', 'https://a/', { query_handling: 'allow', params_keep: 'a', params_drop: 'a' }); one('agree', 'https://a/?a=1', 'https://a/?a=1', { query_handling: 'allow', params_keep: 'a', params_drop: 'a' });
+join('unannounced', ['https://a/?utm_other=1&fbclid=2', 'https://a/?utm_other=1', 'https://a/?fbclid=2'], 'https://a/?utm_other=1', { query_handling: 'filter' });
+one('spelling', 'https://a:080/', 'https://a:80/', { port_handling: 'keep' }); one('agree', 'https://a:080/', 'https://a:080/', { port_handling: 'keep' }); one('agree', 'ssh://a.com:080/', 'ssh://a.com:080/', { port_handling: 'strip_default' }); one('spelling', 'https:/a?', 'https:/a?', { ...R, query_handling: 'keep' });
+one('differs', 'https://a/?A=1&A=2&b', 'https://a/?A=2&A=1&b', { ...R, query_handling: 'keep', sort_params: true }); one('differs', 'data:a/b', 'data:/b', {});
+join('announced', ['https://a.com/x', 'https://www.a.com/x', 'https://a.com/x/'], 'https://a.com/x', { profile: 'seo' }); join('unannounced', ['https://a.com/x', 'https://b.com/x'], 'https://a.com/x', {});
+console.log(bad ? bad + ' wrong' : 'all as they should be'); process.exitCode = bad ? 1 : 0;

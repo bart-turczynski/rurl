@@ -63,6 +63,7 @@ counted under the topic on which the help is silent.
 | 23 | `case_handling`: `"lower"` and `"upper"` change the letters of the path, escaped ones too, and no query. Letters whose case has several characters or depends on the language (ß, İ): undecided `odd-case` | O |
 | 24 | `path_encoding = "keep"` leaves escapes. `"decode"` shows letters, digits, `-._~` and text outside ASCII; every other escape stays. `"encode"` is the browser's spelling; which ASCII characters it escapes besides the space: undecided `encode-ascii` (known, #153) | H, O |
 | 25 | An index page or a dot that only shows after decoding: with `"decode"` it counts, else undecided `escaped-index` | H "readable"; silent |
+| 48 | With `path_encoding = "keep"`, a path shows readable letters if and only if you gave them (http, https, ftp, file). `/é` and `/%C3%A9` stay two | H, Display |
 
 ## Query
 
@@ -70,7 +71,7 @@ counted under the topic on which the help is silent.
 |---|---|---|
 | 26 | `"drop"` removes it, `"keep"` keeps it but for a bare `?`, `"filter"` drops trackers, `"allow"` keeps only `params_keep` | H |
 | 27 | Known trackers are `utm_source` and `gclid`. The help names no others, so any other name of an advertising system is undecided `tracker-list` | H |
-| 28 | `params_keep` saves a name from `"filter"`, `params_drop` adds names. `*` is any text, every other character is itself. Case counts with `params_case_sensitive` only. A name in both lists: undecided `keep-and-drop` | H, O |
+| 28 | `params_keep` saves a name from `"filter"`, `params_drop` adds names. `*` is any text, every other character is itself. Case counts with `params_case_sensitive` only. A name in both lists stays: `params_drop` counts under `"filter"` only, and `params_keep` saves a name from it | H, O |
 | 29 | Names are compared as a server reads them (`utm%5Fsource`): undecided `escaped-name` | silent |
 | 30 | A parameter that stays is written as the standard writes it. `?a` and `?a=` are two, and so are `,` and `%2C` | O |
 | 31 | `empty_param_handling = "drop"` removes `ref=` and `ref`, but no name that `params_keep` saves under `"filter"` | H, O |
@@ -98,7 +99,7 @@ counted under the topic on which the help is silent.
 | 43 | A host such as `0x7f.1` is a name, not an address, so its suffix is unknown | R 3.2.2 |
 | 45 | `"unicode"` and `"decode"` give text to show there, so letters outside ASCII in an answer are read as their escapes | O, Display |
 | 46 | The exception for ftps hosts (36) is WHATWG's alone | O |
-| 47 | `//example.com/a` with `protocol_handling = "none"`: undecided `relative-none`. The help calls only the scheme added to `example.com/a` rurl's own | silent |
+| 47 | `//example.com/a` with `protocol_handling = "none"` keeps its `http://`: `"none"` takes off only the scheme added to `example.com/a` | H |
 | 44 | `case_handling` and `path_normalization` can't be set | O |
 
 ## Changed after the first run
@@ -117,8 +118,21 @@ Each change is a sentence of the help that the judge had missed, or a case on wh
 | RFC 3986: a login rule for opaque paths doesn't touch a reference without a scheme (`user@example.com`), and `256.1.1.1` is a name | faults of the judge; R 3.2.2 |
 | RFC 3986: a URL without a host keeps its path (`https:/www./a`), or the path options work on it: undecided `no-host` | silent |
 | RFC 3986: an escaped host such as `www.de%2f` is taken as a name or left alone: undecided `encoded-host` | silent |
-| RFC 3986: `//example.com/a` with `protocol_handling = "none"`: undecided `relative-none` (rule 47) | silent |
-| A join counts as "the help is silent" only if a reading that the help leaves open gives both URLs one clean URL. Before, one open question about either URL was enough | it could hide a join |
+
+## Changed after the review
+
+A reviewer who hadn't seen the work read the rules against the help. `selftest.mjs` holds the wrong answers that got through before.
+
+| Change | Why |
+|---|---|
+| Joins: the answer that two URLs share must be a possible one for each of them. Two URLs for which NA is expected are never joined "as the help says" | two refusals counted as one page, and one open question about either URL was enough to call a join silent |
+| 47, 48, and a name in both lists (28) | the help does say it |
+| A reference (`/a`, `a?x`) mustn't get a scheme or a host in the answer | the judge didn't look |
+| Under RFC 3986 a host with escaped letters is read as a browser would only with `"unicode"` and `"idna"` | H: `"keep"` leaves it |
+| An unknown suffix: `"strip"` can only remove `www.`, `"add"` only add it | the judge took both for both |
+| `port_handling = "keep"`: the port as written, `:080` too. `:080` and `:80` are one port, so this is spelling and no join | H |
+| A bare `?` counts under RFC 3986 too, repeated names keep their order there, and an opaque path isn't read as another path | H, O; faults of the judge |
+| More than 4096 possible queries: `unchecked`. It didn't occur | was hidden |
 
 ## Known, and counted apart
 

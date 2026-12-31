@@ -6,6 +6,7 @@ The URLs are made up, and nothing sends a request to one.
 
 - [RULES.md](RULES.md): what a clean URL should be, with the source of each rule. Written before the first run; later changes are listed there.
 - `judge.mjs`, `psl.mjs`: the rules as code. They share nothing with rurl. Where the help is silent, the judge returns every reading.
+- `selftest.mjs`: wrong answers that the judge must notice.
 - `generate.mjs`, `compare.mjs`, `run/rurl.R`: make the cases, let rurl answer, judge the answers.
 - `plant.sh`, `run/plant.R`, `damage.mjs`: plant faults in rurl and damage its answers, to see that the comparison notices.
 - `setup.sh`, `lock/`, `tools*`, `run/`: the other tools, with versions and checksums.
