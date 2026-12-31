@@ -125,8 +125,8 @@ password. \code{"reject"} gives \code{NA} for a URL that has them, because
 \verb{https://bank.example@evil.example/} is sometimes a trick.}
 \item{\code{case_handling}}{\code{"lower_host"} (default), \code{"lower"}, \code{"upper"} or
 \code{"keep"}. The case of a path can matter to the server, and the query
-never changes. \code{"lower"} and \code{"upper"} also change letters that are
-written as escapes, and write all accented letters of the path that way:
+never changes. \code{"lower"} and \code{"upper"} also change accented letters that
+are written as escapes, and write all accented letters of the path so:
 \verb{/ÉTÉ} and \verb{/\%C3\%89T\%C3\%89} both become \verb{/\%C3\%A9t\%C3\%A9}, or \verb{/été}
 with \code{path_encoding = "decode"}.}
 }

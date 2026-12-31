@@ -153,8 +153,8 @@ NULL
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
 #'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
 #'     `"keep"`. The case of a path can matter to the server, and the query
-#'     never changes. `"lower"` and `"upper"` also change letters that are
-#'     written as escapes, and write all accented letters of the path that way:
+#'     never changes. `"lower"` and `"upper"` also change accented letters that
+#'     are written as escapes, and write all accented letters of the path so:
 #'     `/ÉTÉ` and `/%C3%89T%C3%89` both become `/%C3%A9t%C3%A9`, or `/été`
 #'     with `path_encoding = "decode"`.}
 #' }
