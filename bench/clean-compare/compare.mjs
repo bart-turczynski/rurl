@@ -12,10 +12,15 @@ const add = (o, k, row) => { const g = o[k] ??= { n: 0, rows: [] }; g.n++; g.row
 const CAUSE = [
   ['plus beside a stray %', (u, o, w) => o.decode_plus && w.join() === 'query' && /=[^&#]*%(?![0-9a-f]{2})/i.test(u) && /=[^&#]*\+/.test(u)],
   ['escaped letter and case_handling', (u, o, w) => /^(lower|upper)$/.test(o.case_handling) && w.join() === 'path' && /%(4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])/i.test(u)],
+  ['RFC 3986, infer reads tel:123 and example.com:8080 as hosts', (u, o, w) => o.url_standard === 'rfc3986' && o.scheme_policy === 'infer' && w.join() === 'expected NA' && /^[^/?#:]+:\d+([/?#]|$)/.test(u)],
+  ['RFC 3986, strip on a URL without a host', (u, o, w) => o.url_standard === 'rfc3986' && o.protocol_handling === 'strip' && /^https?:(?!\/\/[^/?#:@])/i.test(u)],
   ['host with _ or a bad xn-- label', (u, o, w) => w.join() === 'host' && /_[^/?#]*\.|xn--(evil-|8i7caa|www-|a)\./i.test(u) && ('subdomain_levels_to_keep' in o || /^(add|if_no_subdomain)$/.test(o.www_handling))],
 ];
 const cause = (u, o, w) => CAUSE.find(c => c[1](u, o, w))?.[0];
 const key = e => e === null ? 'NA' : [e.scheme[0], e.host[0], e.port, e.path[0] || '/', e.query.any ? '?' : e.query.list[0]].join(' ');
+// Every way to read a URL that the help leaves open. A silent case explains a join only if the two URLs share one of them
+const ways = e => { const out = new Set(); for (const r of e.readings) if (r) for (const a of r.scheme) for (const b of r.host) for (const p of r.path) for (const q of r.query.any ? ['?'] : r.query.list) out.add([a, b, r.port, p || '/', q].join(' ')); return [...out]; };
+const share = (a, b) => { const x = ways(a), y = ways(b), cut = k => k.slice(0, k.lastIndexOf(' ')); return x.some(k => y.some(m => k === m || loose(k) === loose(m) || ((k.endsWith(' ?') || m.endsWith(' ?')) && cut(k) === cut(m)))); };
 for (const s of sets) {
   const a = got.get(s.id), groups = new Map(), size = JSON.stringify(s.opts).length;
   const fine = a && !(a.problem && a.problem.length) && Array.isArray(a.answer) && a.answer.length === s.urls.length;
@@ -32,7 +37,7 @@ for (const s of sets) {
     const m = [...first.values()]; announced += new Set(g.map(y => y.u)).size - m.length; for (let i = 1; i < m.length; i++) {
       const t = [...new Set([...m[0].e.topics, ...m[i].e.topics])], row = { a: m[0].u, b: m[i].u, opts: s.opts, got: x, expected: [key(m[0].e.readings.find(Boolean) ?? null), key(m[i].e.readings.find(Boolean) ?? null)], size: size + m[0].u.length + m[i].u.length };
       if (t.length === 0 && m[0].e.readings.some(e => e?.loose) && loose(row.expected[0]) === loose(row.expected[1])) t.push('escape-spelling');
-      if (t.length) add(silent, t.sort().join(' '), row); else add(joins, 'join', row);
+      if (t.length && share(m[0].e, m[i].e)) add(silent, t.sort().join(' '), row); else add(joins, t.length ? 'not explained by ' + t.sort().join(' ') : 'join', row);
     }
   }
 }

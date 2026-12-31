@@ -96,6 +96,9 @@ counted under the topic on which the help is silent.
 | 41 | `//example.com/a` has a host, and its clean URL starts with `http://` | H |
 | 42 | A path without a host (`example.com/a`): undecided `rfc-reference`; an empty host: `no-host`; blanks at the ends: `blank`; a host with escapes of letters outside ASCII under the host options: `encoded-host` | silent |
 | 43 | A host such as `0x7f.1` is a name, not an address, so its suffix is unknown | R 3.2.2 |
+| 45 | `"unicode"` and `"decode"` give text to show there, so letters outside ASCII in an answer are read as their escapes | O, Display |
+| 46 | The exception for ftps hosts (36) is WHATWG's alone | O |
+| 47 | `//example.com/a` with `protocol_handling = "none"`: undecided `relative-none`. The help calls only the scheme added to `example.com/a` rurl's own | silent |
 | 44 | `case_handling` and `path_normalization` can't be set | O |
 
 ## Changed after the first run
@@ -111,6 +114,11 @@ Each change is a sentence of the help that the judge had missed, or a case on wh
 | The letter case of an escape that isn't text (`%2f`, `%2F`) under `path_encoding` or `case_handling`: undecided `escape-spelling`. At first the comparison ignored it | R 6.2.2.1 calls them one, W two; H: "every other escape stays" |
 | A host of dots only (`https:///...`): undecided `final-dot` | the judge took it for an IP address; silent |
 | Σ at the end of a word, and an index page that appears by changing the case (`ındex.html`): `odd-case` | silent |
+| RFC 3986: a login rule for opaque paths doesn't touch a reference without a scheme (`user@example.com`), and `256.1.1.1` is a name | faults of the judge; R 3.2.2 |
+| RFC 3986: a URL without a host keeps its path (`https:/www./a`), or the path options work on it: undecided `no-host` | silent |
+| RFC 3986: an escaped host such as `www.de%2f` is taken as a name or left alone: undecided `encoded-host` | silent |
+| RFC 3986: `//example.com/a` with `protocol_handling = "none"`: undecided `relative-none` (rule 47) | silent |
+| A join counts as "the help is silent" only if a reading that the help leaves open gives both URLs one clean URL. Before, one open question about either URL was enough | it could hide a join |
 
 ## Known, and counted apart
 
