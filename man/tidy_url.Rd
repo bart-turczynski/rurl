@@ -116,7 +116,7 @@ hold for most sites. Use \code{keep} where they don't.
 \item \verb{/Shoes} and \verb{/shoes} stay apart, as they are two pages on many sites, and
 so do \code{m.example.com} and \code{example.com}.
 \item \verb{/café} and \verb{/caf\%C3\%A9} stay apart. \code{path_encoding = "decode"} makes them
-one.
+one, in readable letters, and \code{"encode"} in the form that browsers request.
 \item In a query that stays, \code{?a=1&b=2} and \code{?b=2&a=1} stay apart.
 \code{sort_params = TRUE} makes them one.
 }

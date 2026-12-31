@@ -49,8 +49,7 @@
 #     supplies one for a `//host` row.
 #   - is_scheme_relative: the row starts with `//`.
 #   - looks_like_host_port: the row reads as a bare `host:port` under scheme
-#     inference, whatever its route: `rfc3986` routing reads the same text as
-#     a scheme and a path. The host diagnostics ask.
+#     inference. The host diagnostics ask.
 #   - scheme_inferred: `input` carries a scheme the source does not. Keys
 #     and joins ask.
 #   - scheme_less_userinfo: a bare `user@host` row (D5).
@@ -147,7 +146,9 @@
 #   slashes      `scheme://`
 #   relative     `//host`, a network-path reference
 #   whatwg_file  a `file:` row under `whatwg`
-#   host_port    reads as a bare `host:port` under inference
+#   host_port    reads as a bare `host:port` under inference, which is WHATWG's
+#                reading alone: RFC 3986 section 3.1 finds a scheme and a path
+#                in `example.com:8080` and `tel:123` (#163)
 #   bare         no scheme and no `//`: inference reads it behind `http://`
 #   accepted     web acceptance admits it, so that a failure is the URL's own
 #                and not the setting's. The scheme is on the web allowlist
@@ -174,7 +175,7 @@
   # A row with `//` behind its scheme is not of this shape, and `file:80` under
   # `whatwg` is a path.
   host_port <- rep(FALSE, length(url))
-  asked <- which(infer & written & !slashes & !whatwg_file)
+  asked <- which(whatwg & infer & written & !slashes & !whatwg_file)
   host_port[asked] <- .host_port_shape_vec(url[asked])
   special <- name %in% .WHATWG_SPECIAL_SCHEMES
   has_authority <- slashes & .detects(url, "\\A[^:]++://[^/?#]")
@@ -394,7 +395,8 @@
 #                NA where the part is absent. `user`, `password`, `query` and
 #                `fragment` are NA where it is empty too; `has_userinfo`,
 #                `query_kind` and `fragment_kind` tell the two apart.
-#   host_token   the web parser's host before it was decoded or folded
+#   host_token   the host before it was decoded or folded; NA for a `whatwg` row
+#                that the web parser did not read
 #   userinfo     the credentials as written, undivided: everything before the
 #                `@`, as `.route_input()` handed it to the parser. NA where
 #                there is none, "" where nothing precedes the `@`.
@@ -512,10 +514,18 @@
   )
 }
 
-# The general parser's rows. The host is the parser's verbatim, never a
-# punycode spelling (ADR 0002).
+# The general parser's rows. The host is never a punycode spelling (ADR 0002).
+# Under `whatwg` it is the parser's verbatim. Under `rfc3986` its unreserved
+# triplets are decoded, as those of a web row are, since RFC 3986 section
+# 6.2.2.2 names no scheme (#160); `host_token` keeps the spelling.
 .read_general_rows <- function(input, url_standard) {
   read <- .general_parse_vec(input, url_standard)
+  host_token <- rep(NA_character_, length(input))
+  if (!.is_whatwg(url_standard)) {
+    host_token <- read$host
+    # A row the grammar refused can hold a malformed triplet.
+    read$host[read$ok] <- .unreserved_host_vec(read$host[read$ok])
+  }
   same <- c(
     "scheme", "host", "path", "path_kind", "rfc_path_form", "host_kind",
     "host_form", "query_kind", "fragment_kind", "authority_delimiter_present"
@@ -523,6 +533,7 @@
   c(
     list(
       parsed = read$ok,
+      host_token = host_token,
       userinfo = read$userinfo,
       has_userinfo = !is.na(read$userinfo),
       query = .blank_to_na(read$query),

@@ -637,8 +637,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
   # Only a web row can carry an inferred scheme; the other parsers read the
   # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
-    opts$protocol_handling, row$looks_like_protocol, row$scheme_inferred,
-    raw_scheme
+    opts$protocol_handling, row$scheme_inferred, raw_scheme, raw_host
   )
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).
@@ -713,8 +712,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
   # unreserved triplets normalizations, which `serialize_url(form = "source")`
   # must not apply (RUL-007, RURL-xkhbhaje). Where inference supplied the
   # `http://`, the written "scheme" is a host (`H.com:80`). The WHATWG record
-  # has no other host than the parsed one, and the general parser keeps the
-  # spelling of an RFC host itself.
+  # has no other host than the parsed one.
   parsed <- !null_row
   source_scheme <- .spelling_to_record(
     row$written_scheme, raw_scheme, parsed & !row$scheme_inferred
@@ -790,6 +788,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
 # stage.
 ._parse_stage_b_vec <- function(a, original_url, web_ok, opts,
                                 with_clean_url = TRUE) {
+  a <- .parts_as_written(a, opts)
   facts <- .row_facts_vec(a, web_ok, opts)
   spelled <- .spelled_domain_tld_vec(a, opts)
   a <- c(a, .rendered_parts_vec(a, facts, opts))
@@ -863,6 +862,34 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
   out
 }
 
+# Stage A's columns with the scheme and the host as this call wants them. Under
+# `rfc3986` Stage A holds the scheme of a web row in lower case, and every host
+# with its needless escapes decoded. Sections 6.2.2.1 and 6.2.2.2 call that a
+# normalization, which `rfc-syntax` promises not to do (ADR 0012 D1), so there
+# the source's spelling goes back in, before anything reads it:
+#
+#   - the scheme, under every scheme and with or without a host (#161). The
+#     clean URL keeps the one `protocol_handling` asks for.
+#   - the host of a general row, unless the case rule asks for the normal form.
+#     Only a reg-name admits a triplet (section 3.2.2), so a host that lost one
+#     is no IP address as written. The host of a web row is
+#     `.with_host_as_spelled()`'s.
+.parts_as_written <- function(a, opts) {
+  if (.is_whatwg(opts$url_standard) || .lowers_host(opts$case_handling)) {
+    return(a)
+  }
+  if (opts$case_handling == "keep") {
+    a$raw_scheme <- .as_spelled(a$source_scheme, a$raw_scheme)
+    a$final_scheme <- .derive_final_scheme_vec(
+      opts$protocol_handling, a$scheme_inferred, a$raw_scheme, a$final_host
+    )
+  }
+  escaped <- which(.is(a$route, "general") & !is.na(a$source_host))
+  a$final_host[escaped] <- a$source_host[escaped]
+  a$is_ip_host[escaped] <- FALSE
+  a
+}
+
 # The domain and TLD in the spelling `host_encoding` asks for, taken from Stage
 # A's two: idna -> ascii, unicode -> unicode, keep -> ascii for ACE (xn--) hosts
 # else unicode. Under `whatwg`, keep is the ASCII host the host parser records
@@ -908,8 +935,8 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
 # The parsed columns (GLOSSARY.md) that Stage B renders: the input's own
 # components under the selected standard. No cleaning option is read here, so
 # none can change one. The scheme is the PARSED one, whatever
-# `protocol_handling` presents (ADR 0010, RURL-uxkksgtu), and scheme
-# lowercasing is standards-required, so no row is exempt from it.
+# `protocol_handling` presents (ADR 0010, RURL-uxkksgtu), and the case rule
+# reaches it on every row.
 .parsed_columns_vec <- function(a, facts, opts) {
   query <- a$raw_query
   fragment <- a$raw_fragment
@@ -1030,7 +1057,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
 # the `host` column shows the source's escapes; the clean URL and the explicit
 # renderings do not. Only a reg-name admits triplets, even if decoding gives a
 # dotted quad (section 3.2.2), so such a host is no IP address. The general
-# parser's hosts are as spelled already.
+# parser's hosts are as spelled already (`.parts_as_written()`).
 .with_host_as_spelled <- function(columns, a, web_ok, opts) {
   if (identical(opts$url_standard, "rfc3986") &&
         opts$case_handling == "keep" && opts$host_encoding == "keep") {

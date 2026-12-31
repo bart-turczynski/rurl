@@ -220,35 +220,17 @@
   path
 }
 
-# The general route's rows, written by the selected standard's serializer. A
-# hostless `http:` row may have its scheme stripped; the serializers cannot
-# take an absent one there, so they get the parsed scheme, and it comes off
-# again afterwards (RURL-uxkksgtu).
+# The general route's rows, written by the selected standard's serializer. Every
+# row with a scheme still has one here: only a host loses it (#164).
 .clean_url_general_vec <- function(a, facts, opts) {
   scheme <- .clean_scheme_vec(a, .clean_case_handling(opts), opts)
-  stripped <- is.na(scheme) & !is.na(a$raw_scheme)
-  scheme[stripped] <- a$raw_scheme[stripped]
   # Stage A's column is NA for an empty query too.
   a$raw_query[facts$state$query_kind == "empty"] <- ""
-  out <- if (.is_whatwg(opts$url_standard)) {
+  if (.is_whatwg(opts$url_standard)) {
     .clean_url_whatwg_vec(scheme, a, facts$state, opts)
   } else {
     .clean_url_rfc_vec(scheme, a, facts, opts)
   }
-  out[stripped] <- .without_scheme(out[stripped], scheme[stripped])
-  out
-}
-
-# `url` without its `scheme:`. RFC 3986 section 4.2: a relative reference whose
-# first segment holds a ":" would read as a scheme (`http:javascript:alert(1)`
-# as `javascript:alert(1)`), so it takes the section's "./" prefix.
-.without_scheme <- function(url, scheme) {
-  url <- substring(
-    url, nchar(scheme, type = "bytes") + 2L, .Machine$integer.max
-  )
-  reads_as_scheme <- .bytes_detect(url, "^[^/?#]*:")
-  url[reads_as_scheme] <- sprintf("./%s", url[reads_as_scheme])
-  url
 }
 
 # The WHATWG path state removes dot segments from every list path while
@@ -283,13 +265,14 @@
   removed <- semantic & !nzchar(query) &
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
-  # An IP literal is written as the `host` column has it, in the clean URL's
-  # letter case (#88). A name stays as parsed, percent-encoding included.
+  # The host follows the case rule, whatever its scheme (#160), but not
+  # `host_encoding`. Capitals on request are for an IP literal only (#88).
+  fold <- .clean_case_handling(opts)
   host <- a$final_host
-  literal <- which(startsWith(host, "["))
-  host[literal] <- .clean_rendered_host_vec(
-    a, facts, .clean_case_handling(opts), opts
-  )[literal]
+  folds <- .lowers_host(fold) | .is(startsWith(host, "["), TRUE)
+  host[folds] <- .apply_case_policy_vec(
+    host[folds], NA_character_, NA_character_, fold
+  )$host
   .serialize_rfc_generic_vec(
     scheme = scheme, host = host, host_kind = state$host_kind,
     authority_delimiter_present = state$authority_delimiter_present,
@@ -358,9 +341,9 @@
   host
 }
 
-# The host with its unreserved triplets decoded, to compare it with a name: the
-# host of an `rfc3986` `file:` URL holds them as written, and `%64e` is `de`
-# (RFC 3986 section 6.2.2.2).
+# The hosts with their unreserved triplets decoded and the hex of the others in
+# upper case (RFC 3986 sections 6.2.2.2 and 6.2.2.1): `%64e%2f` is `de%2F`.
+# Every triplet must be well formed.
 .unreserved_host_vec <- function(host) {
   at <- which(.bytes_detect(host, "%", fixed = TRUE))
   host[at] <- vapply(host[at], .web_host_pct_unreserved, "", USE.NAMES = FALSE)

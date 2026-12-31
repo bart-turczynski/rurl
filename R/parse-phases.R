@@ -1512,11 +1512,13 @@
   path
 }
 
-# The path in one letter case. A letter and its escape are one spelling (WHATWG
-# URL section 4.4, path state), so the escapes of non-ASCII letters are decoded
+# The path in one letter case. A non-ASCII letter and its escape are one
+# spelling (WHATWG URL section 4.4, path state), so such escapes are decoded
 # before the case changes. Those letters are then written as escapes, or as they
-# are where `readable` says so. The escape of an ASCII character stays, with its
-# hex digits in capitals (RFC 3986 section 6.2.2.1).
+# are where `readable` says so. The escape of an ASCII character is another path
+# than the character there, so it stays an escape, with its hex digits in
+# capitals (RFC 3986 section 6.2.2.1). Only the letter in it changes: `%41`
+# becomes `%61` (#167).
 .path_fold_case <- function(path, case_handling, readable) {
   if (!case_handling %in% c("lower", "upper")) {
     return(path)
@@ -1529,11 +1531,27 @@
   text <- .pct_hex_upper(.apply_case_policy_vec(
     NA_character_, text, NA_character_, case_handling
   )$path)
+  text <- .fold_escaped_letters(text, case_handling)
   if (!readable) {
     # The C0 control percent-encode set: every byte of a non-ASCII letter.
     text <- .whatwg_component_percent_encode(text, integer(0))
   }
   path[at] <- text
+  path
+}
+
+# The escapes of A to Z (%41 to %5A) and a to z (%61 to %7A) as those of the
+# same letters in the other case, which differ in their first hex digit only. No
+# other octet is touched. The hex digits have to be capitals.
+.fold_escaped_letters <- function(path, case_handling) {
+  swap <- if (case_handling == "lower") {
+    c("%4([1-9A-F])" = "%6\\1", "%5([0-9A])" = "%7\\1")
+  } else {
+    c("%6([1-9A-F])" = "%4\\1", "%7([0-9A])" = "%5\\1")
+  }
+  for (escape in names(swap)) {
+    path <- .bytes_replace(path, escape, swap[[escape]], all = TRUE)
+  }
   path
 }
 
@@ -1683,28 +1701,27 @@
 # parse-path classifier read `raw_scheme` (RURL-uxkksgtu; the serialize seam
 # still reads `final_scheme`, but it always runs with
 # protocol_handling = "keep", where the two agree). "http", "https" and
-# "strip" act only on a row the parse read as http or https: a web
+# "strip" act only on a row the parse read as http or https, and "strip" only
+# on one with a host: under RFC 3986 `https:example.com/a` has none, and
+# stripped it would be what `https://example.com/a` becomes (#164). A web
 # presentation is not a license to rewrite or drop an arbitrary admitted
 # scheme (ADR 0012; ADR 0017 D2 row 2), `mailto:user@example.com` must never
 # present as an https URL, and no serializer is handed an NA scheme for a
 # non-web row (`file:` keeps its optional host, `foo:` never renders "NA:").
 # "none" never presents the http that scheme inference fabricated
 # (`scheme_inferred`: the row reached the web parser with an "http://" prefix
-# rurl added). A `host:port` input (`example.com:8080`) matches the scheme
-# regex, since a dot is a scheme character, so `looks_like_protocol` alone
-# kept its inferred http (RURL-ndwnalfe). A row whose parse took the token as
-# its scheme (`http:8080` or `example.com:8080` on the RFC 3986 general route,
-# section 3.1) was not inferred and keeps it. A scheme-relative row that
-# scheme_relative_handling resolves to http or https still presents it.
-.derive_final_scheme_vec <- function(protocol_handling,
-                                     looks_like_protocol,
-                                     scheme_inferred,
-                                     raw_scheme) {
+# rurl added), a scheme-less `host:port` included (RURL-ndwnalfe). A row whose
+# parse took the token as its scheme (`http:8080` or `example.com:8080` under
+# RFC 3986, section 3.1) was not inferred and keeps it. So does a `//host` row,
+# whose scheme is a setting's or the stand-in `http`: without one it would look
+# like the path `host` (section 4.2, #165).
+.derive_final_scheme_vec <- function(protocol_handling, scheme_inferred,
+                                     raw_scheme, host) {
   web <- !is.na(raw_scheme) & .ascii_tolower(raw_scheme) %in% c("http", "https")
   switch(protocol_handling,
-    none = ifelse(looks_like_protocol & !scheme_inferred, raw_scheme,
-                  NA_character_),
-    strip = ifelse(web, NA_character_, raw_scheme),
+    none = ifelse(scheme_inferred, NA_character_, raw_scheme),
+    strip = ifelse(web & !is.na(host) & nzchar(host), NA_character_,
+                   raw_scheme),
     http = ifelse(web, "http", raw_scheme),
     https = ifelse(web, "https", raw_scheme),
     keep = raw_scheme
@@ -2438,7 +2455,7 @@
   # ("bücher.example" -> "BüCHER.EXAMPLE"), which serves nobody.
   h_mask <- !is.na(host_output) & host_output != ""
   if (any(h_mask)) {
-    if (case_handling == "lower" || case_handling == "lower_host") {
+    if (.lowers_host(case_handling)) {
       # Case folding applies to the reg-name, not to the hex digits of a
       # surviving percent-triplet, which RFC 3986 section 6.2.2.1 renders
       # uppercase (RURL-savatsuc).
@@ -2489,9 +2506,15 @@
   list(host = host_output, path = path_output, scheme = scheme_output)
 }
 
+# Whether the case rule writes a host in lower case, its normal form.
+.lowers_host <- function(case_handling) {
+  case_handling %in% c("lower", "lower_host")
+}
+
 # A host as a caller sees it: `host_encoding`, then the case rule. A row whose
 # host the options may not touch (`eligible` is FALSE, ADR 0012 D2) keeps `host`
-# as given.
+# as given. Under `rfc3986` such a host is still written in lower case: section
+# 6.2.2.1 calls the host case-insensitive under every scheme (#160).
 .render_host_vec <- function(host, is_ip_host, eligible, case_handling, opts) {
   shown <- .apply_host_encoding_vec(
     host, opts$host_encoding, is_ip_host, opts$url_standard
@@ -2499,7 +2522,13 @@
   shown <- .apply_case_policy_vec(
     shown, NA_character_, NA_character_, case_handling
   )$host
-  shown[!eligible] <- host[!eligible]
+  rest <- host[!eligible]
+  if (!.is_whatwg(opts$url_standard) && .lowers_host(case_handling)) {
+    rest <- .apply_case_policy_vec(
+      rest, NA_character_, NA_character_, case_handling
+    )$host
+  }
+  shown[!eligible] <- rest
   shown
 }
 

@@ -16,17 +16,13 @@ test_that("inference reads host:port before ? and # as before /", {
   postures <- list(
     list(profile = "browser"),
     list(scheme_policy = "infer"),
-    list(scheme_policy = "infer", scheme_acceptance = "web"),
-    list(scheme_policy = "infer", scheme_acceptance = "web",
-         url_standard = "rfc3986")
+    list(scheme_policy = "infer", scheme_acceptance = "web")
   )
   for (p in postures) {
     bare <- do.call(safe_parse_urls, c(list(hp_pairs$bare), p))
     slash <- do.call(safe_parse_urls, c(list(hp_pairs$slash), p))
     expect_identical(bare$host, sub(":.*", "", hp_pairs$bare))
-    # An RFC 3986 path stays empty where the source has none (section 3.3).
-    cols <- setdiff(hp_columns, if (!is.null(p$url_standard)) "path")
-    expect_identical(bare[cols], slash[cols])
+    expect_identical(bare[hp_columns], slash[hp_columns])
   }
 })
 
@@ -41,6 +37,10 @@ test_that("a scheme stays a scheme where inference does not reach it", {
     expect_identical(out$scheme, scheme)
     expect_identical(out$host, rep(NA_character_, nrow(hp_pairs)))
   }
+  # Web acceptance takes none of these schemes (RUL-047).
+  out <- get_parse_status(hp_pairs$bare, url_standard = "rfc3986",
+                          missing_scheme = "http", scheme_acceptance = "web")
+  expect_identical(out, rep("error", nrow(hp_pairs)))
   # A colon before the port leaves no host:port shape.
   out <- safe_parse_urls(c("sc:x:80?q", "sc:x:80/q"), profile = "browser")
   expect_identical(out$scheme, c("sc", "sc"))

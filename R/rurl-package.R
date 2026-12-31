@@ -130,7 +130,7 @@ NULL
 #' which `profile = "seo"` sets, they also work on ftp, ftps and file.
 #' \describe{
 #'   \item{`protocol_handling`}{`"keep"` (default), `"https"`, `"http"`,
-#'     `"strip"` (no scheme) or `"none"` (no scheme where
+#'     `"strip"` (no scheme in front of a host) or `"none"` (no scheme where
 #'     `scheme_policy = "infer"` added it). Only http and https URLs change.}
 #'   \item{`www_handling`}{`"none"` (default) leaves `www.` alone. `"strip"`
 #'     removes it, `"add"` adds it, and `"if_no_subdomain"` adds it to a bare
@@ -159,10 +159,13 @@ NULL
 #'     `https://bank.example@evil.example/` is sometimes a trick.}
 #'   \item{`case_handling`}{`"lower_host"` (default), `"lower"`, `"upper"` or
 #'     `"keep"`. The case of a path can matter to the server, and the query
-#'     never changes. `"lower"` and `"upper"` also change accented letters that
-#'     are written as escapes, and write all accented letters of the path so:
-#'     `/ÉTÉ` and `/%C3%89T%C3%89` both become `/%C3%A9t%C3%A9`, or `/été`
-#'     with `path_encoding = "decode"`.}
+#'     never changes. `"lower"` and `"upper"` also change letters that are
+#'     written as escapes: `/%41`, an escaped `A`, becomes `/%61`. They write
+#'     all accented letters of the path that way: `/ÉTÉ` and `/%C3%89T%C3%89`
+#'     both become `/%C3%A9t%C3%A9`, or `/été` with `path_encoding = "decode"`.
+#'     The path changes on http, https and ftp URLs with a host. On an ftps,
+#'     file, ws or wss URL that depends on the other options, and on all others
+#'     it stays.}
 #' }
 #'
 #' WHATWG doesn't read the host of an ftps URL as a domain name, so its `www.`
@@ -235,7 +238,12 @@ NULL
 #'     letters, digits, `-`, `.`, `_`, `~` and non-English text without escapes.
 #'     An escape that has a meaning, such as `%2F`, stays. The text can then
 #'     hold invisible characters, so escape it before you put it in a page or a
-#'     log. `"encode"` escapes accents and spaces in the clean URL too.}
+#'     log. `"encode"` writes the path of the clean URL as the WHATWG
+#'     standard does: accents, spaces and the characters `"`, `<`, `>`, `^`,
+#'     `` ` ``, `{` and `}` become escapes, so `/über` and `/%C3%BCber` are one.
+#'     Escapes that are there stay as written, letter case included, so
+#'     `/%c3%bcber` stays apart. `"decode"` joins all three as `/über`. None of
+#'     the values changes the query.}
 #' }
 #'
 #' RFC 3986 allows only ASCII, so under it `"unicode"` and `"decode"` give text

@@ -456,7 +456,9 @@ ADR 0001). `rurl` calls `pslr` with a fixed contract:
   Three more fields keep how the source spelled a part, only where the parse
   folded it: `source_scheme`, `source_host` (under `rfc3986`) and
   `source_userinfo`. `NA` there means "as the parsed column says";
-  `.as_spelled()` puts the two together. `scheme_inferred` tells an `http`
+  `.as_spelled()` puts the two together. For `profile = "rfc-syntax"`,
+  `.parts_as_written()` puts the scheme and the general parser's hosts back
+  before Stage B reads them. `scheme_inferred` tells an `http`
   that inference supplied from a written one, which the URL key frames.
   `._stage_a_rows_cached()` is the one door to the cached rows. The parse
   surface, the serializer record (`serialize_url()`, `format_url()`,

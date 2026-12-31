@@ -25,7 +25,7 @@ test_that("get_clean_url preserves all casing with case_handling = 'keep'", {
   expect_equal(
     unname(get_clean_url("Http://Example.Com/MyPath/", case_handling = "keep",
                          profile = "rfc-syntax")),
-    "http://Example.Com/MyPath/"
+    "Http://Example.Com/MyPath/"
   )
 })
 

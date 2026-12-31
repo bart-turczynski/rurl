@@ -10,6 +10,8 @@
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
 - WHATWG parsing and ACE diagnostics use the 16384-octet A-label limit when punycoder offers its extended profile (WHATWG URL, domain to ASCII) (#14).
 - `scheme_policy` now defaults to `"require"`: a bare host is an error under WHATWG and a path under RFC 3986. `missing_scheme = "http"` reads it as before (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
+- Under `"rfc3986"`, the host is in its normal form for every scheme: `ssh://EX%41MPLE.com/` has the host `example.com`, as `https:` has (RFC 3986 §6.2.2) (#160).
+- `profile = "rfc-syntax"` keeps the scheme as written for every URL: `HTTP://a/` has the scheme `HTTP`, not `http`. Compare schemes in lower case there (RFC 3986 §6.2.2.1) (#161).
 - Under `"rfc3986"` with inference off, web admission checks the scheme in numeric forms such as `file:1234` and `tel:1234` (RFC 3986 §3.1).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.
@@ -125,6 +127,9 @@
 - A `%00` in a path or query no longer truncates the percent-decoded value in `get_clean_url()` or `get_query()`: the triplet stays as written and the rest decodes (RFC 3986 §2.4) (`RURL-fpujlvoq`).
 - `protocol_handling` now shapes only the scheme in `clean_url`, and `"strip"`, `"http"` and `"https"` act only on http(s) URLs; every other column reports the parse (WHATWG URL, scheme state; RFC 3986 §3) (`RURL-uxkksgtu`).
 - `protocol_handling = "none"` no longer adds `http://` to a scheme-less `host:port` input such as `example.com:8080/a` in `clean_url` (WHATWG URL, scheme state) (`RURL-ndwnalfe`).
+- Under `"rfc3986"` with `scheme_policy = "infer"` and `scheme_acceptance = "web"`, `example.com:8080/a` and `tel:123` fail: each is a scheme and a path (RFC 3986 §3.1) (#163).
+- Under `"rfc3986"`, `protocol_handling = "none"` keeps the `http://` in the clean URL of `//example.com/a`, which has a host; `example.com/a` is a path there (RFC 3986 §4.2) (#165).
+- Under `"rfc3986"`, `protocol_handling = "strip"` leaves the scheme on an http or https URL without a host, such as `https:example.com/a` (RFC 3986 §3) (#164).
 - `trailing_slash_handling` and `index_page_handling` now shape only `clean_url`; the `path` column and `get_path()` keep the parsed path (WHATWG URL, path state; RFC 3986 §6.2.3) (`RURL-sudxboym`).
 - Under `url_standard = "whatwg"`, `port_handling = "keep"` shapes only `clean_url`; the `port` column stays `NA` for a default port, as `get_port()` reports (WHATWG URL, port state) (`RURL-eglhowqo`).
 - `serialize_url(url_standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).
@@ -205,6 +210,7 @@
 - `subdomain_levels_to_keep` now works before `www_handling`, and writes `www2.` as `www.` where it removes a level: with `profile = "seo"` and `1`, `blog.www.example.com` gives `example.com` (#136).
 - `subdomain_levels_to_keep` no longer writes `www.` twice: with `1`, `www.x.www.example.com` gives `www.example.com` (#146).
 - `case_handling = "lower"` and `"upper"` also change escaped letters and write them as escapes: `/%C3%89` and `/É` both become `/%C3%A9` (WHATWG URL §4.4) (#136).
+- `case_handling = "lower"` and `"upper"` also change an escaped letter from A to Z, which stays an escape: with `"lower"`, `/%41` becomes `/%61` (WHATWG URL §4.4) (#167).
 - `index_page_handling = "strip"` with `path_encoding = "decode"` also removes `/index%2Ehtml` (RFC 3986 §6.2.2.2) (#136).
 - Keys from `get_url_key()` sort and order fast, and in the same order in every locale: 20,000 take less than 0.1 seconds (#135).
 - A key prints as a short checksum, `<url_key 1b2f9a04>`, so different keys look different. An error of `relationship` in a join names the rows by number (#135).
