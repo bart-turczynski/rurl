@@ -29,20 +29,40 @@ bash setup.sh TOOLS && bash tools-run.sh "$PWD/TOOLS" LIBRARY OUT/tools 1     # 
 
 ## The runs of #158
 
-On 31 December 2026, on `main` at b7549c72, with pslr 1.2.2, punycoder 1.3.0 and raddr 0.1.2. The counts are on the ticket.
+Both on 31 December 2026, with pslr 1.2.2, punycoder 1.3.0 and raddr 0.1.2: the first on `main` at b7549c72, the second at d5d7f53e, after
+the changes that the first had led to. The counts of the first are on the ticket. These are the second's:
 
-| Run | `generate.mjs OUT` and then | Rows |
-|---|---|---:|
-| by hand | `1 hand` | 127,116 |
-| pairs | `1 pairs` | 151,844 |
-| triples | `1 triples` | 645,030 |
-| pairs, more URLs | `77 pairs 0 1 150` | 379,595 |
-| RFC 3986, by hand | `11 hand`, with `RFC=1` | 119,679 |
-| RFC 3986, pairs | `11 pairs 0 1 60`, with `RFC=1` | 130,724 |
-| RFC 3986, triples | `11 triples 0 3 40`, with `RFC=1` | 113,225 |
+| Run | `generate.mjs OUT` and then | Rows | Agree | Help silent | Differs | Spelling | Joined as announced | Joined, help silent | Joined, unannounced |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| by hand | `1 hand` | 128,436 | 124,023 | 4,323 | 78 | 12 | 42,291 | 590 | 0 |
+| pairs | `1 pairs` | 151,844 | 138,937 | 12,355 | 279 | 273 | 34,485 | 190 | 1 |
+| triples | `1 triples` | 645,030 | 569,036 | 72,688 | 1,834 | 1,472 | 134,946 | 1,138 | 1 |
+| pairs, more URLs | `77 pairs 0 1 150` | 379,595 | 347,420 | 30,813 | 808 | 554 | 90,530 | 525 | 0 |
+| RFC 3986, by hand | `11 hand`, with `RFC=1` | 119,679 | 94,425 | 25,158 | 84 | 12 | 31,149 | 743 | 0 |
+| RFC 3986, pairs | `11 pairs 0 1 60`, with `RFC=1` | 130,724 | 80,036 | 50,403 | 145 | 140 | 19,855 | 114 | 0 |
+| RFC 3986, triples | `11 triples 0 3 40`, with `RFC=1` | 113,225 | 67,087 | 45,760 | 202 | 176 | 15,366 | 135 | 1 |
 
-The script still writes the same cases, but for the first run: it has ten URLs with a port on http more now. The planted faults ran on those,
-and rurl without a fault had no row there without a known cause. `tools-run.sh` ran with seed 5.
+- Every row that differs or has another spelling belongs to #166, #168 or #169. Those tickets changed the help, and the judge still has the
+  first run's rules there ([RULES.md](RULES.md), "Changed for the run on d5d7f53e"). The rows of #163, #164, #165 and #167 are gone.
+- The three joins printed as unannounced are none: a host of #168 or a port of #169 meets a case on which the help is silent.
+- Answers of the two runs compared one by one: 829 of 1,303,585 changed under WHATWG, all of them escaped letters under `case_handling`
+  (#167), and 524 of 363,628 under RFC 3986, all of them of #160, #163, #164 and #165.
+- The new rules, applied to the first run's answers, list the rows of #160, #163, #164, #165 and #167 again.
+- The planted faults and the damaged answers ran on "by hand": all noticed.
+- `recheck.mjs` found nothing hidden. The three rows it lists under `hosts` have no `//`, and the script doesn't read the host of such a URL.
 
-`recheck.mjs` found nothing hidden. The rows it lists under `hosts` are `tel:123` and `example.com:8080` under RFC 3986 (#163), and
-URLs without `//`, whose host the script itself doesn't read.
+The first run by hand had ten URLs with a port on http less, so 127,116 rows. `tools-run.sh` ran once, with seed 5: the other tools'
+answers don't depend on rurl.
+
+### Rules that changed between the two
+
+| Ticket | Now right | Because |
+|---|---|---|
+| #163 | `example.com:8080` and `tel:123` with `"infer"` are a scheme and a path under RFC 3986, so `"web"` gives NA | the help of `missing_scheme`; RFC 3986, 3.1 |
+| #164 | `"strip"` leaves the scheme on a URL without a host. `https://tel:123/a` and `tel:123/a` are one with `"strip"` and a port that stays | the help of `protocol_handling`; RFC 3986, 3 |
+| #165 | no change: `"none"` keeps the `http://` of `//example.com/a` | the rule was the same, and rurl now follows it |
+| #167 | `case_handling` changes a letter inside its escape: `/%41` is `/%61`. It says for which schemes the path changes | the help of `case_handling` |
+| #160 | the scheme and the host of the answer are in their normal form for every scheme under RFC 3986 | RFC 3986, 6.2.2 |
+| #153 | `"encode"` escapes what the URL Standard escapes, and leaves the escapes that are there | the help of `path_encoding` |
+
+#161 is about `profile = "rfc-syntax"`, which isn't compared.
