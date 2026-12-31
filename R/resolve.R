@@ -723,10 +723,9 @@ resolve_url <- function(relative_or_absolute, base_url, ...,
   base_bad <- !rep_len(base_in$decodable, n)
   if (.is_whatwg(resolution_standard)) {
     # The replacement is the reading, not a fault, and the parse seam reads
-    # the same octet the same way: .utf8_decode_replacing(), the semantic
-    # exception 2(d) decode (ADR 0019), which keeps a leading U+FEFF as data
-    # (RURL-tfttelwo). Every element here is marked UTF-8 by the input
-    # boundary.
+    # the same octet the same way: .utf8_decode_replacing(), which keeps a
+    # leading U+FEFF as data (RURL-tfttelwo). Every element here is marked
+    # UTF-8 by the input boundary.
     ref[ref_bad] <- .utf8_decode_replacing(ref[ref_bad])
     base[base_bad] <- .utf8_decode_replacing(base[base_bad])
   } else {

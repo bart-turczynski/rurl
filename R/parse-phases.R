@@ -543,29 +543,33 @@
 # a C0 control, a space or a slash; callers masked such rows with this, under
 # every url_standard (RURL-vhionecz, RURL-biunpazk). Byte mode reads the mark
 # as data (ADR 0019), so only the guards that still front a stringi call use
-# this: ADR 0005's table, and the `stri_enc_toutf8()` splices of
-# .utf8_decode_replacing() and .url_key_frame() (ADR 0019 semantic exception
-# 2(d)). NA reads FALSE.
+# this: ADR 0005's table, and the `stri_enc_toutf8()` splice of
+# .url_key_frame() (ADR 0019 semantic exception 2(d)). NA reads FALSE.
 .starts_with_bom <- function(x) {
   grepl("^\ufeff", x, useBytes = TRUE)
 }
 
+# One undecodable part of a string, as the WHATWG Encoding Standard's UTF-8
+# decoder reads it: the longest start of a well-formed sequence that breaks off
+# (a "maximal subpart"), or else one octet. The first line steps over each
+# well-formed sequence, so that none of its octets counts as undecodable.
+.ILL_FORMED_PART <- paste0(
+  "(?:", .web_utf8_multi_regex, ")(*SKIP)(*FAIL)",
+  "|\\xE0[\\xA0-\\xBF]|[\\xE1-\\xEC\\xEE\\xEF][\\x80-\\xBF]|\\xED[\\x80-\\x9F]",
+  "|\\xF0[\\x90-\\xBF][\\x80-\\xBF]?|[\\xF1-\\xF3][\\x80-\\xBF]{1,2}",
+  "|\\xF4[\\x80-\\x8F][\\x80-\\xBF]?",
+  "|[\\x80-\\xFF]"
+)
+
 # Decode `x` as the URL Standard's input is decoded: UTF-8 with one U+FFFD
 # per maximal subpart of an undecodable sequence (the WHATWG Encoding
-# Standard's UTF-8 decoder). This is ADR 0019's semantic exception 2(d),
-# kept in stringi because base R has no such decode; the result is UTF-8.
-# stri_enc_toutf8() reads a U+FEFF that starts its input as a byte-order mark
-# and drops it, but in a URL the code point is data, so a row led by the mark
-# is decoded with an ASCII `x` spliced on first, and that one byte is cut off
-# after (RURL-tfttelwo). Shared by the `whatwg` input trim and resolve_url().
-# The caller passes UTF-8 or unknown-marked strings, so paste0() does not
-# translate them by the locale.
+# Standard's UTF-8 decoder). A U+FEFF that starts a string is data in a URL and
+# stays (RURL-tfttelwo). Shared by the `whatwg` input trim, resolve_url() and
+# the query decode. This was stringi's stri_enc_toutf8(), which signals a
+# warning for every such part, and that took nearly all of its time (#155);
+# .url_key_frame() still calls it, on fields that are valid already.
 .utf8_decode_replacing <- function(x) {
-  lead <- .starts_with_bom(x)
-  x[lead] <- paste0("x", x[lead])
-  out <- suppressWarnings(stringi::stri_enc_toutf8(x, validate = TRUE))
-  out[lead] <- .bytes_cut(out[lead], 2L, .Machine$integer.max)
-  out
+  .bytes_replace(x, .ILL_FORMED_PART, "\ufffd", all = TRUE)
 }
 
 # WHATWG input stripping -- the basic URL parser's step 1, BOTH halves
@@ -621,10 +625,9 @@
   # them writes U+FFFD for each undecodable sequence, so every later step of
   # the `whatwg` route, the `file:` parser among them, must see that decoded
   # copy. The leading trim used to be stringi's ICU regex, whose read was that
-  # decode; it is now explicit, the semantic exception 2(d) decode in
-  # .utf8_decode_replacing(), on the rows that are not valid UTF-8 only, and
-  # the trims are base R (RURL-dddxutjf). The two decodes write the same
-  # U+FFFD per maximal subpart (test-stringi-semantic-exceptions.R).
+  # decode; it is now explicit, in .utf8_decode_replacing(), on the rows that
+  # are not valid UTF-8 only, and the trims are base R (RURL-dddxutjf). The
+  # decoders write the same U+FFFD per maximal subpart (test-decode-at-once.R).
   url_out <- url
   bad <- !is.na(url) & !validUTF8(url)
   if (any(bad)) {
@@ -1536,25 +1539,7 @@
 
 # One path with its well-formed non-ASCII triplets decoded, and no other.
 .path_decode_non_ascii_one <- function(s) {
-  m <- gregexpr("(?:%[89A-Fa-f][0-9A-Fa-f])++", s, perl = TRUE,
-                useBytes = TRUE)[[1L]]
-  first <- as.integer(m)
-  after <- first + attr(m, "match.length")
-  bytes <- charToRaw(s)
-  from <- c(1L, after)
-  size <- c(first, length(bytes) + 1L) - from
-  pieces <- vector("list", 2L * length(first) + 1L)
-  for (j in seq_along(from)) {
-    pieces[[2L * j - 1L]] <- bytes[from[j] - 1L + seq_len(size[j])]
-  }
-  for (j in seq_along(first)) {
-    pieces[[2L * j]] <- .path_decode_triplet_run(
-      bytes[first[j]:(after[j] - 1L)]
-    )
-  }
-  out <- rawToChar(unlist(pieces))
-  Encoding(out) <- "UTF-8"
-  out
+  .decode_triplets(s, "%[89A-Fa-f][0-9A-Fa-f]")
 }
 
 # Path presentation; `.normalize_path_vec()` says when each kind runs.
@@ -1606,113 +1591,90 @@
 # triplet or behind a character that is no part of one. Built from raw bytes,
 # so the result is the same in every locale.
 .path_decode_readable_one <- function(s) {
-  raw_in <- charToRaw(s)
-  m <- gregexpr("(?:%[0-9A-Fa-f]{2})+", s, perl = TRUE, useBytes = TRUE)[[1]]
-  starts <- as.integer(m)
-  if (starts[1L] == -1L) {
-    Encoding(s) <- "UTF-8"
-    return(s)
+  .decode_triplets(s, "%[0-9A-Fa-f]{2}")
+}
+
+# Tables by octet (index = octet + 1). Unreserved: ALPHA / DIGIT / "-" / "." /
+# "_" / "~" (RFC 3986 section 2.3). The value of a hex digit is NA for any other
+# octet.
+.OCTET_UNRESERVED <- 0:255 %in% c(
+  0x30:0x39, 0x41:0x5A, 0x61:0x7A, 0x2D, 0x2E, 0x5F, 0x7E
+)
+.OCTET_HEX_VALUE <- local({
+  value <- rep(NA_integer_, 256L)
+  value[c(0x30:0x39, 0x41:0x46, 0x61:0x66) + 1L] <- c(0:15, 10:15)
+  value
+})
+
+# The rule above, for the triplets of `s` that `pattern` matches. All of them
+# are worked out together, so a triplet costs no R call of its own (#155).
+.decode_triplets <- function(s, pattern) {
+  at <- as.integer(gregexpr(pattern, s, perl = TRUE, useBytes = TRUE)[[1L]])
+  if (at[1L] == -1L) {
+    return(.bytes_utf8(s))
   }
-  lens <- attr(m, "match.length")
-  chunks <- vector("list", 2L * length(starts) + 1L)
-  k <- 0L
-  pos <- 1L
-  for (j in seq_along(starts)) {
-    st <- starts[j]
-    if (st > pos) {
-      k <- k + 1L
-      chunks[[k]] <- raw_in[pos:(st - 1L)]
-    }
-    k <- k + 1L
-    chunks[[k]] <- .path_decode_triplet_run(
-      raw_in[st:(st + lens[j] - 1L)],
-      behind_stray = .ends_in_cut_off_triplet(
-        raw_in[seq_len(min(st - 1L, 2L)) + max(st - 3L, 0L)]
-      )
-    )
-    pos <- st + lens[j]
+  bytes <- charToRaw(s)
+  hex_value <- function(place) .OCTET_HEX_VALUE[as.integer(bytes[place]) + 1L]
+  octet <- 16L * hex_value(at + 1L) + hex_value(at + 2L)
+  high <- octet >= 0x80L
+  decode <- .OCTET_UNRESERVED[octet + 1L] & !.behind_cut_off_triplet(
+    bytes, at, !is.na(.OCTET_HEX_VALUE[octet + 1L])
+  )
+  if (any(high)) {
+    well_formed <- .in_well_formed_sequence(octet, at, high)
+    decode <- decode | well_formed
+    lone <- which(high & !well_formed)
+    bytes[at[lone] + 1L] <- .web_hex_digits[octet[lone] %/% 16L + 1L]
+    bytes[at[lone] + 2L] <- .web_hex_digits[octet[lone] %% 16L + 1L]
   }
-  if (pos <= length(raw_in)) {
-    k <- k + 1L
-    chunks[[k]] <- raw_in[pos:length(raw_in)]
+  if (any(decode)) {
+    first <- at[decode]
+    bytes[first] <- as.raw(octet[decode])
+    bytes <- bytes[-c(first + 1L, first + 2L)]
   }
-  out <- rawToChar(unlist(chunks[seq_len(k)], use.names = FALSE))
-  Encoding(out) <- "UTF-8"
+  .bytes_utf8(rawToChar(bytes))
+}
+
+# For each triplet at `at`: whether it is one of `asked` and the octets in front
+# of it end in a "%" that begins no triplet, alone or with one hex digit behind
+# it. In front of a triplet that follows another stand two hex digits, never a
+# "%".
+.behind_cut_off_triplet <- function(bytes, at, asked) {
+  out <- logical(length(at))
+  asked <- which(asked & at > 1L)
+  percent <- as.raw(0x25)
+  before <- bytes[at[asked] - 1L]
+  # A place 0 would drop out of the subscript; the octet there is `before`'s
+  # own, which gives the same answer.
+  second <- bytes[pmax(at[asked] - 2L, 1L)]
+  out[asked] <- before == percent | (
+    second == percent & !is.na(.OCTET_HEX_VALUE[as.integer(before) + 1L])
+  )
   out
 }
 
-# ALPHA / DIGIT / "-" / "." / "_" / "~" (RFC 3986 section 2.3), as octets.
-.path_unreserved_octets <- c(
-  0x30:0x39, 0x41:0x5A, 0x61:0x7A, 0x2D, 0x2E, 0x5F, 0x7E
-)
-
-# 0-9, A-F and a-f, as octets.
-.HEX_DIGIT_OCTETS <- c(0x30:0x39, 0x41:0x46, 0x61:0x66)
-
-# Whether the (at most two) raw bytes in front of a run of triplets end in a "%"
-# that begins none, alone or with one hex digit behind it.
-.ends_in_cut_off_triplet <- function(before) {
-  last <- as.integer(before)
-  n <- length(last)
-  n > 0L && (last[n] == 0x25L ||
-               (n == 2L && last[1L] == 0x25L &&
-                  last[2L] %in% .HEX_DIGIT_OCTETS))
-}
-
-# One run of triplets (raw bytes, "%XX%XX...") rendered per the rule above.
-.path_decode_triplet_run <- function(run, behind_stray = FALSE) {
-  at <- seq.int(1L, length(run), by = 3L)
-  txt <- rawToChar(run)
-  oct <- strtoi(substring(txt, at + 1L, at + 2L), base = 16L)
-  n <- length(oct)
-  pieces <- vector("list", n)
-  i <- 1L
-  if (behind_stray && oct[1L] %in% .HEX_DIGIT_OCTETS) {
-    pieces[[1L]] <- run[1:3]
-    i <- 2L
+# For each triplet's octet: whether it belongs to a well-formed UTF-8 sequence
+# of more than one octet, all written as triplets with nothing in between. The
+# octets are laid out as one string for that, with a space for each ASCII octet
+# and for each gap.
+.in_well_formed_sequence <- function(octet, at, high) {
+  n <- length(at)
+  place <- seq_len(n) + cumsum(c(FALSE, at[-1L] - at[-n] != 3L))
+  text <- rep(as.raw(0x20), place[n])
+  text[place[high]] <- as.raw(octet[high])
+  laid_out <- rawToChar(text)
+  if (validUTF8(laid_out)) {
+    return(high)
   }
-  while (i <= n) {
-    if (oct[i] < 0x80) {
-      pieces[[i]] <- if (oct[i] %in% .path_unreserved_octets) {
-        as.raw(oct[i])
-      } else {
-        run[at[i] + 0:2]
-      }
-      i <- i + 1L
-      next
-    }
-    # A maximal run of non-ASCII octets: none is NUL, so it is a valid R
-    # string to tokenize into well-formed sequences and lone octets.
-    end <- i
-    while (end < n && oct[end + 1L] >= 0x80) {
-      end <- end + 1L
-    }
-    pieces[[i]] <- .path_decode_utf8_octets(oct[i:end])
-    i <- end + 1L
+  found <- gregexpr(
+    .web_utf8_multi_regex, laid_out, perl = TRUE, useBytes = TRUE
+  )[[1L]]
+  inside <- logical(length(text))
+  if (found[1L] != -1L) {
+    size <- attr(found, "match.length")
+    inside[rep.int(as.integer(found), size) + sequence(size) - 1L] <- TRUE
   }
-  unlist(pieces, use.names = FALSE)
-}
-
-.path_decode_utf8_octets <- function(oct) {
-  b <- as.raw(oct)
-  tok <- gregexpr(
-    .web_utf8_token_regex, rawToChar(b), perl = TRUE, useBytes = TRUE
-  )[[1]]
-  starts <- as.integer(tok)
-  lens <- attr(tok, "match.length")
-  out <- vector("list", length(starts))
-  for (t in seq_along(starts)) {
-    if (lens[t] > 1L) {
-      out[[t]] <- b[starts[t]:(starts[t] + lens[t] - 1L)]
-    } else {
-      v <- oct[starts[t]]
-      out[[t]] <- c(
-        as.raw(0x25), .web_hex_digits[v %/% 16L + 1L],
-        .web_hex_digits[v %% 16L + 1L]
-      )
-    }
-  }
-  unlist(out, use.names = FALSE)
+  inside[place]
 }
 
 # Phase 4 (vector): the scheme `clean_url` PRESENTS under protocol policy
