@@ -674,21 +674,23 @@ get_query <- function(url,
 # The queries in `raw` with the parameters that the options leave.
 .render_filtered_query <- function(raw, format, decode, opts) {
   one <- if (format == "list") .filtered_query_list else .filtered_query_string
+  matchers <- .option_matchers(opts)
   .map_distinct_queries(raw, function(distinct) {
-    rendered <- lapply(distinct, one, decode = decode, opts = opts)
+    rendered <- lapply(
+      distinct, one, decode = decode, opts = opts, matchers = matchers
+    )
     if (format == "list") rendered else unlist(rendered)
   })
 }
 
-.surviving_pairs <- function(query, opts) {
+.surviving_pairs <- function(query, opts, matchers) {
   ._query_surviving_pairs(
-    query, opts$query_handling, opts$params_keep, opts$params_drop,
-    opts$params_case_sensitive, opts$sort_params, opts$empty_param_handling,
-    opts$decode_plus, opts$denylist_source, opts$url_standard
+    query, opts$query_handling, matchers, opts$sort_params,
+    opts$empty_param_handling, opts$decode_plus, opts$url_standard
   )
 }
 
-.filtered_query_string <- function(query, decode, opts) {
+.filtered_query_string <- function(query, decode, opts, matchers) {
   if (is.na(query)) {
     return(NA_character_)
   }
@@ -696,20 +698,17 @@ get_query <- function(url,
     return(._filter_query_params(
       query,
       query_handling = opts$query_handling,
-      params_keep = opts$params_keep,
-      params_drop = opts$params_drop,
-      params_case_sensitive = opts$params_case_sensitive,
+      matchers = matchers,
       sort_params = opts$sort_params,
       empty_param_handling = opts$empty_param_handling,
       decode_plus = opts$decode_plus,
-      denylist_source = opts$denylist_source,
       url_standard = opts$url_standard
     ))
   }
   if (identical(opts$query_handling, "drop")) {
     return("")
   }
-  sp <- .surviving_pairs(query, opts)
+  sp <- .surviving_pairs(query, opts, matchers)
   if (is.null(sp)) {
     return("")
   }
@@ -718,11 +717,11 @@ get_query <- function(url,
   .join_query_pairs(key, val, sp$has_eq)
 }
 
-.filtered_query_list <- function(query, decode, opts) {
+.filtered_query_list <- function(query, decode, opts, matchers) {
   if (is.na(query) || identical(opts$query_handling, "drop")) {
     return(list())
   }
-  sp <- .surviving_pairs(query, opts)
+  sp <- .surviving_pairs(query, opts, matchers)
   if (is.null(sp)) {
     return(list())
   }
@@ -1483,11 +1482,13 @@ query_param_summary <- function(urls,
   raw <- cols$query
   eligible <- attr(cols, "semantic_transform_eligible")
 
+  matchers <- .param_matchers(
+    params_keep, params_drop, params_case_sensitive, opts$denylist_source
+  )
   per_url <- lapply(seq_along(raw), function(i) {
     found <- ._query_occurrences(
-      raw[i], opts$query_handling, params_keep, params_drop,
-      params_case_sensitive, opts$empty_param_handling, decode_plus,
-      opts$denylist_source
+      raw[i], opts$query_handling, matchers, opts$empty_param_handling,
+      decode_plus
     )
     if (is.null(found)) {
       return(NULL)

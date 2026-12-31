@@ -441,7 +441,10 @@
 # `.WEB_READING_RULES` (R/parse-web.R).
 .read_web_rows <- function(input, url_standard) {
   rules <- .WEB_READING_RULES[[url_standard]]
-  rows <- lapply(input, .parse_web_url_one, rules, observe_presence = TRUE)
+  rows <- lapply(
+    input, .parse_web_url_one, rules, observe_presence = TRUE,
+    read_ipv4 = FALSE
+  )
   read <- which(!vapply(rows, is.null, NA))
   rows <- rows[read]
   # An absent part is NULL in a row. The parser cuts bytes, which are declared
@@ -467,7 +470,9 @@
       password = .blank_to_na(part("password")),
       userinfo = part("userinfo"),
       has_userinfo = !is.na(part("user")),
-      host = part("host"),
+      host = .web_read_ipv4(
+        part("host"), part("host_token"), rules$host_ipv4
+      ),
       host_token = part("host_token"),
       port = port,
       port_token = part("port_token"),

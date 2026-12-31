@@ -750,13 +750,10 @@
   out[idx] <- vapply(
     raw_query[idx], ._filter_query_params, character(1),
     query_handling = opts$query_handling,
-    params_keep = opts$params_keep,
-    params_drop = opts$params_drop,
-    params_case_sensitive = opts$params_case_sensitive,
+    matchers = .option_matchers(opts),
     sort_params = opts$sort_params,
     empty_param_handling = opts$empty_param_handling,
     decode_plus = opts$decode_plus,
-    denylist_source = opts$denylist_source,
     url_standard = opts$url_standard,
     USE.NAMES = FALSE
   )

@@ -200,3 +200,28 @@ test_that("denylist source registry resolves builtin and custom providers", {
   # An unknown source is a loud error, not a silent no-op.
   expect_error(rurl:::.resolve_query_denylist("nope"), "Unknown query denylist")
 })
+
+test_that("a call compiles its parameter patterns once (#156)", {
+  compile <- .compile_param_matcher
+  seen <- new.env()
+  local_mocked_bindings(.compile_param_matcher = function(...) {
+    seen$calls <- seen$calls + 1L
+    compile(...)
+  })
+  calls <- function(expr) {
+    seen$calls <- 0L
+    force(expr)
+    seen$calls
+  }
+  web <- sprintf("http://h.test/?a%d=1&utm_source=%d", 1:6, 1:6)
+  mail <- sprintf("mailto:a%d@b.test?cc=c%d@d.test", 1:6, 1:6)
+  # The names to keep and the names to drop.
+  expect_identical(calls(query_param_summary(mail, level = "value")), 2L)
+  expect_identical(calls(get_clean_url(web, query_handling = "filter")), 2L)
+  expect_identical(calls(get_query(web, query = "drop_trackers")), 2L)
+  # Nothing is dropped by name here.
+  expect_identical(calls(tidy_url(web, params_keep = "a1")), 1L)
+  # No parameter to match, so nothing is compiled, valid or not.
+  none <- c("http://h.test/", "http://h.test/?", NA)
+  expect_identical(calls(query_param_summary(none, params_keep = "x")), 0L)
+})
