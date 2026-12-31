@@ -1,3 +1,5 @@
+skip_on_cran()
+
 # `path_encoding = "encode"` writes a path as the URL record holds it (WHATWG
 # URL section 1.3, path percent-encode set), so an address and its escaped twin
 # are one, and nothing else in ASCII changes (#153).
