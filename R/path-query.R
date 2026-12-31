@@ -583,18 +583,45 @@
   stringi::stri_detect_regex(names, matcher$regex, case_insensitive = TRUE)
 }
 
+# The two matchers of the filter args: `keep` for params_keep, `drop` for the
+# denylist and params_drop. A call that filters many queries makes them once and
+# hands them to each (#156). Each is compiled when a query first asks for it, so
+# a pattern that cannot be compiled stops only a call with a query it is for.
+.param_matchers <- function(params_keep, params_drop, params_case_sensitive,
+                            denylist_source) {
+  matchers <- new.env(parent = emptyenv())
+  delayedAssign(
+    "keep", .compile_param_matcher(params_keep, params_case_sensitive),
+    assign.env = matchers
+  )
+  delayedAssign(
+    "drop",
+    .compile_param_matcher(
+      c(.resolve_query_denylist(denylist_source), params_drop),
+      params_case_sensitive
+    ),
+    assign.env = matchers
+  )
+  matchers
+}
+
+# The matchers of a finished set of parse options.
+.option_matchers <- function(opts) {
+  .param_matchers(
+    opts$params_keep, opts$params_drop, opts$params_case_sensitive,
+    opts$denylist_source
+  )
+}
+
 # Decide, per decoded pair, which survive under the given mode. Returns a
 # logical over the pairs. filter precedence (highest first): params_keep rescue
 # > empty-drop > params_drop/built-in denylist > keep.
-._select_params <- function(dec_key, dec_val, query_handling, params_keep,
-                            params_drop, params_case_sensitive,
-                            empty_param_handling, denylist_source) {
+._select_params <- function(dec_key, dec_val, query_handling, matchers,
+                            empty_param_handling) {
   n <- length(dec_key)
   is_empty <- !nzchar(dec_val)
   drop_empty <- identical(empty_param_handling, "drop")
-  keep_hit <- .param_matches(
-    dec_key, .compile_param_matcher(params_keep, params_case_sensitive)
-  )
+  keep_hit <- .param_matches(dec_key, matchers$keep)
 
   if (identical(query_handling, "drop")) {
     return(rep(FALSE, n))
@@ -612,10 +639,7 @@
     return(surv)
   }
   # filter: drop built-in denylist + params_drop, minus params_keep rescues.
-  drop_patterns <- c(.resolve_query_denylist(denylist_source), params_drop)
-  drop_hit <- .param_matches(
-    dec_key, .compile_param_matcher(drop_patterns, params_case_sensitive)
-  )
+  drop_hit <- .param_matches(dec_key, matchers$drop)
   surv <- !drop_hit
   if (drop_empty) surv <- surv & !is_empty
   # params_keep rescues over BOTH the denylist and empty-drop.
@@ -633,12 +657,9 @@
 # is a row fact (.row_facts_vec()).
 ._query_occurrences <- function(query,
                                 query_handling,
-                                params_keep,
-                                params_drop,
-                                params_case_sensitive,
+                                matchers,
                                 empty_param_handling,
                                 decode_plus,
-                                denylist_source = "builtin",
                                 url_standard = "whatwg") {
   pairs <- ._parse_query_pairs(query)
   if (length(pairs$key) == 0L) {
@@ -650,8 +671,7 @@
     raw_key = pairs$key, raw_value = pairs$value, has_eq = pairs$has_eq,
     dec_key = dec_key, dec_value = dec_val,
     survives = ._select_params(
-      dec_key, dec_val, query_handling, params_keep, params_drop,
-      params_case_sensitive, empty_param_handling, denylist_source
+      dec_key, dec_val, query_handling, matchers, empty_param_handling
     )
   )
 }
@@ -663,17 +683,14 @@
 # get_query() (decoded / list render).
 ._query_surviving_pairs <- function(query,
                                     query_handling,
-                                    params_keep,
-                                    params_drop,
-                                    params_case_sensitive,
+                                    matchers,
                                     sort_params,
                                     empty_param_handling,
                                     decode_plus,
-                                    denylist_source,
                                     url_standard) {
   occurrences <- ._query_occurrences(
-    query, query_handling, params_keep, params_drop, params_case_sensitive,
-    empty_param_handling, decode_plus, denylist_source, url_standard
+    query, query_handling, matchers, empty_param_handling, decode_plus,
+    url_standard
   )
   if (is.null(occurrences)) {
     return(NULL)
@@ -695,7 +712,8 @@
 
 # One raw query without the parameters that the options drop and WITHOUT the
 # leading '?', or "" when nothing survives. Scalar (one query in, one query
-# out); the vector engine maps it over the queries of the unique URLs. A
+# out); the vector engine maps it over the queries of the unique URLs and hands
+# each the same `matchers`, which stand in for the four args they come from. A
 # parameter that stays is written as the source has it (#134): `,` and `%2C` are
 # two queries (WHATWG URL section 4.4, query state), and so are `?a` and `?a=`.
 # An empty segment (`a&&b`) is no parameter, so it stays only where the whole
@@ -709,7 +727,11 @@
                                   empty_param_handling = "keep",
                                   decode_plus = FALSE,
                                   denylist_source = "builtin",
-                                  url_standard = "whatwg") {
+                                  url_standard = "whatwg",
+                                  matchers = .param_matchers(
+                                    params_keep, params_drop,
+                                    params_case_sensitive, denylist_source
+                                  )) {
   if (identical(query_handling, "drop") || is.na(query)) {
     return("")
   }
@@ -718,9 +740,8 @@
     return(query)
   }
   sp <- ._query_surviving_pairs(
-    query, query_handling, params_keep, params_drop, params_case_sensitive,
-    sort_params, empty_param_handling, decode_plus, denylist_source,
-    url_standard
+    query, query_handling, matchers, sort_params, empty_param_handling,
+    decode_plus, url_standard
   )
   if (is.null(sp)) {
     return("")
