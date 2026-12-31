@@ -113,7 +113,10 @@ are two sites, since the second is a public suffix.}
 \item{\code{subdomain_levels_to_keep}}{\code{NULL} (default) keeps all subdomains,
 \code{0} none, \code{1} the one next to the registrable domain. A \code{www.} or \code{www2.}
 in front is no level: it stays, for \code{www_handling} to decide, which works
-on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.}
+on the host that is left. Where a level goes, \code{www2.} becomes \code{www.}.
+A host in which rurl finds no registrable domain, such as
+\code{a_b.example.com}, keeps its subdomains, and \code{"if_no_subdomain"} adds no
+\code{www.} to it.}
 \item{\code{port_handling}}{\code{"exclude"} (default) and \code{"strip_all"} remove every
 port. \code{"strip_default"} removes only the one that the scheme you gave
 implies, so \verb{:8080} stays, and so does \verb{:443} on an http URL. \code{"keep"}

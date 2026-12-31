@@ -141,7 +141,10 @@ NULL
 #'   \item{`subdomain_levels_to_keep`}{`NULL` (default) keeps all subdomains,
 #'     `0` none, `1` the one next to the registrable domain. A `www.` or `www2.`
 #'     in front is no level: it stays, for `www_handling` to decide, which works
-#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.}
+#'     on the host that is left. Where a level goes, `www2.` becomes `www.`.
+#'     A host in which rurl finds no registrable domain, such as
+#'     `a_b.example.com`, keeps its subdomains, and `"if_no_subdomain"` adds no
+#'     `www.` to it.}
 #'   \item{`port_handling`}{`"exclude"` (default) and `"strip_all"` remove every
 #'     port. `"strip_default"` removes only the one that the scheme you gave
 #'     implies, so `:8080` stays, and so does `:443` on an http URL. `"keep"`
