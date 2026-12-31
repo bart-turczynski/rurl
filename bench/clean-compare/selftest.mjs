@@ -17,4 +17,18 @@ join('unannounced', ['https://a/?utm_other=1&fbclid=2', 'https://a/?utm_other=1'
 one('spelling', 'https://a:080/', 'https://a:80/', { port_handling: 'keep' }); one('agree', 'https://a:080/', 'https://a:080/', { port_handling: 'keep' }); one('agree', 'ssh://a.com:080/', 'ssh://a.com:080/', { port_handling: 'strip_default' }); one('spelling', 'https:/a?', 'https:/a?', { ...R, query_handling: 'keep' });
 one('differs', 'https://a/?A=1&A=2&b', 'https://a/?A=2&A=1&b', { ...R, query_handling: 'keep', sort_params: true }); one('differs', 'data:a/b', 'data:/b', {});
 join('announced', ['https://a.com/x', 'https://www.a.com/x', 'https://a.com/x/'], 'https://a.com/x', { profile: 'seo' }); join('unannounced', ['https://a.com/x', 'https://b.com/x'], 'https://a.com/x', {});
+// #163, #164, #165
+one('agree', 'tel:123', null, infer); one('agree', 'example.com:8080/a', null, infer); one('differs', 'example.com:8080/a', 'http://example.com/a', infer); one('agree', 'example.com:8080/a', 'example.com:8080/a', { ...R, scheme_policy: 'infer' });
+const strip = { ...R, protocol_handling: 'strip' }; one('agree', 'https:example.com/a', 'https:example.com/a', strip); one('differs', 'https:example.com/a', 'example.com/a', strip); one('agree', 'https://example.com/a', 'example.com/a', strip);
+one('undecided', '///p', 'http:///p', strip); join('unannounced', ['https:example.com/a', 'https://example.com/a'], 'example.com/a', strip); join('unannounced', ['//a.com/p', 'a.com/p'], 'a.com/p', { ...R, protocol_handling: 'none' });
+for (const r of [{}, R]) { join('announced', ['https://tel:123/a', 'tel:123/a'], 'tel:123/a', { ...r, protocol_handling: 'strip', port_handling: 'keep' }); join('unannounced', ['https://tel:124/a', 'tel:123/a'], 'tel:123/a', { ...r, protocol_handling: 'strip', port_handling: 'keep' }); }
+// #167: the case changes inside the escape, and the escape stays
+const low = { case_handling: 'lower' }, up = { case_handling: 'upper' }; one('agree', 'https://a/%41', 'https://a/%61', low); for (const x of ['%41', 'a', 'A']) one('differs', 'https://a/%41', 'https://a/' + x, low); one('differs', 'https://a/A', 'https://a/%61', low);
+one('agree', 'https://a/%6a', 'HTTPS://A/%4A', up); one('agree', 'https://a/%2541%', 'https://a/%2541%', low); one('agree', 'https://a/%41', 'https://a/a', { ...low, path_encoding: 'decode' }); join('unannounced', ['https://a/A', 'https://a/%41'], 'https://a/a', low);
+one('agree', 'ssh://a/B', 'ssh://a/B', low); one('differs', 'ssh://a/B', 'ssh://a/b', low); one('differs', 'ftp://a/B', 'ftp://a/B', low); one('undecided', 'file:///B', 'file:///B', low);
+// #153: "encode" is the standard's spelling
+const enc = { path_encoding: 'encode' }; one('agree', 'https://a/ü^|[', 'https://a/%C3%BC%5E|[', enc); one('differs', 'https://a/|', 'https://a/%7C', enc); one('spelling', 'https://a/^', 'https://a/^', enc); one('differs', 'https://a/%c3%bc', 'https://a/%C3%BC', enc);
+join('announced', ['https://a/ü', 'https://a/%C3%BC'], 'https://a/%C3%BC', enc); join('unannounced', ['https://a/%c3%bc', 'https://a/%C3%BC'], 'https://a/%C3%BC', enc);
+// #160: the host in its normal form for every scheme
+one('agree', 'ssh://EX%41MPLE.com/', 'ssh://example.com/', R); one('spelling', 'ssh://EXAMPLE.com/', 'ssh://EXAMPLE.com/', R); one('spelling', 'ftp://ex%61mple.com/', 'ftp://ex%61mple.com/', R); one('spelling', 'https://A.com/', 'A.com/', strip); one('spelling', 'ssh://a.com/', 'SSH://a.com/', R);
 console.log(bad ? bad + ' wrong' : 'all as they should be'); process.exitCode = bad ? 1 : 0;

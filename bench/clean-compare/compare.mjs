@@ -10,14 +10,9 @@ let announced = 0; const count = {}, topics = {}, bad = {}, joins = {}, silent =
 const add = (o, k, row) => { const g = o[k] ??= { n: 0, rows: [] }; g.n++; g.rows.push(row); g.rows.sort((a, b) => a.size - b.size); g.rows.length = Math.min(g.rows.length, 12); };
 // Causes found so far, by what the URL and the options have in common. They only sort the list: a row of one still counts as a difference
 const CAUSE = [
-  ['RFC 3986, "none" takes http off //host', (u, o, w) => o.url_standard === 'rfc3986' && o.protocol_handling === 'none' && /^\s*\/\//.test(u) && (w.includes('unreadable') || w.includes('scheme'))],
   ['port with a zero in front', (u, o, w) => w.join() === 'port not as written'],
   ['RFC 3986, a bare ? stays on a URL without a host', (u, o, w) => o.url_standard === 'rfc3986' && w.join() === 'bare ?'],
   ['plus beside a stray %', (u, o, w) => o.decode_plus && w.join() === 'query' && /=[^&#]*%(?![0-9a-f]{2})/i.test(u) && /=[^&#]*\+/.test(u)],
-  ['escaped letter and case_handling', (u, o, w) => /^(lower|upper)$/.test(o.case_handling) && w.join() === 'path' && /%(4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])/i.test(u)],
-  ['RFC 3986, infer reads tel:123 and example.com:8080 as hosts', (u, o, w) => o.url_standard === 'rfc3986' && o.scheme_policy === 'infer' && w.join() === 'expected NA' && /^[^/?#:]+:\d+([/?#]|$)/.test(u)],
-  ['RFC 3986, strip on a URL without a host', (u, o, w) => o.url_standard === 'rfc3986' && o.protocol_handling === 'strip' && /^https?:(?!\/\/[^/?#:@])/i.test(u)],
-  ['escaped letter, and host with _ or a bad xn-- label', (u, o, w) => /^(lower|upper)$/.test(o.case_handling) && w.join() === 'host,path' && /_[^/?#]*\.|xn--(evil-|8i7caa|www-|a)\./i.test(u) && /%(4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a])/i.test(u)],
   ['host with _ or a bad xn-- label', (u, o, w) => w.join() === 'host' && /_[^/?#]*\.|xn--(evil-|8i7caa|www-|a)\./i.test(u) && ('subdomain_levels_to_keep' in o || /^(add|if_no_subdomain)$/.test(o.www_handling))],
 ];
 const cause = (u, o, w) => CAUSE.find(c => c[1](u, o, w))?.[0]; // the first that fits

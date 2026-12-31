@@ -113,16 +113,13 @@ export function judge(psl) {
     list = uniq(list.flatMap(x => ends(x, o, T)));
     if (o.case_handling === 'lower' || o.case_handling === 'upper') {
       const f = o.case_handling === 'lower' ? c => c.toLowerCase() : c => c.toUpperCase(); let odd = false;
-      const letters = x => x.replace(/%(4[1-9A-F]|5[0-9A]|6[1-9A-F]|7[0-9A])/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); const one = c => { if (c.codePointAt(0) > 127 && ([...f(c)].length > 1 || /[ßİıſςΣ]/u.test(c) || [...c.toUpperCase()].length > 1)) odd = true; return f(c); };
+      const inside = x => x.replace(/%(4[1-9A-F]|5[0-9A]|6[1-9A-F]|7[0-9A])/gi, (_, h) => '%' + f(String.fromCharCode(parseInt(h, 16))).charCodeAt(0).toString(16).toUpperCase()); // [49]
+      const one = c => { if (c.codePointAt(0) > 127 && ([...f(c)].length > 1 || /[ßİıſςΣ]/u.test(c) || [...c.toUpperCase()].length > 1)) odd = true; return f(c); };
       const simple = c => [...f(c)].length > 1 ? c : f(c), ascii = s => s.replace(/%[0-9A-F]{2}|[A-Za-z]/gi, x => x[0] === '%' ? x : f(x));
-      const a = list.map(x => eachText(ascii(letters(x)), one));
-      if (odd) { T.add('odd-case'); list = uniq([...a, ...list.map(x => eachText(ascii(letters(x)), simple)), ...list.map(x => ascii(letters(x))), ...list.map(x => eachWord(ascii(letters(x)), f)), ...list.flatMap(x => ends(eachText(ascii(letters(x)), one), o, T))]); } else list = a;
+      const a = list.map(x => eachText(ascii(inside(x)), one));
+      if (odd) { T.add('odd-case'); list = uniq([...a, ...list.map(x => eachText(ascii(inside(x)), simple)), ...list.map(x => ascii(inside(x))), ...list.map(x => eachWord(ascii(inside(x)), f)), ...list.flatMap(x => ends(eachText(ascii(inside(x)), one), o, T))]); } else list = a;
     }
-    if (o.path_encoding === 'encode') { // [24]
-      const pct = r => x => x.replace(r, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
-      const more = uniq([...list, ...list.map(pct(/[\^|[\]{}"`<>\\]/g)), ...list.map(pct(/[^A-Za-z0-9\-._~/%]/g))]); if (more.length > list.length) T.add('encode-ascii'); list = more;
-    }
-    return list;
+    return list; // "encode" is the standard's own spelling, so there is nothing to add [24]
   }
   function queries(q, o, T) { // [26]-[34]; q without "?", as the standard writes it
     if (o.query_handling === 'drop' || !q) return { list: [null] };
@@ -163,7 +160,7 @@ export function judge(psl) {
     if (o.url_standard === 'rfc3986') {
       const own = rfc(url) ? { s: url, added: false } : null; if (url !== bare(url)) { T.add('blank'); return [own, ...(rfc(bare(url)) ? [{ s: bare(url), added: false }] : [])]; }
       if (/^\/\//.test(url)) return o.scheme_relative_handling === 'error' ? [null] : own ? [{ s: (/^https?$/.test(o.scheme_relative_handling) ? o.scheme_relative_handling : 'http') + ':' + url, added: false, rel: true }] : [null];
-      if (own && !rfc(url).reference) { if (o.scheme_policy === 'infer' && /^[^:/?#]+:\d+(?:[/?#]|$)/.test(url)) T.add('infer-what'); return [own]; }
+      if (own && !rfc(url).reference) return [own]; // example.com:8080 and tel:123 too [50]
       if (o.scheme_policy === 'infer') { if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(?=[/?#]|$)/i.test(url) && rfc('http://' + url)) return [{ s: 'http://' + url, added: true }]; T.add('infer-what'); return [own, rfc('http://' + url) ? { s: 'http://' + url, added: true } : null, null]; }
       T.add('rfc-reference'); return [own, null];
     }
@@ -184,7 +181,7 @@ export function judge(psl) {
       const scheme = u.protocol.slice(0, -1), web = WEB.includes(scheme), http = HTTP.includes(scheme);
       if (o.scheme_acceptance === 'web' && !web) { out.push(null); continue; }
       if (isRfc && !u.host && (u.auth !== undefined || (web && o.scheme_acceptance === 'web'))) { T.add('no-host'); out.push(null); }
-      if (isRfc && u.host.includes('%')) T.add('encoded-host');
+      if (isRfc && plain(u.host).includes('%')) T.add('encoded-host');
       const m = r.s.match(/^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i), auth = m && u.host ? m[1] : '', login = auth.includes('@');
       if (login && o.credential_handling === 'reject') { if (u.username || u.password) { out.push(null); continue; } T.add('empty-login'); out.push(null); }
       const reach = http || (web && o.scheme_acceptance === 'web'); // [35]
@@ -193,7 +190,7 @@ export function judge(psl) {
       let sch = [scheme];
       if (http) {
         if (o.protocol_handling === 'http' || o.protocol_handling === 'https') sch = [o.protocol_handling === 'https' && !opts.protocol_handling && scheme === 'http' && port !== null ? 'http' : o.protocol_handling]; // [17]
-        if (o.protocol_handling === 'strip' || (o.protocol_handling === 'none' && r.added)) sch = [null];
+        if ((o.protocol_handling === 'strip' && (u.host || !isRfc)) || (o.protocol_handling === 'none' && r.added)) sch = [null]; // [51]
       }
       let opaque = null;
       if (!u.pathname.startsWith('/') && !u.host && !(isRfc && u.reference)) { // H, "What is lost"
@@ -208,11 +205,14 @@ export function judge(psl) {
       else if (opaque !== null) e.path = [opaque];
       else if (reach) {
         if (scheme !== 'ftps' || isRfc) e.host = hosts(u.hostname, o, T);
-        e.path = paths(u.pathname, o, T); if (isRfc && !u.host) { T.add('no-host'); e.path = uniq([...e.path, u.pathname]); } if (isRfc && u.host.includes('%')) e.host = uniq([...e.host, u.hostname]);
+        e.path = paths(u.pathname, o, T); if (isRfc && !u.host) { T.add('no-host'); e.path = uniq([...e.path, u.pathname]); } if (isRfc && plain(u.host).includes('%')) e.host = uniq([...e.host, u.hostname]);
         e.query = queries(u.search.slice(1), o, T);
       } else {
-        const list = uniq([u.pathname, ...paths(u.pathname, { ...o, trailing_slash_handling: 'none', index_page_handling: 'keep' }, new Set())]);
-        if (list.length > 1) { T.add('other-scheme'); e.path = list; }
+        // case_handling: ftp with a host changes, ftps, file, ws and wss are open, all others stay [37]
+        const cases = !/^(lower|upper)$/.test(o.case_handling) ? [o.case_handling] : scheme === 'ftp' && u.host ? [o.case_handling] : /^(ftps?|file|wss?)$/.test(scheme) ? [o.case_handling, 'lower_host'] : ['lower_host'];
+        const others = { trailing_slash_handling: 'none', index_page_handling: 'keep' }, as = { ...o, ...others, path_encoding: 'keep', path_normalization: null };
+        const list = uniq(cases.flatMap(c => [...paths(u.pathname, { ...as, case_handling: c }, new Set()), ...paths(u.pathname, { ...o, ...others, case_handling: c }, new Set())]));
+        e.path = list; if (list.length > 1) T.add('other-scheme');
         if (!web && u.hostname !== u.hostname.toLowerCase()) { T.add('other-scheme'); e.host = [u.hostname, u.hostname.toLowerCase()]; }
       }
       if (!isRfc && web && (scheme !== 'ftps' || reach) && opaque === null && o.path_encoding === 'keep' && o.case_handling === 'lower_host') { // [48]
@@ -220,7 +220,7 @@ export function judge(psl) {
         const m = from < 0 ? null : parse(head.slice(0, from) + head.slice(from).replace(/[^\0-\x7f]/gu, c => 'zq' + c.codePointAt(0).toString(16) + 'qz'));
         if (m) e.shown = uniq((reach ? paths(m.pathname, o, new Set()) : [m.pathname]).map(p => letters(p.replace(/zq([0-9a-f]+)qz/g, (_, h) => String.fromCodePoint(parseInt(h, 16))))));
       }
-      e.loose = (o.case_handling === 'lower' || o.case_handling === 'upper') || o.path_encoding !== 'keep';
+      e.loose = (o.case_handling === 'lower' || o.case_handling === 'upper') || o.path_encoding === 'decode';
       out.push(e);
     }
     return { readings: out, topics: [...T], o, url };
@@ -253,7 +253,7 @@ export function verdict(x, answer) {
   for (const e of rs) {
     const isRfc = x.o.url_standard === 'rfc3986', ascii = t => rfc(t.replace(/[^\0-\x7f]+/gu, y => encodeURIComponent(y))), a = isRfc && e.reference ? reference(ascii(answer), answer) : parts(answer, e.given, e.scheme[0] !== null, x.o.url_standard, e.mapped), w = []; if (!a) { best ??= ['unreadable']; continue; }
     if (!e.scheme.includes(a.scheme)) w.push('scheme'); if (!e.host.includes(a.host)) w.push('host'); if ((a.port === null) !== (e.port === null) || Number(a.port) !== Number(e.port)) w.push('port');
-    const n = e.loose ? s => hex(plain(s)) : s => s, np = s => { if (!s.startsWith('/')) return n(s); try { return n(new URL('http://h' + s).pathname); } catch { return n(s); } };
+    const n = e.loose ? hex : s => s, np = s => { if (!s.startsWith('/')) return n(s); try { return n(new URL('http://h' + s).pathname); } catch { return n(s); } };
     if (isRfc) { const f = t => t === null ? null : hex(plain(t)); if (!e.path.some(p => same(hex(plain(p)), f(a.path)))) w.push('path'); if (!e.query.any && !e.query.list.some(q => f(q) === f(a.query) || (e.query.loose && sorted(f(q)) === sorted(f(a.query)) && orders(f(q)) === orders(f(a.query))))) w.push('query'); else if (!e.query.any && !e.query.list.includes(a.query)) w.query = true; }
     const np1 = s => { if (!s.startsWith('/')) return s; try { return new URL('http://h' + s).pathname; } catch { return s; } };
     if (!isRfc && !e.path.some(p => same(p, a.path) || same(np1(p), a.path))) { if (e.loose && e.path.some(p => same(np(p), n(a.path)))) w.escapes = true; else w.push('path'); }
@@ -269,7 +269,11 @@ export function verdict(x, answer) {
 }
 function spelling(x, a) {
   if (x.o.port_handling === 'keep') { const p = a.split(/[?#]/)[0].match(/^(?:[a-z][a-z0-9+.-]*:)?(?:\/\/)?[^/]*?:(\d+)(?:\/|$)/i)?.[1]; if (p !== undefined && x.readings.every(e => e && e.port !== null && e.port !== p)) return ['port not as written']; }
-  if (x.o.url_standard === 'rfc3986') return a.endsWith('?') && x.readings.some(e => e && !e.reference && HTTP.includes(e.given)) ? ['bare ?'] : [];
+  if (x.o.url_standard === 'rfc3986') {
+    const w = a.endsWith('?') && x.readings.some(e => e && !e.reference && HTTP.includes(e.given)) ? ['bare ?'] : [], sch = a.match(/^([a-z][a-z0-9+.-]*):\/\//i)?.[1] ?? ''; if (sch !== sch.toLowerCase()) w.push('scheme case');
+    // The host is in its normal form for every scheme [53]
+    const auth = a.match(/^(?:[a-z][a-z0-9+.-]*:)?\/\/([^/?#]*)/i)?.[1] ?? (x.readings.every(e => e && !e.reference && e.scheme[0] === null) ? a.split(/[/?#]/)[0] : ''), host = auth.replace(/^.*@/, '').replace(/:\d*$/, '');
+    if (host !== (host.startsWith('[') ? host.toLowerCase() : hex(plain(host).toLowerCase()))) w.push('host not in its normal form'); return w; }
   const o = x.o, w = [], body = a.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), host = (o.case_handling === 'upper' ? t => t.toLowerCase() : t => t)(body.split(/[/?#]/)[0].replace(/:\d+$/, '')), path = body.slice(body.split(/[/?#]/)[0].length).split('?')[0];
   if (!x.readings.some(e => e && ['http', 'https'].includes(e.given))) return w;
   const sch = a.match(/^([a-z]+):\/\//i)?.[1] || '', cased = o.case_handling === 'upper' ? sch.toUpperCase() : sch.toLowerCase(); if (sch !== cased) w.push('scheme case'); if (a.endsWith('?')) w.push('bare ?');
@@ -277,6 +281,7 @@ function spelling(x, a) {
   const uni = domainToUnicode(domainToASCII(host)), shows = /[^\0-\x7f]/;
   if (o.host_encoding === 'unicode') { if (uni && uni !== host && domainToASCII(uni) === domainToASCII(host) && !/xn--/.test(uni)) w.push('host not readable'); } else if (shows.test(host)) w.push('host not xn--');
   if ((o.path_encoding === 'encode' || (o.path_encoding === 'keep' && /^(lower|upper)$/.test(o.case_handling))) && shows.test(path)) w.push('path not escaped');
+  if (o.path_encoding === 'encode' && /[\0-\x20"<>^`{}]/.test(path)) w.push('path not as the standard writes it');
   if (o.path_encoding === 'decode' && plain(path) !== path) w.push('path not readable');
   return w;
 }
@@ -295,10 +300,12 @@ export function joined(members) {
     const k = own(m) + '|' + m.v.v, first = classes.get(k); if (!first) { classes.set(k, m); continue; }
     if (own(m) === 'NA' && !(m.v.v === 'undecided')) res.wrong.push([first, m]); else res.announced++;
   }
+  // "strip" and a port that stays: https://tel:123/a and tel:123/a both give tel:123/a [52]
+  const looks = (a, b) => a.e.o.protocol_handling === 'strip' && a.e.readings.every(e => e && e.scheme[0] === null && e.port !== null) && b.e.readings.every(e => e && e.scheme[0] !== null && e.host[0] === '');
   const list = [...classes.values()];
   for (let i = 1; i < list.length; i++) {
     let silent = null, wrong = null;
-    for (const a of list.slice(0, i)) { const b = list[i]; if (own(a) === own(b) && own(a) !== 'NA') continue; if (fits(a) && fits(b) && (a.v.v === 'undecided' || b.v.v === 'undecided')) silent ??= [a, b]; else wrong ??= [a, b]; }
+    for (const a of list.slice(0, i)) { const b = list[i]; if (own(a) === own(b) && own(a) !== 'NA') continue; if (fits(a) && fits(b) && !(a.v.v === 'undecided' || b.v.v === 'undecided') && (looks(a, b) || looks(b, a))) continue; if (fits(a) && fits(b) && (a.v.v === 'undecided' || b.v.v === 'undecided')) silent ??= [a, b]; else wrong ??= [a, b]; }
     if (wrong) res.wrong.push(wrong); else if (silent) res.silent.push(silent); else res.announced++;
   }
   return res;

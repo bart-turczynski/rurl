@@ -3,7 +3,7 @@
 Written for rurl#158 before any tool ran on a case. `judge.mjs` holds the same rules as code. It is written from the help pages and
 the standards, not from `R/`.
 
-**Sources:** H = `?get_clean_url`, O = `?rurl_options`, P = `?url_profile` (all at b7549c72), W = the URL Standard, R = RFC 3986,
+**Sources:** H = `?get_clean_url`, O = `?rurl_options`, P = `?url_profile` (all at b7549c72; for rules 24, 37, 40 and 49 to 53 at d5d7f53e), W = the URL Standard, R = RFC 3986,
 S = the published text of the Public Suffix List (literal reading of a wildcard's parent, as pslr documents).
 
 ## How a row is judged
@@ -61,8 +61,9 @@ counted under the topic on which the help is silent.
 | 21 | `trailing_slash_handling = "strip"` removes every slash at the end, `"add"` adds a missing one | O |
 | 22 | Both `"strip"`: neither is left at the end (`/a/index.html/` is `/a`). With the slash kept, `/a/index.html/` has no index page at the end: undecided `index-then-slash` | H `profile`; silent |
 | 23 | `case_handling`: `"lower"` and `"upper"` change the letters of the path, escaped ones too, and no query. Letters whose case has several characters or depends on the language (ß, İ): undecided `odd-case` | O |
-| 24 | `path_encoding = "keep"` leaves escapes. `"decode"` shows letters, digits, `-._~` and text outside ASCII; every other escape stays. `"encode"` is the browser's spelling; which ASCII characters it escapes besides the space: undecided `encode-ascii` (known, #153) | H, O |
+| 24 | `path_encoding = "keep"` leaves escapes. `"decode"` shows letters, digits, `-._~` and text outside ASCII; every other escape stays. `"encode"` is the spelling of the URL Standard: accents, the space and `"<>^{}` and the backtick become escapes, `\|`, `[` and `]` don't, and an escape that is there stays as written, `%c3` too | H, O, W 1.3 |
 | 25 | An index page or a dot that only shows after decoding: with `"decode"` it counts, else undecided `escaped-index` | H "readable"; silent |
+| 49 | `case_handling` changes the letter inside an escape, and the escape stays one: with `"lower"`, `/%41` is `/%61`, not `/a`. With `path_encoding = "decode"` it is `/a` | O, W 4.6 |
 | 48 | With `path_encoding = "keep"`, a path shows readable letters if and only if you gave them (http, https, ftp, file). `/é` and `/%C3%A9` stay two | H, Display |
 
 ## Query
@@ -79,13 +80,19 @@ counted under the topic on which the help is silent.
 | 33 | `decode_plus`: `+` in a value becomes `%20`. A value with a stray `%` stays | H |
 | 34 | Empty parts (`a=1&&b=2`) go if you filter or sort, and stay with `"keep"` alone. With `decode_plus` or `empty_param_handling`: undecided `empty-part` | O |
 
+## Joins that the help names
+
+| | Rule | Source |
+|---|---|---|
+| 52 | With `"strip"` and a port that stays, `https://tel:123/a` and `tel:123/a` both give `tel:123/a`, under both standards | H `protocol_handling` |
+
 ## Which URLs an option reaches
 
 | | Rule | Source |
 |---|---|---|
 | 35 | `www.`, subdomains, trailing slash, index page and query: http and https only. With `scheme_acceptance = "web"` also ftp, ftps and file | H, O |
 | 36 | An ftps host keeps `www.` and its subdomains | H, O |
-| 37 | Letter case, slashes and the spelling of the path on other schemes: undecided `other-scheme` | silent |
+| 37 | `case_handling` changes the path of an ftp URL with a host, and of no scheme but http, https, ftp, ftps, file, ws and wss. The path on ftps, file, ws and wss, and slashes and the spelling of the path on schemes other than http and https: undecided `other-scheme` | O; silent |
 | 38 | Addresses inside an opaque path (`jdbc:`) and logins there: rules of H, "What is lost". Only a few cases by hand | H |
 
 ## Under `url_standard = "rfc3986"`
@@ -93,13 +100,16 @@ counted under the topic on which the help is silent.
 | | Rule | Source |
 |---|---|---|
 | 39 | A URL reads by the grammar of appendix A, US-ASCII only, a port up to 2147483647; else NA | R 3, A; the help of `get_port` |
-| 40 | Letter case of scheme and host, `%7E` for `~`, `%2f` for `%2F` and the steps `.` and `..` make no difference, in the answer either | R 6.2.2, 5.2.4 |
+| 40 | Letter case of scheme and host, `%7E` for `~`, `%2f` for `%2F` and the steps `.` and `..` make no difference. In the answer, 53 asks for more | R 6.2.2, 5.2.4 |
 | 41 | `//example.com/a` has a host, and its clean URL starts with `http://` | H |
-| 42 | A path without a host (`example.com/a`): undecided `rfc-reference`; an empty host: `no-host`; blanks at the ends: `blank`; a host with escapes of letters outside ASCII under the host options: `encoded-host` | silent |
+| 42 | A path without a host (`example.com/a`): undecided `rfc-reference`; an empty host: `no-host`; blanks at the ends: `blank`; a host with escapes that stay, such as those of letters outside ASCII, under the host options: `encoded-host` | silent |
 | 43 | A host such as `0x7f.1` is a name, not an address, so its suffix is unknown | R 3.2.2 |
 | 45 | `"unicode"` and `"decode"` give text to show there, so letters outside ASCII in an answer are read as their escapes | O, Display |
 | 46 | The exception for ftps hosts (36) is WHATWG's alone | O |
 | 47 | `//example.com/a` with `protocol_handling = "none"` keeps its `http://`: `"none"` takes off only the scheme added to `example.com/a` | H |
+| 50 | `example.com:8080` and `tel:123` are a scheme and a path with `"infer"` too. So `"web"` gives NA, and `"general"` leaves them | O `missing_scheme`, `scheme_policy`, `scheme_acceptance`; R 3.1 |
+| 51 | `protocol_handling = "strip"` leaves the scheme on an http or https URL without a host (`https:example.com/a`, `///p`) | H, O; R 3 |
+| 53 | The answer has the scheme and the host in their normal form, for every scheme: lower case, no needless escape, `%C3` and not `%c3`. Else it is a spelling | H `case_handling`; R 6.2.2.1, 6.2.2.2; NEWS (#160) |
 | 44 | `case_handling` and `path_normalization` can't be set | O |
 
 ## Changed after the first run
@@ -134,6 +144,29 @@ A reviewer who hadn't seen the work read the rules against the help. `selftest.m
 | A bare `?` counts under RFC 3986 too, repeated names keep their order there, and an opaque path isn't read as another path | H, O; faults of the judge |
 | More than 4096 possible queries: `unchecked`. It didn't occur | was hidden |
 
+## Changed for the run on d5d7f53e
+
+The first run led to changes in rurl and its help. These rules follow the tickets, the help and the RFC as they are now, and were settled
+before rurl's new answers were looked at. `selftest.mjs` has a case for each.
+
+| Rule | Before | Why |
+|---|---|---|
+| 50 (#163) | with `"infer"`, "what looks like a host" was open for `example.com:8080` and `tel:123` | O says that RFC 3986 reads both as a scheme and a path |
+| 51 (#164) | `"strip"` took the scheme off every http and https URL | H says that `https:example.com/a` stays as it is: it has no host |
+| 47 (#165) | the same | rurl does now what the rule says, and H no longer names an exception |
+| 49 (#167) | an escaped letter became the letter in the other case, `/%41` was `/a` | O: `/%41` becomes `/%61`. W doesn't call `/%61` and `/a` one |
+| 37 (#167) | the letter case of the path was open on every other scheme | O names the schemes now |
+| 52 (#164) | such a join was unannounced | H names it now |
+| 53 (#160) | the spelling of the host in the answer wasn't looked at under RFC 3986 | the host is in its normal form for every scheme. #161 is about `"rfc-syntax"`, which isn't compared |
+| 42 (#160) | every host with an escape was `encoded-host` | an escape such as `%41` goes with the normal form, so nothing is open there |
+| 24 (#153) | which ASCII characters `"encode"` escapes was open, topic `encode-ascii` | H and O name them, and say that escapes stay as written |
+
+`escape-spelling` now covers the letter case of the two digits only. Before, it let `%61` pass for `a` as well.
+
+Five causes went from `compare.mjs`, so that a row of #163, #164, #165 or #167 would show up as a new one. The causes of #166, #168 and #169
+are still there: those tickets changed the help, not rurl, and the rules 33, 14 and 16 are still those of the first run. So their rows
+differ from the first help, not from today's.
+
 ## Known gaps of the judge
 
 A second review found these. They are not repaired. For the runs of #158 a separate look at every recorded answer showed that none of them
@@ -149,7 +182,7 @@ hid a difference there; look again before you use the judge on other cases.
 
 ## Known, and counted apart
 
-#151 (reading of a wildcard's parent), #152 (symbols in mail domains, not reached here), #153 and pagerankr#88 (`/über` and `/%C3%BCber`
+#151 (reading of a wildcard's parent), #152 (symbols in mail domains, not reached here) and pagerankr#88 (`/über` and `/%C3%BCber`
 stay two with `path_encoding = "keep"`, which H says too).
 
 ## Other tools
