@@ -599,6 +599,28 @@ test_that("the narrow IPv4 reading is reproduced, including its refusals", {
   )
 })
 
+test_that("the number hosts of a call are read together (#156)", {
+  numbers <- c("0x7f.1", "127.0.0.1", "0177.1", "0x", "1.2.3.4.")
+  hosts <- c(numbers, "a.test", "1.2.3.4.5", "%31.2", "[::1]", "0Xff", "1.b")
+  urls <- paste0("http://", hosts, "/")
+  read <- .whatwg_ipv4_read
+  seen <- new.env()
+  for (standard in names(.WEB_READING_RULES)) {
+    alone <- vapply(urls, function(u) p(u, standard)$host, "",
+                    USE.NAMES = FALSE)
+    local({
+      local_mocked_bindings(.whatwg_ipv4_read = function(host) {
+        seen$hosts <- c(seen$hosts, list(host))
+        read(host)
+      })
+      seen$hosts <- list()
+      got <- .read_web_rows(c(urls, NA, "http://"), standard)
+      expect_identical(got$host, c(alone, NA, NA))
+      expect_length(seen$hosts, if (standard == "whatwg") 1L else 0L)
+    })
+  }
+})
+
 test_that("host_ipv4 = 'whatwg' reads the three forms 'narrow' calls names", {
   # The whole content of the `host_ipv4` rule: THREE token shapes that decide
   # whether a token is an ADDRESS at all. Everything else the two flavors agree

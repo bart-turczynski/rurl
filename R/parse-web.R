@@ -632,8 +632,26 @@
   if (identical(ipv4, "whatwg")) {
     .web_ipv4_whatwg(host)
   } else {
-    .web_ipv4_narrow(host)
+    vapply(host, .web_ipv4_narrow, "", USE.NAMES = FALSE)
   }
+}
+
+# The IPv4 reading of the hosts `.web_parse_host()` gave, whose spellings in the
+# URL are `token`. One call for all the URLs of a vector: `raddr` takes about as
+# long for one host as for a hundred (#156).
+#
+# It reads the host AS WRITTEN, before percent-decoding: a host spelled
+# "%30%78%63%30%2e%30%32%35%30.01" decodes to the numeric form "0xc0.0250.01"
+# and yet libcurl leaves it a registered name. Percent-escapes therefore
+# SUPPRESS the numeric reading here -- under BOTH flavors, and under `whatwg`
+# for the same reason as before deletion 4: the pre-parse rewrite's own gate
+# (`.host_ends_in_number_vec()`, still the WHATWG host model's trigger) never
+# matched a token holding a "%" either. A bracketed literal is no address to
+# either flavor, for its last byte is a "]".
+.web_read_ipv4 <- function(host, token, ipv4) {
+  at <- which(!is.na(host) & !grepl("%", token, fixed = TRUE, useBytes = TRUE))
+  host[at] <- .web_ipv4_normalize(host[at], ipv4)
+  host
 }
 
 # The narrow flavor: one to four numbers, each but the last below 256, the
@@ -662,7 +680,8 @@
 }
 
 # The WHATWG flavor at the parser seam, with the narrow flavor's contract: the
-# dotted quad when the host is an address, the host UNCHANGED otherwise. The
+# dotted quad when the host is an address, the host UNCHANGED otherwise, but
+# for a whole vector. The
 # ends-in-a-number gate runs first, so `.whatwg_ipv4_read()` only sees a host
 # the standard's host parser would hand to its IPv4 parser; every token the
 # gate passes and the reading rejects stays a name HERE and is fatal in the
@@ -671,11 +690,17 @@
 # string holding invalid octets -- which the seam may be judging
 # (RURL-kmpnbvdl). No address holds a non-ASCII byte, so nothing is lost.
 .web_ipv4_whatwg <- function(host) {
-  if (any(.web_bytes(host) >= 0x80L) || !.host_ends_in_number_vec(host)) {
-    return(host)
-  }
-  read <- .whatwg_ipv4_read(host)
-  if (is.na(read)) host else read
+  at <- which(.is_ascii_host(host))
+  at <- at[.host_ends_in_number_vec(host[at])]
+  read <- .whatwg_ipv4_read(host[at])
+  address <- !is.na(read)
+  host[at[address]] <- read[address]
+  host
+}
+
+# Whether each host is ASCII, by its bytes; FALSE for NA.
+.is_ascii_host <- function(host) {
+  !is.na(host) & !grepl(.NON_ASCII_BYTE, host, perl = TRUE, useBytes = TRUE)
 }
 
 # The WHATWG IPv4 parser (https://url.spec.whatwg.org/#concept-ipv4-parser),
@@ -696,9 +721,7 @@
 #                  is checked rather than assumed.
 .whatwg_ipv4_read <- function(host) {
   out <- rep(NA_character_, length(host))
-  ascii <- vapply(host, function(h) {
-    !is.na(h) && all(.web_bytes(h) < 0x80L)
-  }, logical(1), USE.NAMES = FALSE)
+  ascii <- .is_ascii_host(host)
   if (!any(ascii)) {
     return(out)
   }
@@ -860,8 +883,9 @@
   )
 }
 
-# Host parse: bracketed IPv6 literal, or a percent-decoded registered name /
-# IPv4 address. Returns NULL on rejection.
+# Host parse: bracketed IPv6 literal, or a percent-decoded registered name.
+# Returns NULL on rejection. Which names are IPv4 addresses is
+# `.web_read_ipv4()`'s question.
 #
 # `rules` is a row of `.WEB_READING_RULES`, which `.parse_web_url_one()` has
 # checked; its host columns are read here.
@@ -914,7 +938,8 @@
   if (can_join) c(0x3CL, 0x3EL)
 }
 
-# Any other host: a registered name or an IPv4 address. `hb` is its bytes.
+# Any other host: a registered name, or the text of an IPv4 address. `hb` is its
+# bytes.
 .web_parse_name <- function(host, hb, rules) {
   # The RAW token is validated too, not just the decoded result, and the two
   # sets are NOT the same. A literal DEL is rejected, but "%7F" decodes to one
@@ -956,8 +981,6 @@
   # otherwise renders the S6.2.2.2 spelling, decoding only `unreserved`. Since
   # `unreserved` bytes are all in the literal set, that decode can never
   # introduce a byte the raw gate above just rejected, so nothing is skipped.
-  # Returning here also matches the `any(hb == 0x25L)` test at the end: a
-  # host holding a "%" never takes the IPv4 reading, under any profile.
   #
   # Deliberately NOT reached by widening `.web_host_percent_decode()`: that
   # function's NULL is also `.psl_annotation_host_vec()`'s "not DNS-eligible"
@@ -986,19 +1009,9 @@
   # unreserved triplets; it cannot fail, because the decode above has already
   # proved every triplet well-formed.
   if (identical(rules$host_pct, "keep")) {
-    decoded <- .web_host_pct_unreserved(host)
-  }
-  # IPv4 normalization reads the host AS WRITTEN, before percent-decoding: a
-  # host spelled "%30%78%63%30%2e%30%32%35%30.01" decodes to the numeric form
-  # "0xc0.0250.01" and yet libcurl leaves it a registered name. Percent-escapes
-  # therefore SUPPRESS the numeric reading entirely -- under BOTH flavors, and
-  # under `whatwg` for the same reason as before deletion 4: the pre-parse
-  # rewrite's own gate (`.host_ends_in_number_vec()`, still the WHATWG host
-  # model's trigger) never matched a token holding a "%" either.
-  if (any(hb == 0x25L)) {
-    decoded
+    .web_host_pct_unreserved(host)
   } else {
-    .web_ipv4_normalize(decoded, rules$host_ipv4)
+    decoded
   }
 }
 
@@ -1045,7 +1058,12 @@
 # `$query` and `$fragment` are NULL for an empty component and an absent one
 # alike. Stage A passes TRUE and packs both into its cached `parse_state`
 # (`.pack_parse_state()`, R/parse-state.R). FALSE returns the plain list.
-.parse_web_url_one <- function(url, rules, observe_presence = FALSE) {
+#
+# `read_ipv4` is none either. FALSE leaves a host such as `0x7f.1` as text, for
+# a caller that has many URLs and reads their hosts together
+# (`.web_read_ipv4()`).
+.parse_web_url_one <- function(url, rules, observe_presence = FALSE,
+                               read_ipv4 = TRUE) {
   .check_web_rules(rules)
   if (is.na(url)) {
     return(NULL)
@@ -1081,6 +1099,9 @@
     host_token = authority$host_token, port_token = authority$port_token,
     userinfo = authority$userinfo, raw_path = path$raw
   )
+  if (read_ipv4) {
+    out$host <- .web_read_ipv4(out$host, out$host_token, rules$host_ipv4)
+  }
   if (observe_presence) {
     # The cut slices still tell empty ("") from absent (NULL); the values above
     # are NULL for both.
