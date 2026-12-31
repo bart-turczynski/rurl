@@ -157,8 +157,10 @@ get_parse_status <- function(url,
 #'   as read. `"https"` or `"http"` writes that scheme on every http and https
 #'   URL, and `"strip"` leaves it off them. `"none"` leaves off only the scheme
 #'   that rurl added to `example.com/a`. Other schemes, such as `ftp:`, stay.
-#'   Under RFC 3986, `"strip"` writes `https:example.com/a`, which has no host
-#'   there, as `example.com/a`.
+#'   Under RFC 3986, `https:example.com/a` has no host, and `"strip"` leaves it
+#'   as it is. With `"strip"`, a host with a port can look like a scheme: with
+#'   `port_handling = "keep"`, `https://tel:123/a` and `tel:123/a` both give
+#'   `tel:123/a`.
 #' @param www_handling **Cleaning.** The `www.` of the clean URL, and numbered
 #'   ones such as `www2.`. `"none"` (default) leaves it, `"strip"` removes it,
 #'   `"add"` adds it, and `"if_no_subdomain"` adds it to a bare domain such as

@@ -637,7 +637,7 @@ safe_parse_urls <- function(url, ..., missing_scheme = NULL,
   # Only a web row can carry an inferred scheme; the other parsers read the
   # source without the `http://` (RURL-ndwnalfe).
   final_scheme <- .derive_final_scheme_vec(
-    opts$protocol_handling, row$scheme_inferred, raw_scheme
+    opts$protocol_handling, row$scheme_inferred, raw_scheme, raw_host
   )
   # Phase 5: IP host detection (on the parsed host, which may be a coerced
   # IPv4).

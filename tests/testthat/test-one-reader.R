@@ -133,8 +133,6 @@ test_that("only they hold a pattern for the front of a URL", {
     ".parse_whatwg_file_urls_vec", ".rfc3986_uri_reference_ok",
     # The resolver.
     ".split_uri_ref", ".split_after_scheme", ".merge_ref_path",
-    # The clean URL, which `.without_scheme()` cuts, is no input.
-    ".without_scheme",
     # Text inside a component that has been read: it hides a login there and
     # decides nothing about the URL (R/inner-login.R).
     ".inner_login_pattern",

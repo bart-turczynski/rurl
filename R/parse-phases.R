@@ -1683,7 +1683,9 @@
 # parse-path classifier read `raw_scheme` (RURL-uxkksgtu; the serialize seam
 # still reads `final_scheme`, but it always runs with
 # protocol_handling = "keep", where the two agree). "http", "https" and
-# "strip" act only on a row the parse read as http or https: a web
+# "strip" act only on a row the parse read as http or https, and "strip" only on
+# one with a host: under RFC 3986 `https:example.com/a` has none, and without its
+# scheme it would look like `https://example.com/a` without one (#164). A web
 # presentation is not a license to rewrite or drop an arbitrary admitted
 # scheme (ADR 0012; ADR 0017 D2 row 2), `mailto:user@example.com` must never
 # present as an https URL, and no serializer is handed an NA scheme for a
@@ -1696,11 +1698,12 @@
 # whose scheme is a setting's or the stand-in `http`: without one it would look
 # like the path `host` (section 4.2, #165).
 .derive_final_scheme_vec <- function(protocol_handling, scheme_inferred,
-                                     raw_scheme) {
+                                     raw_scheme, host) {
   web <- !is.na(raw_scheme) & .ascii_tolower(raw_scheme) %in% c("http", "https")
   switch(protocol_handling,
     none = ifelse(scheme_inferred, NA_character_, raw_scheme),
-    strip = ifelse(web, NA_character_, raw_scheme),
+    strip = ifelse(web & !is.na(host) & nzchar(host), NA_character_,
+                   raw_scheme),
     http = ifelse(web, "http", raw_scheme),
     https = ifelse(web, "https", raw_scheme),
     keep = raw_scheme

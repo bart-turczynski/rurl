@@ -220,35 +220,17 @@
   path
 }
 
-# The general route's rows, written by the selected standard's serializer. A
-# hostless `http:` row may have its scheme stripped; the serializers cannot
-# take an absent one there, so they get the parsed scheme, and it comes off
-# again afterwards (RURL-uxkksgtu).
+# The general route's rows, written by the selected standard's serializer. Every
+# row with a scheme still has one here: only a host loses it (#164).
 .clean_url_general_vec <- function(a, facts, opts) {
   scheme <- .clean_scheme_vec(a, .clean_case_handling(opts), opts)
-  stripped <- is.na(scheme) & !is.na(a$raw_scheme)
-  scheme[stripped] <- a$raw_scheme[stripped]
   # Stage A's column is NA for an empty query too.
   a$raw_query[facts$state$query_kind == "empty"] <- ""
-  out <- if (.is_whatwg(opts$url_standard)) {
+  if (.is_whatwg(opts$url_standard)) {
     .clean_url_whatwg_vec(scheme, a, facts$state, opts)
   } else {
     .clean_url_rfc_vec(scheme, a, facts, opts)
   }
-  out[stripped] <- .without_scheme(out[stripped], scheme[stripped])
-  out
-}
-
-# `url` without its `scheme:`. RFC 3986 section 4.2: a relative reference whose
-# first segment holds a ":" would read as a scheme (`http:javascript:alert(1)`
-# as `javascript:alert(1)`), so it takes the section's "./" prefix.
-.without_scheme <- function(url, scheme) {
-  url <- substring(
-    url, nchar(scheme, type = "bytes") + 2L, .Machine$integer.max
-  )
-  reads_as_scheme <- .bytes_detect(url, "^[^/?#]*:")
-  url[reads_as_scheme] <- sprintf("./%s", url[reads_as_scheme])
-  url
 }
 
 # The WHATWG path state removes dot segments from every list path while

@@ -127,6 +127,7 @@
 - `protocol_handling = "none"` no longer adds `http://` to a scheme-less `host:port` input such as `example.com:8080/a` in `clean_url` (WHATWG URL, scheme state) (`RURL-ndwnalfe`).
 - Under `"rfc3986"` with `scheme_policy = "infer"` and `scheme_acceptance = "web"`, `example.com:8080/a` and `tel:123` fail: each is a scheme and a path (RFC 3986 §3.1) (#163).
 - Under `"rfc3986"`, `protocol_handling = "none"` keeps the `http://` in the clean URL of `//example.com/a`, which has a host; `example.com/a` is a path there (RFC 3986 §4.2) (#165).
+- Under `"rfc3986"`, `protocol_handling = "strip"` leaves the scheme on an http or https URL without a host, such as `https:example.com/a` (RFC 3986 §3) (#164).
 - `trailing_slash_handling` and `index_page_handling` now shape only `clean_url`; the `path` column and `get_path()` keep the parsed path (WHATWG URL, path state; RFC 3986 §6.2.3) (`RURL-sudxboym`).
 - Under `url_standard = "whatwg"`, `port_handling = "keep"` shapes only `clean_url`; the `port` column stays `NA` for a default port, as `get_port()` reports (WHATWG URL, port state) (`RURL-eglhowqo`).
 - `serialize_url(url_standard = "rfc3986", form = "source")` writes the port as given: `:080` and an empty `:` survive (RFC 3986 §5.3) (`RURL-zrvhcsud`).
