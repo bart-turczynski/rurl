@@ -26,7 +26,8 @@ addresses only: \code{tel:123} would become the host \code{tel} with the port 12
 
 \item{path_encoding}{How to write escapes in the path. \code{"keep"} (default)
 leaves them. \code{"decode"} makes the path readable, except where that would
-change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and spaces.}
+change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and spaces,
+which \code{"keep"} does too under WHATWG.}
 
 \item{url_standard}{\code{"whatwg"} (default) reads a URL as
 browsers do. \code{"rfc3986"} follows the older general grammar. \code{NULL} means

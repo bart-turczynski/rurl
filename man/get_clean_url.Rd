@@ -101,8 +101,11 @@ Unicode form stays as it is: \code{xn--evil-.test} never becomes \code{evil.test
 
 \item{path_encoding}{\strong{Display.} How to write escapes in the path. \code{"keep"}
 (default) leaves them. \code{"decode"} makes the path readable, except where
-that would change its meaning: \verb{\%2F} stays. \code{"encode"} escapes accents and
-spaces in the clean URL too.}
+that would change its meaning: \verb{\%2F} stays. \code{"encode"} writes the path as
+the WHATWG standard does: accents, spaces and the characters \verb{"}, \code{<}, \code{>},
+\code{^}, \verb{`}, \verb{\{} and \verb{\}} become escapes, so \verb{/über} and \verb{/\%C3\%BCber} are
+one. Escapes that are there stay as written, letter case included, so
+\verb{/\%c3\%bcber} stays apart. \code{"decode"} joins all three as \verb{/über}.}
 
 \item{query_handling}{\strong{Cleaning.} The query of the clean URL, for http and
 https (see \code{scheme_acceptance} for others). \code{"drop"} (default) removes it.
@@ -200,8 +203,9 @@ another parser: \code{\link[=serialize_url]{serialize_url()}}.
 \item Add \code{scheme_policy = "infer"} if some rows lack the \verb{https://}, and
 \code{scheme_relative_handling = "https"} if some start with \verb{//}. Without them
 such rows give \code{NA}. \code{\link[=tidy_url]{tidy_url()}} has one option for both.
-\item Add \code{path_encoding = "decode"} if paths hold accents. Without it \verb{/café}
-and \verb{/caf\%C3\%A9} stay two URLs.
+\item Add \code{path_encoding = "decode"} if paths hold accents, or \code{"encode"} for the
+form that browsers request. Without one of them \verb{/café} and \verb{/caf\%C3\%A9}
+stay two URLs.
 \item Add \code{port_handling = "strip_default"} if your list holds ports that matter.
 \code{example.com:8080} can be another site than \code{example.com}. Every port is
 removed unless you say so, with a profile and without, and nothing warns
