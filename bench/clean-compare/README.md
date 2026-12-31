@@ -34,10 +34,10 @@ the changes that the first had led to. The counts of the first are on the ticket
 
 | Run | `generate.mjs OUT` and then | Rows | Agree | Help silent | Differs | Spelling | Joined as announced | Joined, help silent | Joined, unannounced |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| by hand | `1 hand` | 128,436 | 124,023 | 4,323 | 78 | 12 | 42,291 | 590 | 0 |
-| pairs | `1 pairs` | 151,844 | 138,937 | 12,355 | 279 | 273 | 34,485 | 190 | 1 |
-| triples | `1 triples` | 645,030 | 569,036 | 72,688 | 1,834 | 1,472 | 134,946 | 1,138 | 1 |
-| pairs, more URLs | `77 pairs 0 1 150` | 379,595 | 347,420 | 30,813 | 808 | 554 | 90,530 | 525 | 0 |
+| by hand | `1 hand` | 128,436 | 123,640 | 4,706 | 78 | 12 | 42,291 | 590 | 0 |
+| pairs | `1 pairs` | 151,844 | 138,804 | 12,488 | 279 | 273 | 34,485 | 190 | 1 |
+| triples | `1 triples` | 645,030 | 568,254 | 73,470 | 1,834 | 1,472 | 134,944 | 1,140 | 1 |
+| pairs, more URLs | `77 pairs 0 1 150` | 379,595 | 347,060 | 31,173 | 808 | 554 | 90,528 | 527 | 0 |
 | RFC 3986, by hand | `11 hand`, with `RFC=1` | 119,679 | 94,425 | 25,158 | 84 | 12 | 31,149 | 743 | 0 |
 | RFC 3986, pairs | `11 pairs 0 1 60`, with `RFC=1` | 130,724 | 80,036 | 50,403 | 145 | 140 | 19,855 | 114 | 0 |
 | RFC 3986, triples | `11 triples 0 3 40`, with `RFC=1` | 113,225 | 67,087 | 45,760 | 202 | 176 | 15,366 | 135 | 1 |

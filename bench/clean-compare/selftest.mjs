@@ -31,4 +31,10 @@ const enc = { path_encoding: 'encode' }; one('agree', 'https://a/ü^|[', 'https:
 join('announced', ['https://a/ü', 'https://a/%C3%BC'], 'https://a/%C3%BC', enc); join('unannounced', ['https://a/%c3%bc', 'https://a/%C3%BC'], 'https://a/%C3%BC', enc);
 // #160: the host in its normal form for every scheme
 one('agree', 'ssh://EX%41MPLE.com/', 'ssh://example.com/', R); one('spelling', 'ssh://EXAMPLE.com/', 'ssh://EXAMPLE.com/', R); one('spelling', 'ftp://ex%61mple.com/', 'ftp://ex%61mple.com/', R); one('spelling', 'https://A.com/', 'A.com/', strip); one('spelling', 'ssh://a.com/', 'SSH://a.com/', R);
+// The review of these rules
+const keepPort = { protocol_handling: 'strip', port_handling: 'keep' }; join('unannounced', ['https://tel:123/a', 'tel:123/x/../a'], 'tel:123/x/../a', keepPort); join('announced', ['https://tel:123/a?b', 'tel:123/a?b'], 'tel:123/a?b', { ...keepPort, query_handling: 'keep' });
+const idna = { ...R, host_encoding: 'idna' }; one('differs', 'ssh://b%C3%BCcher.de/', 'ssh://xn--bcher-kva.de/', idna); one('agree', 'ssh://b%c3%BCcher.de/', 'ssh://b%C3%BCcher.de/', idna); join('unannounced', ['ssh://b%C3%BCcher.de/', 'ssh://xn--bcher-kva.de/'], 'ssh://xn--bcher-kva.de/', idna); one('undecided', 'https://b%C3%BCcher.de/', 'https://xn--bcher-kva.de/', idna);
+one('spelling', 'tel:123', 'TEL:123', R); one('spelling', 'https:example.com/a', 'HTTPS:example.com/a', strip); one('spelling', 'https://@example.com/a', 'EXAMPLE.com/a', { ...strip, credential_handling: 'reject' });
+one('spelling', 'ftp://a/a^b', 'ftp://a/a^b', enc); one('agree', 'ftp://a/a^b', 'ftp://a/a%5Eb', enc); one('spelling', 'ftp://a/%C3%89', 'ftp://a/é', low); one('agree', 'ftp://a/%C3%89', 'ftp://a/%C3%A9', low);
+for (const x of ['C:/index.html', 'c:/index.html']) one('undecided', 'file:///C:/index.html', 'file:///' + x, { ...low, scheme_acceptance: 'web' });
 console.log(bad ? bad + ' wrong' : 'all as they should be'); process.exitCode = bad ? 1 : 0;

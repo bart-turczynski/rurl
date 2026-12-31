@@ -177,11 +177,11 @@ export function judge(psl) {
     const o = full(opts), T = new Set(), out = [];
     for (const r of read(url, o, T)) {
       if (!r) { out.push(null); continue; }
-      const isRfc = o.url_standard === 'rfc3986', mapped = isRfc && /^(unicode|idna)$/.test(o.host_encoding), u = isRfc ? rfc(r.s, mapped) : parse(r.s); if (!u) { out.push(null); continue; }
+      const isRfc = o.url_standard === 'rfc3986', mapped = isRfc && /^(unicode|idna)$/.test(o.host_encoding) && WEB.includes(rfc(r.s)?.protocol.slice(0, -1)), u = isRfc ? rfc(r.s, mapped) : parse(r.s); if (!u) { out.push(null); continue; }
       const scheme = u.protocol.slice(0, -1), web = WEB.includes(scheme), http = HTTP.includes(scheme);
       if (o.scheme_acceptance === 'web' && !web) { out.push(null); continue; }
       if (isRfc && !u.host && (u.auth !== undefined || (web && o.scheme_acceptance === 'web'))) { T.add('no-host'); out.push(null); }
-      if (isRfc && plain(u.host).includes('%')) T.add('encoded-host');
+      if (isRfc && web && plain(u.host).includes('%')) T.add('encoded-host');
       const m = r.s.match(/^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i), auth = m && u.host ? m[1] : '', login = auth.includes('@');
       if (login && o.credential_handling === 'reject') { if (u.username || u.password) { out.push(null); continue; } T.add('empty-login'); out.push(null); }
       const reach = http || (web && o.scheme_acceptance === 'web'); // [35]
@@ -205,7 +205,9 @@ export function judge(psl) {
       else if (opaque !== null) e.path = [opaque];
       else if (reach) {
         if (scheme !== 'ftps' || isRfc) e.host = hosts(u.hostname, o, T);
-        e.path = paths(u.pathname, o, T); if (isRfc && !u.host) { T.add('no-host'); e.path = uniq([...e.path, u.pathname]); } if (isRfc && plain(u.host).includes('%')) e.host = uniq([...e.host, u.hostname]);
+        e.path = paths(u.pathname, o, T);
+        if (/^(ftps|file)$/.test(scheme) && /^(lower|upper)$/.test(o.case_handling)) { const l = uniq([...e.path, ...paths(u.pathname, { ...o, case_handling: 'lower_host' }, T)]); if (l.length > 1) T.add('other-scheme'); e.path = l; } // [37]
+        if (isRfc && !u.host) { T.add('no-host'); e.path = uniq([...e.path, u.pathname]); } if (isRfc && plain(u.host).includes('%')) e.host = uniq([...e.host, u.hostname]);
         e.query = queries(u.search.slice(1), o, T);
       } else {
         // case_handling: ftp with a host changes, ftps, file, ws and wss are open, all others stay [37]
@@ -213,7 +215,7 @@ export function judge(psl) {
         const others = { trailing_slash_handling: 'none', index_page_handling: 'keep' }, as = { ...o, ...others, path_encoding: 'keep', path_normalization: null };
         const list = uniq(cases.flatMap(c => [...paths(u.pathname, { ...as, case_handling: c }, new Set()), ...paths(u.pathname, { ...o, ...others, case_handling: c }, new Set())]));
         e.path = list; if (list.length > 1) T.add('other-scheme');
-        if (!web && u.hostname !== u.hostname.toLowerCase()) { T.add('other-scheme'); e.host = [u.hostname, u.hostname.toLowerCase()]; }
+        if (!isRfc && !web && u.hostname !== u.hostname.toLowerCase()) { T.add('other-scheme'); e.host = [u.hostname, u.hostname.toLowerCase()]; }
       }
       if (!isRfc && web && (scheme !== 'ftps' || reach) && opaque === null && o.path_encoding === 'keep' && o.case_handling === 'lower_host') { // [48]
         const at = r.s.search(/[?#]/), head = at < 0 ? r.s : r.s.slice(0, at), from = head.indexOf('/', (head.match(scheme === 'file' ? /^file:[\\/]{0,2}/i : /^[a-z][a-z0-9+.-]*:[\\/]*/i)?.[0] ?? '').length);
@@ -270,18 +272,20 @@ export function verdict(x, answer) {
 function spelling(x, a) {
   if (x.o.port_handling === 'keep') { const p = a.split(/[?#]/)[0].match(/^(?:[a-z][a-z0-9+.-]*:)?(?:\/\/)?[^/]*?:(\d+)(?:\/|$)/i)?.[1]; if (p !== undefined && x.readings.every(e => e && e.port !== null && e.port !== p)) return ['port not as written']; }
   if (x.o.url_standard === 'rfc3986') {
-    const w = a.endsWith('?') && x.readings.some(e => e && !e.reference && HTTP.includes(e.given)) ? ['bare ?'] : [], sch = a.match(/^([a-z][a-z0-9+.-]*):\/\//i)?.[1] ?? ''; if (sch !== sch.toLowerCase()) w.push('scheme case');
+    const w = a.endsWith('?') && x.readings.some(e => e && !e.reference && HTTP.includes(e.given)) ? ['bare ?'] : [], rs = x.readings.filter(Boolean), sch = rs.some(e => e.scheme[0] !== null) ? a.match(/^([a-z][a-z0-9+.-]*):/i)?.[1] ?? '' : ''; if (sch !== sch.toLowerCase()) w.push('scheme case');
     // The host is in its normal form for every scheme [53]
-    const auth = a.match(/^(?:[a-z][a-z0-9+.-]*:)?\/\/([^/?#]*)/i)?.[1] ?? (x.readings.every(e => e && !e.reference && e.scheme[0] === null) ? a.split(/[/?#]/)[0] : ''), host = auth.replace(/^.*@/, '').replace(/:\d*$/, '');
+    const auth = a.match(/^(?:[a-z][a-z0-9+.-]*:)?\/\/([^/?#]*)/i)?.[1] ?? (rs.every(e => !e.reference && e.scheme[0] === null) ? a.split(/[/?#]/)[0] : ''), host = auth.replace(/^.*@/, '').replace(/:\d*$/, '');
     if (host !== (host.startsWith('[') ? host.toLowerCase() : hex(plain(host).toLowerCase()))) w.push('host not in its normal form'); return w; }
-  const o = x.o, w = [], body = a.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), host = (o.case_handling === 'upper' ? t => t.toLowerCase() : t => t)(body.split(/[/?#]/)[0].replace(/:\d+$/, '')), path = body.slice(body.split(/[/?#]/)[0].length).split('?')[0];
-  if (!x.readings.some(e => e && ['http', 'https'].includes(e.given))) return w;
+  const shows = /[^\0-\x7f]/, o = x.o, w = [], body = a.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), host = (o.case_handling === 'upper' ? t => t.toLowerCase() : t => t)(body.split(/[/?#]/)[0].replace(/:\d+$/, '')), path = body.slice(body.split(/[/?#]/)[0].length).split('?')[0];
+  // "encode" names no scheme, and "lower" and "upper" name ftp [24, 37]. An opaque path isn't written anew
+  const given = x.readings.filter(Boolean).map(e => e.given), tree = x.readings.some(e => e && e.path[0].startsWith('/')), web = given.some(g => HTTP.includes(g));
+  if (((o.path_encoding === 'encode' && tree) || (o.path_encoding === 'keep' && /^(lower|upper)$/.test(o.case_handling) && (web || given.includes('ftp')))) && shows.test(path)) w.push('path not escaped');
+  if (o.path_encoding === 'encode' && tree && /[\0-\x20"<>^`{}]/.test(path)) w.push('path not as the standard writes it');
+  if (!web) return w;
   const sch = a.match(/^([a-z]+):\/\//i)?.[1] || '', cased = o.case_handling === 'upper' ? sch.toUpperCase() : sch.toLowerCase(); if (sch !== cased) w.push('scheme case'); if (a.endsWith('?')) w.push('bare ?');
   if (o.trailing_slash_handling === 'strip' && path.endsWith('/') && !/^\.+$/.test(host)) w.push('slash at the end'); if (o.trailing_slash_handling === 'add' && !path.endsWith('/')) w.push('no slash at the end');
-  const uni = domainToUnicode(domainToASCII(host)), shows = /[^\0-\x7f]/;
+  const uni = domainToUnicode(domainToASCII(host));
   if (o.host_encoding === 'unicode') { if (uni && uni !== host && domainToASCII(uni) === domainToASCII(host) && !/xn--/.test(uni)) w.push('host not readable'); } else if (shows.test(host)) w.push('host not xn--');
-  if ((o.path_encoding === 'encode' || (o.path_encoding === 'keep' && /^(lower|upper)$/.test(o.case_handling))) && shows.test(path)) w.push('path not escaped');
-  if (o.path_encoding === 'encode' && /[\0-\x20"<>^`{}]/.test(path)) w.push('path not as the standard writes it');
   if (o.path_encoding === 'decode' && plain(path) !== path) w.push('path not readable');
   return w;
 }
@@ -301,7 +305,9 @@ export function joined(members) {
     if (own(m) === 'NA' && !(m.v.v === 'undecided')) res.wrong.push([first, m]); else res.announced++;
   }
   // "strip" and a port that stays: https://tel:123/a and tel:123/a both give tel:123/a [52]
-  const looks = (a, b) => a.e.o.protocol_handling === 'strip' && a.e.readings.every(e => e && e.scheme[0] === null && e.port !== null) && b.e.readings.every(e => e && e.scheme[0] !== null && e.host[0] === '');
+  const looks = (a, b) => a.e.o.protocol_handling === 'strip' && a.e.readings.every(e => e && e.scheme[0] === null && e.port !== null) && b.e.readings.every(e => e && e.scheme[0] !== null && e.host[0] === '')
+    && a.e.readings.some(e => b.e.readings.some(g => texts(e, e.host.map(h => h + ':' + Number(e.port))).some(t => texts(g, g.scheme.map(c => c + ':')).includes(t))));
+  const texts = (e, fronts) => fronts.flatMap(f => e.path.flatMap(p => (e.query.list ?? []).map(q => f + p + (q === null ? '' : '?' + q))));
   const list = [...classes.values()];
   for (let i = 1; i < list.length; i++) {
     let silent = null, wrong = null;
