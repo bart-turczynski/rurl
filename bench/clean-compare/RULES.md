@@ -87,6 +87,31 @@ counted under the topic on which the help is silent.
 | 37 | Letter case, slashes and the spelling of the path on other schemes: undecided `other-scheme` | silent |
 | 38 | Addresses inside an opaque path (`jdbc:`) and logins there: rules of H, "What is lost". Only a few cases by hand | H |
 
+## Under `url_standard = "rfc3986"`
+
+| | Rule | Source |
+|---|---|---|
+| 39 | A URL reads by the grammar of appendix A, US-ASCII only, a port up to 2147483647; else NA | R 3, A; the help of `get_port` |
+| 40 | Letter case of scheme and host, `%7E` for `~`, `%2f` for `%2F` and the steps `.` and `..` make no difference, in the answer either | R 6.2.2, 5.2.4 |
+| 41 | `//example.com/a` has a host, and its clean URL starts with `http://` | H |
+| 42 | A path without a host (`example.com/a`): undecided `rfc-reference`; an empty host: `no-host`; blanks at the ends: `blank`; a host with escapes of letters outside ASCII under the host options: `encoded-host` | silent |
+| 43 | A host such as `0x7f.1` is a name, not an address, so its suffix is unknown | R 3.2.2 |
+| 44 | `case_handling` and `path_normalization` can't be set | O |
+
+## Changed after the first run
+
+Each change is a sentence of the help that the judge had missed, or a case on which the help is silent. None follows from what rurl does.
+
+| Change | Why |
+|---|---|
+| `case_handling = "upper"` writes the scheme in capitals too | H: "The letter case of the clean URL"; the meaning is the same |
+| Logins in an opaque path go, and `user:pw@host.example/x` is NA | H, "What is lost". Rule 38 named it, the code didn't have it |
+| An answer without a scheme is read as such only where the options take it off; `mailto:a@b` holds no login | a fault of the judge |
+| `ftps:///a`, without a host, with `scheme_acceptance = "web"`: undecided `no-host` | silent |
+| The letter case of an escape that isn't text (`%2f`, `%2F`) under `path_encoding` or `case_handling`: undecided `escape-spelling`. At first the comparison ignored it | R 6.2.2.1 calls them one, W two; H: "every other escape stays" |
+| A host of dots only (`https:///...`): undecided `final-dot` | the judge took it for an IP address; silent |
+| Σ at the end of a word, and an index page that appears by changing the case (`ındex.html`): `odd-case` | silent |
+
 ## Known, and counted apart
 
 #151 (reading of a wildcard's parent), #152 (symbols in mail domains, not reached here), #153 and pagerankr#88 (`/über` and `/%C3%BCber`

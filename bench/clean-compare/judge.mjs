@@ -9,9 +9,28 @@ export const hex = s => s.replace(/%[0-9a-f]{2}/gi, x => x.toUpperCase());
 // Escapes of valid UTF-8 outside ASCII, one character each
 const TEXT = /(?:%[c-f][0-9a-f](?:%[89ab][0-9a-f]){1,3})/gi;
 const eachText = (s, f) => s.replace(TEXT, x => { try { const c = decodeURIComponent(x); return [...c].map(f).map(y => encodeURI(y)).join(''); } catch { return x; } });
+const eachWord = (s, f) => s.replace(/(?:%[c-f][0-9a-f](?:%[89ab][0-9a-f]){1,3}|[A-Za-z])+/gi, x => { try { return encodeURI(f(decodeURIComponent(x))); } catch { return x; } });
 const parse = s => { try { return new URL(s); } catch { return null; } };
 // The text the URL parser reads (W 4.4): no controls or spaces at the ends, no tabs and line breaks
 const bare = s => s.replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/[\t\n\r]/g, '');
+// The reading of RFC 3986 (section 3 and appendix A) in the shape of Node's URL, normalized as sections 6.2.2 and 5.2.4 say
+const dots = p => { const out = []; let rest = p; while (rest) { // 5.2.4, A to E
+  if (/^\.\.?\//.test(rest)) rest = rest.replace(/^\.\.?\//, ''); else if (/^\/\.(\/|$)/.test(rest)) rest = rest.replace(/^\/\.(\/|$)/, '/');
+  else if (/^\/\.\.(\/|$)/.test(rest)) { rest = rest.replace(/^\/\.\.(\/|$)/, '/'); out.pop(); } else if (/^\.\.?$/.test(rest)) rest = '';
+  else { const m = rest.match(/^\/?[^/]*/)[0]; out.push(m); rest = rest.slice(m.length); } } return out.join(''); };
+export const hostKey = h => { if (h.startsWith('[')) return parse('http://' + h)?.hostname ?? h; const l = plain(h).toLowerCase(); if (!l.includes('%')) return l; try { return domainToASCII(decodeURIComponent(l)) || l; } catch { return l; } };
+export function rfc(s) {
+  const P = "(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})", N = P.replace(':@', ''), m = s.match(/^(?:([^:/?#]+):)?(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/s);
+  if (!m) return null; const [, scheme, auth, path, query, frag] = m, ok = (t, re) => t === undefined || new RegExp('^(?:' + re + ')*$').test(t);
+  if (scheme !== undefined && !/^[A-Za-z][A-Za-z0-9+.-]*$/.test(scheme)) return null;
+  if (!ok(path, P + '|/') || !ok(query, P + '|[/?]') || !ok(frag, P + '|[/?]')) return null;
+  let host = '', port, user;
+  if (auth !== undefined) { const a = auth.match(/^(?:(.*)@)?(\[[^\]]*\]|[^:@[\]]*)(?::([0-9]*))?$/s); if (!a || !ok(a[1], N + '|:')) return null;
+    [, user, host, port] = a; if (host.startsWith('[') ? !parse('http://' + host) : !ok(host, N)) return null; if (Number(port || 0) > 2147483647) return null; }
+  const given = (scheme ?? 'http').toLowerCase(), usual = { http: 80, https: 443, ftp: 21 }[given], abs = scheme !== undefined || auth !== undefined;
+  return { protocol: given + ':', scheme, auth, hostname: hostKey(host), host, username: user || '', password: '', port: !port || Number(port) === usual ? '' : String(Number(port)),
+    pathname: abs ? dots(hex(plain(path))) : path, search: query === undefined ? '' : '?' + query, reference: scheme === undefined && auth === undefined };
+}
 const glob = (p, cs) => new RegExp('^' + p.split('*').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^]*') + '$', cs ? '' : 'i');
 const SEO = { scheme_acceptance: 'web', protocol_handling: 'https', www_handling: 'strip', trailing_slash_handling: 'strip',
   index_page_handling: 'strip', host_encoding: 'unicode', query_handling: 'drop', port_handling: 'exclude' };
@@ -26,7 +45,8 @@ const INDEX = /^(?:index|default)\.(?:html|htm|xhtml|shtml|php[3-8]?|phtml|aspx?
 export function judge(psl) {
   function hosts(host, o, T) { // [7]-[14]
     let isW = h => /^www\d*\./.test(h);
-    if (host.startsWith('[') || /^[0-9.]+$/.test(host) || !host) return [host];
+    if (host.startsWith('[') || /^\d+(\.\d+){3}$/.test(host) || !host) return [host];
+    if (/^\.+$/.test(host)) { T.add('final-dot'); return [host, 'www.' + host]; }
     if (o.www_handling === 'none' && o.subdomain_levels_to_keep === null) return [host];
     if (host.endsWith('.')) { T.add('final-dot'); const r = hosts(host.slice(0, -1), o, new Set()); return uniq([host, ...r, ...r.map(x => x + '.')]); }
     const all = psl(host), src = psl(host, o.source); let list = [host];
@@ -88,14 +108,14 @@ export function judge(psl) {
   function paths(p, o, T) {
     const collapse = x => o.path_normalization === 'both' ? x.replace(/\/{2,}/g, '/') : x;
     let list = [collapse(p)];
-    if (o.path_encoding === 'decode') list = list.map(plain);
+    if (o.path_encoding === 'decode') list = list.map(x => eachText(plain(x), c => c)); // text outside ASCII reads back in the browser's spelling
     list = uniq(list.flatMap(x => ends(x, o, T)));
     if (o.case_handling === 'lower' || o.case_handling === 'upper') {
       const f = o.case_handling === 'lower' ? c => c.toLowerCase() : c => c.toUpperCase(); let odd = false;
-      const one = c => { if (c.codePointAt(0) > 127 && ([...f(c)].length > 1 || /[ßİıſςΣ]/u.test(c) || [...c.toUpperCase()].length > 1)) odd = true; return f(c); };
+      const letters = x => x.replace(/%(4[1-9A-F]|5[0-9A]|6[1-9A-F]|7[0-9A])/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); const one = c => { if (c.codePointAt(0) > 127 && ([...f(c)].length > 1 || /[ßİıſςΣ]/u.test(c) || [...c.toUpperCase()].length > 1)) odd = true; return f(c); };
       const simple = c => [...f(c)].length > 1 ? c : f(c), ascii = s => s.replace(/%[0-9A-F]{2}|[A-Za-z]/gi, x => x[0] === '%' ? x : f(x));
-      const a = list.map(x => eachText(ascii(plain(x)), one));
-      if (odd) { T.add('odd-case'); list = uniq([...a, ...list.map(x => eachText(ascii(plain(x)), simple)), ...list.map(x => ascii(plain(x)))]); } else list = a;
+      const a = list.map(x => eachText(ascii(letters(x)), one));
+      if (odd) { T.add('odd-case'); list = uniq([...a, ...list.map(x => eachText(ascii(letters(x)), simple)), ...list.map(x => ascii(letters(x))), ...list.map(x => eachWord(ascii(letters(x)), f)), ...list.flatMap(x => ends(eachText(ascii(letters(x)), one), o, T))]); } else list = a;
     }
     if (o.path_encoding === 'encode') { // [24]
       const pct = r => x => x.replace(r, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
@@ -140,6 +160,13 @@ export function judge(psl) {
     return { list: uniq(list.map(x => x.length ? x.join('&') || null : null)), loose };
   }
   function read(url, o, T) { // [1]-[4]: every reading that is possible, null for NA
+    if (o.url_standard === 'rfc3986') {
+      const own = rfc(url) ? { s: url, added: false } : null; if (url !== bare(url)) { T.add('blank'); return [own, ...(rfc(bare(url)) ? [{ s: bare(url), added: false }] : [])]; }
+      if (/^\/\//.test(url)) return o.scheme_relative_handling === 'error' ? [null] : own ? [{ s: (/^https?$/.test(o.scheme_relative_handling) ? o.scheme_relative_handling : 'http') + ':' + url, added: false }] : [null];
+      if (own && !rfc(url).reference) { if (o.scheme_policy === 'infer' && /^[^:/?#]+:\d+(?:[/?#]|$)/.test(url)) T.add('infer-what'); return [own]; }
+      if (o.scheme_policy === 'infer') { if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(?=[/?#]|$)/i.test(url) && rfc('http://' + url)) return [{ s: 'http://' + url, added: true }]; T.add('infer-what'); return [own, rfc('http://' + url) ? { s: 'http://' + url, added: true } : null, null]; }
+      T.add('rfc-reference'); return [own, null];
+    }
     const s = bare(url);
     if (/^[\\/]{2}/.test(s)) return /^https?$/.test(o.scheme_relative_handling) ? [{ s: o.scheme_relative_handling + ':' + s, added: false, rel: true }] : [null];
     const own = parse(s) ? { s, added: false } : null;
@@ -153,9 +180,11 @@ export function judge(psl) {
     const o = full(opts), T = new Set(), out = [];
     for (const r of read(url, o, T)) {
       if (!r) { out.push(null); continue; }
-      const u = parse(r.s); if (!u) { out.push(null); continue; }
+      const isRfc = o.url_standard === 'rfc3986', u = isRfc ? rfc(r.s) : parse(r.s); if (!u) { out.push(null); continue; }
       const scheme = u.protocol.slice(0, -1), web = WEB.includes(scheme), http = HTTP.includes(scheme);
       if (o.scheme_acceptance === 'web' && !web) { out.push(null); continue; }
+      if (isRfc && !u.host && u.auth !== undefined) { T.add('no-host'); out.push(null); }
+      if (isRfc && u.host.includes('%')) T.add('encoded-host');
       const m = r.s.match(/^[a-z][a-z0-9+.-]*:[\\/]*([^\\/?#]*)/i), auth = m && u.host ? m[1] : '', login = auth.includes('@');
       if (login && o.credential_handling === 'reject') { if (u.username || u.password) { out.push(null); continue; } T.add('empty-login'); out.push(null); }
       const reach = http || (web && o.scheme_acceptance === 'web'); // [35]
@@ -166,8 +195,18 @@ export function judge(psl) {
         if (o.protocol_handling === 'http' || o.protocol_handling === 'https') sch = [o.protocol_handling === 'https' && !opts.protocol_handling && scheme === 'http' && port !== null ? 'http' : o.protocol_handling]; // [17]
         if (o.protocol_handling === 'strip' || (o.protocol_handling === 'none' && r.added)) sch = [null];
       }
-      const e = { scheme: sch, host: [u.hostname], port, path: [u.pathname], query: { list: [u.search.slice(1) || null] }, given: scheme };
-      if (reach) {
+      let opaque = null;
+      if (!u.pathname.startsWith('/') && !u.host) { // H, "What is lost"
+        opaque = u.pathname; const text = /^(data|javascript)$/.test(scheme), address = /^(mailto|sips?|xmpp|acct|im|pres|mid|cid|news)$/.test(scheme);
+        if (!text && !address && /^[^\/?#]*@/.test(opaque)) { out.push(null); continue; }
+        if (!text && /\/\/[^\/?#]*@/.test(opaque)) { if (o.credential_handling === 'reject') { out.push(null); continue; } opaque = opaque.replace(/\/\/[^\/?#]*@/g, '//'); }
+      }
+      if (scheme === 'ftps' && !u.host && o.scheme_acceptance === 'web') { T.add('no-host'); out.push(null); }
+      const e = { scheme: sch, host: [u.hostname], port, path: [u.pathname], query: { list: [u.search.slice(1) || null] }, given: scheme, reference: isRfc && u.reference };
+      if (e.reference) e.scheme = [null];
+      if (e.reference) { e.query = { list: [u.search.slice(1) || null, null] }; }
+      else if (opaque !== null) e.path = [opaque];
+      else if (reach) {
         if (scheme !== 'ftps') e.host = hosts(u.hostname, o, T);
         e.path = paths(u.pathname, o, T); e.query = queries(u.search.slice(1), o, T);
       } else {
@@ -183,11 +222,13 @@ export function judge(psl) {
 }
 
 // The parts of an answer. Text that the parser would drop or read otherwise counts as another meaning.
-export function parts(text, given) {
-  const m = text.match(/^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(\/\/)?/), hasScheme = m[1] !== undefined && (m[2] !== undefined || !/^\d/.test(text.slice(m[0].length)));
+export function parts(text, given, hasScheme, standard) {
+  if (standard === 'rfc3986') { const u = rfc(hasScheme ? text : given + '://' + text); if (!u || (hasScheme && u.scheme === undefined)) return null; const p = u.auth?.match(/:(\d+)$/)?.[1];
+    return { scheme: hasScheme ? u.scheme.toLowerCase() : null, host: u.hostname, port: p === undefined ? null : Number(p), path: u.pathname, query: u.search.slice(1) || null, extra: (u.auth?.includes('@') ? 'login ' : '') + (text.includes('#') ? 'fragment ' : '') }; }
+  const m = text.match(/^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(\/\/)?/); if (hasScheme && m[1] === undefined) return null;
   const u = parse(hasScheme ? text : given + '://' + text.replace(/^\/\//, '')); if (!u) return null;
-  const rest = hasScheme ? text.slice(m[0].length) : text, auth = rest.split(/[\\/?#]/)[0], port = (auth.match(/:(\d+)$/) || [])[1];
-  return { scheme: hasScheme ? m[1] : null, host: u.hostname, port: port === undefined ? null : Number(port), path: u.pathname, query: u.search.slice(1) || null,
+  const rest = hasScheme ? text.slice(m[0].length) : text, auth = hasScheme && !m[2] ? '' : rest.split(/[\\/?#]/)[0], port = (auth.match(/:(\d+)$/) || [])[1];
+  return { scheme: hasScheme ? m[1].toLowerCase() : null, host: u.hostname, port: port === undefined ? null : Number(port), path: u.pathname, query: u.search.slice(1) || null,
     extra: (u.username || u.password || auth.includes('@') ? 'login ' : '') + (text.includes('#') ? 'fragment ' : '') + (/^[\0-\x20]|[\0-\x20]$|[\t\n\r]/.test(text) ? 'blank ' : '') };
 }
 const same = (a, b) => (a || '/') === (b || '/');
@@ -201,22 +242,27 @@ export function verdict(x, answer) {
   if (!rs.length) return { v: 'differs', why: ['expected NA'] };
   let best = null;
   for (const e of rs) {
-    const a = parts(answer, e.given), w = []; if (!a) { best ??= ['unreadable']; continue; }
+    const isRfc = x.o.url_standard === 'rfc3986', a = isRfc && e.reference ? { ...rfc(answer), scheme: null, host: '', port: null, path: rfc(answer)?.pathname ?? '\0', query: rfc(answer)?.search.slice(1) || null, extra: '' } : parts(answer, e.given, e.scheme[0] !== null, x.o.url_standard), w = []; if (!a) { best ??= ['unreadable']; continue; }
     if (!e.scheme.includes(a.scheme)) w.push('scheme'); if (!e.host.includes(a.host)) w.push('host'); if (a.port !== e.port) w.push('port');
     const n = e.loose ? s => hex(plain(s)) : s => s, np = s => { try { return n(new URL('http://h' + s).pathname); } catch { return n(s); } };
-    if (!e.path.some(p => same(np(p), n(a.path)) || same(p, a.path))) w.push('path');
-    if (!e.query.any && !e.query.list.some(q => q === a.query || (e.query.loose && sorted(q) === sorted(a.query) && orders(q) === orders(a.query)))) w.push('query');
-    if (a.extra) w.push(a.extra.trim()); if (!best || w.length < best.length) best = w; if (!w.length) break;
+    if (isRfc) { const f = t => t === null ? null : hex(plain(t)); if (!e.path.some(p => same(hex(plain(p)), f(a.path)))) w.push('path'); if (!e.query.any && !e.query.list.some(q => f(q) === f(a.query) || (e.query.loose && sorted(f(q)) === sorted(f(a.query))))) w.push('query'); else if (!e.query.any && !e.query.list.includes(a.query)) w.query = true; }
+    const np1 = s => { try { return new URL('http://h' + s).pathname; } catch { return s; } };
+    if (!isRfc && !e.path.some(p => same(p, a.path) || same(np1(p), a.path))) { if (e.loose && e.path.some(p => same(np(p), n(a.path)))) w.escapes = true; else w.push('path'); }
+    if (!isRfc && !e.query.any && !e.query.list.some(q => q === a.query || (e.query.loose && sorted(q) === sorted(a.query) && orders(q) === orders(a.query)))) w.push('query');
+    if (a.extra) w.push(a.extra.trim()); if (!best || w.length < best.length || (w.length === best.length && best.escapes && !w.escapes)) best = w; if (!w.length) break;
   }
   if (best.length) return { v: 'differs', why: best };
+  if (best.escapes && !x.topics.includes('escape-spelling')) x.topics.push('escape-spelling');
   const s = spelling(x, answer); if (s.length) return { v: 'spelling', why: s };
+  if (x.o.url_standard === 'rfc3986' && best.query && !x.topics.includes('escape-spelling')) x.topics.push('escape-spelling');
   return { v: x.topics.length ? 'undecided' : 'agree', why };
 }
 function spelling(x, a) {
-  const o = x.o, w = [], body = a.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), host = body.split(/[/?#]/)[0].replace(/:\d+$/, ''), path = body.slice(body.split(/[/?#]/)[0].length).split('?')[0];
+  if (x.o.url_standard === 'rfc3986') return [];
+  const o = x.o, w = [], body = a.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''), host = (o.case_handling === 'upper' ? t => t.toLowerCase() : t => t)(body.split(/[/?#]/)[0].replace(/:\d+$/, '')), path = body.slice(body.split(/[/?#]/)[0].length).split('?')[0];
   if (!x.readings.some(e => e && ['http', 'https'].includes(e.given))) return w;
-  if (/^[A-Z]/.test(a.match(/^([a-z]+):\/\//i)?.[1] || '')) w.push('scheme case'); if (a.endsWith('?')) w.push('bare ?');
-  if (o.trailing_slash_handling === 'strip' && path.endsWith('/')) w.push('slash at the end'); if (o.trailing_slash_handling === 'add' && !path.endsWith('/')) w.push('no slash at the end');
+  const sch = a.match(/^([a-z]+):\/\//i)?.[1] || '', cased = o.case_handling === 'upper' ? sch.toUpperCase() : sch.toLowerCase(); if (sch !== cased) w.push('scheme case'); if (a.endsWith('?')) w.push('bare ?');
+  if (o.trailing_slash_handling === 'strip' && path.endsWith('/') && !/^\.+$/.test(host)) w.push('slash at the end'); if (o.trailing_slash_handling === 'add' && !path.endsWith('/')) w.push('no slash at the end');
   const uni = domainToUnicode(domainToASCII(host)), shows = /[^\0-\x7f]/;
   if (o.host_encoding === 'unicode') { if (uni && uni !== host && domainToASCII(uni) === domainToASCII(host) && !/xn--/.test(uni)) w.push('host not readable'); } else if (shows.test(host)) w.push('host not xn--');
   if (o.path_encoding === 'encode' && shows.test(path)) w.push('path not escaped');
