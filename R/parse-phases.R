@@ -2438,7 +2438,7 @@
   # ("bücher.example" -> "BüCHER.EXAMPLE"), which serves nobody.
   h_mask <- !is.na(host_output) & host_output != ""
   if (any(h_mask)) {
-    if (case_handling == "lower" || case_handling == "lower_host") {
+    if (.lowers_host(case_handling)) {
       # Case folding applies to the reg-name, not to the hex digits of a
       # surviving percent-triplet, which RFC 3986 section 6.2.2.1 renders
       # uppercase (RURL-savatsuc).
@@ -2489,9 +2489,15 @@
   list(host = host_output, path = path_output, scheme = scheme_output)
 }
 
+# Whether the case rule writes a host in lower case, its normal form.
+.lowers_host <- function(case_handling) {
+  case_handling %in% c("lower", "lower_host")
+}
+
 # A host as a caller sees it: `host_encoding`, then the case rule. A row whose
 # host the options may not touch (`eligible` is FALSE, ADR 0012 D2) keeps `host`
-# as given.
+# as given. Under `rfc3986` such a host is still written in lower case: section
+# 6.2.2.1 calls the host case-insensitive under every scheme (#160).
 .render_host_vec <- function(host, is_ip_host, eligible, case_handling, opts) {
   shown <- .apply_host_encoding_vec(
     host, opts$host_encoding, is_ip_host, opts$url_standard
@@ -2499,7 +2505,13 @@
   shown <- .apply_case_policy_vec(
     shown, NA_character_, NA_character_, case_handling
   )$host
-  shown[!eligible] <- host[!eligible]
+  rest <- host[!eligible]
+  if (!.is_whatwg(opts$url_standard) && .lowers_host(case_handling)) {
+    rest <- .apply_case_policy_vec(
+      rest, NA_character_, NA_character_, case_handling
+    )$host
+  }
+  shown[!eligible] <- rest
   shown
 }
 

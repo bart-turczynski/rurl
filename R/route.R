@@ -394,7 +394,8 @@
 #                NA where the part is absent. `user`, `password`, `query` and
 #                `fragment` are NA where it is empty too; `has_userinfo`,
 #                `query_kind` and `fragment_kind` tell the two apart.
-#   host_token   the web parser's host before it was decoded or folded
+#   host_token   the host before it was decoded or folded; NA for a `whatwg` row
+#                that the web parser did not read
 #   userinfo     the credentials as written, undivided: everything before the
 #                `@`, as `.route_input()` handed it to the parser. NA where
 #                there is none, "" where nothing precedes the `@`.
@@ -512,10 +513,18 @@
   )
 }
 
-# The general parser's rows. The host is the parser's verbatim, never a
-# punycode spelling (ADR 0002).
+# The general parser's rows. The host is never a punycode spelling (ADR 0002).
+# Under `whatwg` it is the parser's verbatim. Under `rfc3986` its unreserved
+# triplets are decoded, as those of a web row are, since RFC 3986 section
+# 6.2.2.2 names no scheme (#160); `host_token` keeps the spelling.
 .read_general_rows <- function(input, url_standard) {
   read <- .general_parse_vec(input, url_standard)
+  host_token <- rep(NA_character_, length(input))
+  if (!.is_whatwg(url_standard)) {
+    host_token <- read$host
+    # A row the grammar refused can hold a malformed triplet.
+    read$host[read$ok] <- .unreserved_host_vec(read$host[read$ok])
+  }
   same <- c(
     "scheme", "host", "path", "path_kind", "rfc_path_form", "host_kind",
     "host_form", "query_kind", "fragment_kind", "authority_delimiter_present"
@@ -523,6 +532,7 @@
   c(
     list(
       parsed = read$ok,
+      host_token = host_token,
       userinfo = read$userinfo,
       has_userinfo = !is.na(read$userinfo),
       query = .blank_to_na(read$query),

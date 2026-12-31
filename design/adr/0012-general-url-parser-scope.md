@@ -1,6 +1,7 @@
 # ADR 0012: rurl becomes a general URL parser with web features layered on top
 
-- **Status:** Accepted, default scheme admission and inference superseded by the 4.0 amendments
+- **Status:** Accepted, default scheme admission and inference superseded by the 4.0 amendments;
+  the host rule for `rfc3986` superseded by the amendment of 2026-12-31
 - **Date:** 2026-07-10
 - **Tracking:** RURL-pbbkzccp (additional-schemes scope), RURL-mpktqfto
   (presets-vs-knobs decision), RURL-vzgeurae / ADR 0010 (`scheme_policy`
@@ -1115,3 +1116,39 @@ RUL-039 records the rule and its clauses. This supersedes two statements about
 the web route: that `http:example.com` parses `ok` with no `clean_url` (the
 second hostless precedent above), and that an allowlisted scheme also needs
 `://` to be admitted. `"general"` acceptance and `whatwg` are unchanged.
+
+## Amendment (2026-12-31): RFC 3986's normal form is for every scheme (#160, #161)
+
+**What changes.** Under `url_standard = "rfc3986"` the host of every URL with an
+authority is in its normal form, in `host`, `is_ip_host` and `clean_url` and in
+the functions that report them: in lower case (RFC 3986 section 6.2.2.1), with
+the escapes of unreserved characters decoded and the hex of the others in upper
+case (section 6.2.2.2). Until now this held for `http`, `https`, `ftp` and
+`ftps`; `file` had the lower case in the column only. An escaped address is read
+as one, as under `http`: `ws://1.2.3.%34/` has the host `1.2.3.4`, and
+`is_ip_host` is `TRUE`.
+
+This supersedes, for `rfc3986`, the end of the D2 matrix's note ("a non-special
+opaque host is not lowercased") and its row "Host presentation" where that says
+"Keep the parsed host".
+
+**Why.**
+
+- `rfc3986` is the normalizing reading (D1), and it wrote the scheme and the
+  path of `foo://H/%7Ea` in their normal form while it left the host. Sections
+  6.2.2.1 and 6.2.2.2 are generic syntax: they name no scheme, and need no
+  knowledge of one. Section 3.2.2 calls the host case-insensitive without
+  exception.
+- D2 kept such a host because an opaque host may be case-sensitive. That is
+  WHATWG's notion (its opaque-host parser keeps the case). RFC 3986 has no
+  opaque host, so the reason doesn't reach this standard.
+
+**What stays.**
+
+- `whatwg` is unchanged: `ssh://EXAMPLE.com/` keeps its capitals there.
+- Everything beyond the two rules stays with the built-in web schemes (D2):
+  `host_encoding`, the domain and TLD, `www_handling`, and capitals on request
+  (`case_handling = "upper"`). A percent-encoded name such as
+  `ws://b%C3%BCcher.de/` stays percent-encoded.
+- `serialize_url(form = "source")` and the `rfc3986` URL key read the host as
+  written (RUL-007).
