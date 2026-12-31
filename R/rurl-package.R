@@ -238,7 +238,12 @@ NULL
 #'     letters, digits, `-`, `.`, `_`, `~` and non-English text without escapes.
 #'     An escape that has a meaning, such as `%2F`, stays. The text can then
 #'     hold invisible characters, so escape it before you put it in a page or a
-#'     log. `"encode"` escapes accents and spaces in the clean URL too.}
+#'     log. `"encode"` writes the path of the clean URL as the WHATWG
+#'     standard does: accents, spaces and the characters `"`, `<`, `>`, `^`,
+#'     `` ` ``, `{` and `}` become escapes, so `/über` and `/%C3%BCber` are one.
+#'     Escapes that are there stay as written, letter case included, so
+#'     `/%c3%bcber` stays apart. `"decode"` joins all three as `/über`. None of
+#'     the values changes the query.}
 #' }
 #'
 #' RFC 3986 allows only ASCII, so under it `"unicode"` and `"decode"` give text

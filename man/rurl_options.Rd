@@ -214,7 +214,12 @@ shows readable letters if you gave readable letters. \code{"decode"} shows
 letters, digits, \code{-}, \code{.}, \verb{_}, \code{~} and non-English text without escapes.
 An escape that has a meaning, such as \verb{\%2F}, stays. The text can then
 hold invisible characters, so escape it before you put it in a page or a
-log. \code{"encode"} escapes accents and spaces in the clean URL too.}
+log. \code{"encode"} writes the path of the clean URL as the WHATWG
+standard does: accents, spaces and the characters \verb{"}, \code{<}, \code{>}, \code{^},
+\verb{`}, \verb{\{} and \verb{\}} become escapes, so \verb{/über} and \verb{/\%C3\%BCber} are one.
+Escapes that are there stay as written, letter case included, so
+\verb{/\%c3\%bcber} stays apart. \code{"decode"} joins all three as \verb{/über}. None of
+the values changes the query.}
 }
 
 RFC 3986 allows only ASCII, so under it \code{"unicode"} and \code{"decode"} give text

@@ -1,0 +1,108 @@
+{
+  "family": "percent-and-forbidden",
+  "title": "Percent signs and forbidden characters",
+  "scope": "Which literal characters and percent-encoded octets the RFC 3986 grammar allows in paths, queries and fragments. The cases also check whitespace before the scheme and after its colon.",
+  "exclusions": [
+    "The WHATWG URL Standard, whose parser encodes or removes many of these characters instead of failing.",
+    "Decoding and the case of hex digits under normalization. The encoded-dots and encoded-slashes families hold cases for both.",
+    "A number sign inside a fragment, which the query-fragment-presence family holds.",
+    "Percent signs and forbidden characters in user information, a registered name or a port. The ip-literals family holds those inside brackets.",
+    "U+0000.",
+    "Extracting a URI from surrounding text or cleaning up user input (appendix C).",
+    "Schemes other than foo. An implementation with its own parser for http or https needs the same inputs there.",
+    "Resolving a relative reference."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-31",
+    "derived_by": "agent, from the clause text at the pinned revision, each expected answer then confirmed by hand by an agent on another provider's model",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "characters.triplet",
+      "obligation": "A percent sign is valid only as the start of a triplet: two hexadecimal digits follow it in the same component.",
+      "clauses": {
+        "rfc3986": [
+          "section-2.1",
+          "section-3.3",
+          "section-3.4",
+          "section-3.5"
+        ]
+      }
+    },
+    {
+      "id": "characters.percent-data",
+      "obligation": "A percent sign used as data must be written as %25. This profile reports the path as written, so %25 stays %25.",
+      "clauses": {
+        "rfc3986": [
+          "section-2.1",
+          "section-2.4",
+          "section-3.3"
+        ]
+      }
+    },
+    {
+      "id": "characters.encoded-octets",
+      "obligation": "Any octet may be written as a triplet, with hex digits in either case. The octets need not be ASCII, nor valid UTF-8.",
+      "clauses": {
+        "rfc3986": [
+          "section-2.1",
+          "section-3.3",
+          "section-3.4",
+          "section-3.5"
+        ]
+      }
+    },
+    {
+      "id": "characters.non-ascii",
+      "obligation": "A path, query or fragment cannot contain a literal character outside US-ASCII. Non-ASCII data octets can be written as percent-encoded triplets.",
+      "clauses": {
+        "rfc3986": [
+          "section-2",
+          "section-2.1",
+          "section-2.5",
+          "section-3.3",
+          "section-3.4",
+          "section-3.5"
+        ]
+      }
+    },
+    {
+      "id": "characters.brackets",
+      "obligation": "Square brackets are allowed only around an IP literal, so neither one may stand in a path.",
+      "clauses": {
+        "rfc3986": [
+          "section-2.2",
+          "section-3.2.2",
+          "section-3.3"
+        ]
+      }
+    },
+    {
+      "id": "characters.excluded",
+      "obligation": "Printable ASCII characters that are neither unreserved nor reserved may not be written as themselves. The percent sign has its own rule.",
+      "clauses": {
+        "rfc3986": [
+          "section-2",
+          "section-2.2",
+          "section-2.3",
+          "section-3.3"
+        ]
+      }
+    },
+    {
+      "id": "characters.space-and-controls",
+      "obligation": "A literal space or control character anywhere in the input, including at either end, prevents a grammar match. This profile checks the whole string without trimming it.",
+      "clauses": {
+        "rfc3986": [
+          "section-2",
+          "section-3",
+          "section-3.1",
+          "section-3.3"
+        ]
+      }
+    }
+  ]
+}

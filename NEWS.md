@@ -10,6 +10,8 @@
 - Under `"whatwg"`, `host_encoding = "keep"` gives the host as WHATWG parses it, in ASCII, in `host`, `domain`, `tld` and `clean_url`: `bücher.de` is `xn--bcher-kva.de` (WHATWG URL, host parsing) (`RURL-ofortppo`).
 - WHATWG parsing and ACE diagnostics use the 16384-octet A-label limit when punycoder offers its extended profile (WHATWG URL, domain to ASCII) (#14).
 - `scheme_policy` now defaults to `"require"`: a bare host is an error under WHATWG and a path under RFC 3986. `missing_scheme = "http"` reads it as before (WHATWG URL §4.4, RFC 3986 §4.2) (#6).
+- Under `"rfc3986"`, the host is in its normal form for every scheme: `ssh://EX%41MPLE.com/` has the host `example.com`, as `https:` has (RFC 3986 §6.2.2) (#160).
+- `profile = "rfc-syntax"` keeps the scheme as written for every URL: `HTTP://a/` has the scheme `HTTP`, not `http`. Compare schemes in lower case there (RFC 3986 §6.2.2.1) (#161).
 - Under `"rfc3986"` with inference off, web admission checks the scheme in numeric forms such as `file:1234` and `tel:1234` (RFC 3986 §3.1).
 - `scheme_acceptance` now defaults to `"general"`, admitting `mailto:`, `ws:` and other valid schemes (WHATWG URL §4.4, RFC 3986 §3.1). Use `"web"` for the previous allowlist (#2).
 - Under general admission, `clean_url` keeps non-HTTP(S) queries and `query_param_summary()` reports those parameters as retained.

@@ -265,13 +265,14 @@
   removed <- semantic & !nzchar(query) &
     (query_kind == "present" | opts$query_handling == "drop")
   query_kind[removed] <- "absent"
-  # An IP literal is written as the `host` column has it, in the clean URL's
-  # letter case (#88). A name stays as parsed, percent-encoding included.
+  # The host follows the case rule, whatever its scheme (#160), but not
+  # `host_encoding`. Capitals on request are for an IP literal only (#88).
+  fold <- .clean_case_handling(opts)
   host <- a$final_host
-  literal <- which(startsWith(host, "["))
-  host[literal] <- .clean_rendered_host_vec(
-    a, facts, .clean_case_handling(opts), opts
-  )[literal]
+  folds <- .lowers_host(fold) | .is(startsWith(host, "["), TRUE)
+  host[folds] <- .apply_case_policy_vec(
+    host[folds], NA_character_, NA_character_, fold
+  )$host
   .serialize_rfc_generic_vec(
     scheme = scheme, host = host, host_kind = state$host_kind,
     authority_delimiter_present = state$authority_delimiter_present,
@@ -340,9 +341,9 @@
   host
 }
 
-# The host with its unreserved triplets decoded, to compare it with a name: the
-# host of an `rfc3986` `file:` URL holds them as written, and `%64e` is `de`
-# (RFC 3986 section 6.2.2.2).
+# The hosts with their unreserved triplets decoded and the hex of the others in
+# upper case (RFC 3986 sections 6.2.2.2 and 6.2.2.1): `%64e%2f` is `de%2F`.
+# Every triplet must be well formed.
 .unreserved_host_vec <- function(host) {
   at <- which(.bytes_detect(host, "%", fixed = TRUE))
   host[at] <- vapply(host[at], .web_host_pct_unreserved, "", USE.NAMES = FALSE)

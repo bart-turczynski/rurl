@@ -31,20 +31,31 @@ test_that("an IP literal has one case under every scheme and acceptance", {
   }
 })
 
-test_that("the clean URL of the general route leaves a name as parsed", {
+test_that("the clean URL of the general route has a name in its normal form", {
+  # RFC 3986 sections 6.2.2.1 and 6.2.2.2, which name no scheme (#160).
   url <- c("file://H.TEST/A", "file://a%2fB/x", "foo://H.TEST/A")
-  expect_identical(get_clean_url(url, url_standard = "rfc3986"), url)
-  # Decoded, the first is the address 8.8.8.8. U+017F in capitals is "S", so the
-  # second would name this machine.
+  expect_identical(
+    get_clean_url(url, url_standard = "rfc3986"),
+    c("file://h.test/A", "file://a%2Fb/x", "foo://h.test/A")
+  )
+  # Decoded, the first is the address 8.8.8.8, as it is under http. U+017F in
+  # capitals is "S", so the second would name this machine: `host_encoding`
+  # never reaches it.
   url <- c("file://8%2E8.8.8/", "file://localho%C5%BFt/a")
+  clean <- function(encoding, case) {
+    get_clean_url(
+      url, profile = "rfc-syntax", host_encoding = encoding,
+      case_handling = case
+    )
+  }
   for (encoding in c("keep", "idna", "unicode")) {
-    for (case in c("keep", "lower_host", "upper")) {
-      clean <- get_clean_url(
-        url, profile = "rfc-syntax", host_encoding = encoding,
-        case_handling = case
-      )
-      expect_identical(.ascii_tolower(clean), .ascii_tolower(url))
+    for (case in c("keep", "upper")) {
+      expect_identical(.ascii_tolower(clean(encoding, case)),
+                       .ascii_tolower(url))
     }
+    expect_identical(
+      clean(encoding, "lower_host"), c("file://8.8.8.8/", url[2])
+    )
   }
 })
 
