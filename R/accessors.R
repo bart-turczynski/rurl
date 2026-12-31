@@ -111,8 +111,9 @@ get_parse_status <- function(url,
 #' * Add `scheme_policy = "infer"` if some rows lack the `https://`, and
 #'   `scheme_relative_handling = "https"` if some start with `//`. Without them
 #'   such rows give `NA`. [tidy_url()] has one option for both.
-#' * Add `path_encoding = "decode"` if paths hold accents. Without it `/café`
-#'   and `/caf%C3%A9` stay two URLs.
+#' * Add `path_encoding = "decode"` if paths hold accents, or `"encode"` for the
+#'   form that browsers request. Without one of them `/café` and `/caf%C3%A9`
+#'   stay two URLs.
 #' * Add `port_handling = "strip_default"` if your list holds ports that matter.
 #'   `example.com:8080` can be another site than `example.com`. Every port is
 #'   removed unless you say so, with a profile and without, and nothing warns
@@ -200,8 +201,11 @@ get_parse_status <- function(url,
 #'   Unicode form stays as it is: `xn--evil-.test` never becomes `evil.test`.
 #' @param path_encoding **Display.** How to write escapes in the path. `"keep"`
 #'   (default) leaves them. `"decode"` makes the path readable, except where
-#'   that would change its meaning: `%2F` stays. `"encode"` escapes accents and
-#'   spaces in the clean URL too.
+#'   that would change its meaning: `%2F` stays. `"encode"` writes the path as
+#'   the WHATWG standard does: accents, spaces and the characters `"`, `<`, `>`,
+#'   `^`, `` ` ``, `{` and `}` become escapes, so `/über` and `/%C3%BCber` are
+#'   one. Escapes that are there stay as written, letter case included, so
+#'   `/%c3%bcber` stays apart. `"decode"` joins all three as `/über`.
 #' @param query_handling **Cleaning.** The query of the clean URL, for http and
 #'   https (see `scheme_acceptance` for others). `"drop"` (default) removes it.
 #'   `"filter"` drops known trackers, such as `utm_source` and `gclid`, and
@@ -473,7 +477,8 @@ get_host <- function(url,
 #'   reads only http, https, ftp, ftps and file. See [rurl_options].
 #' @param path_encoding How to write escapes in the path. `"keep"` (default)
 #'   leaves them. `"decode"` makes the path readable, except where that would
-#'   change its meaning: `%2F` stays. `"encode"` escapes accents and spaces.
+#'   change its meaning: `%2F` stays. `"encode"` escapes accents and spaces,
+#'   which `"keep"` does too under WHATWG.
 #' @inheritParams safe_parse_url
 #' @return A character vector. Characters that don't belong in a path are
 #'   escaped, and under WHATWG escapes stay as written. Use

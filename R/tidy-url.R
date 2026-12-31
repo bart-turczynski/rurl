@@ -37,7 +37,7 @@
 #' * `/Shoes` and `/shoes` stay apart, as they are two pages on many sites, and
 #'   so do `m.example.com` and `example.com`.
 #' * `/café` and `/caf%C3%A9` stay apart. `path_encoding = "decode"` makes them
-#'   one.
+#'   one, in readable letters, and `"encode"` in the form that browsers request.
 #' * In a query that stays, `?a=1&b=2` and `?b=2&a=1` stay apart.
 #'   `sort_params = TRUE` makes them one.
 #'
