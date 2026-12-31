@@ -1139,3 +1139,30 @@ test_that("whatwg keeps the drive letter that stands where a host would", {
     rep("file:///D:/p", 3L)
   )
 })
+
+# A link that comes back is read once per call for each scheme of its bases
+# (#157), and each base reads it by its own rules.
+test_that("a link on many pages is read once per base scheme", {
+  seen <- new.env()
+  read <- .read_reference
+  local_mocked_bindings(.read_reference = function(...) {
+    seen$calls <- seen$calls + 1L
+    read(...)
+  })
+  calls <- function(expr) {
+    seen$calls <- 0L
+    force(expr)
+    seen$calls
+  }
+  pages <- sprintf("http://h%d.test/a/b", 1:9)
+  expect_identical(calls(resolve_url("../c", pages)), 1L)
+  expect_identical(calls(resolve_url(rep(c("c", "d"), 9), pages[[1L]])), 2L)
+  expect_identical(calls(resolve_url(c("c", NA), c(NA, pages[[1L]]))), 1L)
+  mixed <- c("http://h.test/a/b", "https://h.test/a/b", "foo://h.test/a/b")
+  expect_identical(calls(resolve_url("http:c", rep(mixed, 3))), 3L)
+  expect_identical(
+    resolve_url(rep(c("http:c", "\\c"), each = 3L), rep(mixed, 2L)),
+    c("http://h.test/a/c", "http://c/", "http://c/",
+      "http://h.test/c", "https://h.test/c", "foo://h.test/a/\\c")
+  )
+})
