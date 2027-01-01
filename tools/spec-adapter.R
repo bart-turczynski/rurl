@@ -5,6 +5,7 @@
 # the independent verifier:
 #
 #   python3 spec/runner/verify.py \
+#     --known-gap parse-port-005 \
 #     --known-gap presence.whatwg.special.nul-after-delimiter \
 #     --adapter Rscript tools/spec-adapter.R
 #

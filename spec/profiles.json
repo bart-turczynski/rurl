@@ -25,6 +25,9 @@
     "fields": {
       "query": "null when undefined (no \"?\" delimiter), otherwise the characters written.",
       "fragment": "null when undefined (no \"#\" delimiter), otherwise the characters written.",
+      "userinfo": "The text before @, including any colons, or null without @.",
+      "host": "The host as written, including brackets around IP literals. Empty for an empty host and null without an authority.",
+      "port": "The digits after the port colon, possibly empty, or null without that colon.",
       "path": "The path characters written; it may be empty and is never null."
     }
   },
@@ -45,5 +48,13 @@
       "serialized": "The recomposed URI."
     },
     "reparse": "rfc3986.syntax"
+  },
+  "rfc3986.resolve": {
+    "standard": "rfc3986",
+    "operation": "resolve",
+    "summary": "Strict reference resolution (section 5.2) with the base as written, then recomposition (section 5.3).",
+    "fields": {
+      "resolved": "The target URI, including the fragment when present."
+    }
   }
 }

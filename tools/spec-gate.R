@@ -87,6 +87,11 @@ asserted_fields <- function(family) {
   })))
 }
 
+render_input <- function(input) {
+  if (is.null(input$base)) return(code(input$url))
+  paste(code(input$url), "<br>Base", code(input$base))
+}
+
 render <- function(suite, family) {
   asserted <- asserted_fields(family)
   ev <- family$evidence
@@ -126,7 +131,7 @@ render <- function(suite, family) {
                                        suite$profiles[[prof$reparse]],
                                        asserted))
           }
-          c(code(x$input$url), paste0("`", x$profile, "`"), want, x$why,
+          c(render_input(x$input), paste0("`", x$profile, "`"), want, x$why,
             paste0("`", x$id, "`"))
         })
       )
@@ -139,7 +144,7 @@ render <- function(suite, family) {
 render_contrasts <- function(suite, family) {
   asserted <- asserted_fields(family)
   key <- vapply(family$cases, function(x) {
-    paste(suite$profiles[[x$profile]]$operation, x$input$url)
+    paste(suite$profiles[[x$profile]]$operation, render_input(x$input))
   }, "")
   rows <- lapply(unique(key), function(k) {
     same <- family$cases[key == k]
@@ -150,7 +155,7 @@ render_contrasts <- function(suite, family) {
     answers <- Map(function(x, prof) {
       sprintf("`%s`: %s", x$profile, expectation(x$expect, prof, asserted))
     }, same, profs)
-    c(code(same[[1L]]$input$url), paste(answers, collapse = "<br>"))
+    c(render_input(same[[1L]]$input), paste(answers, collapse = "<br>"))
   })
   rows <- Filter(Negate(is.null), rows)
   if (!length(rows)) {

@@ -27,10 +27,12 @@ empty_query_cases <- function(prefix) {
   names(suite$cases)[hit]
 }
 
-test_that("the R adapter meets every case, with its one declared gap", {
+test_that("the R adapter meets every case, with its declared gaps", {
   res <- spec_run(suite, spec_r_adapter, known_gaps = SPEC_R_KNOWN_GAPS)
   expect_identical(res$detail[res$status == "fail"], character(0))
-  expect_identical(res$id[res$status == "gap"], SPEC_R_KNOWN_GAPS)
+  expect_setequal(res$id[res$status == "gap"], SPEC_R_KNOWN_GAPS)
+  expect_identical(res$note[res$id == "parse-port-005"],
+                   "port-out-of-integer-range")
   # Both parsers were observed; a suite on one route proves nothing about the
   # other.
   expect_setequal(
@@ -115,7 +117,7 @@ test_that("U+0000 reaches the adapter as an escape and is never cut short", {
     log$sent <- lines
     canned(lines)
   }
-  spec_run(suite, spy, cases = SPEC_R_KNOWN_GAPS)
+  spec_run(suite, spy, cases = "presence.whatwg.special.nul-after-delimiter")
   sent <- log$sent
   expect_true(.spec_has_nul(sent))
   expect_match(spec_r_adapter(sent), "\"outcome\":\"unrepresentable\"",

@@ -188,8 +188,10 @@ spec_read_suite <- function(dir) {
     if (!(prof$standard %in% names(suite$sources))) {
       sprintf("profile %s: unknown standard", name)
     },
-    if (!is.null(target) && !(target %in% names(suite$profiles) &&
-                                "serialized" %in% names(prof$fields))) {
+    if (!is.null(target) &&
+        !(target %in% names(suite$profiles) &&
+          "serialized" %in% names(prof$fields) &&
+          suite$profiles[[target]]$operation != "resolve")) {
       sprintf("profile %s: cannot reparse through %s", name, target)
     }
   )
@@ -241,6 +243,12 @@ spec_read_suite <- function(dir) {
     return(paste("unknown rule", case$rule))
   }
   c(
+    if (prof$operation == "resolve" && !"base" %in% names(case$input)) {
+      "input.base is required for resolve"
+    },
+    if (prof$operation != "resolve" && "base" %in% names(case$input)) {
+      "input.base is only for resolve"
+    },
     if (!(prof$standard %in% names(rule$clauses))) {
       sprintf("rule %s cites no %s clause", case$rule, prof$standard)
     },
@@ -267,10 +275,9 @@ spec_read_suite <- function(dir) {
 
 # ---- one exchange -----------------------------------------------------------
 
-.spec_request <- function(id, profile, url, suite) {
+.spec_request <- function(id, profile, input, suite) {
   line <- as.character(jsonlite::toJSON(
-    list(wire = suite$wire_version, id = id, profile = profile,
-         input = list(url = url)),
+    list(wire = suite$wire_version, id = id, profile = profile, input = input),
     auto_unbox = TRUE
   ))
   line <- gsub(.SPEC_NUL_STAND_IN, .SPEC_NUL, line, fixed = TRUE)
@@ -305,10 +312,10 @@ spec_read_suite <- function(dir) {
 }
 
 # The parsed responses by ID, or an error naming every protocol fault.
-.spec_exchange <- function(suite, ids, profiles, urls, adapter) {
+.spec_exchange <- function(suite, ids, profiles, inputs, adapter) {
   names(profiles) <- ids
   # Built before the call: an adapter that reads nothing would skip its check.
-  requests <- unlist(Map(.spec_request, ids, profiles, urls,
+  requests <- unlist(Map(.spec_request, ids, profiles, inputs,
                          MoreArgs = list(suite = suite)))
   lines <- adapter(requests)
   faults <- character(0)
@@ -403,7 +410,7 @@ spec_run <- function(suite, adapter, cases = names(suite$cases),
   cases <- suite$cases[cases]
   first <- .spec_exchange(
     suite, names(cases), vapply(cases, `[[`, "", "profile"),
-    vapply(cases, function(x) x$input$url, ""), adapter
+    lapply(cases, `[[`, "input"), adapter
   )
   rows <- list()
   again <- list()
@@ -417,7 +424,7 @@ spec_run <- function(suite, adapter, cases = names(suite$cases),
         rows <- c(rows, list(.spec_row(id, "reparse", "fail",
                                        "nothing to reparse")))
       } else {
-        again[[id]] <- text
+        again[[id]] <- list(url = text)
       }
     }
   }
@@ -426,7 +433,7 @@ spec_run <- function(suite, adapter, cases = names(suite$cases),
       suite, .spec_check_id(names(again), "reparse"),
       vapply(names(again), function(id) {
         suite$profiles[[cases[[id]]$profile]]$reparse
-      }, ""), unlist(again), adapter
+      }, ""), again, adapter
     )
     rows <- c(rows, unname(Map(function(id, res) {
       .spec_judge(id, "reparse", cases[[id]]$reparse, res, known_gaps)

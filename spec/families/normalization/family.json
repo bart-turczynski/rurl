@@ -1,0 +1,66 @@
+{
+  "family": "normalization",
+  "title": "Syntax-based normalization",
+  "scope": "Normalize the whole URI and recompose it. These cases give the same answer with or without default port removal and the slash for an empty path after a host.",
+  "exclusions": [
+    "Scheme-specific normalization and equivalence comparisons.",
+    "Partial normalization and answers that depend on the order of the steps."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-31",
+    "derived_by": "agent from RFC 3986, checked against an independent implementation of the clauses by an agent on another provider's model",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "normalization.combined",
+      "obligation": "Apply all three syntax-based steps before recomposing the URI.",
+      "clauses": {
+        "rfc3986": [
+          "section-6.2.2",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "normalization.case",
+      "obligation": "Lowercase the scheme and host, uppercase the hex digits of escapes and preserve case in the other components.",
+      "clauses": {
+        "rfc3986": [
+          "section-6.2.2.1",
+          "section-3.2.2",
+          "section-2.1"
+        ]
+      }
+    },
+    {
+      "id": "normalization.percent",
+      "obligation": "Decode escapes for unreserved characters once. Preserve all other escapes with uppercase hex digits.",
+      "clauses": {
+        "rfc3986": [
+          "section-6.2.2.1",
+          "section-6.2.2.2",
+          "section-2.2",
+          "section-2.3",
+          "section-2.4",
+          "section-2.5"
+        ]
+      }
+    },
+    {
+      "id": "normalization.dots",
+      "obligation": "Remove complete dot segments from the path alone. An encoded slash stays inside its segment.",
+      "clauses": {
+        "rfc3986": [
+          "section-6.2.2.1",
+          "section-6.2.2.2",
+          "section-6.2.2.3",
+          "section-5.2.4",
+          "section-3.3"
+        ]
+      }
+    }
+  ]
+}
