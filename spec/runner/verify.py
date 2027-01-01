@@ -159,7 +159,8 @@ def read_suite(root):
         if prof["standard"] not in suite["sources"]:
             errors.append("profile %s: unknown standard" % name)
         target = prof.get("reparse")
-        if target is not None and (target not in profiles or "serialized" not in prof["fields"]):
+        if target is not None and (target not in profiles or "serialized" not in prof["fields"]
+                                   or profiles[target]["operation"] == "resolve"):
             errors.append("profile %s: cannot reparse through %s" % (name, target))
     errors += ["source %s: no url" % n for n, s in suite["sources"].items() if "url" not in s]
     if errors:
@@ -219,6 +220,10 @@ def case_errors(case, rules, profiles):
     if rule is None:
         return ["unknown rule %s" % case["rule"]]
     out = []
+    if prof["operation"] == "resolve" and "base" not in case["input"]:
+        out.append("input.base is required for resolve")
+    if prof["operation"] != "resolve" and "base" in case["input"]:
+        out.append("input.base is only for resolve")
     if prof["standard"] not in rule["clauses"]:
         out.append("rule %s cites no %s clause" % (case["rule"], prof["standard"]))
     out += expect_errors(case["expect"], prof, "expect")
@@ -349,8 +354,8 @@ def verify(suite, cases, adapter, known_gaps=()):
         raise SpecError("--known-gap: no such case: %s" % ", ".join(unknown))
     failures, gaps, passed, again = [], [], [], []
 
-    def request(rid, profile, url):
-        return {"wire": suite["wire"], "id": rid, "profile": profile, "input": {"url": url}}
+    def request(rid, profile, inputs):
+        return {"wire": suite["wire"], "id": rid, "profile": profile, "input": inputs}
 
     def judge(case, stage, text, expect, res):
         name = check_id(case, stage)
@@ -365,7 +370,7 @@ def verify(suite, cases, adapter, known_gaps=()):
         else:
             passed.append(name)
 
-    first = exchange(suite, [request(c["id"], c["profile"], c["input"]["url"]) for c in cases], adapter)
+    first = exchange(suite, [request(c["id"], c["profile"], c["input"]) for c in cases], adapter)
     for case in cases:
         res = first[case["id"]]
         judge(case, "case", case["input"]["url"], case["expect"], res)
@@ -377,7 +382,7 @@ def verify(suite, cases, adapter, known_gaps=()):
             else:
                 again.append((case, text))
     if again:
-        second = exchange(suite, [request(c["id"] + REPARSE, suite["profiles"][c["profile"]]["reparse"], t)
+        second = exchange(suite, [request(c["id"] + REPARSE, suite["profiles"][c["profile"]]["reparse"], {"url": t})
                                   for c, t in again], adapter)
         for case, text in again:
             judge(case, "reparse", text, case["reparse"], second[case["id"] + REPARSE])
@@ -394,6 +399,8 @@ def report(suite, cases, result, command, known_gaps):
     for case, stage, url, diffs in failures:
         print("FAIL %s (%s)" % (case["id"], stage))
         print("  input    %s" % json.dumps(url))
+        if "base" in case["input"]:
+            print("  base     %s" % json.dumps(case["input"]["base"]))
         for field, want, got in diffs:
             print("  %s: expected %s, observed %s" % (field, want, got))
         print("  clause   %s" % " ".join(clause_urls(suite, case)))

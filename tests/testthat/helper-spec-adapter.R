@@ -13,6 +13,7 @@
 #   path              the public column, left out where that is NA
 #   userinfo, host, port   the RFC record's source spellings
 #   serialized        serialize_url()
+#   resolved          resolve_url()
 #
 # Lives with the tests so that a built package's own suite can run it;
 # tools/spec-adapter.R is the same adapter as a command.
@@ -28,7 +29,8 @@
   rfc3986.source = list(op = "serialize", standard = "rfc3986",
                         form = "source"),
   rfc3986.normalized = list(op = "serialize", standard = "rfc3986",
-                            form = "normalized")
+                            form = "normalized"),
+  rfc3986.resolve = list(op = "resolve", standard = "rfc3986")
 )
 
 # An R string cannot hold U+0000, and jsonlite cuts the text there without a
@@ -120,11 +122,24 @@
   recipe <- .SPEC_RECIPES[[req$profile]]
   body <- if (is.null(recipe)) {
     list(outcome = "unsupported", note = "unknown profile")
+  } else if ((recipe$op == "resolve") != ("base" %in% names(req$input))) {
+    stop("input.base must accompany resolve only", call. = FALSE)
   } else if (nul) {
     list(outcome = "unrepresentable",
          note = "an R string cannot hold U+0000")
   } else if (recipe$op == "parse") {
     .spec_observe_parse(req$input$url, recipe)
+  } else if (recipe$op == "resolve") {
+    if (!is.character(req$input$base) || length(req$input$base) != 1L) {
+      stop("input.base must be a string", call. = FALSE)
+    }
+    text <- rurl::resolve_url(req$input$url, req$input$base,
+                              url_standard = recipe$standard)
+    if (is.na(text)) {
+      list(outcome = "failure")
+    } else {
+      list(outcome = "success", observed = list(resolved = text))
+    }
   } else {
     .spec_observe_serialize(req$input$url, recipe)
   }

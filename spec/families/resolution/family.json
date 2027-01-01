@@ -1,0 +1,128 @@
+{
+  "family": "resolution",
+  "title": "Resolving URI references",
+  "scope": "Resolve a reference against a base URI and compare the entire target. The profile uses strict resolution even when the reference repeats the scheme of the base. It leaves the base as written before applying the algorithm.",
+  "exclusions": [
+    "Optional normalization of the base and non-strict handling of a repeated scheme.",
+    "Invalid bases and scheme-specific processing of the target URI."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-31",
+    "derived_by": "agent from RFC 3986, checked against an independent implementation of the clauses by an agent on another provider's model",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "resolution.normal",
+      "obligation": "Resolve the normal examples in section 5.4.1, including the empty reference, parameters, queries and fragments.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.4.1",
+          "section-5.2.2",
+          "section-5.2.3",
+          "section-5.2.4",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "resolution.abnormal",
+      "obligation": "Resolve the abnormal examples in section 5.4.2. Keep the query and fragment out of path processing and honor an explicit scheme.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.4.2",
+          "section-5.2.2",
+          "section-5.2.4",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "resolution.empty",
+      "obligation": "With no scheme or authority and an empty reference path, inherit the base path and inherit the query only if the reference has none. Keep empty delimiters.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.2.2",
+          "section-5.3",
+          "section-3.4",
+          "section-3.5"
+        ]
+      }
+    },
+    {
+      "id": "resolution.authority",
+      "obligation": "An explicit authority, even an empty one, replaces the whole base authority. Otherwise a relative reference inherits the base authority as written.",
+      "clauses": {
+        "rfc3986": [
+          "section-3.2",
+          "section-5.2.2",
+          "section-5.2.3",
+          "section-5.2.4",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "resolution.scheme",
+      "obligation": "A reference with its own scheme takes nothing from the base. A colon in a later path segment or query does not introduce a scheme.",
+      "clauses": {
+        "rfc3986": [
+          "section-3.1",
+          "section-4.2",
+          "section-5.2.2",
+          "section-5.2.4"
+        ]
+      }
+    },
+    {
+      "id": "resolution.dots",
+      "obligation": "Remove only complete literal dot segments. Preserve escaped characters and handle dots in the query and fragment as data.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.2.2",
+          "section-5.2.3",
+          "section-5.2.4"
+        ]
+      }
+    },
+    {
+      "id": "resolution.slashes",
+      "obligation": "Preserve empty segments when merging paths. A parent step can remove an empty segment.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.2.3",
+          "section-5.2.4"
+        ]
+      }
+    },
+    {
+      "id": "resolution.base",
+      "obligation": "Use the base as written. Copy the path when the reference calls for it. When merging a relative path, keep the base through its last slash or supply a slash for an authority with an empty path.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.2.1",
+          "section-5.2.2",
+          "section-5.2.3",
+          "section-5.2.4",
+          "section-3.4",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "resolution.no-authority",
+      "obligation": "Without a base authority, merging adds no initial slash. Removing dot segments can still leave a leading slash.",
+      "clauses": {
+        "rfc3986": [
+          "section-5.2.1",
+          "section-5.2.2",
+          "section-5.2.3",
+          "section-5.2.4",
+          "section-5.3"
+        ]
+      }
+    }
+  ]
+}

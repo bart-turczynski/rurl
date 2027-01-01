@@ -88,6 +88,10 @@ with status 0. It receives no expectation.
   field, and it leaves out what it cannot observe.
 - `input.url` is Unicode text. Control characters are JSON escapes for
   themselves. Input that is not Unicode text has no form in version 1.
+- For `rfc3986.resolve`, `input.url` is a URI reference and `input.base` is
+  the required base URI as text. Use strict resolution with no preliminary
+  normalization of the base. Report the target URI in `observed.resolved`.
+  Both verifiers reject a base on any other operation.
 - `note` is for a reader and is never compared.
 
 The wire version changes when an existing adapter or verifier would misread the
