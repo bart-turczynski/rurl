@@ -51,9 +51,9 @@ Clauses: [RFC 3986 section-6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#
 |---|---|---|---|---|
 | `"HTTP://www.EXAMPLE.com/"` | `rfc3986.normalized` | serialized `"http://www.example.com/"` | Scheme and host go to lowercase. | `normalize-rfc-002` |
 | `"http://a/%3a"` | `rfc3986.normalized` | serialized `"http://a/%3A"` | The digits of a triplet go to uppercase. | `normalize-rfc-003` |
-| `"foo://%c3%89X.Example/"` | `rfc3986.normalized` | serialized `"foo://%C3%89x.example/"` | In the host letters go down but the digits of a triplet go up. | `normalize-case-002` |
+| `"foo://%c3%89X.Example/"` | `rfc3986.normalized` | serialized `"foo://%C3%89x.example/"` | Host letters become lowercase and hex digits in escapes become uppercase. | `normalize-case-002` |
 | `"foo://[2001:DB8::ABCD]:1/A"` | `rfc3986.normalized` | serialized `"foo://[2001:db8::abcd]:1/A"` | Hexadecimal addresses are written in lowercase. | `normalize-case-003` |
-| `"foo://[V1F.Ab:C]/"` | `rfc3986.normalized` | serialized `"foo://[v1f.ab:c]/"` | The whole host is case-insensitive, also a future literal. | `normalize-case-004` |
+| `"foo://[V1F.Ab:C]/"` | `rfc3986.normalized` | serialized `"foo://[v1f.ab:c]/"` | The case rule for hosts also applies to an IPvFuture literal. | `normalize-case-004` |
 | `"Foo:HTTP://EXAMPLE.com/"` | `rfc3986.normalized` | serialized `"foo:HTTP://EXAMPLE.com/"` | What looks like a second URI is the path and keeps its case. | `normalize-case-006` |
 | `"foo://A@B/C"` | `rfc3986.normalized` | serialized `"foo://A@b/C"` | The userinfo is case-sensitive, the host is not. | `normalize-case-007` |
 
@@ -93,7 +93,7 @@ Clauses: [RFC 3986 section-6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#
 | `"x:mid/content=5/../6"` | `rfc3986.normalized` | serialized `"x:mid/6"` | The path is the second worked example of the algorithm. | `normalize-rfc-010` |
 | `"http://a/.."` | `rfc3986.normalized` | serialized `"http://a/"` | Dot segments are removed from a full URI too. | `normalize-dots-001` |
 | `"http://a/../../b/./"` | `rfc3986.normalized` | serialized `"http://a/b/"` | Spare ".." disappear, and the final "." leaves a slash. | `normalize-dots-002` |
-| `"http://a/b/.."` | `rfc3986.normalized` | serialized `"http://a/"` | B is removed and the root stays. | `normalize-dots-003` |
+| `"http://a/b/.."` | `rfc3986.normalized` | serialized `"http://a/"` | Removing b leaves the root. | `normalize-dots-003` |
 | `"http://a/.../..b/c../.d"` | `rfc3986.normalized` | serialized `"http://a/.../..b/c../.d"` | No segment here is exactly "." or "..". | `normalize-dots-004` |
 | `"http://a/b//../c"` | `rfc3986.normalized` | serialized `"http://a/b/c"` | ".." removes the empty segment. | `normalize-dots-005` |
 | `"http://a/b/..//c"` | `rfc3986.normalized` | serialized `"http://a//c"` | The path left over starts with //, which the authority allows. | `normalize-dots-006` |
@@ -104,5 +104,5 @@ Clauses: [RFC 3986 section-6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986.html#
 | `"x:a/../b"` | `rfc3986.normalized` | serialized `"x:/b"` | The slash that replaced "/../" stays, so the path gains a root. | `normalize-dots-015` |
 | `"x:./a"` | `rfc3986.normalized` | serialized `"x:a"` | A leading "./" is dropped. | `normalize-dots-016` |
 | `"x:.."` | `rfc3986.normalized` | serialized `"x:"` | A path that is only ".." becomes empty. | `normalize-dots-017` |
-| `"x:a/.."` | `rfc3986.normalized` | serialized `"x:/"` | A goes, and the slash that replaced "/.." stays. | `normalize-dots-018` |
+| `"x:a/.."` | `rfc3986.normalized` | serialized `"x:/"` | Removing a leaves the slash that replaced "/..". | `normalize-dots-018` |
 | `"x:../a:b"` | `rfc3986.normalized` | serialized `"x:a:b"` | After the scheme a first segment with a colon is fine. | `normalize-dots-019` |
