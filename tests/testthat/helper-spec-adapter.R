@@ -11,6 +11,7 @@
 #                     parser that owned the row recorded in Stage A's
 #                     `parse_state`. A nonempty value is the public column.
 #   path              the public column, left out where that is NA
+#   userinfo, host, port   the RFC record's source spellings
 #   serialized        serialize_url()
 #
 # Lives with the tests so that a built package's own suite can run it;
@@ -70,7 +71,15 @@
 
 .spec_observe_parse <- function(url, recipe) {
   row <- rurl::safe_parse_urls(url, profile = recipe$profile)
+  syntax <- recipe$profile == "rfc-syntax"
   if (row$parse_status == "error") {
+    # #161: only an integer overflow is a representation gap.
+    if (syntax && identical(
+      rurl::get_url_diagnostics(url, url_standard = "rfc3986"),
+      "port-out-of-integer-range"
+    )) {
+      return(list(outcome = "unsupported", note = "port-out-of-integer-range"))
+    }
     return(list(outcome = "failure"))
   }
   kinds <- .spec_presence(url, recipe$profile)
@@ -78,11 +87,17 @@
     return(list(outcome = "unsupported",
                 note = "no parser recorded presence for this row"))
   }
+  if (syntax) {
+    # This record keeps "" distinct from NA, even for an empty host.
+    rec <- rurl:::.fsss_record_vec(url, "rfc3986")
+  }
   list(
     outcome = "success",
     observed = c(.spec_component(kinds$query, row$query, "query"),
                  .spec_component(kinds$fragment, row$fragment, "fragment"),
-                 if (!is.na(row$path)) list(path = row$path)),
+                 if (!is.na(row$path)) list(path = row$path),
+                 if (syntax) list(userinfo = rec$userinfo, host = rec$host,
+                                  port = rec$source_port)),
     note = paste("route:", kinds$route)
   )
 }
@@ -125,4 +140,5 @@ spec_r_adapter <- function(lines) {
 
 # The cases this adapter cannot answer, by ID. Each is reported as a gap and
 # never as a pass; one that starts to answer fails until it leaves this list.
-SPEC_R_KNOWN_GAPS <- "presence.whatwg.special.nul-after-delimiter"
+SPEC_R_KNOWN_GAPS <- c("parse-port-005",
+                       "presence.whatwg.special.nul-after-delimiter")

@@ -1,0 +1,61 @@
+{
+  "family": "authority",
+  "title": "Where the authority ends",
+  "scope": "Split URI references with and without an authority. Preserve the spelling of each part, including delimiters that introduce empty components.",
+  "exclusions": [
+    "Scheme-specific restrictions on hosts and ports.",
+    "Validation of the address inside brackets, covered by the ip-literals family.",
+    "Normalization and resolution."
+  ],
+  "evidence": {
+    "revision": 1,
+    "basis": "normative derivation",
+    "derived_on": "2026-12-31",
+    "derived_by": "agent from RFC 3986, checked against an independent implementation of the clauses by an agent on another provider's model",
+    "reviewed_by": null
+  },
+  "rules": [
+    {
+      "id": "authority.boundaries",
+      "obligation": "Two initial slashes after the scheme or at the start of a relative reference introduce the authority. It ends at the next slash, question mark, number sign or end of input. Its host can be empty.",
+      "clauses": {
+        "rfc3986": [
+          "section-3",
+          "section-3.2",
+          "section-3.2.2",
+          "section-3.3",
+          "section-3.4",
+          "section-3.5",
+          "section-4.2",
+          "section-5.3"
+        ]
+      }
+    },
+    {
+      "id": "authority.userinfo",
+      "obligation": "A single unescaped @ separates user information from the host. Colons can occur in user information. Escaped delimiters remain data.",
+      "clauses": {
+        "rfc3986": [
+          "section-3.2",
+          "section-3.2.1",
+          "section-3.2.2",
+          "section-2.1",
+          "section-2.2",
+          "section-2.4"
+        ]
+      }
+    },
+    {
+      "id": "authority.port",
+      "obligation": "A colon after the host introduces a port of zero or more ASCII digits. Keep the digits as written, including leading zeros.",
+      "clauses": {
+        "rfc3986": [
+          "section-3.2",
+          "section-3.2.2",
+          "section-3.2.3",
+          "section-5.3"
+        ]
+      }
+    }
+  ]
+}
