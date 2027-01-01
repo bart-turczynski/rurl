@@ -48,5 +48,13 @@
       "serialized": "The recomposed URI."
     },
     "reparse": "rfc3986.syntax"
+  },
+  "rfc3986.resolve": {
+    "standard": "rfc3986",
+    "operation": "resolve",
+    "summary": "Strict reference resolution (section 5.2) with the base as written, then recomposition (section 5.3).",
+    "fields": {
+      "resolved": "The target URI, including the fragment when present."
+    }
   }
 }
